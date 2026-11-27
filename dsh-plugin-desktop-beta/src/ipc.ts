@@ -4,6 +4,7 @@ export const IPC = {
   shortcutsChanged: 'dsh-next:shortcuts-changed', shortcutsRecording: 'dsh-next:shortcuts-recording',
   boot: 'dsh-next:boot', failed: 'dsh-next:failed', directory: 'dsh-next:directory',
   rendererStatus: 'dsh-next:renderer-status', rendererDiagnostic: 'dsh-next:renderer-diagnostic',
+  diagnosticLevel: 'dsh-next:diagnostic-level',
   state: 'dsh-next:state', command: 'dsh-next:command',
   settingsOpen: 'dsh-next:settings-open', settingsTake: 'dsh-next:settings-take',
   browserLinks: 'dsh-next:browser-links',

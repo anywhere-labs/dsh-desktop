@@ -58,7 +58,7 @@ it('keeps Next safe-home preparation and bypasses broken original settings and P
 })
 
 it('restores normal saved preferences when the headless runtime leaves Safe Mode', async () => {
-  const saved = { ...DEFAULT_PREFERENCES, port: 43123, logLevel: 'debug' }
+  const saved = { ...DEFAULT_PREFERENCES, port: 43123, developerLogging: true, logLevel: 'debug' }
   const { runtime } = await fixture(home => {
     writeFileSync(join(home, 'desktop-preferences.json'), JSON.stringify(saved))
     return {}

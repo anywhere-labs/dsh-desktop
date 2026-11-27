@@ -36,8 +36,12 @@ export const inject = ['slots', 'layout', 'locale']
 
 export function apply(ctx: Context): void {
   // Only the Desktop main window has the channel; an ordinary browser keeps its console.
-  const diagnostic = window.desktopNext?.renderer?.diagnostic
-  if (diagnostic) ctx.effect(() => installClientDiagnostics(ctx, diagnostic), 'Client failure reports')
+  const renderer = window.desktopNext?.renderer
+  const diagnostic = renderer?.diagnostic
+  const current = renderer?.diagnosticLevel
+  const subscribe = renderer?.onDiagnosticLevel
+  if (diagnostic) ctx.effect(() => installClientDiagnostics(ctx, diagnostic, Date.now,
+    current && subscribe ? { current, subscribe } : undefined), 'Client failure reports')
   ctx.effect(() => ctx.locale.register('desktop-next', {
     zh: { settings: '桌面设置', language: 'zh', safeMode: '安全模式', safeModeDetail: '当前使用临时环境。退出安全模式并重启后返回原 Profile，临时数据不会保留。', dismiss: '关闭提示', recovery: '打开恢复助手' },
     en: { settings: 'Desktop settings', language: 'en', safeMode: 'Safe mode', safeModeDetail: 'You are using a temporary environment. Exiting Safe Mode and restarting returns to the original Profile and removes the temporary data.', dismiss: 'Dismiss notice', recovery: 'Open recovery assistant' },

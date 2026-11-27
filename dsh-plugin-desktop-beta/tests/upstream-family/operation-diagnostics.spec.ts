@@ -119,7 +119,7 @@ describe('plugin commands run through desktopPnpm', () => {
     const events = observe(ctx)
     const ended = Promise.withResolvers<{ exitCode: number | null; signal: NodeJS.Signals | null }>()
     const original = runner(ended.promise)
-    const observed = recordPluginCommands(ctx, original)
+    const observed = recordPluginCommands(ctx, original, () => {})
     expect(observed.run).toBe(original.run)
     expect(observed.dispose).toBe(original.dispose)
     const signal = new AbortController().signal
@@ -138,10 +138,10 @@ describe('plugin commands run through desktopPnpm', () => {
     const ctx = new Context()
     onTestFinished(async () => { await ctx.fiber.dispose() })
     const events = observe(ctx)
-    recordPluginCommands(ctx, runner(Promise.resolve({ exitCode: null, signal: 'SIGTERM' }))).runPlugin(['remove', 'dsh-foo'], '/profiles/desktop')
+    recordPluginCommands(ctx, runner(Promise.resolve({ exitCode: null, signal: 'SIGTERM' })), () => {}).runPlugin(['remove', 'dsh-foo'], '/profiles/desktop')
     const failed = Promise.reject(new Error('spawn ENOENT'))
     failed.catch(() => {})
-    recordPluginCommands(ctx, runner(failed)).runPlugin(['remove', 'dsh-bar'], '/profiles/desktop')
+    recordPluginCommands(ctx, runner(failed), () => {}).runPlugin(['remove', 'dsh-bar'], '/profiles/desktop')
     await vi.waitFor(() => { expect(events).toHaveLength(4) })
     expect(events.filter(event => event.phase !== 'started')).toEqual(expect.arrayContaining([
       expect.objectContaining({ target: 'dsh-foo', phase: 'settled', exitCode: null, signal: 'SIGTERM' }),
@@ -149,12 +149,51 @@ describe('plugin commands run through desktopPnpm', () => {
     ]))
   })
 
+  it('logs the end of a failed command\'s output, leaving its reader\'s data and pace unchanged', async () => {
+    const ctx = new Context()
+    onTestFinished(async () => { await ctx.fiber.dispose() })
+    const record = vi.fn()
+    const ended = Promise.withResolvers<{ exitCode: number | null; signal: NodeJS.Signals | null }>()
+    const handle = recordPluginCommands(ctx, runner(ended.promise), record).runPlugin(['add', 'dsh-foo@1.2.3'], '/profiles/desktop')
+    const stdout = handle.stdout as PassThrough
+    const stderr = handle.stderr as PassThrough
+    const read: string[] = []
+    stdout.write('\u001b[31mProgress: resolved 1\u001b[39m\n')
+    // A reader that starts late still receives everything from the start.
+    stdout.on('data', chunk => { read.push(String(chunk)) })
+    stdout.write(`${'x'.repeat(5000)}\n`)
+    stderr.write('ERR_PNPM_FETCH_404  GET https://registry.npmjs.org/dsh-foo: Not Found - 404\n')
+    stdout.end()
+    await new Promise(resolve => setImmediate(resolve))
+    expect(read.join('')).toBe(`\u001b[31mProgress: resolved 1\u001b[39m\n${'x'.repeat(5000)}\n`)
+    ended.resolve({ exitCode: 1, signal: null })
+    await vi.waitFor(() => { expect(record).toHaveBeenCalledOnce() })
+    const [input] = record.mock.calls[0]!
+    expect(input).toMatchObject({ source: 'host.plugins', event: 'command.output', level: 'warn',
+      fields: { action: 'add', target: 'dsh-foo', exitCode: 1, signal: null } })
+    expect(input.message).toMatch(/x\nERR_PNPM_FETCH_404 {2}GET https:\/\/registry\.npmjs\.org\/dsh-foo: Not Found - 404$/u)
+    expect(input.message.length).toBeLessThanOrEqual(4096)
+    expect(input.message).not.toContain('\u001b')
+  })
+
+  it('logs no output for a command that succeeded or was cancelled', async () => {
+    const ctx = new Context()
+    onTestFinished(async () => { await ctx.fiber.dispose() })
+    const record = vi.fn()
+    recordPluginCommands(ctx, runner(Promise.resolve({ exitCode: 0, signal: null })), record).runPlugin(['add', 'dsh-foo'], '/profiles/desktop')
+    const cancelled = new AbortController()
+    cancelled.abort()
+    recordPluginCommands(ctx, runner(Promise.resolve({ exitCode: null, signal: 'SIGTERM' })), record).runPlugin(['add', 'dsh-foo'], '/profiles/desktop', cancelled.signal)
+    await new Promise(resolve => setImmediate(resolve))
+    expect(record).not.toHaveBeenCalled()
+  })
+
   it('reports nothing for a command the runner refuses to start', async () => {
     const ctx = new Context()
     onTestFinished(async () => { await ctx.fiber.dispose() })
     const events = observe(ctx)
     const refusing = runner(Promise.resolve({ exitCode: 0, signal: null }), vi.fn(() => { throw new Error('A profile package operation is already active') }))
-    expect(() => recordPluginCommands(ctx, refusing).runPlugin(['add', 'dsh-foo'], '/profiles/desktop')).toThrow('already active')
+    expect(() => recordPluginCommands(ctx, refusing, () => {}).runPlugin(['add', 'dsh-foo'], '/profiles/desktop')).toThrow('already active')
     await new Promise(resolve => setImmediate(resolve))
     expect(events).toEqual([])
   })

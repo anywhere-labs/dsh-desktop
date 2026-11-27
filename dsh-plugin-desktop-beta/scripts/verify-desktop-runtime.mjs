@@ -108,6 +108,8 @@ try {
   await runtime.applyPreferences({ ...runtime.preferences, browserAccess: true })
   assert.equal(runtime.auth, first)
   nativeStream.destroy()
+  assert.match(runtime.diagnostics.snapshot(), /\[host\.plugins\] boot\.summary.*"pluginsLoaded":[1-9]/,
+    'The standard boot summary must time plugins mounted by the real Loader')
   await runtime.restart()
   assert.notEqual(runtime.auth.token, first.token, 'An actual Host restart rotates the native capability')
   assert.equal(new URL(runtime.state().browserUrl).search, '')

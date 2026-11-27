@@ -21,7 +21,19 @@ export const READABLE_INTERVAL_MS = 5_000
  * Lines that plugins control: Host process output, plugin loggers, client reports and the Host health records that
  * plugins trigger (MCP servers, turns, stalls). Repeats fold and each source is rate-limited.
  */
-const LIMITED_SOURCE = /^(?:host\.(?:stdout|stderr|health$|kernel\.)|renderer\.client$)/u
+const LIMITED_SOURCE = /^(?:host\.(?:stdout|stderr|health$|kernel\.)|renderer\.client(?:\.log)?$)/u
+/** Cordis's `FiberState.FAILED`. */
+const FAILED_FIBER_STATE = 3
+/**
+ * Developer records that arrive by the hundred on every start: each plugin's state changes, the plugin snapshot and
+ * service registrations. The history keeps them; in the 128 KiB readable log they would push out the start itself.
+ * A plugin's failure stays readable.
+ */
+function hostHistoryOnly(input: LogInput): boolean {
+  if (input.source !== 'host.plugins') return false
+  if (input.event === 'plugin.state') return input.fields?.state !== FAILED_FIBER_STATE
+  return input.event === 'plugin.snapshot' || input.event === 'service.changed'
+}
 
 /** Readable lines of the current run, oldest first, within a character budget; a single longer line is kept whole. */
 class TextTail {
@@ -183,7 +195,7 @@ export class DesktopDiagnostics {
     if (line.startsWith(HOST_LOG_PREFIX)) {
       try {
         const input: unknown = JSON.parse(line.slice(HOST_LOG_PREFIX.length))
-        if (isLogInput(input)) { this.record({ ...input, pid }); return }
+        if (isLogInput(input)) { this.record({ ...input, pid, ...(hostHistoryOnly(input) ? { historyOnly: true } : {}) }); return }
       } catch { /* Malformed framing remains a plain process-output diagnostic. */ }
     }
     const level = /\b(error|fatal)\b/iu.test(line) ? 'error' : /\bwarn/iu.test(line) ? 'warn' : /\bdebug\b/iu.test(line) ? 'debug' : 'info'
