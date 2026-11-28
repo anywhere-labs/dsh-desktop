@@ -5,9 +5,9 @@
  */
 
 /**
- * Official connector plugins this release publishes on npm without listing them anywhere. Desktop adds them to the
- * official on-demand catalog (`patches/dsh-official-bundles@<version>.patch`), so they install at the running DSH
- * version, and lists them among the Beta plugins in this order.
+ * Official connector plugins this release publishes on npm and lists only on its opt-in Connectors tab. Desktop adds
+ * the release's connector catalog to the official on-demand catalog (`patches/dsh-official-bundles@<version>.patch`),
+ * so they install at the running DSH version, and lists them among the Beta plugins in this order.
  */
 export const OFFICIAL_CONNECTORS: readonly string[] | undefined = [
   '@deepseek-ai/dsh-linear',

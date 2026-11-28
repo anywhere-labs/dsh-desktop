@@ -16,3 +16,18 @@ export const OFFICIAL_CUA_UNPACKED: RegExp | undefined = /^node_modules\/@deepse
 
 // dsh 0.2.3 syncs the account notification plugin's volatile polling interval into its client boot graph row.
 export const ACCOUNT_NOTIFICATIONS_INTERVAL_MARKER = '"notificationPollIntervalMs":'
+
+/**
+ * The official Client primitives the Desktop native pages render, as the module that stands in for the package root in
+ * their bundle (vite.native-ui.config.ts). From dsh 0.2.3-alpha.3 that root is an empty Host entry and the browser build
+ * loads through the official module loader, which the pages do not run, so the bundle compiles these from the
+ * package's own sources, stylesheets included. A primitive missing here fails the native build.
+ */
+export const NATIVE_PRIMITIVES: string | undefined = [
+  `export { Button } from '@deepseek-ai/dsh-client-ui-primitives/src/client/Button.tsx'`,
+  `export { Modal } from '@deepseek-ai/dsh-client-ui-primitives/src/client/Modal.tsx'`,
+  `export { StateDot } from '@deepseek-ai/dsh-client-ui-primitives/src/client/StateDot.tsx'`,
+  `export { Switch } from '@deepseek-ai/dsh-client-ui-primitives/src/client/Switch.tsx'`,
+  `export { IconChevronRightOutlineRegular, IconSettingsOutlineRegular } from '@deepseek-ai/dsh-client-ui-primitives/src/client/icons/index.tsx'`,
+  `export { ICON_SYMBOLS } from '@deepseek-ai/dsh-client-ui-primitives/src/client/icons/artwork.ts'`,
+].join('\n')

@@ -67,8 +67,9 @@ function overview(packages: { name: string; enabled: boolean }[]) {
 it.runIf(OFFICIAL_CONNECTORS !== undefined)('groups OAR subagents and the official connectors as Beta plugins, in that order', () => {
   expect(BETA_PLUGIN_BUNDLES).toEqual([OFFICIAL_OAR_SUBAGENTS.bundle, ...OFFICIAL_CONNECTORS!])
   const page = overview(BASE_BUNDLES.map(name => ({ name, enabled: false })))
-  // The members leave the official lists through their group; only Desktop's own controls are hidden.
-  expect(page.hidden).toEqual(BASE_BUNDLES)
+  // The members leave the official lists through their group; only Desktop's own controls and the official native
+  // Office preview, which needs the official Desktop's shared textures, are hidden.
+  expect(page.hidden).toEqual([...BASE_BUNDLES, '@deepseek-ai/dsh-office-frame-forwarding-bundle'])
   expect(page.groups).toHaveLength(1)
   const { options } = page.groups[0]!
   expect([options.id, options.order, options.locale]).toEqual([BETA_PLUGINS_GROUP, 0, 'desktop-next'])

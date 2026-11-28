@@ -48,7 +48,7 @@ async function eventually(check: () => Promise<boolean>, label: string, timeoutM
 function mcpTools(host: Host, sessionId?: string): string[] {
   const agent = sessionId === undefined ? undefined : host.ctx.agents.get(sessionId as never)
   if (sessionId !== undefined && !agent) return []
-  return host.ctx.tools.definitions(agent).map(tool => tool.name).filter(name => name.startsWith('mcp__'))
+  return host.ctx.tools.getAll(agent).map(tool => tool.name).filter(name => name.startsWith('mcp__'))
 }
 
 /** Title or status and text of each tool card update the client received for the session. */

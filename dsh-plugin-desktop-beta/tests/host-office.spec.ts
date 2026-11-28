@@ -13,6 +13,7 @@ import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
 import SkillRegistry from '@deepseek-ai/dsh-skill'
 import ToolRuntime from '@deepseek-ai/dsh-tools'
+import * as NativeToolRegistry from '@deepseek-ai/dsh-tool-registry-native'
 import * as officeSkills from '@deepseek-ai/dsh-skill-office'
 import * as workspaceDependencies from '@deepseek-ai/dsh-tool-workspace-dependencies'
 import { expect, it, vi } from 'vitest'
@@ -40,7 +41,7 @@ it('loads this runtime’s Office skills as the runtime patch configures them an
     await ctx.plugin(Loader)
     ctx.loader.builtins.include = Include
     const modules = new Map<string, unknown>([
-      ['agents', AgentRegistry], ['sessionProjections', SessionProjectionRegistry], ['systemPrompt', SystemPrompt], ['tools', ToolRuntime], ['skills', SkillRegistry],
+      ['agents', AgentRegistry], ['sessionProjections', SessionProjectionRegistry], ['systemPrompt', SystemPrompt], ['tools', ToolRuntime], ['tool-registry-native', NativeToolRegistry], ['skills', SkillRegistry],
       ['workspace-dependencies', workspaceDependencies], ['skill-office', officeSkills],
     ])
     ctx.loader.internal = {
@@ -52,7 +53,7 @@ it('loads this runtime’s Office skills as the runtime patch configures them an
     } as unknown as NonNullable<typeof ctx.loader.internal>
     const config = join(root, 'cordis.yml')
     await writeFile(config, [
-      '- name: agents', '- name: sessionProjections', '- name: systemPrompt', '- name: tools', '- name: skills', '- name: workspace-dependencies',
+      '- name: agents', '- name: sessionProjections', '- name: systemPrompt', '- name: tools', '- name: tool-registry-native', '- name: skills', '- name: workspace-dependencies',
       '  config:', `    source: ${JSON.stringify(source)}`,
       `    root: ${JSON.stringify(join(root, 'installed'))}`,
       '- name: skill-office', '  config:', '    pythonEnvironment: workspace-dependencies', '',
@@ -76,12 +77,12 @@ it('loads this runtime’s Office skills as the runtime patch configures them an
       expect(content).toContain(JSON.stringify(join(nodeDirectory, nodeName)).slice(1, -1))
       expect(content).toContain(JSON.stringify(join(dirname(require.resolve('@deepseek-ai/libreoffice-kit/package.json')), 'lib', 'cli.js')).slice(1, -1))
     }
-    expect(ctx.tools.schemas().map(tool => tool.name)).toEqual(['load_workspace_dependencies'])
+    expect(ctx.tools.getAll().map(tool => tool.name)).toEqual(['load_workspace_dependencies'])
     const entries = [...ctx.loader.entries()].filter(entry => ['skill-office', 'workspace-dependencies'].includes(String(entry.options.name)))
     expect(entries).toHaveLength(2)
     for (const entry of entries) await entry.fiber?.dispose()
     expect(await ctx.skills.list()).toEqual([])
-    expect(ctx.tools.schemas()).toEqual([])
+    expect(ctx.tools.getAll()).toEqual([])
   } finally {
     try { await ctx.fiber.dispose() }
     finally {

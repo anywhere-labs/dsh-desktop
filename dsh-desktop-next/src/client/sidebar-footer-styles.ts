@@ -54,14 +54,14 @@ html[data-dsh-sidebar-footer-compat="off"] body [data-slot="sidebar.footer.actio
   grid-template-columns: minmax(0, 1fr) !important;
   justify-items: center;
 }
-body [data-slot="sidebar.footer.action"] > * {
+body [data-slot="sidebar.footer.action"] > [data-slot-item] > * {
   grid-column: 1 / -1;
   justify-self: stretch;
   flex: 0 0 100%;
   min-width: 0;
   max-width: 100%;
 }
-body [data-slot="sidebar.footer.action"] > [data-dsh-footer-item="compact"] {
+body [data-slot="sidebar.footer.action"] > [data-slot-item] > [data-dsh-footer-item="compact"] {
   grid-column: span 1;
   justify-self: center;
   flex: 0 0 auto;
@@ -70,8 +70,8 @@ body [data-slot="sidebar.footer.action"] > [data-dsh-footer-item="compact"] {
   padding-inline: 0 !important;
   order: 1;
 }
-body [class*="collapsed"] [data-slot="sidebar.footer.action"] > *,
-html[data-dsh-sidebar-footer-compat="off"] body [data-slot="sidebar.footer.action"] > [data-dsh-footer-item="compact"] {
+body [class*="collapsed"] [data-slot="sidebar.footer.action"] > [data-slot-item] > *,
+html[data-dsh-sidebar-footer-compat="off"] body [data-slot="sidebar.footer.action"] > [data-slot-item] > [data-dsh-footer-item="compact"] {
   grid-column: 1 / -1;
   justify-self: center;
 }
@@ -183,14 +183,25 @@ function setAttrIfChanged(el: Element, name: string, value: string): void {
 }
 
 /**
- * Measure and balance direct children of a `sidebar.footer.action` slot element.
+ * The elements the footer lays out. dsh 0.2.3 renders each list entry inside a `display: contents`
+ * `[data-slot-item]` root, so the entry's own elements are the grid items.
+ * @param slot - the `sidebar.footer.action` outlet.
+ * @returns the elements of every entry, in order.
+ */
+function footerItems(slot: HTMLElement): Element[] {
+  const children = slot.children ? Array.from(slot.children) : []
+  return children.flatMap(child => child.hasAttribute?.('data-slot-item') && child.children ? Array.from(child.children) : [child])
+}
+
+/**
+ * Measure and balance the entries of a `sidebar.footer.action` slot element.
  *
  * Uses strict write -> read -> write batching so setting attributes never
  * interleaves with `getBoundingClientRect()` / `scrollWidth` reads (avoiding
  * synchronous layout thrashing).
  */
 export function balanceSidebarFooterSlot(slot: HTMLElement, knownSlotWidth?: number): void {
-  const children = slot.children ? Array.from(slot.children) : []
+  const children = footerItems(slot)
   if (children.length === 0) return
 
   // Pass 1 (Write): classify by text content and apply initial item attributes.

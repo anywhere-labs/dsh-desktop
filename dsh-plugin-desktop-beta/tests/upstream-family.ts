@@ -4,7 +4,7 @@
  * Beta tracks a newer upstream prerelease than Next.
  */
 import type { Context } from '@deepseek-ai/cordis'
-import * as NativeToolExecutor from '@deepseek-ai/dsh-tool-executor-native'
+import * as NativeToolRegistry from '@deepseek-ai/dsh-tool-registry-native'
 
 export { defineContentToolFixture, executeToolFixture } from '@deepseek-ai/dsh-tool-testkit'
 
@@ -13,8 +13,8 @@ export { defineContentToolFixture, executeToolFixture } from '@deepseek-ai/dsh-t
  * @param ctx - test root that already provides the tool runtime.
  */
 export async function installToolExecution(ctx: Context): Promise<void> {
-  // dsh 0.2.2 dispatches every call through the selected executor plugin.
-  await ctx.plugin(NativeToolExecutor)
+  // dsh 0.2.3 dispatches every call through the root tool registry the scope selects.
+  await ctx.plugin(NativeToolRegistry)
 }
 
 /** Skills `@deepseek-ai/dsh-skill-office` registers: dsh 0.2.3 folds the format guidance into the one `office` skill. */

@@ -43,8 +43,10 @@ it.runIf(OFFICIAL_CONNECTORS !== undefined)('offers the official connectors on d
   const official: typeof import('@deepseek-ai/dsh-official-bundles') = await import('@deepseek-ai/dsh-official-bundles')
   const connectors = OFFICIAL_CONNECTORS!
   const catalog = official.OFFICIAL_ON_DEMAND_CATALOG
+  // Desktop lists exactly the release's connectors, in its own order.
+  expect([...connectors].sort()).toEqual([...official.CONNECTOR_BUNDLES].sort())
   // The connectors follow the official entries, and an update removes them from a Profile as it removes those.
-  expect(official.ON_DEMAND_BUNDLES.slice(-connectors.length)).toEqual(connectors)
+  expect(official.ON_DEMAND_BUNDLES.slice(-connectors.length)).toEqual(official.CONNECTOR_BUNDLES)
   expect(catalog.map(entry => entry.packageName)).toEqual(official.ON_DEMAND_BUNDLES)
   for (const entry of catalog.slice(-connectors.length)) {
     // The manager installs each one at the running DSH version on any platform; Desktop ships none of them.

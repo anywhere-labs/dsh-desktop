@@ -30,8 +30,8 @@ assert.ok(uploadClient.includes('globalThis.__DSH_FILE_UPLOAD__') && uploadClien
 // Market client bundles resolve primitives from the official Web at runtime. A
 // removed export can blank the entire settings section without breaking build.
 const marketClient = readFileSync(require.resolve('dshmarket/client'), 'utf8')
-const primitivesSource = readFileSync(require.resolve('@deepseek-ai/dsh-client-ui-primitives'), 'utf8')
-const exported = new Set(primitivesSource.match(/export \{([^}]+)\};/s)?.[1]?.split(',').map(name => name.trim()) ?? [])
+const primitivesSource = readFileSync(require.resolve('@deepseek-ai/dsh-client-ui-primitives/client'), 'utf8')
+const exported = new Set([...primitivesSource.matchAll(/\bexports\.(\w+)=/g)].map(match => match[1]))
 assert.ok(exported.size > 0, 'Cannot inspect official UI primitive exports')
 const directReferences = [...marketClient.matchAll(/_deepseek_ai_dsh_client_ui_primitives\.(\w+)/g)].map(match => match[1])
 const iconAliases = [...marketClient.matchAll(/pickIcon\("(\w+)", "(\w+)"\)/g)]

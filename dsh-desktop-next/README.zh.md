@@ -2,7 +2,7 @@
 
 [English](README.md) | 中文
 
-基于 DeepSeek Harness **0.2.3-alpha.2** 的独立实验包。主窗口直接加载官方发布的 `@deepseek-ai/dsh-web-frontend`，复用官方 Web 应用、插件管理器和基本桌面样式；Next 添加系统托盘、桌面设置和工具、Profile、恢复、Agents Anywhere 手机远控、社区市场和 dshmarket。
+基于 DeepSeek Harness **0.2.3-alpha.3** 的独立实验包。主窗口直接加载官方发布的 `@deepseek-ai/dsh-web-frontend`，复用官方 Web 应用、插件管理器和基本桌面样式；Next 添加系统托盘、桌面设置和工具、Profile、恢复、Agents Anywhere 手机远控、社区市场和 dshmarket。
 
 ## 开发与验证
 
@@ -76,7 +76,7 @@ Linux 图标集按 hicolor 主题的尺寸，从 16 到 512 像素每档一张 P
 
 **自动化任务**位于官方“插件”分组，沿用上游插图、实验性标记、原生启用开关和组件详情。它是可选插件，默认关闭。Next 保留现有的 Schedule 选择及其旧版 Profile 迁移，不另设独立的“定时任务”卡片。
 
-**Beta 插件。** **插件**页在 Computer Use（Next）下方有一个「Beta 插件」分组，样式与官方「实验性插件」分组相同。点「更多」进入的页面就是官方实验性插件页，另加一句说明：这些插件由官方提供，可按需下载、配置和开启，目前可能还不完善。分组列出上游随包提供或在 npm 发布、却没有列出的插件：OAR 子智能体，以及 Linear、Notion、腾讯文档、飞书、企业微信、腾讯会议和钉钉连接器。OAR 子智能体随 Next 安装提供，默认关闭。连接器显示为「未安装」，打开开关即安装与当前 DSH 版本一致的版本，与官方 Codex、Claude Code 子智能体相同。在当前 Profile 中开启的成员也会显示在主列表的这个分组下。官方发布版只把这些连接器发到 npm，没有为它们建目录条目，因此 `patches/dsh-official-bundles@<version>.patch` 在安装时把它们连同各自的标题、描述和图标加入官方按需安装目录。这个分组通过 `plugins.group` 插槽注册，该插槽由 `patches/dsh-client-ui-plugin-manager@<version>.patch` 加入；两个补丁都由 `scripts/upstream-family/client-seams.mjs` 生成。
+**Beta 插件。** **插件**页在 Computer Use（Next）下方有一个「Beta 插件」分组，样式与官方「实验性插件」分组相同。点「更多」进入的页面就是官方实验性插件页，另加一句说明：这些插件由官方提供，可按需下载、配置和开启，目前可能还不完善。分组包括 OAR 子智能体，以及 Linear、Notion、腾讯文档、飞书、企业微信、腾讯会议和钉钉连接器。OAR 子智能体随 Next 安装提供，默认关闭。连接器显示为「未安装」，打开开关即安装与当前 DSH 版本一致的版本，与官方 Codex、Claude Code 子智能体相同。在当前 Profile 中开启的成员也会显示在主列表的这个分组下。上游「连接器」页也列出了这些连接器。`patches/dsh-official-bundles@<version>.patch` 在按需安装目录中复用官方条目，两处使用相同的标题、描述和图标。这个分组通过 `plugins.group` 插槽注册，该插槽由 `patches/dsh-client-ui-plugin-manager@<version>.patch` 加入；两个补丁都由 `scripts/upstream-family/client-seams.mjs` 生成。
 
 **OAR 子智能体。** **插件**页在「Beta 插件」中首先列出 OAR 子智能体。它的开关默认关闭，打开后启用官方 `@deepseek-ai/dsh-experimental-subagent-oar` 提供方。Next 将它作为可选组合包随安装提供，组合方式与提供方 README 的示例一致，只有 Claude Code 的权限模式不同：Codex 以 `-c sandbox_mode="workspace-write"` 启动，Claude Code 以 `--permission-mode acceptEdits --permission-prompts none` 启动，两者都能修改任务目录里的文件。其他需要确认的操作（例如大多数 shell 命令），Claude Code 一律拒绝，除非它自己的设置已预先放行（`permissions.allow`）；示例中的 `dontAsk` 会让它只能读。模型通过 `subagent_oar` 工具把一个独立文本任务交给其中之一。每个任务都使用本机已安装的 Codex 或 Claude Code 命令行，以及该命令行自己的登录和设置，因此请先安装并登录。这些进程在 DSH 的命令沙箱之外运行，它们自身的审批请求也不会转到 DSH 界面。点卡片标题会打开官方插件页，列出该组合包的三行。在这个页面上，每个提供方行的「配置」入口会打开它的启动选项：Claude Code 可选只读、可改文件（默认）、自动审核或完全放行；Codex 可选只读、可写工作区（默认）或不限制。保存后，官方配置编辑器把选择记录到当前 Profile 的补丁里并重启这一行，之后委派的任务按新设置启动；重新选回默认会删除这条覆盖。这一行必须在运行才能修改。该版本以普通包发布这个提供方；`patches/dsh-experimental-subagent-oar@<version>.patch` 在安装时为已安装的包加上组合包声明。
 

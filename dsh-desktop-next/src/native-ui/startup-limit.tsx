@@ -1,4 +1,5 @@
 /** The recovery assistant's quick-recovery card for the original environment's Host startup limit (#1569). */
+import type { JSX } from 'react'
 import { Timer } from 'lucide-react'
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '../../../dsh-plugin-desktop/src/native-ui/components/ui/card.tsx'
 import { RecoveryActionLink } from '../../../dsh-plugin-desktop/src/native-ui/shared/RecoveryWindowPrimitives.tsx'

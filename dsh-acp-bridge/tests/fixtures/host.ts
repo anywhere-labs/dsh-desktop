@@ -35,7 +35,7 @@ import SubagentRuntime from '@deepseek-ai/dsh-subagent'
 import * as SubagentSpawn from '@deepseek-ai/dsh-subagent-spawn-in-process'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
 import * as AskUserTool from '@deepseek-ai/dsh-tool-ask-user'
-import * as NativeToolExecutor from '@deepseek-ai/dsh-tool-executor-native'
+import * as NativeToolRegistry from '@deepseek-ai/dsh-tool-registry-native'
 import * as SubagentTool from '@deepseek-ai/dsh-tool-subagent'
 import * as TodoTool from '@deepseek-ai/dsh-tool-todo'
 import ToolRuntime, { defineTool } from '@deepseek-ai/dsh-tools'
@@ -339,7 +339,7 @@ export async function startHost(options: HostOptions = {}): Promise<Host> {
     await ctx.plugin(SessionProjection).await()
     await ctx.plugin(SystemPrompt).await()
     await ctx.plugin(ToolRuntime).await()
-    await ctx.plugin(NativeToolExecutor).await()
+    await ctx.plugin(NativeToolRegistry).await()
     await ctx.plugin(TodoTool, { allowParallelInProgress: false }).await()
     await ctx.plugin(AgentRegistry).await()
     await ctx.plugin(AgentLoop, { agents: [] }).await()
