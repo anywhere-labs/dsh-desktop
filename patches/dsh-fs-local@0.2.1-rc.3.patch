@@ -1,5 +1,5 @@
 diff --git a/lib/index.js b/lib/index.js
-index b77bf6c..7250690 100644
+index b77bf6c..62555c8 100644
 --- a/lib/index.js
 +++ b/lib/index.js
 @@ -146,12 +146,24 @@ function versionOf(info) {
@@ -27,7 +27,16 @@ index b77bf6c..7250690 100644
  	const absoluteCwd = isAbsolute(cwd) ? cwd : `${process.cwd()}${sep}${cwd}`;
  	const raw = isAbsolute(path) ? path : `${absoluteCwd}${sep}${path}`;
  	const physicalSpelling = /(?:^|[\\/])\.\.(?:[\\/]|$)/u.test(raw) ? raw : resolve(cwd, path);
-@@ -790,6 +802,7 @@ var LocalFileSystem = class extends FileSystem {
+@@ -732,6 +744,8 @@ var LocalFileSystem = class extends FileSystem {
+ 		const watcher = watch(root, {
+ 			ignoreInitial: true,
+ 			depth: 0,
++			// libuv can abort when rearming a native watch after a macOS volume unmounts.
++			usePolling: process.platform === "darwin" && path.startsWith("/Volumes/"),
+ 			ignored: (entry) => !directory && resolve(entry) !== root && resolve(entry) !== path
+ 		});
+ 		watcher.on("all", (_event, entry) => {
+@@ -790,6 +804,7 @@ var LocalFileSystem = class extends FileSystem {
  		return String(target.targetKey);
  	}
  	processPathFromHostPath(hostPath) {

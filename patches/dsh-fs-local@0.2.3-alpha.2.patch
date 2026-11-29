@@ -1,5 +1,5 @@
 diff --git a/lib/index.js b/lib/index.js
-index 6c40762..388faf9 100644
+index 6c40762..8e55e94 100644
 --- a/lib/index.js
 +++ b/lib/index.js
 @@ -160,12 +160,24 @@ function expandHomePrefix(path) {
@@ -27,7 +27,16 @@ index 6c40762..388faf9 100644
  	const absoluteCwd = isAbsolute(cwd) ? cwd : `${process.cwd()}${sep}${cwd}`;
  	const raw = isAbsolute(path) ? path : `${absoluteCwd}${sep}${path}`;
  	const physicalSpelling = /(?:^|[\\/])\.\.(?:[\\/]|$)/u.test(raw) ? raw : resolve(cwd, path);
-@@ -831,6 +843,7 @@ var LocalFileSystem = class extends FileSystem {
+@@ -763,6 +775,8 @@ var LocalFileSystem = class extends FileSystem {
+ 		const watcher = watch(root, {
+ 			ignoreInitial: true,
+ 			depth: 0,
++			// libuv can abort when rearming a native watch after a macOS volume unmounts.
++			usePolling: process.platform === "darwin" && path.startsWith("/Volumes/"),
+ 			ignored: (entry) => !directory && resolve(entry) !== root && resolve(entry) !== path
+ 		});
+ 		watcher.on("all", (_event, entry) => {
+@@ -831,6 +845,7 @@ var LocalFileSystem = class extends FileSystem {
  		return String(target.targetKey);
  	}
  	processPathFromHostPath(hostPath) {
