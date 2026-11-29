@@ -30,7 +30,7 @@ export function rpcEndpoint(url: string | undefined): string | undefined {
 }
 
 /** Maximum number of sequential ports tried after a bind collision or a Windows-reserved port. */
-const DESKTOP_WEB_PORT_RETRY_LIMIT = 32
+export const DESKTOP_WEB_PORT_RETRY_LIMIT = 32
 
 /**
  * Bind failures that mean "this port is unavailable", not "binding is broken".
