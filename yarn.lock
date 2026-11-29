@@ -5964,7 +5964,7 @@ __metadata:
 
 "@deepseek-ai/dsh-fs-local@patch:@deepseek-ai/dsh-fs-local@file%3Avendor/dsh-runtime/0.2.1-rc.3/deepseek-ai-dsh-fs-local-0.2.1-rc.3.tgz#./patches/dsh-fs-local@0.2.1-rc.3.patch::locator=deepseek-harness-desktop%40workspace%3A.":
   version: 0.2.1-rc.3
-  resolution: "@deepseek-ai/dsh-fs-local@patch:@deepseek-ai/dsh-fs-local@file%3Avendor/dsh-runtime/0.2.1-rc.3/deepseek-ai-dsh-fs-local-0.2.1-rc.3.tgz%23vendor/dsh-runtime/0.2.1-rc.3/deepseek-ai-dsh-fs-local-0.2.1-rc.3.tgz%3A%3Ahash=45fddf&locator=deepseek-harness-desktop%2540workspace%253A.#./patches/dsh-fs-local@0.2.1-rc.3.patch::version=0.2.1-rc.3&hash=ec5a05&locator=deepseek-harness-desktop%40workspace%3A."
+  resolution: "@deepseek-ai/dsh-fs-local@patch:@deepseek-ai/dsh-fs-local@file%3Avendor/dsh-runtime/0.2.1-rc.3/deepseek-ai-dsh-fs-local-0.2.1-rc.3.tgz%23vendor/dsh-runtime/0.2.1-rc.3/deepseek-ai-dsh-fs-local-0.2.1-rc.3.tgz%3A%3Ahash=45fddf&locator=deepseek-harness-desktop%2540workspace%253A.#./patches/dsh-fs-local@0.2.1-rc.3.patch::version=0.2.1-rc.3&hash=adb606&locator=deepseek-harness-desktop%40workspace%3A."
   dependencies:
     "@deepseek-ai/schemastery": "npm:~3.18.5"
     chokidar: "npm:5.0.0"
@@ -5972,13 +5972,13 @@ __metadata:
   peerDependencies:
     "@deepseek-ai/cordis": ~4.0.5
     "@deepseek-ai/dsh-fs": 0.2.1-rc.3
-  checksum: 10c0/780930519cbac514c7f9b04b0a57774d4747e4c7cf3e7c436d5b25929f3633c105aaf8d91227dcb9d59810358c652220b9454a4d13056c4f4978065432186422
+  checksum: 10c0/83ed31f7305dffe2f8f377e8b1be99c266a60b1df4cde153e13c7d7ffefd50ef6d8ac64cecacf3400b75705ba7efde5a2be153fecd2c09c96a8375f629203c2f
   languageName: node
   linkType: hard
 
 "@deepseek-ai/dsh-fs-local@patch:@deepseek-ai/dsh-fs-local@file%3Avendor/dsh-runtime/0.2.3-alpha.2/deepseek-ai-dsh-fs-local-0.2.3-alpha.2.tgz#./patches/dsh-fs-local@0.2.3-alpha.2.patch::locator=deepseek-harness-desktop%40workspace%3A.":
   version: 0.2.3-alpha.2
-  resolution: "@deepseek-ai/dsh-fs-local@patch:@deepseek-ai/dsh-fs-local@file%3Avendor/dsh-runtime/0.2.3-alpha.2/deepseek-ai-dsh-fs-local-0.2.3-alpha.2.tgz%23vendor/dsh-runtime/0.2.3-alpha.2/deepseek-ai-dsh-fs-local-0.2.3-alpha.2.tgz%3A%3Ahash=0e7a31&locator=deepseek-harness-desktop%2540workspace%253A.#./patches/dsh-fs-local@0.2.3-alpha.2.patch::version=0.2.3-alpha.2&hash=611c9e&locator=deepseek-harness-desktop%40workspace%3A."
+  resolution: "@deepseek-ai/dsh-fs-local@patch:@deepseek-ai/dsh-fs-local@file%3Avendor/dsh-runtime/0.2.3-alpha.2/deepseek-ai-dsh-fs-local-0.2.3-alpha.2.tgz%23vendor/dsh-runtime/0.2.3-alpha.2/deepseek-ai-dsh-fs-local-0.2.3-alpha.2.tgz%3A%3Ahash=0e7a31&locator=deepseek-harness-desktop%2540workspace%253A.#./patches/dsh-fs-local@0.2.3-alpha.2.patch::version=0.2.3-alpha.2&hash=d860e9&locator=deepseek-harness-desktop%40workspace%3A."
   dependencies:
     "@deepseek-ai/dsh-brand": "npm:0.2.3-alpha.2"
     "@deepseek-ai/dsh-fs-patch": "npm:0.2.3-alpha.2"
@@ -5988,7 +5988,7 @@ __metadata:
   peerDependencies:
     "@deepseek-ai/cordis": ~4.2.0-alpha.1
     "@deepseek-ai/dsh-fs": 0.2.3-alpha.2
-  checksum: 10c0/0029bd3aacc68d9dc1d89ec57db738f146655efc7edda7ef8f91cd8cb17e57ce09e33585f1df0e42885a834cfd55dd9c6296d098781ae18d6db7d944fd636613
+  checksum: 10c0/87559baf6fde87adcb155e0e50f77edf2c25600a2c693c1f665a392b2a5594f6a3c785e952c8373145bfbd626c1babfcda9be2297f77659c30ff4029a9486384
   languageName: node
   linkType: hard
 
@@ -9431,6 +9431,38 @@ __metadata:
     "@deepseek-ai/dsh-home-paths": 0.2.3-alpha.2
     "@deepseek-ai/dsh-skill": 0.2.3-alpha.2
   checksum: 10c0/b88ecfdff7f9f3e7fbf47e591e75ca07df7386877dd79865a1f6e4b9a2c5224bdf09735525bd65ba683e88f168b08c8d1bf06922fd8721b6588c96828499b870
+  languageName: node
+  linkType: hard
+
+"@deepseek-ai/dsh-skill-filesystem@patch:@deepseek-ai/dsh-skill-filesystem@file%3Avendor/dsh-runtime/0.2.1-rc.3/deepseek-ai-dsh-skill-filesystem-0.2.1-rc.3.tgz#./patches/dsh-skill-filesystem@0.2.1-rc.3.patch::locator=deepseek-harness-desktop%40workspace%3A.":
+  version: 0.2.1-rc.3
+  resolution: "@deepseek-ai/dsh-skill-filesystem@patch:@deepseek-ai/dsh-skill-filesystem@file%3Avendor/dsh-runtime/0.2.1-rc.3/deepseek-ai-dsh-skill-filesystem-0.2.1-rc.3.tgz%23vendor/dsh-runtime/0.2.1-rc.3/deepseek-ai-dsh-skill-filesystem-0.2.1-rc.3.tgz%3A%3Ahash=0dd64f&locator=deepseek-harness-desktop%2540workspace%253A.#./patches/dsh-skill-filesystem@0.2.1-rc.3.patch::version=0.2.1-rc.3&hash=e543f4&locator=deepseek-harness-desktop%40workspace%3A."
+  dependencies:
+    "@deepseek-ai/schemastery": "npm:~3.18.5"
+    chokidar: "npm:5.0.0"
+    yaml: "npm:^2.4.2"
+  peerDependencies:
+    "@deepseek-ai/cordis": ~4.0.5
+    "@deepseek-ai/dsh-fs": 0.2.1-rc.3
+    "@deepseek-ai/dsh-home-paths": 0.2.1-rc.3
+    "@deepseek-ai/dsh-skill": 0.2.1-rc.3
+  checksum: 10c0/777b17f907d33e11c35fa933b1d20d66699ba983dfa287be30413054db75deb84c77381dcca26b585409d2a059f7aa9bf81ff67c8387b0e2f915d75f5c3fdcf7
+  languageName: node
+  linkType: hard
+
+"@deepseek-ai/dsh-skill-filesystem@patch:@deepseek-ai/dsh-skill-filesystem@file%3Avendor/dsh-runtime/0.2.3-alpha.2/deepseek-ai-dsh-skill-filesystem-0.2.3-alpha.2.tgz#./patches/dsh-skill-filesystem@0.2.3-alpha.2.patch::locator=deepseek-harness-desktop%40workspace%3A.":
+  version: 0.2.3-alpha.2
+  resolution: "@deepseek-ai/dsh-skill-filesystem@patch:@deepseek-ai/dsh-skill-filesystem@file%3Avendor/dsh-runtime/0.2.3-alpha.2/deepseek-ai-dsh-skill-filesystem-0.2.3-alpha.2.tgz%23vendor/dsh-runtime/0.2.3-alpha.2/deepseek-ai-dsh-skill-filesystem-0.2.3-alpha.2.tgz%3A%3Ahash=2efe5f&locator=deepseek-harness-desktop%2540workspace%253A.#./patches/dsh-skill-filesystem@0.2.3-alpha.2.patch::version=0.2.3-alpha.2&hash=8f006a&locator=deepseek-harness-desktop%40workspace%3A."
+  dependencies:
+    "@deepseek-ai/schemastery": "npm:~3.20.0-alpha.1"
+    chokidar: "npm:5.0.0"
+    yaml: "npm:^2.4.2"
+  peerDependencies:
+    "@deepseek-ai/cordis": ~4.2.0-alpha.1
+    "@deepseek-ai/dsh-fs": 0.2.3-alpha.2
+    "@deepseek-ai/dsh-home-paths": 0.2.3-alpha.2
+    "@deepseek-ai/dsh-skill": 0.2.3-alpha.2
+  checksum: 10c0/34e6aa609ea6b0c780ae4643c5f35a5f7a217c43dbd7eb5000ee8403b9744002a70e2a5a409b3cd988bee65e49d8458348da39e39f341c40b9c6a8d4ded21674
   languageName: node
   linkType: hard
 
