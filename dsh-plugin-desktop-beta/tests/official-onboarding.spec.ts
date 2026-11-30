@@ -46,11 +46,11 @@ it.each([
   const result = view.render(String(step), String(status), String(account), Boolean(visible))
   expect(view.renderSlot).toHaveBeenCalledWith('onboarding.desktop.before', expect.anything(), expect.anything())
   expect(view.useOnboarding).not.toHaveBeenCalled()
-  const fallback = result.fallback.type.name === 'DesktopOnboardingContinuationPage'
-    ? result.fallback.type(result.fallback.props) : result.fallback
-  expect(fallback.type.name).toBe('OnboardingSurface')
-  const page = result.renderSurface('Existing Desktop wizard')
-  expect(page.type(page.props).type.name).toBe('OnboardingSurface')
+  for (const continuation of [result.fallback, result.renderSurface('Existing Desktop wizard')]) {
+    const portal = continuation.type(continuation.props)
+    expect(portal.type).toBe('portal')
+    expect(portal.props.children.type.name).toBe('OnboardingSurface')
+  }
 })
 
 it.each([
