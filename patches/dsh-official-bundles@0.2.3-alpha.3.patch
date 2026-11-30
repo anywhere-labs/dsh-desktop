@@ -1,8 +1,8 @@
 diff --git a/lib/index.js b/lib/index.js
-index fab7f85..23cab8d 100644
+index fab7f85..017e9d8 100644
 --- a/lib/index.js
 +++ b/lib/index.js
-@@ -222,6 +222,22 @@ const OFFICIAL_ON_DEMAND_CATALOG = [{
+@@ -222,6 +222,47 @@ const OFFICIAL_ON_DEMAND_CATALOG = [{
  	}
  }];
  /** Official connector entries in `CONNECTOR_BUNDLES` order, independent of installed packages and registry availability. */
@@ -19,9 +19,34 @@ index fab7f85..23cab8d 100644
 +				"en": "Send tasks and receive agent replies in configured group and direct chats."
 +			}
 +		}
++	},
++	{
++		"packageName": "@deepseek-ai/dsh-client-ui-sidechat",
++		"meta": {
++			"title": {
++				"de": "Seitengespräche",
++				"en": "Side conversations",
++				"es": "Conversaciones laterales",
++				"fr": "Conversations latérales",
++				"ja": "サイド会話",
++				"pt": "Conversas laterais",
++				"ru": "Боковые разговоры",
++				"zh": "侧栏对话"
++			},
++			"description": {
++				"de": "Verzweige das Gespräch an seinem aktuellen Punkt und setze es in der rechten Seitenleiste fort.",
++				"en": "Branch the conversation at its current point and continue it in the right sidebar.",
++				"es": "Crea una rama de la conversación desde su punto actual y continúa en la barra lateral derecha.",
++				"fr": "Créez une branche de la conversation à partir de son point actuel et poursuivez-la dans la barre latérale droite.",
++				"ja": "会話を現在の位置から分岐し、右サイドバーで続けます。",
++				"pt": "Crie uma ramificação da conversa a partir do ponto atual e continue na barra lateral direita.",
++				"ru": "Создайте ветку разговора от его текущей точки и продолжите её в правой боковой панели.",
++				"zh": "从当前对话位置创建分支对话，并在右侧栏中继续。"
++			}
++		}
 +	}
 +]);
-+ON_DEMAND_BUNDLES.push(...["@deepseek-ai/dsh-im-bundle"]);
++ON_DEMAND_BUNDLES.push(...["@deepseek-ai/dsh-im-bundle","@deepseek-ai/dsh-client-ui-sidechat"]);
  const OFFICIAL_CONNECTOR_CATALOG = [
  	{
  		packageName: "@deepseek-ai/dsh-feishu",

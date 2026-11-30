@@ -4,6 +4,7 @@ import type { Context } from '@deepseek-ai/cordis'
 const hooks = vi.hoisted(() => ({ states: [] as unknown[], cursor: 0 }))
 vi.mock('react', async importOriginal => ({
   ...await importOriginal<typeof import('react')>(),
+  useCallback: <T,>(fn: T) => fn,
   useEffect: () => {},
   useId: () => 'im-test',
   useRef: (current: unknown) => ({ current }),
@@ -16,7 +17,7 @@ vi.mock('react', async importOriginal => ({
   },
 }))
 vi.mock('@deepseek-ai/dsh-client-ui-primitives', () => ({
-  SegmentedControl: 'tabs', Button: 'button', PluginArtworkDefault: 'svg', Switch: 'input', StateDot: 'span',
+  SegmentedControl: 'tabs', SegmentedTabs: 'tabs', Button: 'button', PluginArtworkDefault: 'svg', Switch: 'input', StateDot: 'span',
   Toast: 'aside', Modal: 'dialog', IconSettingsOutlineRegular: 'svg', IconWarningOutlineRegular: 'svg', Tag: 'span',
 }))
 import { BETA_PLUGIN_BUNDLES, BETA_PLUGINS_GROUP, registerPluginControls } from '../src/client/plugin-controls.tsx'
@@ -67,8 +68,8 @@ function overview(packages: { name: string; enabled: boolean }[]) {
   return { configs, hidden, groups, locale, tree: () => { hooks.cursor = 0; return View!(props) } }
 }
 
-it('lists OAR subagents followed by on-demand IM in Beta plugins', () => {
-  expect(BETA_PLUGIN_BUNDLES).toEqual([OFFICIAL_OAR_SUBAGENTS.bundle, '@deepseek-ai/dsh-im-bundle'])
+it('lists OAR subagents followed by on-demand IM and sidechat in Beta plugins', () => {
+  expect(BETA_PLUGIN_BUNDLES).toEqual([OFFICIAL_OAR_SUBAGENTS.bundle, '@deepseek-ai/dsh-im-bundle', '@deepseek-ai/dsh-client-ui-sidechat'])
   const page = overview(BASE_BUNDLES.map(name => ({ name, enabled: false })))
   expect(page.hidden).toEqual(BASE_BUNDLES)
   expect(page.groups).toHaveLength(1)
@@ -100,6 +101,6 @@ it('opens Feishu/Lark, QQ and routing forms from the official IM bundle detail s
   const config = page.configs.get('@deepseek-ai/dsh-im-bundle')!
   const sections = named(config({ t: () => 'zh', view: 'page' }), 'ImSection')
   expect(sections.map(section => [section.props.row, section.props.title])).toEqual([
-    ['im-feishu', '飞书 / Lark 机器人'], ['im-qq', 'QQ 机器人'], ['im', '接收规则与会话'], ['im-session-commands', '会话命令'],
+    ['im', '会话与规则'], ['im-feishu', '飞书 / Lark 机器人'], ['im-qq', 'QQ 机器人'], ['im-session-commands', '会话命令'],
   ])
 })

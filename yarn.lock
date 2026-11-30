@@ -7422,12 +7422,12 @@ __metadata:
 
 "@deepseek-ai/dsh-official-bundles@patch:@deepseek-ai/dsh-official-bundles@file%3Avendor/dsh-runtime/0.2.3-alpha.3/deepseek-ai-dsh-official-bundles-0.2.3-alpha.3.tgz#./patches/dsh-official-bundles@0.2.3-alpha.3.patch::locator=deepseek-harness-desktop%40workspace%3A.":
   version: 0.2.3-alpha.3
-  resolution: "@deepseek-ai/dsh-official-bundles@patch:@deepseek-ai/dsh-official-bundles@file%3Avendor/dsh-runtime/0.2.3-alpha.3/deepseek-ai-dsh-official-bundles-0.2.3-alpha.3.tgz%23vendor/dsh-runtime/0.2.3-alpha.3/deepseek-ai-dsh-official-bundles-0.2.3-alpha.3.tgz%3A%3Ahash=464dd6&locator=deepseek-harness-desktop%2540workspace%253A.#./patches/dsh-official-bundles@0.2.3-alpha.3.patch::version=0.2.3-alpha.3&hash=67ea29&locator=deepseek-harness-desktop%40workspace%3A."
+  resolution: "@deepseek-ai/dsh-official-bundles@patch:@deepseek-ai/dsh-official-bundles@file%3Avendor/dsh-runtime/0.2.3-alpha.3/deepseek-ai-dsh-official-bundles-0.2.3-alpha.3.tgz%23vendor/dsh-runtime/0.2.3-alpha.3/deepseek-ai-dsh-official-bundles-0.2.3-alpha.3.tgz%3A%3Ahash=464dd6&locator=deepseek-harness-desktop%2540workspace%253A.#./patches/dsh-official-bundles@0.2.3-alpha.3.patch::version=0.2.3-alpha.3&hash=513802&locator=deepseek-harness-desktop%40workspace%3A."
   dependencies:
     "@deepseek-ai/dsh-package-manifest": "npm:0.2.3-alpha.3"
   peerDependencies:
     "@deepseek-ai/cordis": ~4.2.0-alpha.2
-  checksum: 10c0/90972dcbe1b861064cfa1595cbbe60f966a947cbc7d43f07ebb5dab86aaeb8629e7a411e5a3fbc20e952354c81f188dcaa87e4ece8ae0cc65dc6c430a31ce4ea
+  checksum: 10c0/08a391b7059bcc13a95b55183851d5ece999a1d63b36a4d8babe113e6cccef436cf8db7b6428fb3936fb27bf183d669af071efc292b48b17f3b70aa8f59caed9
   languageName: node
   linkType: hard
 

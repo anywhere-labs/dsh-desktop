@@ -87,15 +87,15 @@ Beta 2.0.24-beta.3 和 Next 2.0.25-next 使用上游提交 `841f76d3c51966375ebe
 | 20 | SQLite 会话事件查询、调用统计、闲置归档 | 直接采用官方可选存储能力，随该存储启用。 |
 | 21 | 源码启动时生成堆快照及致命错误报告 | 适用于上游源码启动入口。桌面自己的崩溃报告继续走 Crashpad。 |
 | 22 | 官方桌面应用调整默认更新渠道 | **沿用桌面发布配置**。本产品通过自己的 Stable、Beta、Next 通道更新。 |
-| 23 | 实验性侧栏对话 `/side` | **按需安装**。上游提供 CLI 安装入口，桌面默认组合未加入此插件。 |
+| 23 | 实验性侧栏对话 `/side` | **按需安装**。「Beta 插件」可安装与 DSH 版本一致的 `@deepseek-ai/dsh-client-ui-sidechat`，安装后可启停，在对话中用 `/side` 分支并在右侧栏续聊。 |
 
 ## 补丁去留
 
-按 `patches/` 下的上游包名对比，两版都有 **29 个版本专属补丁**。11 个原文沿用，17 个迁移，1 个改作 IM 的按需目录。
+按 `patches/` 下的上游包名对比，两版都有 **29 个版本专属补丁**。11 个原文沿用，17 个迁移，1 个改作 IM 与侧栏对话的按需目录。
 
 | 处置 | 涉及内容 |
 | --- | --- |
-| 替换目录补丁 | 删除 `dsh-official-bundles` 的连接器目录合并逻辑。当前补丁为 IM 提供按需安装条目。七个连接器继续由上游独立目录管理。 |
+| 替换目录补丁 | 删除 `dsh-official-bundles` 的连接器目录合并逻辑。当前补丁为 IM 和侧栏对话提供按需安装条目。七个连接器继续由上游独立目录管理。 |
 | 迁移 17 个补丁 | 核心与 Host 包括 `dsh`、`dsh-app-boot`、`dsh-api-session-controller`、`dsh-plugin-manager`、`dsh-fs-local`。客户端包括 conversation、open-in-app、plugin-manager、schedule、settings-account、sidebar。实验插件包括 cot-translation、inspector、liveshare、ralph-bundle、session-search、subagent-oar。 |
 | 原文沿用 11 个补丁 | Computer Use 的 cua-driver-native、host-directory-picker-browse、host-open-in-app、http-proxy、plugin-detail、pwsh-local、sandbox-local、sandbox-windows-acl、session-reference、storage-json、web-app。仅更新补丁文件名中的版本。 |
 | 删除或替换桌面兼容代码 | LiveShare 专用登录窗口、primitives 运行时注入样式、Linux Office 的 WASM 回退。三者都位于桌面仓库源码，单独于安装补丁计数。 |
