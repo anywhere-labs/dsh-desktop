@@ -217,13 +217,34 @@ declare module '@deepseek-ai/dsh-client-ui-slots' {
 }`)
 })
 
-// IM installs into the Profile. Office uses the upstream optional bundle and experimental group.
+// Read localized package metadata from a vendored official package tarball.
+function readVendoredMeta(packageName) {
+  const short = packageName.replace(/^@deepseek-ai\//u, '')
+  const temp = mkdtempSync(join(tmpdir(), 'dsh-meta-'))
+  try {
+    execFileSync('tar', ['-xzf', join(root, `vendor/dsh-runtime/${version}/deepseek-ai-${short}-${version}.tgz`), '-C', temp])
+    const localeDir = join(temp, 'package', 'locale')
+    const title = {}
+    const description = {}
+    for (const file of readdirSync(localeDir).filter(name => name.endsWith('.json')).sort()) {
+      const lang = file.slice(0, -'.json'.length)
+      const { meta } = JSON.parse(readFileSync(join(localeDir, file), 'utf8'))
+      if (typeof meta?.title === 'string') title[lang] = meta.title
+      if (typeof meta?.description === 'string') description[lang] = meta.description
+    }
+    assert.ok(title.zh && title.en && description.zh && description.en, `${packageName}: expected zh/en locale metadata`)
+    return { title, description }
+  } finally { rmSync(temp, { recursive: true, force: true }) }
+}
+
+// IM and sidechat install into the Profile. Office uses the upstream optional bundle and experimental group.
 patchPackage('dsh-official-bundles', ({ once }) => {
   const entries = [
     { packageName: BETA_ON_DEMAND.im, meta: {
       title: { zh: 'IM 即时通讯', en: 'Instant messaging' },
       description: { zh: '在已配置的群聊和私聊中向智能体发送任务并接收回复。', en: 'Send tasks and receive agent replies in configured group and direct chats.' },
     } },
+    { packageName: BETA_ON_DEMAND.sidechat, meta: readVendoredMeta(BETA_ON_DEMAND.sidechat) },
   ]
   const anchor = 'const OFFICIAL_CONNECTOR_CATALOG ='
   once(anchor, `OFFICIAL_ON_DEMAND_CATALOG.push(...${JSON.stringify(entries, null, '\t')});\nON_DEMAND_BUNDLES.push(...${JSON.stringify(Object.values(BETA_ON_DEMAND))});\n${anchor}`)

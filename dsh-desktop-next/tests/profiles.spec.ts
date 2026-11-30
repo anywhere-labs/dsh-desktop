@@ -18,7 +18,7 @@ afterEach(() => { for (const root of roots.splice(0)) rmSync(root, { recursive: 
 it.each(['../outside', 'a/b', 'a\\b', 'node_modules', 'CON', '', 'a'.repeat(65)])('rejects invalid profile name %s', name => {
   expect(() => profileName(name)).toThrow()
 })
-it('ships optional Office and resolves on-demand IM from the active Profile', async () => {
+it('ships optional Office and resolves on-demand IM and sidechat from the active Profile', async () => {
   const manager = profiles()
   const profileDir = manager.create('work')
   const runtime = await createRuntimeResolution({ installAnchor: NEXT_PACKAGE, home: manager.home })
@@ -26,13 +26,15 @@ it('ships optional Office and resolves on-demand IM from the active Profile', as
   expect(OPTIONAL_BUNDLES).toContain(office)
   expect(ON_DEMAND_BUNDLES).not.toContain(office)
   expect(runtime.entries.find(entry => entry.name === office)?.scope).toBe('installation')
-  const name = '@deepseek-ai/dsh-im-bundle'
-  expect(runtime.entries.some(entry => entry.name === name)).toBe(false)
-  expect(() => resolveBundleDir('dsh', name, NEXT_PACKAGE, profileDir)).toThrow()
-  const dir = join(profileDir, 'node_modules', name)
-  mkdirSync(dir, { recursive: true })
-  writeFileSync(join(dir, 'package.json'), JSON.stringify({ name }))
-  expect(resolveBundleDir('dsh', name, NEXT_PACKAGE, profileDir)).toBe(dir)
+  for (const name of ['@deepseek-ai/dsh-im-bundle', '@deepseek-ai/dsh-client-ui-sidechat']) {
+    expect(ON_DEMAND_BUNDLES).toContain(name)
+    expect(runtime.entries.some(entry => entry.name === name)).toBe(false)
+    expect(() => resolveBundleDir('dsh', name, NEXT_PACKAGE, profileDir)).toThrow()
+    const dir = join(profileDir, 'node_modules', name)
+    mkdirSync(dir, { recursive: true })
+    writeFileSync(join(dir, 'package.json'), JSON.stringify({ name }))
+    expect(resolveBundleDir('dsh', name, NEXT_PACKAGE, profileDir)).toBe(dir)
+  }
 })
 it('holds IM adapters until both credentials exist, recomputing after edits and respecting explicit switches', () => {
   const manager = profiles()

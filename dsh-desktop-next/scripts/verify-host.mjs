@@ -173,10 +173,12 @@ try {
   const availableBundles = await rpc('listBundles')
   const office = availableBundles.find(row => row.name === '@deepseek-ai/dsh-office-frame-forwarding-bundle')
   assert.ok(office?.official && office.optional && office.availability === 'installation' && !office.enabled && !office.error, JSON.stringify(office))
-  const im = availableBundles.find(row => row.name === '@deepseek-ai/dsh-im-bundle')
-  assert.ok(im?.official && !im.installed && !im.enabled && im.availability === 'missing', JSON.stringify(im))
-  assert.deepEqual(im.installTarget, { spec: `${im.name}@${upstreamVersion}`, version: upstreamVersion })
-  assert.ok(im.meta?.title?.zh && !im.error, JSON.stringify(im))
+  for (const name of ['@deepseek-ai/dsh-im-bundle', '@deepseek-ai/dsh-client-ui-sidechat']) {
+    const bundle = availableBundles.find(row => row.name === name)
+    assert.ok(bundle?.official && !bundle.installed && !bundle.enabled && bundle.availability === 'missing', JSON.stringify(bundle))
+    assert.deepEqual(bundle.installTarget, { spec: `${bundle.name}@${upstreamVersion}`, version: upstreamVersion })
+    assert.ok(bundle.meta?.title?.zh && !bundle.error, JSON.stringify(bundle))
+  }
   const connectorsTab = availableBundles.find(row => row.name === '@deepseek-ai/dsh-client-ui-connectors')
   assert.ok(connectorsTab?.optional && !connectorsTab.error, 'The official Connectors tab must be available')
   for (const name of CONNECTOR_BUNDLES) {

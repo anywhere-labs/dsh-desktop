@@ -6,6 +6,7 @@
 
 export const BETA_ON_DEMAND = {
   im: '@deepseek-ai/dsh-im-bundle',
+  sidechat: '@deepseek-ai/dsh-client-ui-sidechat',
 } as const
 
 /** How the official `@deepseek-ai/dsh-experimental-plugin-market-bundle` presents itself in its locale files. */

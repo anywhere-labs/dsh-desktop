@@ -334,7 +334,8 @@
       "patch": "./cordis.patch.yml"
     },
     "profileOnlyBundles": [
-      "@deepseek-ai/dsh-im-bundle"
+      "@deepseek-ai/dsh-im-bundle",
+      "@deepseek-ai/dsh-client-ui-sidechat"
     ],
     "optionalBundles": [
       "dsh-community-market",
