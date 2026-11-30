@@ -13,6 +13,8 @@ export type DesktopNotification =
   | { outcome: 'turn-completed'; userMessage: string; assistantMessage: string }
   | { outcome: 'turn-failed' }
   | { outcome: 'schedule-completed' | 'schedule-failed' }
+  /** Another process rewrote this data directory's workspace registry, so workspace grouping this Host wrote may be gone. */
+  | { outcome: 'data-conflict' }
 export type NotificationOutcome = DesktopNotification['outcome']
 export type DesktopSettingsPage = 'general' | 'permissions'
 

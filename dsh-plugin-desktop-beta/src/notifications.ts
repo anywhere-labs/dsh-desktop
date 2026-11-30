@@ -36,7 +36,8 @@ function preview(content: readonly ContentBlock[], limit: number): string {
 export function isDesktopNotification(value: unknown): value is DesktopNotification {
   if (!value || typeof value !== 'object') return false
   const candidate = value as Record<string, unknown>
-  if (candidate.outcome === 'turn-failed' || candidate.outcome === 'schedule-completed' || candidate.outcome === 'schedule-failed') return true
+  if (candidate.outcome === 'turn-failed' || candidate.outcome === 'schedule-completed' || candidate.outcome === 'schedule-failed'
+    || candidate.outcome === 'data-conflict') return true
   return candidate.outcome === 'turn-completed'
     && typeof candidate.userMessage === 'string' && candidate.userMessage.length <= TITLE_LIMIT
     && typeof candidate.assistantMessage === 'string' && candidate.assistantMessage.length <= BODY_LIMIT
@@ -44,6 +45,12 @@ export function isDesktopNotification(value: unknown): value is DesktopNotificat
 
 export function notificationCopy(notification: DesktopNotification, language: string): { title: string; body: string } {
   const zh = language.startsWith('zh')
+  if (notification.outcome === 'data-conflict') return {
+    title: zh ? '另一个 DSH 正在使用同一数据目录' : 'Another DSH is using this data directory',
+    body: zh
+      ? '工作区记录被其他进程改写（例如同时运行的网页版 dsh web）。请只保留一个 DSH 运行，否则新建或分支的会话可能落到「未分组」。'
+      : 'Another process (such as a dsh web left running) rewrote the workspace records. Keep only one DSH running, or new and forked sessions may land under Ungrouped.',
+  }
   if (notification.outcome === 'schedule-completed') return {
     title: zh ? '自动化任务完成' : 'Automation task completed',
     body: zh ? '一个自动化任务已完成。' : 'An automation task has finished.',
@@ -62,6 +69,8 @@ export function notificationCopy(notification: DesktopNotification, language: st
 }
 
 export function notificationEnabled(preferences: DesktopPreferences, outcome: NotificationOutcome): boolean {
+  // Losing workspace records is not a turn outcome a person opted out of: it always speaks.
+  if (outcome === 'data-conflict') return true
   const key = { 'turn-completed': 'turnCompleted', 'turn-failed': 'turnFailed', 'schedule-completed': 'scheduleCompleted', 'schedule-failed': 'scheduleFailed' } as const
   return preferences.notifications && preferences[key[outcome]]
 }

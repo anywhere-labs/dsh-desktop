@@ -40,6 +40,12 @@ Yes. DSH Desktop uses the official Harness plugin system. Open DSH Terminal from
 
 No plugins are copied automatically. Each profile has its own bundle and dependency composition. After switching profiles, default plugin commands target the active profile; `--profile <name>` can always select one explicitly.
 
+## Can I run the desktop app and `dsh web` at the same time?
+
+Not on the same data directory (`~/.dsh` by default). Workspace grouping, pins and archives live in `storages/workspace.json`; each running DSH reads it into memory at startup and writes the whole file back on every change, so the later writer erases what the other added. New and forked sessions then show under Ungrouped after a restart; the sessions and their history are not lost.
+
+DSH NEXT says so when it notices another process rewrote that file, and records `registry.external-write` in its log. When you see it, quit one of the two. If you need both running, give the desktop app its own data directory with `DSH_DESKTOP_NEXT_HOME` or the data directory setting in the app; the two then no longer share sessions.
+
 ## How are updates installed?
 
 Packaged applications check for stable releases in the background but never install silently. A newer version requires confirmation. Before downloading, a native save dialog lets you choose the installer's directory and filename; cancelling it does not start a download. macOS downloads and opens a DMG; Windows downloads and starts an NSIS installer. After the upgrade and next launch, the app asks whether to delete or keep the installer. Network and download failures leave the current installation intact.

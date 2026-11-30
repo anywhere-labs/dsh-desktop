@@ -131,6 +131,14 @@ it('bounds notification previews and validates the IPC payload', () => {
   }
 })
 
+it('carries a data-directory conflict, always enabled, in both languages', () => {
+  const conflict = { outcome: 'data-conflict' } as const
+  expect(isDesktopNotification(conflict)).toBe(true)
+  expect(notificationEnabled({ ...DEFAULT_PREFERENCES, notifications: false }, 'data-conflict')).toBe(true)
+  expect(notificationCopy(conflict, 'zh-CN').title).toContain('同一数据目录')
+  expect(notificationCopy(conflict, 'en-US').body).toContain('dsh web')
+})
+
 it('subscribes only to sessions', () => {
   const inject = vi.fn()
   installNotifications({ inject } as unknown as Context, vi.fn())

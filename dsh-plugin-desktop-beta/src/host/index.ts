@@ -31,6 +31,8 @@ import { resolveOfficeConfig } from './office.ts'
 import { PluginSummary, recordSkippedBundles } from './plugin-summary.ts'
 import { installDesktopQuitInspection } from './quit-inspection.ts'
 import { readStartupEntries } from './startup-entries.ts'
+import { watchWorkspaceConflicts, WORKSPACE_DOMAIN } from './workspace-conflict.ts'
+import type { DomainChanged } from '@deepseek-ai/dsh-storage-domain'
 
 export async function main(): Promise<void> {
   // The Host lists and reads user workspaces; see asar-archive-policy.ts.
@@ -105,11 +107,14 @@ export async function main(): Promise<void> {
   }, MEMORY_SAMPLE_INTERVAL_MS)
   memory.unref()
   let stopping: Promise<void> | undefined
+  /** Watches the workspace registry for writes from another process; started once the registry is up. */
+  let conflicts: { stop(): void } | undefined
   const accountWatch = new AbortController()
   const stop = (): Promise<void> => stopping ??= (async () => {
     const end = hostOperation('host', 'shutdown')
     clearInterval(memory)
     hostHealth.stop()
+    conflicts?.stop()
     accountWatch.abort()
     await dragResources?.stop()
     const running = await application.catch(() => undefined)
@@ -197,6 +202,25 @@ export async function main(): Promise<void> {
   const missingCore = ['storageDomain', 'workspaceRegistry', 'sessionController'].filter(name => ctx.get(name) === undefined)
   if (missingCore.length > 0) {
     throw new Error(`Desktop core services unavailable: ${missingCore.join(', ')}. Check plugin compatibility and startup errors in the recovery report.`)
+  }
+  // Another Host on this data directory (a `dsh web` left running) republishes its older workspace registry over this
+  // one's (#1636); say so instead of letting new Sessions land under "Ungrouped" without a trace.
+  if (!stopping) {
+    conflicts = watchWorkspaceConflicts({
+      directory: join(home, 'storages'),
+      onOwnWrite: listener => ctx.on('domain/changed', (change: DomainChanged) => { if (change.domain === WORKSPACE_DOMAIN) listener() }),
+      warn: message => { hostLog({ source: 'host.workspace', event: 'conflict-check.skipped', level: 'warn', message }) },
+      report: write => {
+        // What this Host holds is what its next registry write republishes, and what the other process's next write erases.
+        const held = ctx.workspaceRegistry.list()
+        hostLog({ source: 'host.workspace', event: 'registry.external-write', level: 'warn',
+          message: 'Another process rewrote workspace.json; keep one DSH per data directory',
+          fields: { modified: write.stamp === undefined ? null : new Date(write.stamp.mtimeMs).toISOString(), size: write.stamp?.size ?? null,
+            previousModified: write.previous === undefined ? null : new Date(write.previous.mtimeMs).toISOString(),
+            heldWorkspaces: held.length, heldSessions: held.reduce((total, workspace) => total + workspace.sessionIds.length, 0) } })
+        void send({ type: 'notification', notification: { outcome: 'data-conflict' } }).catch(() => {})
+      },
+    })
   }
   hostLog({ source: 'host', event: 'process.ready' })
   await send({ type: 'ready', url: hostLaunchUrl(ctx, `http://127.0.0.1:${ctx.webServer.port}`),
