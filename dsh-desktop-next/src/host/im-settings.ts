@@ -3,7 +3,8 @@ import { isAbsolute } from 'node:path'
 import type { Context } from '@deepseek-ai/cordis'
 import type { Entry } from '@deepseek-ai/cordis-plugin-loader'
 import type {} from '@deepseek-ai/dsh-client-connection'
-import { IM_ROWS, IM_SETTINGS_ROUTE, type Adapter, type ImRow, type Routing, type SourceRule } from '../im-settings.ts'
+import { IM_ROWS, IM_SETTINGS_ROUTE, type ImFormValues, type ImRow, type Routing, type SourceRule } from '../im-settings.ts'
+import { IM_OPTIONS, validImOption, type ImValue } from '../im-options.ts'
 import { hasImCredential } from '../im-credentials.ts'
 
 type Config = Record<string, unknown>
@@ -54,8 +55,9 @@ function routing(config: Config): Routing {
 
 const secretKey = (row: ImRow) => row === 'im-qq' ? 'secret' : 'appSecret'
 
-export function readImConfig(row: ImRow, config: Config): Adapter | Routing {
+export function readImConfig(row: ImRow, config: Config): ImFormValues {
   if (Object.hasOwn(config, '__jsExpr')) throw new Invalid()
+  if (row === 'im-session-commands') return { commands: true }
   if (row === 'im') return routing(config)
   if (row === 'im-feishu' && config.platform !== undefined && config.platform !== 'feishu' && config.platform !== 'lark') throw new Invalid()
   return {
@@ -66,12 +68,57 @@ export function readImConfig(row: ImRow, config: Config): Adapter | Routing {
   }
 }
 
+function literalRecord(value: unknown): value is Config {
+  return typeof value === 'object' && value !== null && !Array.isArray(value) && !Object.hasOwn(value, '__jsExpr')
+}
+
+export function readImOptions(row: ImRow, config: Config) {
+  const options: Record<string, ImValue> = {}
+  const locked: string[] = []
+  for (const field of IM_OPTIONS[row].flatMap(group => group.fields)) {
+    let value: unknown = config
+    for (const part of field.key.split('.')) {
+      if (value === undefined) break
+      if (!literalRecord(value)) { value = null; break }
+      value = value[part]
+    }
+    if (value === undefined) continue
+    if (validImOption(field, value)) options[field.key] = value
+    else locked.push(field.key)
+  }
+  return { options, locked }
+}
+
+function applyOptions(row: ImRow, next: Config, changes: unknown) {
+  const { locked } = readImOptions(row, next)
+  const fields = IM_OPTIONS[row].flatMap(group => group.fields)
+  for (const [key, value] of Object.entries(object(changes))) {
+    const field = fields.find(item => item.key === key)
+    if (!field || locked.includes(key) || (value !== null && !validImOption(field, value))) throw new Invalid()
+    if (key.startsWith('defaultDispatch.') && !next.defaultDispatch) throw new Invalid()
+    const path = key.split('.')
+    const leaf = path.pop()!
+    let target = next
+    for (const part of path) {
+      if (target[part] !== undefined && !literalRecord(target[part])) throw new Invalid()
+      const child = { ...(target[part] as Config | undefined) }
+      target[part] = child
+      target = child
+    }
+    if (value === null) delete target[leaf]
+    else target[leaf] = value
+  }
+  return next
+}
+
 /** Only copy validated form fields into the Host's current raw config, keeping unedited expressions and options. */
-export function applyImConfig(row: ImRow, current: Config, input: unknown): Config {
+export function applyImConfig(row: ImRow, current: Config, input: unknown, changes: unknown = {}): Config {
   const values = object(input)
   const next = { ...current }
   readImConfig(row, current)
-  if (row === 'im') {
+  if (row === 'im-session-commands') {
+    if (values.commands !== true) throw new Invalid()
+  } else if (row === 'im') {
     if (!Array.isArray(values.sources) || !Object.hasOwn(values, 'defaultDispatch')) throw new Invalid()
     const { sources, defaultDispatch } = routing(values)
     if (defaultDispatch && !isAbsolute(defaultDispatch.cwd)) throw new Invalid()
@@ -80,15 +127,14 @@ export function applyImConfig(row: ImRow, current: Config, input: unknown): Conf
     else delete next.defaultDispatch
   } else {
     if (values.appId !== '') next.appId = string(values.appId)
-    else if (!hasImCredential(current.appId) || typeof current.appId === 'string') throw new Invalid()
+    else if (typeof current.appId === 'string' && current.appId.trim()) throw new Invalid()
     if (values.secret !== '') next[secretKey(row)] = string(values.secret)
-    else if (!hasImCredential(current[secretKey(row)])) throw new Invalid()
     if (row === 'im-feishu') {
       if (values.platform !== 'feishu' && values.platform !== 'lark') throw new Invalid()
       next.platform = values.platform
     }
   }
-  return next
+  return applyOptions(row, next, changes)
 }
 
 export function installImSettings(ctx: Context): void {
@@ -106,7 +152,7 @@ export function installImSettings(ctx: Context): void {
             ? reply(null) : reply({ error: 'inactive' }, 409)
           const snapshot = () => {
             const current = entry.options.config ?? {}
-            return { revision: revision(current), values: readImConfig(row, current) }
+            return { revision: revision(current), values: readImConfig(row, current), ...readImOptions(row, current) }
           }
           if (request.method === 'GET') {
             try { return reply(snapshot()) } catch { return reply({ error: 'custom' }, 409) }
@@ -118,7 +164,7 @@ export function installImSettings(ctx: Context): void {
           try {
             await editor.editRow(entry, current => {
               if (body.revision !== revision(current)) { conflict = true; throw new Error('changed') }
-              return applyImConfig(row, current, body.values)
+              return applyImConfig(row, current, body.values, body.optionChanges)
             })
             return reply(snapshot())
           } catch (error) {

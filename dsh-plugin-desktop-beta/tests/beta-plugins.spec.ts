@@ -100,6 +100,6 @@ it('opens Feishu/Lark, QQ and routing forms from the official IM bundle detail s
   const config = page.configs.get('@deepseek-ai/dsh-im-bundle')!
   const sections = named(config({ t: () => 'zh', view: 'page' }), 'ImSection')
   expect(sections.map(section => [section.props.row, section.props.title])).toEqual([
-    ['im-feishu', '飞书 / Lark 机器人'], ['im-qq', 'QQ 机器人'], ['im', '消息接收规则与共享会话'],
+    ['im-feishu', '飞书 / Lark 机器人'], ['im-qq', 'QQ 机器人'], ['im', '接收规则与会话'], ['im-session-commands', '会话命令'],
   ])
 })
