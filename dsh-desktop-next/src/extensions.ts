@@ -2,7 +2,7 @@
 import { installComputerUseCommand } from './host/computer-use-command.ts'
 import { installImSettings } from './host/im-settings.ts'
 import { installLaunchPresets } from './host/launch-presets.ts'
-import { installHostLogging } from './host/logging.ts'
+import { hostLog, installHostLogging } from './host/logging.ts'
 import { spawn } from 'node:child_process'
 import { basename, dirname, isAbsolute, join } from 'node:path'
 import type { Context } from '@deepseek-ai/cordis'
@@ -43,7 +43,7 @@ export function apply(ctx: Context): void {
   // inventory or restart capability.
   ctx.provide('desktopProfiles', { current: { name: profile.name, dir: profile.dir } })
   // Plugin commands bypass the plugin manager, so failure reports learn of them from this runner.
-  ctx.provide('desktopPnpm', recordPluginCommands?.(ctx, runner) ?? runner)
+  ctx.provide('desktopPnpm', recordPluginCommands?.(ctx, runner, hostLog) ?? runner)
   installComputerUseCommand(ctx, profile.dir)
   installImSettings(ctx)
   if (OAR_LAUNCH_PRESETS !== undefined) installLaunchPresets(ctx, OAR_LAUNCH_PRESETS)

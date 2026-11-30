@@ -26,7 +26,7 @@ import { readSystemProxyConfiguration } from './system-proxy-configuration.ts'
 import { resolveDesktopShellEnvironment, type DesktopShellEnvironmentResolution } from './shell-environment.ts'
 import { ensureUtf8Locale } from './shell-locale.ts'
 import type { DesktopAppIcon } from './app-icon.ts'
-import { DEFAULT_PROFILE, NATIVE_ACCESS_HEADER, type DesktopCommand, type DesktopPreferences, type DesktopState, type DesktopSettingsPage } from './desktop-contract.ts'
+import { DEFAULT_PROFILE, NATIVE_ACCESS_HEADER, type DesktopCommand, type DesktopPreferences, type DesktopState, type DesktopSettingsPage, type DiagnosticLevel } from './desktop-contract.ts'
 import { portsChanged, parsePreferences } from './desktop-preferences.ts'
 import { hostStartupLimitTitle, hostStartupTimeoutFromId, hostStartupTimeoutLabel } from './host-startup-limit.ts'
 import { NativeDesktop, appWindowIcon, applyWindowMaterial } from './native-desktop.ts'
@@ -148,6 +148,8 @@ let pendingNavigation: { readonly owner: BrowserWindow; readonly cause: Exclude<
 let rendererHealthy = false
 /** The main-window document whose Next client reports its own failures, and the newest client logger message recorded from it. */
 let clientReports: { readonly document: string; sn: number } | undefined
+/** The diagnostic level the main window's client last learned, so a preference write announces only a change. */
+let announcedDiagnosticLevel: DiagnosticLevel | undefined
 /** Console copies of what the Next client reports itself: slot crashes, and errors and rejections nothing caught. */
 const CLIENT_REPORTED = /^(?:slot entry crashed in '|slot factory occurrence crashed in '|Uncaught )/u
 // Storage partitions outlive individual windows, so the guest owner is process-scoped.
@@ -265,6 +267,7 @@ const runtime = new NextDesktopRuntime({
   },
   onChange: () => {
     if (!app.isReady()) return
+    announceDiagnosticLevel()
     if (runtime.backend.state.phase === 'ready') rendererRecovery?.booted()
     native.refresh()
     announceWithoutDisplay()
@@ -406,6 +409,19 @@ function applyInstalledAppIcon(icon: DesktopAppIcon, dark: boolean): void {
       for (const path of result.failed) runtime.diagnostics.append(`App icon ${label}: could not update ${path}`, 'warn')
     } catch (error) { runtime.diagnostics.append(`App icon ${label}: ${String(error)}`, 'warn') }
   })
+}
+
+function diagnosticLevel(): DiagnosticLevel {
+  return runtime.preferences.developerLogging ? 'developer' : 'standard'
+}
+
+/** Tell the main window's client a new diagnostic level; a document that boots later reads it from its boot answer. */
+function announceDiagnosticLevel(): void {
+  const level = diagnosticLevel()
+  if (level === announcedDiagnosticLevel) return
+  announcedDiagnosticLevel = level
+  const contents = mainWindow?.webContents
+  if (contents !== undefined && !contents.isDestroyed()) contents.send(IPC.diagnosticLevel, level)
 }
 
 /**
@@ -1502,7 +1518,8 @@ async function main(): Promise<void> {
     assertSender(event, mainWindow, APP_URL)
     if (documentId !== rendererDocumentId || quitting || runtime.recoveryMode) throw new Error('Next document was superseded')
     rendererRecovery?.booted()
-    return { injections, streamBaseUrl: new URL(runtime.auth.url).origin, documentId, profile: runtime.selected }
+    return { injections, streamBaseUrl: new URL(runtime.auth.url).origin, documentId, profile: runtime.selected,
+      diagnosticLevel: diagnosticLevel() }
   })
   ipcMain.handle(IPC.rendererStatus, (event, documentId: unknown, status: unknown) => {
     assertSender(event, mainWindow, APP_URL)

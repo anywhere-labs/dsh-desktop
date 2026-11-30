@@ -1,5 +1,5 @@
 /** Shared Web profile runner, hosted by an Electron Node-mode child. */
-import { auditHostPlugins, configureHostLogging, hostHealth, hostLog, hostOperation } from './logging.ts'
+import { configureHostLogging, hostHealth, hostLog, hostOperation, hostReady } from './logging.ts'
 import { basename, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { loadLayeredEnv } from '@deepseek-ai/dsh-app-boot'
@@ -201,7 +201,7 @@ export async function main(): Promise<void> {
   hostLog({ source: 'host', event: 'process.ready' })
   await send({ type: 'ready', url: hostLaunchUrl(ctx, `http://127.0.0.1:${ctx.webServer.port}`),
     injections: webIndexInjections(ctx) })
-  auditHostPlugins(ctx)
+  hostReady(ctx)
   // Whatever the logging setting: which enabled plugins failed, never loaded or still wait, now and after each change.
   const plugins = new PluginSummary(hostLog)
   plugins.observe(ctx)

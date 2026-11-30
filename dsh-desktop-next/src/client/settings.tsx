@@ -105,6 +105,32 @@ function NextDataDirectory({ state, language, unavailable, run }: { state: Deskt
   </div>
 }
 
+/** One choice for what the Desktop log records; each level's description says what it adds. */
+function NextDiagnosticLevel({ state, language, save }: { state: DesktopState; language: string; save(developer: boolean): void }) {
+  const t = (cn: string, en: string): string => language.startsWith('zh') ? cn : en
+  const developer = state.preferences.developerLogging
+  const title = t('诊断级别', 'Diagnostic level')
+  return <div className="dshDesktopSettingsUpdateRow" data-next-diagnostic-level="">
+    <span className="dshDesktopSettingsToggleCopy">
+      <span className="dshDesktopSettingsToggleLabel">{title}</span>
+      <p className="dshDesktopSettingsToggleDescription">{developer
+        ? t('在标准级别之外，另记录插件加载与服务注册、事件分发计数、接口请求、模型首包耗时与重试、工具执行的每个环节、子代理与工作流、子进程、渲染长帧和客户端的全部日志，用于排查性能和插件问题。会多占用一些 CPU 和磁盘，排查完请切回标准。会话事件带序号，可与 Session Log 对照。',
+          'Beyond the standard level, also records plugin loading and service registration, event dispatch counts, API requests, time to the model\'s first chunk and its retries, each step of tool execution, subagents and workflows, child processes, long renderer frames and every client log, for investigating performance and plugin problems. Uses some extra CPU and disk; switch back to Standard when you are done. Session events carry sequence numbers to match them with the Session Log.')
+        : t('记录启动耗时、各类故障、插件和 MCP 服务的错误、插件命令失败时的输出、插件服务卡顿和窗口无响应。开销很小，适合日常使用。',
+          'Records startup timing, failures, plugin and MCP server errors, the output of failed plugin commands, plugin service stalls and unresponsive windows. Costs very little and suits everyday use.')}
+      {' '}{t('两种级别都不记录聊天正文、提示词或工具的输入输出。日志保留七天，最多占用 200 MiB。',
+        'Neither level records chat content, prompts or tool inputs and outputs. Logs are kept for seven days, up to 200 MiB.')}</p>
+    </span>
+    <DesktopSettingsSelect
+      ariaLabel={title}
+      value={developer ? 'developer' : 'standard'}
+      disabled={state.safeMode}
+      options={[{ value: 'standard', label: t('标准', 'Standard') }, { value: 'developer', label: t('开发者', 'Developer') }]}
+      onChange={choice => { save(choice === 'developer') }}
+    />
+  </div>
+}
+
 /**
  * How long the Host may take to start before recovery opens (#1569). A limit saved outside the presets,
  * such as one edited by hand, stays listed. Safe Mode applies its own fixed limit.
@@ -202,23 +228,8 @@ function NextDiagnosticsOptions({ adapter, state, language }: { adapter: NextSet
   return <>
     {failureLine}
     <DesktopSettingsGroup heading={t('诊断', 'Diagnostics')}>
-      <div className="dshDesktopSettingsMaterialField">
-        <span className="dshDesktopSettingsToggleLabel">{t('日志级别', 'Log level')}</span>
-        <DesktopSettingsSelect
-          ariaLabel={t('日志级别', 'Log level')}
-          value={state.preferences.logLevel}
-          disabled={state.safeMode}
-          options={(['debug', 'info', 'warn', 'error'] as const).map(value => ({ value, label: value }))}
-          onChange={logLevel => { void savePreference({ logLevel }) }}
-        />
-      </div>
-      <DesktopSettingsToggleRow
-        label={t('开发者日志', 'Developer logging')}
-        description={t('记录模型请求、工具执行和通信的耗时与结果，以及每 30 秒一次的内存使用情况，不记录聊天正文或工具输入输出。日志保留七天，最多占用 200 MiB。会话事件可按序号与官方 Session Log 对照。', 'Record model requests, tool execution and communication timing and outcomes, plus memory usage every 30 seconds, without chat bodies or tool inputs and outputs. History is retained for seven days, up to 200 MiB. Match session events to the official Session Log by sequence number.')}
-        checked={state.preferences.developerLogging}
-        disabled={state.safeMode}
-        onChange={developerLogging => { void savePreference({ developerLogging }) }}
-      />
+      <NextDiagnosticLevel state={state} language={language}
+        save={developerLogging => { void savePreference({ developerLogging, logLevel: developerLogging ? 'debug' : 'info' }) }} />
       <div className="dshDesktopSettingsToolActions">
         {action('open-logs', '打开日志目录', 'Open log directory')}{action('devtools', '开发者工具', 'Developer Tools')}
       </div>

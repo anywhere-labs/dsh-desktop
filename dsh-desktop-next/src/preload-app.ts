@@ -17,6 +17,15 @@ import { createDesktopFileActionsBridge, createDesktopFileDragBridge } from './u
 if (location.protocol === 'dsh-app:' && location.hostname === 'app') {
   let documentId: string | undefined
   let profile = ''
+  let diagnosticLevel: 'standard' | 'developer' = 'standard'
+  const diagnosticLevelListeners = new Set<(level: 'standard' | 'developer') => void>()
+  ipcRenderer.on(IPC.diagnosticLevel, (_event, level: unknown) => {
+    if (level !== 'standard' && level !== 'developer') return
+    diagnosticLevel = level
+    for (const listener of diagnosticLevelListeners) {
+      try { listener(level) } catch { /* One listener's failure leaves the others informed. */ }
+    }
+  })
   markDocumentPlatform()
   syncWindowFullscreen()
   syncNativeTheme()
@@ -35,6 +44,11 @@ if (location.protocol === 'dsh-app:' && location.hostname === 'app') {
       profile: () => profile,
       report: (status: unknown) => ipcRenderer.invoke(IPC.rendererStatus, documentId, status),
       diagnostic: (report: unknown) => { ipcRenderer.send(IPC.rendererDiagnostic, documentId, report) },
+      diagnosticLevel: () => diagnosticLevel,
+      onDiagnosticLevel: (listener: (level: 'standard' | 'developer') => void) => {
+        diagnosticLevelListeners.add(listener)
+        return () => { diagnosticLevelListeners.delete(listener) }
+      },
     },
     permissions: permissionBridge(),
     onOpenSettings,
@@ -50,6 +64,7 @@ if (location.protocol === 'dsh-app:' && location.hostname === 'app') {
       const boot = await ipcRenderer.invoke(IPC.boot)
       documentId = boot.documentId
       profile = boot.profile
+      diagnosticLevel = boot.diagnosticLevel === 'developer' ? 'developer' : 'standard'
       return boot
     },
     failed: (message: string) => ipcRenderer.invoke(IPC.failed, message, documentId),

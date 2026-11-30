@@ -1,9 +1,11 @@
 /** Observe official logging and event seams without changing their results or stream lifetime. */
 import { recordOfficialInspector, recordOfficialPluginInventory } from './official-diagnostics.ts'
 import { TurnDiagnostics, observeMcp } from './default-diagnostics.ts'
+import { installDeveloperDiagnostics, type DeveloperDiagnostics } from './developer-diagnostics.ts'
 import { HostHealth } from './health.ts'
 import { randomUUID } from 'node:crypto'
-import { Logger, type Context, type Exporter, type Message } from '@deepseek-ai/cordis'
+import { performance } from 'node:perf_hooks'
+import { Logger, type Context, type Exporter, type Fiber, type Message } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/dsh-agent'
 import type {} from '@deepseek-ai/dsh-tools'
 import type {} from '@deepseek-ai/dsh-llm'
@@ -14,6 +16,20 @@ import type { DesktopPreferences } from '../desktop-contract.ts'
 
 let preferences: Pick<DesktopPreferences, 'developerLogging' | 'logLevel'> = { developerLogging: false, logLevel: 'info' }
 let loggingContext: Context | undefined
+/** Developer-tier collectors, installed only while developer logging is on. */
+let developer: DeveloperDiagnostics | undefined
+/** Whether the Host announced readiness; the boot summary is written once per process. */
+let ready = false
+/** Cordis's `FiberState.LOADING`, a const enum this module cannot read at run time. */
+const LOADING = 1
+/** Plugin loads one boot summary names. */
+const BOOT_SUMMARY_LOADS = 10
+/** When each loading fiber started. */
+const loadStarted = new WeakMap<Fiber, number>()
+/** Load time of each Loader entry's own fiber until the Host is ready, for the boot summary. */
+const bootLoads = new Map<string, number>()
+/** When the logging plugin began observing plugin loads. */
+let observedSince: number | undefined
 /** The Host's stall sampler: the logging plugin starts it, the 30-second memory push reads it. */
 export const hostHealth = new HostHealth(hostLog)
 let blocked = false
@@ -21,7 +37,19 @@ let dropped = 0
 export function configureHostLogging(value: Pick<DesktopPreferences, 'developerLogging' | 'logLevel'>): void {
   const enabled = value.developerLogging && !preferences.developerLogging
   preferences = value
-  if (enabled && loggingContext) auditHostPlugins(loggingContext)
+  hostHealth.setDeveloper(value.developerLogging)
+  if (!value.developerLogging) { stopDeveloper(); return }
+  if (!enabled || loggingContext === undefined) return
+  startDeveloper(loggingContext)
+  // Before readiness, hostReady writes the snapshot once the graph has settled.
+  if (ready) auditHostPlugins(loggingContext)
+}
+function startDeveloper(ctx: Context): void {
+  developer ??= installDeveloperDiagnostics(ctx, hostLog, { ready })
+}
+function stopDeveloper(): void {
+  developer?.dispose()
+  developer = undefined
 }
 export function hostLog(input: LogInput): void {
   if (input.developer && !preferences.developerLogging) return
@@ -75,10 +103,30 @@ class KernelExporter implements Exporter {
   }
 }
 
-export function auditHostPlugins(ctx: Context): void {
+function auditHostPlugins(ctx: Context): void {
   if (!preferences.developerLogging) return
   void recordOfficialPluginInventory(ctx, hostLog)
   void recordOfficialInspector(ctx, hostLog)
+}
+
+/**
+ * The Host announced readiness. Whatever the logging setting, one record names the slowest plugin loads of the
+ * startup; with developer logging it also carries what the developer collectors counted, and the plugin graph's
+ * snapshot follows.
+ * @param ctx - The profile's root context.
+ */
+export function hostReady(ctx: Context): void {
+  if (ready) return
+  ready = true
+  const facts = developer?.ready()
+  const slowest = [...bootLoads].sort((left, right) => right[1] - left[1]).slice(0, BOOT_SUMMARY_LOADS)
+  hostLog({ source: 'host.plugins', event: 'boot.summary',
+    message: slowest.length === 0 ? 'No plugin loads observed'
+      : `Slowest plugin loads: ${slowest.map(([id, ms]) => `${id} (${String(Math.round(ms))} ms)`).join(', ')}`,
+    fields: { pluginsLoaded: bootLoads.size, slowestLoadMs: slowest.length === 0 ? null : Math.round(slowest[0]![1]),
+      observedMs: observedSince === undefined ? null : Math.round(performance.now() - observedSince), ...facts } })
+  bootLoads.clear()
+  auditHostPlugins(ctx)
 }
 
 /** Resources follow the capabilities fiber across reload and shutdown. */
@@ -88,7 +136,13 @@ export function installHostLogging(ctx: Context): void {
   observeMcp(ctx, hostLog)
   ctx.effect(() => () => { turns.clear(); hostHealth.stop() }, 'Next Host health')
   loggingContext = ctx
-  ctx.effect(() => () => { if (loggingContext === ctx) loggingContext = undefined }, 'Next logging context')
+  observedSince ??= performance.now()
+  if (preferences.developerLogging) startDeveloper(ctx)
+  ctx.effect(() => () => {
+    if (loggingContext !== ctx) return
+    stopDeveloper()
+    loggingContext = undefined
+  }, 'Next logging context')
   ctx.inject(['inspector'], child => {
     if (preferences.developerLogging) void recordOfficialInspector(child, hostLog)
   })
@@ -97,21 +151,42 @@ export function installHostLogging(ctx: Context): void {
   // The runner has no pre-mount hook. Replay its bounded buffer and audit the settled graph.
   for (const message of ctx.logger.buffer) exporter.export(message)
   ctx.on('internal/status', (fiber, previous) => {
+    if (ready && !preferences.developerLogging) return
     const entry = fiber.entry
-    if (!preferences.developerLogging || !entry) return
+    if (!entry) return
+    // A plugin's load runs from LOADING to its next state: its own apply and what it awaits, not the wait for services.
+    let elapsedMs: number | undefined
+    try {
+      if (fiber.state === LOADING) loadStarted.set(fiber, performance.now())
+      else if (previous === LOADING) {
+        const started = loadStarted.get(fiber)
+        loadStarted.delete(fiber)
+        if (started !== undefined) elapsedMs = performance.now() - started
+        // Use the Loader's ownership check. The entry's fiber handle can differ from the status event's fiber.
+        if (elapsedMs !== undefined && !ready && fiber.parent.fiber?.entry !== entry && !entry.options.group && entry.subtree === undefined) {
+          bootLoads.set(entry.id, (bootLoads.get(entry.id) ?? 0) + elapsedMs)
+        }
+      }
+    } catch { /* Timing never changes how the Loader's state machine proceeds. */ }
+    if (!preferences.developerLogging) return
     hostLog({ source: 'host.plugins', event: 'plugin.state', developer: true,
-      fields: { pluginId: entry.id, module: entry.options.name, previous, state: fiber.state } })
+      fields: { pluginId: entry.id, module: entry.options.name, previous, state: fiber.state,
+        ...(elapsedMs === undefined ? {} : { elapsedMs: Math.round(elapsedMs) }) } })
   })
   // Once per failure that ends a step or turn, with the error itself; `host.health turn.summary` adds the failed requests.
   ctx.on('agent/error', ({ agent, turn, step, error }) => hostLog({ source: 'host.agent', event: 'agent.failed',
     level: 'error', fields: { sessionId: String(agent.id), turn, step }, error }))
   ctx.on('agent/request-error', async ({ agent, turn, step, provider, failure }, next) => {
     turns.failure(String(agent.id), turn, failure.code)
-    hostLog({ source: 'host.llm', event: 'request.attempt-failed', level: 'warn', fields: {
-      sessionId: String(agent.id), turn, step, provider, failureCode: failure.code }, developer: true })
+    const request = { sessionId: String(agent.id), turn, step, provider }
+    hostLog({ source: 'host.llm', event: 'request.attempt-failed', level: 'warn', developer: true, fields: { ...request,
+      failureCode: failure.code, failureStatus: failure.status ?? null, retryAfterMs: failure.providerRetryAfterMs ?? null,
+      requestId: failure.requestId === undefined ? null : String(failure.requestId) } })
+    const started = performance.now()
     const action = await next()
-    hostLog({ source: 'host.llm', event: 'request.retry-decision', fields: { sessionId: String(agent.id), turn, step,
-      retry: action?.kind === 'retry' }, developer: true })
+    // The decision includes the retry policy's backoff wait.
+    hostLog({ source: 'host.llm', event: 'request.retry-decision', developer: true,
+      fields: { ...request, retry: action?.kind === 'retry', decisionMs: Math.round(performance.now() - started) } })
     return action
   })
   ctx.on('llm/stream', async function* (options, next) {
@@ -120,20 +195,26 @@ export function installHostLogging(ctx: Context): void {
     const end = hostOperation('host.llm', 'request', { provider: options.provider, model: options.model,
       sessionId: options.sessionId ? String(options.sessionId) : null, purpose: options.purpose ?? null,
       messageCount: options.messages.length, toolCount: options.tools?.length ?? 0 }, true, summarized)
+    const started = performance.now()
     let outcome = 'consumer-closed'
     let chunks = 0
+    /** Time to the first chunk: the provider's queueing and prompt processing, before any output streams. */
+    let firstChunkMs: number | null = null
     let failed = false
     try {
-      for await (const chunk of next()) { chunks++; yield chunk }
+      for await (const chunk of next()) {
+        if (chunks++ === 0) firstChunkMs = Math.round(performance.now() - started)
+        yield chunk
+      }
       outcome = options.signal?.aborted ? 'cancelled' : 'completed'
     } catch (error) {
       failed = true
       // A cancelled request ends like a completed one: stopping a turn is not a failure.
-      if (options.signal?.aborted) end(undefined, { outcome: 'cancelled', chunks })
-      else end(error, { outcome: 'failed', chunks })
+      if (options.signal?.aborted) end(undefined, { outcome: 'cancelled', chunks, firstChunkMs })
+      else end(error, { outcome: 'failed', chunks, firstChunkMs })
       throw error
     }
-    finally { if (!failed) end(undefined, { outcome, chunks }) }
+    finally { if (!failed) end(undefined, { outcome, chunks, firstChunkMs }) }
   })
   ctx.on('tools/execute', async (exec, next) => {
     const call = { callId: String(exec.callId), rootCallId: String(exec.rootCallId), tool: exec.name, sessionId: exec.agent ? String(exec.agent.id) : null }

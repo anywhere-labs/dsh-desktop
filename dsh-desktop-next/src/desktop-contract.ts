@@ -159,6 +159,13 @@ export interface DesktopRendererBridge {
   report(status: import('./renderer-recovery.ts').DesktopRendererStatus): Promise<void>
   /** A client failure for the Desktop log; delivered without an answer, and dropped for an earlier document. */
   diagnostic?(report: import('./client-diagnostic.ts').ClientDiagnostic): void
+  /** The Desktop's diagnostic level; at `developer` the client also reports info and debug logs and long frames. */
+  diagnosticLevel?(): DiagnosticLevel
+  /** Follow changes of {@link diagnosticLevel}. @returns Stops following. */
+  onDiagnosticLevel?(listener: (level: DiagnosticLevel) => void): () => void
 }
+
+/** What the Desktop log records: the standard tier always, the developer tier while developer logging is on. */
+export type DiagnosticLevel = 'standard' | 'developer'
 
 declare global { interface Window { desktopNext?: DesktopBridge } }
