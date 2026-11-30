@@ -7356,6 +7356,15 @@ __metadata:
   languageName: node
   linkType: hard
 
+"@deepseek-ai/dsh-native-command@patch:@deepseek-ai/dsh-native-command@file%3Avendor/dsh-runtime/0.2.3-alpha.3/deepseek-ai-dsh-native-command-0.2.3-alpha.3.tgz#./patches/dsh-native-command@0.2.3-alpha.3.patch::locator=deepseek-harness-desktop%40workspace%3A.":
+  version: 0.2.3-alpha.3
+  resolution: "@deepseek-ai/dsh-native-command@patch:@deepseek-ai/dsh-native-command@file%3Avendor/dsh-runtime/0.2.3-alpha.3/deepseek-ai-dsh-native-command-0.2.3-alpha.3.tgz%23vendor/dsh-runtime/0.2.3-alpha.3/deepseek-ai-dsh-native-command-0.2.3-alpha.3.tgz%3A%3Ahash=e17552&locator=deepseek-harness-desktop%2540workspace%253A.#./patches/dsh-native-command@0.2.3-alpha.3.patch::version=0.2.3-alpha.3&hash=1ba46f&locator=deepseek-harness-desktop%40workspace%3A."
+  peerDependencies:
+    "@deepseek-ai/cordis": ~4.2.0-alpha.2
+  checksum: 10c0/1f68f5a5c3594f632840872418904bae90aaebc086f0f41e2cdc1cab94cbf79a2a957350b70e038b2c18adefdf74c2dab2df344978a2d099780bf4ec4ac28006
+  languageName: node
+  linkType: hard
+
 "@deepseek-ai/dsh-office-frame-forwarding-bundle@file:vendor/dsh-runtime/0.2.3-alpha.3/deepseek-ai-dsh-office-frame-forwarding-bundle-0.2.3-alpha.3.tgz::locator=deepseek-harness-desktop%40workspace%3A.":
   version: 0.2.3-alpha.3
   resolution: "@deepseek-ai/dsh-office-frame-forwarding-bundle@file:vendor/dsh-runtime/0.2.3-alpha.3/deepseek-ai-dsh-office-frame-forwarding-bundle-0.2.3-alpha.3.tgz#vendor/dsh-runtime/0.2.3-alpha.3/deepseek-ai-dsh-office-frame-forwarding-bundle-0.2.3-alpha.3.tgz::hash=2aae12&locator=deepseek-harness-desktop%40workspace%3A."
