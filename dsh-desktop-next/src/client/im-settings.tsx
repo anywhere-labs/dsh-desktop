@@ -1,9 +1,12 @@
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
+import { createContext, useContext, useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import type { Context } from '@deepseek-ai/cordis'
-import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots'
+import type { PropsLocale, PropsRenderFactories } from '@deepseek-ai/dsh-client-ui-slots'
 import {
   Button, DisclosureRow, InlineEditor, IconChevronDownOutlineRegular, Menu, SegmentedControl, Switch, SettingsForm, SettingsSecretField, SettingsValueField,
 } from '@deepseek-ai/dsh-client-ui-primitives'
+import type { ModelCatalog } from '@deepseek-ai/dsh-api-session-controller/types'
+import type { AgentPresetRoster } from '@deepseek-ai/dsh-agent-preset-registry/types'
+import { desktopDirectoryPicker, NativeDirectoryFlow, shadowsHostDirectoryFlow } from './directory-picker.ts'
 import { BETA_ON_DEMAND } from '../upstream-family-labels.ts'
 import { IM_SETTINGS_ROUTE, type ImFormValues, type Dispatcher, type ImRow, type ImSettings, type Routing, type SourceRule } from '../im-settings.ts'
 
@@ -12,13 +15,18 @@ import { IM_OPTIONS, validImOption, type ImOption, type ImValue } from '../im-op
 type Changes = Record<string, ImValue | null>
 type Translate = (zh: string, en: string) => string
 
+type ImClient = PropsRenderFactories & { context: Context }
+const ImClientContext = createContext<ImClient | null>(null)
+
 export function registerImSettings(ctx: Context): void {
-  ctx.slots.inject('plugins.bundle.config', () => ctx.slots.register({
-    name: 'plugins.bundle.config', key: BETA_ON_DEMAND.im, locale: 'desktop-next',
-  }, ImSettingsPage))
+  ctx.inject(['remote.session', 'remote.agentPresets', 'workspaces'], scope => {
+    scope.slots.inject('plugins.bundle.config', () => scope.slots.register({
+      name: 'plugins.bundle.config', key: BETA_ON_DEMAND.im, locale: 'desktop-next', inject: () => ({ context: scope }),
+    }, ImSettingsPage))
+  })
 }
 
-function ImSettingsPage({ t }: PropsLocale<'desktop-next'>) {
+function ImSettingsPage({ t, context, renderFactorySlot }: PropsLocale<'desktop-next'> & ImClient) {
   const zh = t('language') === 'zh'
   const tr: Translate = (cn, en) => zh ? cn : en
   const id = useId()
@@ -30,12 +38,12 @@ function ImSettingsPage({ t }: PropsLocale<'desktop-next'>) {
     { value: 'im-session-commands', label: tr('会话命令', 'Session commands') },
   ]
   const title = tr('IM 配置', 'IM settings')
-  return <section aria-label={title}>
+  return <ImClientContext.Provider value={{ context, renderFactorySlot }}><section aria-label={title}>
     <h4>{title}</h4>
     <div className="dshImTabs"><SegmentedControl id={id} label={title} options={sections} value={selected} onChange={setSelected} /></div>
     {sections.map(({ value, label }) => <ImSection key={value} row={value} title={label} tabId={id + '-' + value}
       active={selected === value} tr={tr} />)}
-  </section>
+  </section></ImClientContext.Provider>
 }
 
 function ImSection({ row, title, tr, tabId, active }: { row: ImRow; title: string; tr: Translate; tabId: string; active: boolean }) {
@@ -178,20 +186,20 @@ function ToggleRow(props: Parameters<typeof Switch>[0]) {
 }
 
 /** The anchored value menu used by the official Web Search settings card. */
-function Choice<T extends string>({ label, items, value, change, disabled }: {
-  label: string; items: { id: T; label: string }[]; value: T; change: (value: T) => void; disabled: boolean
+function Choice<T extends string>({ label, items, value, change, disabled, placeholder }: {
+  label: string; items: { id: T; label: string }[]; value: T; change: (value: T) => void; disabled: boolean; placeholder?: string
 }) {
   const [open, setOpen] = useState(false)
   const trigger = useRef<HTMLButtonElement>(null)
-  const selected = items.find(item => item.id === value)
+  const display = items.find(item => item.id === value)?.label ?? (value || placeholder)
   return <div className="dshImRow"><span>{label}</span><Menu align="end" open={open && !disabled} onClose={() => setOpen(false)} items={items} selectedId={value} portal autoFocus
     onSelect={id => {
       setOpen(false); trigger.current?.focus()
       const item = items.find(option => option.id === id)
       if (item) change(item.id)
     }}
-    anchor={<Button ref={trigger} size="sm" variant="outline" disabled={disabled} aria-haspopup="menu" aria-expanded={open} aria-label={label + ' · ' + selected?.label}
-      onClick={() => setOpen(v => !v)}>{selected?.label} <IconChevronDownOutlineRegular size={14} /></Button>} /></div>
+    anchor={<Button ref={trigger} size="sm" variant="outline" disabled={disabled} aria-haspopup="menu" aria-expanded={open} aria-label={label + ' · ' + display}
+      onClick={() => setOpen(v => !v)}>{display} <IconChevronDownOutlineRegular size={14} /></Button>} /></div>
 }
 
 function RuleActions({ index, count, disabled, tr, move, remove }: {
@@ -220,9 +228,74 @@ function RuleActions({ index, count, disabled, tr, move, remove }: {
     </Button>} />
 }
 
+function WorkingDirectory({ value, change, disabled, tr }: {
+  value: string; change: (path: string) => void; disabled: boolean; tr: Translate
+}) {
+  const { context, renderFactorySlot } = useContext(ImClientContext)!
+  const [open, setOpen] = useState(false)
+  const [error, setError] = useState(false)
+  const anchorRef = useRef<HTMLButtonElement>(null)
+  const picker = shadowsHostDirectoryFlow(document.documentElement.dataset.platform) && desktopDirectoryPicker()
+  const close = () => setOpen(false)
+  const picked = (path: string) => { close(); change(path) }
+  const failed = () => { close(); setError(true) }
+  return <div className="dshImRow">
+    <div>{tr('工作目录', 'Working directory')}{value && <p className="dshImHint dshImPath" dir="auto">{value}</p>}
+      {error && <p role="alert">{tr('无法选择此目录，请重试。', 'Could not select this directory. Try again.')}</p>}</div>
+    <Button ref={anchorRef} size="sm" variant="outline" disabled={disabled || open}
+      onClick={() => { setError(false); setOpen(true) }}>{tr('选择文件夹…', 'Choose folder…')}</Button>
+    {picker ? <NativeDirectoryFlow open={open} busy={disabled} pick={picker.pick} onPicked={picked} onCancel={close} onError={failed} />
+      : renderFactorySlot('workspace.picker', { open, anchorRef, onClose: close, onPick: id => {
+        const workspace = context.workspaces.list.getSnapshot().items.find(item => item.workspaceId === id)
+        if (workspace?.path) picked(workspace.path)
+        else failed()
+      } })}
+  </div>
+}
+
+function useDispatchCatalog(context: Context) {
+  const [presets, setPresets] = useState<AgentPresetRoster['presets']>([])
+  const [catalog, setCatalog] = useState<ModelCatalog>()
+  const [failed, setFailed] = useState(false)
+  const [revision, setRevision] = useState(0)
+  useEffect(() => {
+    const refresh = () => setRevision(count => count + 1)
+    const stops = [
+      context.on('connection/reset', refresh),
+      context.remote.$on('llm/adapters-updated', refresh),
+      context.remote.$on('llm/models-updated', refresh),
+      context.remote.$on('settings/document-updated', refresh),
+    ]
+    return () => { for (const stop of stops) stop() }
+  }, [context])
+  useEffect(() => {
+    let current = true
+    setFailed(false)
+    const failure = () => { if (current) setFailed(true) }
+    void context.remote.agentPresets.list().then(result => {
+      if (current && result.ok) setPresets(result.value.presets.filter(preset => !preset.broken))
+      else if (!result.ok && result.error.code !== 'gateway/invocation-unavailable') failure()
+    }).catch(failure)
+    void context.remote.session.modelCatalog().then(result => {
+      if (current && result.ok) setCatalog(result.value)
+      else failure()
+    }).catch(failure)
+    return () => { current = false }
+  }, [context, revision])
+  return { presets, catalog, failed, reload: () => setRevision(count => count + 1) }
+}
+
 function RoutingFields({ value, update, tr, disabled }: { value: Routing; update: (value: Routing) => void; tr: Translate; disabled: boolean }) {
+  const { context } = useContext(ImClientContext)!
+  const { presets, catalog, failed, reload } = useDispatchCatalog(context)
+  const providers = catalog?.groups.filter(group => group.models.length > 0) ?? []
   const setRules = (sources: SourceRule[]) => update({ ...value, sources })
   const dispatcher = value.defaultDispatch
+  const models = providers.find(group => group.id === dispatcher?.provider)?.models ?? []
+  const editDispatch = (patch: Partial<Dispatcher>) => {
+    if (dispatcher) update({ ...value, defaultDispatch: { ...dispatcher, ...patch } })
+  }
+  const defaultRoute = providers.find(group => group.id === catalog?.default.provider)
   const writeLabel = tr('允许会话向此聊天发送消息', 'Allow the session to send messages to these chats')
   const storeLabel = tr('保存的消息', 'Messages to store')
   const dispatchLabel = tr('将提及机器人的消息交给共享会话', 'Route messages addressing the bot to the shared session')
@@ -268,12 +341,27 @@ function RoutingFields({ value, update, tr, disabled }: { value: Routing; update
       <p className="dshImHint">{tr('多个聊天共用一个会话。', 'Chats share one session.')}</p>
       <div className="dshImPanel">
         <ToggleRow label={dispatchLabel} checked={!!dispatcher} disabled={disabled} onChange={enabled => update({ ...value,
-          defaultDispatch: enabled ? { agentPreset: 'standard', provider: 'deepseek-official', model: 'deepseek-flash', cwd: '' } : null })} />
-        {dispatcher && ([
-          ['agentPreset', tr('智能体预设', 'Agent preset')], ['provider', tr('模型提供方 ID', 'Provider ID')],
-          ['model', tr('模型 ID', 'Model ID')], ['cwd', tr('工作目录（绝对路径）', 'Working directory (absolute path)')],
-        ] satisfies [keyof Dispatcher, string][]).map(([key, label]) => <Field key={key} label={label} value={dispatcher[key]} disabled={disabled}
-          change={text => update({ ...value, defaultDispatch: { ...dispatcher, [key]: text } })} />)}
+          defaultDispatch: enabled ? {
+            agentPreset: presets.find(preset => preset.isDefault)?.id ?? '',
+            provider: defaultRoute?.id ?? '',
+            model: defaultRoute?.models.find(model => model.id === catalog?.default.model)?.id ?? '',
+            cwd: '',
+          } : null })} />
+        {dispatcher && <>
+          <Choice label={tr('智能体预设', 'Agent preset')} value={dispatcher.agentPreset} disabled={disabled || !presets.length}
+            placeholder={tr('选择预设', 'Choose preset')} items={presets.map(preset => ({ id: preset.id, label: preset.name || preset.id }))}
+            change={agentPreset => editDispatch({ agentPreset })} />
+          <Choice label={tr('模型提供方', 'Model provider')} value={dispatcher.provider} disabled={disabled || !providers.length}
+            placeholder={tr('选择提供方', 'Choose provider')} items={providers.map(group => ({ id: group.id, label: group.name || group.id }))}
+            change={provider => {
+              if (provider !== dispatcher.provider) editDispatch({ provider, model: '' })
+            }} />
+          <Choice label={tr('模型', 'Model')} value={dispatcher.model} disabled={disabled || !models.length}
+            placeholder={tr('选择模型', 'Choose model')} items={models.map(model => ({ id: model.id, label: model.name || model.id }))}
+            change={model => editDispatch({ model })} />
+          {failed && <Button size="sm" onClick={reload}>{tr('重新读取选项', 'Reload options')}</Button>}
+          <WorkingDirectory value={dispatcher.cwd} change={cwd => editDispatch({ cwd })} disabled={disabled} tr={tr} />
+        </>}
       </div>
     </section>
   </div>
