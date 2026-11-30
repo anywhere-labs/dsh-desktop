@@ -95,7 +95,7 @@ button.dshNextMarketRemoveBtn:hover:not(:disabled) { background: color-mix(in sr
 .dshImRow > :first-child { flex: 1 1 10em; min-width: 0; }
 .dshImRow > :last-child { margin-inline-start: auto; max-width: 100%; }
 .dshImSections > .dshImPanel, .dshImSections > .dshImHint { margin-top: 0; }
-.dshImRow > code { overflow-wrap: anywhere; }
+.dshImPath, .dshImRow > code { overflow-wrap: anywhere; }
 .dshImDisclosure .dshImDisclosureHeader { min-height: 36px; height: auto; }
 .dshImDisclosure + .dshImDisclosure { margin-top: -12px; }
 .dshImDisclosure .dshImPanel { margin-top: 4px; }
