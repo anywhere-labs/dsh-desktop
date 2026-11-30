@@ -119,8 +119,7 @@ function ImForm({ row, tr }: { row: ImRow; tr: Translate }) {
     }).catch(() => { if (!cancel.signal.aborted) setError('load') })
     return () => cancel.abort()
   }, [url, reload])
-  const hasDispatcher = draft && 'sources' in draft && !!draft.defaultDispatch
-  const groups = IM_OPTIONS[row].filter(group => !group.dispatcher || hasDispatcher)
+  const groups = IM_OPTIONS[row]
   const fields = groups.flatMap(group => group.fields)
   const optionChanges: Changes = {}
   for (const { key } of fields) {
@@ -176,9 +175,11 @@ function ImForm({ row, tr }: { row: ImRow; tr: Translate }) {
     return <p role="status">{inactive ? tr('安装并开启 IM 插件后即可配置。', 'Install and enable IM to configure it.') : tr('正在读取…', 'Loading…')} {inactive && retry}</p>
   }
   const edit = (value: ImFormValues) => { setDraft(value); setSaved(false); setError('') }
+  const hasDispatchOptions = Object.keys(optionChanges).some(key => key.startsWith('defaultDispatch.'))
   const duplicateRuleIds = 'sources' in draft && new Set(draft.sources.map(rule => rule.id.trim())).size !== draft.sources.length
   const incomplete = duplicateRuleIds || invalidOptions || ('sources' in draft
     ? draft.sources.some(rule => !rule.id.trim() || !rule.bot.trim())
+      || (hasDispatchOptions && !draft.defaultDispatch)
       || Object.values(draft.defaultDispatch ?? {}).some(value => !value.trim())
       || (!!draft.defaultDispatch && !isAbsolutePath(draft.defaultDispatch.cwd))
     : 'appId' in draft && ((draft.appId !== '' && !draft.appId.trim()) || (secret !== '' && !secret.trim())
@@ -410,22 +411,28 @@ function RoutingFields({ value, update, tr, disabled, savedDispatch, session, se
   const { presets, catalog, failed, reload } = useDispatchCatalog(context)
   const providers = catalog?.groups.filter(group => group.models.length > 0) ?? []
   const setRules = (sources: SourceRule[]) => update({ ...value, sources })
+  const defaultRoute = providers.find(group => group.id === catalog?.default.provider)
+  const fallbackDispatch: Dispatcher = {
+    agentPreset: presets.find(preset => preset.isDefault)?.id ?? '',
+    provider: defaultRoute?.id ?? '',
+    model: defaultRoute?.models.find(model => model.id === catalog?.default.model)?.id ?? '',
+    cwd: '',
+  }
   const dispatcher = value.defaultDispatch
+  const shownDispatch = dispatcher ?? fallbackDispatch
   const editDispatch = (patch: Partial<Dispatcher>) => {
-    if (dispatcher) update({ ...value, defaultDispatch: { ...dispatcher, ...patch } })
+    update({ ...value, defaultDispatch: { ...shownDispatch, ...patch } })
   }
   const presetName = (id: string) => {
     const found = presets.find(preset => preset.id === id)
     return presetLabel(found ?? { id }, tr)
   }
   const presetItems = presets.map(preset => ({ id: preset.id, label: presetLabel(preset, tr) }))
-  if (dispatcher?.agentPreset && !presetItems.some(item => item.id === dispatcher.agentPreset)) {
-    presetItems.push({ id: dispatcher.agentPreset, label: presetName(dispatcher.agentPreset) })
+  if (shownDispatch.agentPreset && !presetItems.some(item => item.id === shownDispatch.agentPreset)) {
+    presetItems.push({ id: shownDispatch.agentPreset, label: presetName(shownDispatch.agentPreset) })
   }
-  const defaultRoute = providers.find(group => group.id === catalog?.default.provider)
   const writeLabel = tr('允许会话向此聊天发送消息', 'Allow the session to send messages to these chats')
   const storeLabel = tr('保存的消息', 'Messages to store')
-  const dispatchLabel = tr('将提及机器人的消息交给共享会话', 'Route messages addressing the bot to the shared session')
   const cwdMismatch = !!session?.cwd && !!savedDispatch?.cwd && session.cwd !== savedDispatch.cwd
   const presetMismatch = !!session?.agentPreset && !!savedDispatch?.agentPreset && session.agentPreset !== savedDispatch.agentPreset
   const hasWarning = !!session && (session.archived || cwdMismatch || presetMismatch)
@@ -473,7 +480,8 @@ function RoutingFields({ value, update, tr, disabled, savedDispatch, session, se
     </section>
     <section aria-labelledby={titleId + '-dispatch'}>
       <header className="dshImHeader"><h4 id={titleId + '-dispatch'}>{tr('共享会话', 'Shared session')}</h4></header>
-      <p className="dshImHint">{tr('多个聊天共用一个会话。', 'Chats share one session.')}</p>
+      <p className="dshImHint">{tr('提及机器人的消息会交给共享会话，多个聊天共用一个会话。',
+        'Messages addressing the bot go to one shared session across chats.')}</p>
       {hasWarning && session && <div className="dshImNotice" role="alert">
         <div className="dshImNoticeCopy">
           <IconWarningOutlineRegular size={16} />
@@ -509,22 +517,13 @@ function RoutingFields({ value, update, tr, disabled, savedDispatch, session, se
         </div>
       </div>}
       <div className="dshImPanel">
-        <ToggleRow label={dispatchLabel} checked={!!dispatcher} disabled={disabled} onChange={enabled => update({ ...value,
-          defaultDispatch: enabled ? {
-            agentPreset: presets.find(preset => preset.isDefault)?.id ?? '',
-            provider: defaultRoute?.id ?? '',
-            model: defaultRoute?.models.find(model => model.id === catalog?.default.model)?.id ?? '',
-            cwd: '',
-          } : null })} />
-        {dispatcher && <>
-          <Choice label={tr('智能体预设', 'Agent preset')} value={dispatcher.agentPreset} disabled={disabled || !presetItems.length}
-            placeholder={tr('选择预设', 'Choose preset')} items={presetItems}
-            change={agentPreset => editDispatch({ agentPreset })} />
-          <ModelChoice label={tr('模型', 'Model')} providers={providers} provider={dispatcher.provider} model={dispatcher.model}
-            disabled={disabled} tr={tr} change={({ provider, model }) => editDispatch({ provider, model })} />
-          {failed && <Button size="sm" onClick={reload}>{tr('重新读取选项', 'Reload options')}</Button>}
-          <WorkingDirectory value={dispatcher.cwd} change={cwd => editDispatch({ cwd })} disabled={disabled} tr={tr} />
-        </>}
+        <Choice label={tr('智能体预设', 'Agent preset')} value={shownDispatch.agentPreset} disabled={disabled || !presetItems.length}
+          placeholder={tr('选择预设', 'Choose preset')} items={presetItems}
+          change={agentPreset => editDispatch({ agentPreset })} />
+        <ModelChoice label={tr('模型', 'Model')} providers={providers} provider={shownDispatch.provider} model={shownDispatch.model}
+          disabled={disabled} tr={tr} change={({ provider, model }) => editDispatch({ provider, model })} />
+        {failed && <Button size="sm" onClick={reload}>{tr('重新读取选项', 'Reload options')}</Button>}
+        <WorkingDirectory value={shownDispatch.cwd} change={cwd => editDispatch({ cwd })} disabled={disabled} tr={tr} />
         {session && !hasWarning && <div className="dshImRow">
           <div>
             <span>{tr('当前共享会话', 'Active shared session')}</span>
