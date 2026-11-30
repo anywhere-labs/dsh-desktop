@@ -1,8 +1,10 @@
+import { textureModules } from './scripts/upstream-family/texture-modules.ts'
 import { defineConfig } from 'vitest/config'
 import { createRequire } from 'node:module'
 
 // Shared Desktop components must resolve the same peer module as Next's tests.
-export default defineConfig({ resolve: { alias: [
+export default defineConfig({ resolve: { dedupe: ['electron'], alias: [
+  ...Object.entries(textureModules).map(([find, replacement]) => ({ find, replacement })),
   { find: /^react$/, replacement: createRequire(import.meta.url).resolve('react') },
   { find: '@deepseek-ai/dsh-client-ui-primitives', replacement: createRequire(import.meta.url).resolve('@deepseek-ai/dsh-client-ui-primitives') },
 ] }, test: { include: ['tests/**/*.spec.ts'], testTimeout: 20_000,

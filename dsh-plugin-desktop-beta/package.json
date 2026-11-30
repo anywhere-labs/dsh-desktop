@@ -16,7 +16,7 @@
     "node": "^24.22.3"
   },
   "scripts": {
-    "build": "node scripts/clean.mjs && node ../scripts/run-parallel.mjs \"tsdown\" \"vite build --config vite.client.config.ts\" \"vite build --config vite.native-ui.config.ts\" && node scripts/verify-build-output.mjs",
+    "build": "node scripts/clean.mjs && node ../scripts/run-parallel.mjs \"tsdown\" \"vite build --config vite.client.config.ts\" \"vite build --config vite.native-ui.config.ts\" && node ../scripts/build-desktop-textures.mjs && node scripts/verify-build-output.mjs",
     "typecheck": "node ../scripts/run-parallel.mjs \"tsc --noEmit\" \"tsc -p tsconfig.packaging.json --noEmit\"",
     "test": "vitest run",
     "verify:host": "node scripts/verify-host.mjs",
@@ -164,7 +164,6 @@
     "@deepseek-ai/dsh-mcp-client": "0.2.3-alpha.3",
     "@deepseek-ai/dsh-message-feedback": "0.2.3-alpha.3",
     "@deepseek-ai/dsh-native-command": "0.2.3-alpha.3",
-    "@deepseek-ai/dsh-office-frame-forwarding-bundle": "0.2.3-alpha.3",
     "@deepseek-ai/dsh-official-bundles": "0.2.3-alpha.3",
     "@deepseek-ai/dsh-output-retention": "0.2.3-alpha.3",
     "@deepseek-ai/dsh-permission-presets": "0.2.3-alpha.3",
@@ -192,6 +191,7 @@
     "@deepseek-ai/dsh-session-title": "0.2.3-alpha.3",
     "@deepseek-ai/dsh-session-title-llm": "0.2.3-alpha.3",
     "@deepseek-ai/dsh-settings": "0.2.3-alpha.3",
+    "@deepseek-ai/dsh-shared-texture": "0.2.3-alpha.3",
     "@deepseek-ai/dsh-shell": "0.2.3-alpha.3",
     "@deepseek-ai/dsh-shell-env": "0.2.3-alpha.3",
     "@deepseek-ai/dsh-skill": "0.2.3-alpha.3",
@@ -248,7 +248,8 @@
     "pnpm": "11.28.5",
     "react": "19.3.1",
     "selfsigned": "5.5.0",
-    "yaml": "^2.9.0"
+    "yaml": "^2.9.0",
+    "zod": "4.6.6"
   },
   "optionalDependencies": {
     "@img/sharp-wasm32": "0.35.5"
@@ -289,6 +290,7 @@
     "micromark-util-classify-character": "^2.0.1",
     "micromark-util-sanitize-uri": "^2.0.1",
     "micromark-util-symbol": "^2.0.1",
+    "node-api-headers": "1.9.0",
     "papaparse": "^5.5.0",
     "playwright": "1.63.0",
     "react-dom": "19.3.1",
@@ -497,6 +499,7 @@
       "icon": "build/app-icon.icns"
     },
     "asarUnpack": [
+      ".desktop-build/payload/lib/native/**/*",
       "**/*.{node,dylib,dll,so,exe}",
       "**/*.so.*",
       "**/spawn-helper",

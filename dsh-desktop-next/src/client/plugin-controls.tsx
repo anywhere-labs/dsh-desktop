@@ -21,26 +21,24 @@ import {
   readDshMarketRegion, removeMarketSourcesFromOfficial, resolveActiveMarketSource, toggleMarketEndpointInOfficial,
   type BuiltInMarketKey, type MarketName, type MarketRuntimeState,
 } from './market-toggle.ts'
-import { OFFICIAL_OAR_SUBAGENTS, OFFICIAL_PLUGIN_INDEX } from '../upstream-family-labels.ts'
+import { BETA_ON_DEMAND, OFFICIAL_OAR_SUBAGENTS, OFFICIAL_PLUGIN_INDEX } from '../upstream-family-labels.ts'
 import type { LaunchPresetBundle } from '../launch-presets.ts'
 import { registerLaunchPresets } from './launch-presets.tsx'
 
 const REMOTE = '@agents-anywhere/dsh-bridge-next'
 const COMPUTER_ITEM = 'desktop-next-computer-use'
-/**
- * The official native Office preview presents frames through the official Desktop's shared textures, which this shell
- * does not carry; enabled here, it only falls back to the existing PDF and spreadsheet previews, so Plugins leaves it out.
- */
-const OFFICE_PREVIEW = '@deepseek-ai/dsh-office-frame-forwarding-bundle'
 
 type Translate = (cn: string, en: string) => string
 
 /** Launch choices of the OAR provider rows, on their configuration pages. */
 const OAR_LAUNCH_PRESETS: LaunchPresetBundle | undefined = OFFICIAL_OAR_SUBAGENTS
 
-/** The Beta plugins group on the Plugins page includes OAR subagents. */
+/** The Beta plugins group on the Plugins page includes OAR subagents and the on-demand Office and IM plugins. */
 export const BETA_PLUGINS_GROUP = 'beta'
-export const BETA_PLUGIN_BUNDLES: readonly string[] = OAR_LAUNCH_PRESETS === undefined ? [] : [OAR_LAUNCH_PRESETS.bundle]
+export const BETA_PLUGIN_BUNDLES: readonly string[] = [
+  ...OAR_LAUNCH_PRESETS === undefined ? [] : [OAR_LAUNCH_PRESETS.bundle],
+  ...Object.values(BETA_ON_DEMAND),
+]
 
 interface BundlesCacheEntry {
   loaded: boolean
@@ -87,7 +85,7 @@ export function registerPluginControls(ctx: Context): void {
       const dispose = inner.slots.register({ name: 'plugins.overview', id: 'desktop-next', order: 0,
         locale: 'desktop-next', inject: () => ({ context: inner }),
       }, PluginControls)
-      const hidden = [COMMUNITY, MARKET, REMOTE, OFFICE_PREVIEW]
+      const hidden = [COMMUNITY, MARKET, REMOTE]
         .map(key => inner.slots.register({ name: 'plugins.bundle.hidden', key }, () => null))
       // The members leave the official lists for this group's section and More page, which draw the official cards.
       const group = BETA_PLUGIN_BUNDLES.length === 0 ? () => {} : inner.slots.register({ name: 'plugins.group', id: BETA_PLUGINS_GROUP,

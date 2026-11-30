@@ -18,6 +18,8 @@ import { clientDiagnosticRecord, parseClientDiagnostic } from './client-diagnost
 import { WINDOWS_TITLEBAR_HEIGHT } from './windows-layout.ts'
 import { preferredDesktopLocale, resolveDesktopLocale, roleApplicationMenuTemplate } from './menu-locale.ts'
 import { NativeLocaleStore } from './native-locale.ts'
+import { createDesktopSharedTextures } from '#desktop-textures/main'
+import { unpackedPath } from './asar-archive-policy.ts'
 import { NextDesktopRuntime } from './desktop-runtime.ts'
 import { probeSystemProxy, type DesktopSystemProxyProbe } from './system-proxy.ts'
 import { readSystemProxyConfiguration } from './system-proxy-configuration.ts'
@@ -223,7 +225,11 @@ const primaryRuntime = join(app.isPackaged ? join(process.resourcesPath, 'runtim
  * a hang has nothing to ask, so it falls back to this instead of saying only "unavailable".
  */
 const rendererEvidence = new RollingRendererEvidence(() => mainWindow?.webContents)
+const nativeRoot = unpackedPath(root)
+const textures = createDesktopSharedTextures(nativeRoot, () =>
+  mainWindow && !mainWindow.isDestroyed() && mainWindow.webContents.getURL().startsWith(APP_URL) ? mainWindow : undefined)
 const runtime = new NextDesktopRuntime({
+  textures: { service: textures, receiver: join(nativeRoot, 'lib/native', `${process.platform}-${process.arch}`, 'frame-forwarding.node') },
   home, root, primaryRuntime, executable: process.execPath, addresses: () => [...desktopLanAddresses()], systemProxy: () => systemProxy,
   prepareEnvironment: () => prepareHostEnvironment(),
   memoryProbe: {
@@ -687,6 +693,10 @@ function openMain(): void {
   if (mainWindow && !mainWindow.isDestroyed()) { show(mainWindow); return }
   mainWindow = createWindow('preload-app.cjs', true)
   const owner = mainWindow
+  const resetTextures = () => { void textures.reset().catch(error => runtime.report(error)) }
+  owner.webContents.on('did-navigate', resetTextures)
+  owner.webContents.on('render-process-gone', resetTextures)
+  owner.once('closed', resetTextures)
   rendererHealthy = false
   // The guest owner installs its own navigation, crash and destruction release paths.
   browserGuests.bind(owner, (guest, name) => desktopShortcuts!.attachGuest(owner, guest, name))
@@ -1501,6 +1511,14 @@ async function main(): Promise<void> {
     rendererRecovery?.report(status)
   })
   // Sent without an answer, so a rejected sender or report is dropped here rather than thrown.
+  ipcMain.on('dsh-desktop:shared-texture-imported', (event, id: unknown, result: unknown) => {
+    try { assertSender(event, mainWindow, APP_URL) } catch { return }
+    if (typeof id === 'number') textures.rendererImported(id, result)
+  })
+  ipcMain.on('dsh-desktop:shared-texture-released', (event, id: unknown) => {
+    try { assertSender(event, mainWindow, APP_URL) } catch { return }
+    if (typeof id === 'number') textures.rendererReleased(id)
+  })
   ipcMain.on(IPC.rendererDiagnostic, (event, documentId: unknown, value: unknown) => {
     try { assertSender(event, mainWindow, APP_URL) } catch { return }
     if (!documentId || documentId !== rendererDocumentId) return
@@ -1922,6 +1940,7 @@ if (ownsInstance) {
     exit: () => { runtime.memory.stop(); runtime.diagnostics.end(false); app.exit(1) },
   })
   app.on('child-process-gone', (_event, details) => {
+    if (details.type === 'GPU') void textures.reset({ gpuProcessGone: true }).catch(error => runtime.report(error))
     runtime.diagnostics.record({ source: 'electron', event: 'child-process-gone', level: 'error',
       fields: { type: details.type, reason: details.reason, exitCode: details.exitCode, service: details.serviceName ?? null } })
     // A utility process may end normally, and quitting ends every child; only a crash, kill or failed

@@ -259,7 +259,13 @@ export async function preparePayload(options: PreparePayloadOptions): Promise<De
     for (const entry of SHELL_ENTRIES) {
       const source = join(desktopRoot, ...entry.split('/'))
       if (!existsSync(source)) throw new Error(`Next payload: missing shell entry ${entry}`)
-      copyTree(source, join(output, ...entry.split('/')), (path, name) => !IGNORED_NAMES.has(name) && nextRuntimeFileExclusion(`${entry}/${path}`, target) === undefined)
+      copyTree(source, join(output, ...entry.split('/')), (path, name) => {
+        if (entry === 'lib' && path.startsWith('native/')) {
+          const directory = path.split('/')[1]
+          if (!target.archs.some(arch => directory === `${target.platform}-${arch}`)) return false
+        }
+        return !IGNORED_NAMES.has(name) && nextRuntimeFileExclusion(`${entry}/${path}`, target) === undefined
+      })
     }
   })
   writeFileSync(join(output, 'package.json'), readFileSync(join(desktopRoot, 'package.json')))
@@ -323,9 +329,15 @@ if (process.argv[1] !== undefined && fileURLToPath(import.meta.url) === resolve(
   if (values.arch !== undefined && (platform !== 'darwin' || !['arm64', 'x64', 'universal'].includes(values.arch))) {
     throw new Error(`Next payload: --arch selects arm64, x64 or universal for a macOS package; received ${values.arch} for ${platform}`)
   }
+  const target = nextPackagingTarget(platform, process.arch, values.arch as MacPackageArch | undefined)
+  if (platform === 'darwin' || platform === 'win32') {
+    if (platform !== process.platform) throw new Error(`Building the Office frame receiver for ${platform} requires a ${platform} builder`)
+    const { buildDesktopTextures } = await import('../../scripts/build-desktop-textures.mjs')
+    await buildDesktopTextures(desktopRoot, target.archs)
+  }
   await preparePayload({
     desktopRoot, output: join(desktopRoot, ...PAYLOAD_DIR.split('/')),
-    target: nextPackagingTarget(platform, process.arch, values.arch as MacPackageArch | undefined),
+    target,
     electronVersion: electronVersion(desktopRoot),
     ...(values.version === undefined ? {} : { extraMetadata: { version: values.version } }),
     log: message => console.log(message),

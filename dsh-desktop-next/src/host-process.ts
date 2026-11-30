@@ -331,6 +331,7 @@ export class DesktopHostProcess {
     private readonly onPlatformLogin?: (request: DesktopPlatformLoginRequest) => void,
     private readonly onDiagnostic?: (input: LogInput) => void,
     private readonly observer?: DesktopHostObserver,
+    private readonly textures?: { channel: import('#desktop-textures/main').DesktopSharedTextures['channel']; receiver: string },
   ) {}
 
   /**
@@ -349,6 +350,7 @@ export class DesktopHostProcess {
       this.projectDir,
       this.primaryRuntime ?? join(this.runtimeDir, '..', 'runtime', 'primary-runtime'),
       ...this.packageManager === undefined ? [] : [this.packageManager.pnpm, this.packageManager.nodeBin],
+      ...this.textures ? ['--frame-receiver-path', this.textures.receiver] : [],
     ], {
       cwd: this.projectDir,
       env: desktopNodeEnvironment(this.node, undefined, this.environment),
@@ -361,7 +363,11 @@ export class DesktopHostProcess {
     child.stdout?.setEncoding('utf8')
     child.stdout?.on('data', (chunk: string) => { this.onLog?.(chunk, 'stdout', child.pid) })
     child.stdout?.pipe(process.stdout)
+    const textureMessage = this.textures?.channel.attach(child, {
+      fail: error => this.fail(error), stopping: () => this.stopping || this.failureReported,
+    })
     child.on('message', (message: unknown) => {
+      if (textureMessage?.(message)) return
       // Like memory readings, operation evidence is observational and never reaches control handling.
       try { if ((this.observer?.operation ?? isOperationEvidence)?.(message) === true) return } catch { /* A failing observer leaves the message to the events below. */ }
       // An authorization answer settles its own request; a malformed one fails below as invalid IPC.

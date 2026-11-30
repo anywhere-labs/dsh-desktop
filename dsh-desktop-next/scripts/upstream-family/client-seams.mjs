@@ -9,7 +9,7 @@ import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSy
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
-import { OFFICIAL_OAR_SUBAGENTS } from '../../src/upstream-family-labels.ts'
+import { BETA_ON_DEMAND, OFFICIAL_OAR_SUBAGENTS } from '../../src/upstream-family-labels.ts'
 
 const root = resolve(import.meta.dirname, '../../..')
 const require = createRequire(join(root, 'dsh-desktop-next/package.json'))
@@ -214,7 +214,35 @@ declare module '@deepseek-ai/dsh-client-ui-slots' {
 }`)
 })
 
+// Desktop installs these two releases into the Profile. Leave the upstream Connectors catalog independent.
+patchPackage('dsh-official-bundles', ({ once }) => {
+  const officePackage = join(root, `vendor/dsh-runtime/${version}/deepseek-ai-dsh-office-frame-forwarding-bundle-${version}.tgz`)
+  const icon = execFileSync('tar', ['-xOf', officePackage, 'package/icon.svg']).toString('base64')
+  const entries = [
+    { packageName: BETA_ON_DEMAND.office, meta: {
+      title: { zh: 'Office 桌面原生预览', en: 'Native Office preview' },
+      description: { zh: '预览 Office 文档、表格和演示文稿。', en: 'Preview Office documents, spreadsheets and presentations.' },
+      icon: `data:image/svg+xml;base64,${icon}`,
+    } },
+    { packageName: BETA_ON_DEMAND.im, meta: {
+      title: { zh: 'IM 即时通讯', en: 'Instant messaging' },
+      description: { zh: '在已配置的群聊和私聊中向智能体发送任务并接收回复。', en: 'Send tasks and receive agent replies in configured group and direct chats.' },
+    } },
+  ]
+  once('	"@deepseek-ai/dsh-office-frame-forwarding-bundle",\n	"@deepseek-ai/dsh-experimental-session-search",',
+    '	"@deepseek-ai/dsh-experimental-session-search",')
+  const anchor = 'const OFFICIAL_CONNECTOR_CATALOG ='
+  once(anchor, `OFFICIAL_ON_DEMAND_CATALOG.push(...${JSON.stringify(entries, null, '\t')});\nON_DEMAND_BUNDLES.push(...${JSON.stringify(Object.values(BETA_ON_DEMAND))});\n${anchor}`)
+}, () => 'lib/index.js')
+
 patchPackage('dsh-client-ui-plugin-manager', ({ once, append }) => {
+  // In a Desktop group the outlined install action opens the same dialog as a Connectors row.
+  // Shipped and profile-installed members use the ordinary package switch.
+  once('function PackageCard({pkg,t,resolveText,busy,highlighted,newer,onOpen,onSetEnabled})',
+    'function PackageCard({pkg,t,resolveText,busy,highlighted,newer,onOpen,onSetEnabled,installFrom})')
+  once('PackageCard,{pkg,t,resolveText,busy:packageBusy(pkg)', 'PackageCard,{pkg,t,resolveText,installFrom:desktopGroupBundles.has(pkg.name)?props.installFrom:void 0,busy:packageBusy(pkg)')
+  once('end:(0,react_jsx_runtime.jsx)(EnableSwitch,{pkg,title,t,busy,onSetEnabled})',
+    'end:installFrom&&!pkg.installed&&pkg.availability===`missing`&&pkg.installTarget?(0,react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.Button,{variant:`outline`,size:`sm`,disabled:busy||!!pkg.error||!!pkg.readOnlyReason,onClick:()=>installFrom({...pkg.installTarget,title}),children:t(`installRun`)}):(0,react_jsx_runtime.jsx)(EnableSwitch,{pkg,title,t,busy,onSetEnabled})')
   once('function SubjectCard(', `${localizeInstalledDialog.toString()}\nfunction SubjectCard(`)
   once('title:confirmed?.title??subject.name??subject.spec', 'title:subject.displayTitle??confirmed?.title??subject.name??subject.spec')
   once('install:state.install,t,Portal,onClose:props.closeInstall', 'install:localizeInstalledDialog(state.install,state.packages,resolveText),t,Portal,onClose:props.closeInstall')

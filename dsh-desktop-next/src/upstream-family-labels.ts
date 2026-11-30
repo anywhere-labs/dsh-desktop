@@ -4,6 +4,11 @@
  * (scripts/verify-desktop-variants.mjs); it stays free of imports because renderer bundles use it.
  */
 
+export const BETA_ON_DEMAND = {
+  office: '@deepseek-ai/dsh-office-frame-forwarding-bundle',
+  im: '@deepseek-ai/dsh-im-bundle',
+} as const
+
 /** How the official `@deepseek-ai/dsh-experimental-plugin-market-bundle` presents itself in its locale files. */
 export const OFFICIAL_PLUGIN_INDEX = {
   title: { zh: '自定义插件索引', en: 'Custom plugin indexes' },

@@ -64,12 +64,10 @@ function overview(packages: { name: string; enabled: boolean }[]) {
   return { hidden, groups, locale, tree: () => { hooks.cursor = 0; return View!(props) } }
 }
 
-it('lists only OAR subagents in Beta plugins', () => {
-  expect(BETA_PLUGIN_BUNDLES).toEqual([OFFICIAL_OAR_SUBAGENTS.bundle])
+it('lists OAR subagents followed by on-demand Office and IM in Beta plugins', () => {
+  expect(BETA_PLUGIN_BUNDLES).toEqual([OFFICIAL_OAR_SUBAGENTS.bundle, '@deepseek-ai/dsh-office-frame-forwarding-bundle', '@deepseek-ai/dsh-im-bundle'])
   const page = overview(BASE_BUNDLES.map(name => ({ name, enabled: false })))
-  // The members leave the official lists through their group; only Desktop's own controls and the official native
-  // Office preview, which needs the official Desktop's shared textures, are hidden.
-  expect(page.hidden).toEqual([...BASE_BUNDLES, '@deepseek-ai/dsh-office-frame-forwarding-bundle'])
+  expect(page.hidden).toEqual(BASE_BUNDLES)
   expect(page.groups).toHaveLength(1)
   const { options } = page.groups[0]!
   expect([options.id, options.order, options.locale]).toEqual([BETA_PLUGINS_GROUP, 0, 'desktop-next'])

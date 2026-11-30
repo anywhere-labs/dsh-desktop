@@ -30,6 +30,7 @@ import { createOperationHistory } from './upstream-family.ts'
 import type { DesktopFailureStage } from '../../dsh-plugin-desktop/src/recovery-copy.ts'
 
 interface RuntimeOptions {
+  textures?: { service: import('#desktop-textures/main').DesktopSharedTextures; receiver: string }
   home: string
   /** Disposable desktop settings; recovery continues to address the original home. */
   stateHome?: string
@@ -565,11 +566,15 @@ export class NextDesktopRuntime {
         DSH_NEXT_PREFERENCES: JSON.stringify(effective), DSH_NEXT_TRUSTED_HOSTS: JSON.stringify(addresses),
         [SYSTEM_PROXY_ENV]: JSON.stringify(options.systemProxy?.() ?? {}),
         ...(this.safeMode ? { DSH_TELEMETRY_DISABLED: '1' } : {}) },
-      onFailure, options.primaryRuntime, undefined, join(options.root, 'lib', 'host.js'), options.onRestart, options.onNotification,
+      error => {
+        void options.textures?.service.dispose().catch(cause => this.report(cause))
+        onFailure(error)
+      }, options.primaryRuntime, undefined, join(options.root, 'lib', 'host.js'), options.onRestart, options.onNotification,
       (chunk, stream, pid) => this.diagnostics.hostChunk(chunk, stream, pid), options.onTerminal, options.onPermission, options.onPlatformSession, options.onPlatformLogin,
       input => { if (input.event === 'spawn') this.memory.hostStarted(input.pid); if (input.event === 'exit') this.diagnostics.hostClosed(input.pid); this.diagnostics.record(input) },
       { memory: (usage, pid) => { this.memory.hostMemory(usage, pid) }, exited: (exit, pid) => { this.memory.hostExited(exit, pid) },
-        ...(this.operationHistory === undefined ? {} : { operation: this.operationHistory.host() }) })
+        ...(this.operationHistory === undefined ? {} : { operation: this.operationHistory.host() }) },
+      options.textures && { channel: options.textures.service.channel, receiver: options.textures.receiver })
     this.hostProcess = host
     return {
       start: async (): Promise<void> => {
@@ -606,7 +611,7 @@ export class NextDesktopRuntime {
         const edgeStopped = this.diagnostics.operation('desktop', 'lan.stop')
         try { await lan.stop(); edgeStopped() } catch (error) { edgeStopped(error); throw error }
         const hostStopped = this.diagnostics.operation('desktop', 'host.stop')
-        try { await host.stop(); hostStopped() } catch (error) { hostStopped(error); throw error }
+        try { await host.stop(); await options.textures?.service.dispose(); hostStopped() } catch (error) { hostStopped(error); throw error }
         if (this.hostProcess === host) this.hostProcess = undefined
         if (this.lan === lan) this.lan = undefined
       },

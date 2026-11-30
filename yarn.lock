@@ -3456,7 +3456,7 @@ __metadata:
 
 "@deepseek-ai/dsh-client-ui-plugin-manager@patch:@deepseek-ai/dsh-client-ui-plugin-manager@file%3Avendor/dsh-runtime/0.2.3-alpha.3/deepseek-ai-dsh-client-ui-plugin-manager-0.2.3-alpha.3.tgz#./patches/dsh-client-ui-plugin-manager@0.2.3-alpha.3.patch::locator=deepseek-harness-desktop%40workspace%3A.":
   version: 0.2.3-alpha.3
-  resolution: "@deepseek-ai/dsh-client-ui-plugin-manager@patch:@deepseek-ai/dsh-client-ui-plugin-manager@file%3Avendor/dsh-runtime/0.2.3-alpha.3/deepseek-ai-dsh-client-ui-plugin-manager-0.2.3-alpha.3.tgz%23vendor/dsh-runtime/0.2.3-alpha.3/deepseek-ai-dsh-client-ui-plugin-manager-0.2.3-alpha.3.tgz%3A%3Ahash=716624&locator=deepseek-harness-desktop%2540workspace%253A.#./patches/dsh-client-ui-plugin-manager@0.2.3-alpha.3.patch::version=0.2.3-alpha.3&hash=d843e0&locator=deepseek-harness-desktop%40workspace%3A."
+  resolution: "@deepseek-ai/dsh-client-ui-plugin-manager@patch:@deepseek-ai/dsh-client-ui-plugin-manager@file%3Avendor/dsh-runtime/0.2.3-alpha.3/deepseek-ai-dsh-client-ui-plugin-manager-0.2.3-alpha.3.tgz%23vendor/dsh-runtime/0.2.3-alpha.3/deepseek-ai-dsh-client-ui-plugin-manager-0.2.3-alpha.3.tgz%3A%3Ahash=716624&locator=deepseek-harness-desktop%2540workspace%253A.#./patches/dsh-client-ui-plugin-manager@0.2.3-alpha.3.patch::version=0.2.3-alpha.3&hash=08a022&locator=deepseek-harness-desktop%40workspace%3A."
   dependencies:
     "@deepseek-ai/dsh-timeout": "npm:0.2.3-alpha.3"
     "@deepseek-ai/dsh-typert-protocol": "npm:0.2.3-alpha.3"
@@ -3464,7 +3464,7 @@ __metadata:
     zod: "npm:4.6.6"
   peerDependencies:
     "@deepseek-ai/cordis": ~4.2.0-alpha.2
-  checksum: 10c0/c23ff913a84579a280efcb9fb25b1d237f97f4d958c93c37098e235307b46cea0f19fd4a36a6d6df134d6390886d5eda25aabeba05471d7b6ede7deba3c109f5
+  checksum: 10c0/097c115e520689b0bf729d6813984151e3f3ab90831fc993917c81f2b0f3a39af4ce5161e61677f8e95a8cce0c1b5fdfdf0adb764a5e794913a0f10071bb0e05
   languageName: node
   linkType: hard
 
@@ -7408,6 +7408,17 @@ __metadata:
   peerDependencies:
     "@deepseek-ai/cordis": ~4.2.0-alpha.2
   checksum: 10c0/b1e1cf6b30009ebc24c7cc886c6b7f8b7b803720b789621198ce875f7ceae7824c78c9aae554927c33e219a1a02f29959d5aa8a78da23a8fd540117540c03445
+  languageName: node
+  linkType: hard
+
+"@deepseek-ai/dsh-official-bundles@patch:@deepseek-ai/dsh-official-bundles@file%3Avendor/dsh-runtime/0.2.3-alpha.3/deepseek-ai-dsh-official-bundles-0.2.3-alpha.3.tgz#./patches/dsh-official-bundles@0.2.3-alpha.3.patch::locator=deepseek-harness-desktop%40workspace%3A.":
+  version: 0.2.3-alpha.3
+  resolution: "@deepseek-ai/dsh-official-bundles@patch:@deepseek-ai/dsh-official-bundles@file%3Avendor/dsh-runtime/0.2.3-alpha.3/deepseek-ai-dsh-official-bundles-0.2.3-alpha.3.tgz%23vendor/dsh-runtime/0.2.3-alpha.3/deepseek-ai-dsh-official-bundles-0.2.3-alpha.3.tgz%3A%3Ahash=464dd6&locator=deepseek-harness-desktop%2540workspace%253A.#./patches/dsh-official-bundles@0.2.3-alpha.3.patch::version=0.2.3-alpha.3&hash=8d3fb6&locator=deepseek-harness-desktop%40workspace%3A."
+  dependencies:
+    "@deepseek-ai/dsh-package-manifest": "npm:0.2.3-alpha.3"
+  peerDependencies:
+    "@deepseek-ai/cordis": ~4.2.0-alpha.2
+  checksum: 10c0/c6ccc5ab8207efcf423830a018c8a85c194539a89ab5bcfca8c2e348e9b345f64dab42493c9562e4acff4bd8d99884fb625efe5ebe6c1b5dda666aa994720a96
   languageName: node
   linkType: hard
 
@@ -18508,7 +18519,6 @@ __metadata:
     "@deepseek-ai/dsh-mcp-client": "npm:0.2.3-alpha.3"
     "@deepseek-ai/dsh-message-feedback": "npm:0.2.3-alpha.3"
     "@deepseek-ai/dsh-native-command": "npm:0.2.3-alpha.3"
-    "@deepseek-ai/dsh-office-frame-forwarding-bundle": "npm:0.2.3-alpha.3"
     "@deepseek-ai/dsh-official-bundles": "npm:0.2.3-alpha.3"
     "@deepseek-ai/dsh-output-retention": "npm:0.2.3-alpha.3"
     "@deepseek-ai/dsh-permission-presets": "npm:0.2.3-alpha.3"
@@ -18536,6 +18546,7 @@ __metadata:
     "@deepseek-ai/dsh-session-title": "npm:0.2.3-alpha.3"
     "@deepseek-ai/dsh-session-title-llm": "npm:0.2.3-alpha.3"
     "@deepseek-ai/dsh-settings": "npm:0.2.3-alpha.3"
+    "@deepseek-ai/dsh-shared-texture": "npm:0.2.3-alpha.3"
     "@deepseek-ai/dsh-shell": "npm:0.2.3-alpha.3"
     "@deepseek-ai/dsh-shell-env": "npm:0.2.3-alpha.3"
     "@deepseek-ai/dsh-skill": "npm:0.2.3-alpha.3"
@@ -18619,6 +18630,7 @@ __metadata:
     micromark-util-classify-character: "npm:^2.0.1"
     micromark-util-sanitize-uri: "npm:^2.0.1"
     micromark-util-symbol: "npm:^2.0.1"
+    node-api-headers: "npm:1.9.0"
     papaparse: "npm:^5.5.0"
     playwright: "npm:1.63.0"
     pnpm: "npm:11.28.5"
@@ -18638,6 +18650,7 @@ __metadata:
     vite: "npm:8.2.1"
     vitest: "npm:4.1.8"
     yaml: "npm:^2.9.0"
+    zod: "npm:4.6.6"
     zustand: "npm:~4.4.7"
   dependenciesMeta:
     "@img/sharp-wasm32":
@@ -18770,7 +18783,6 @@ __metadata:
     "@deepseek-ai/dsh-mcp-client": "npm:0.2.3-alpha.3"
     "@deepseek-ai/dsh-message-feedback": "npm:0.2.3-alpha.3"
     "@deepseek-ai/dsh-native-command": "npm:0.2.3-alpha.3"
-    "@deepseek-ai/dsh-office-frame-forwarding-bundle": "npm:0.2.3-alpha.3"
     "@deepseek-ai/dsh-official-bundles": "npm:0.2.3-alpha.3"
     "@deepseek-ai/dsh-output-retention": "npm:0.2.3-alpha.3"
     "@deepseek-ai/dsh-permission-presets": "npm:0.2.3-alpha.3"
@@ -18798,6 +18810,7 @@ __metadata:
     "@deepseek-ai/dsh-session-title": "npm:0.2.3-alpha.3"
     "@deepseek-ai/dsh-session-title-llm": "npm:0.2.3-alpha.3"
     "@deepseek-ai/dsh-settings": "npm:0.2.3-alpha.3"
+    "@deepseek-ai/dsh-shared-texture": "npm:0.2.3-alpha.3"
     "@deepseek-ai/dsh-shell": "npm:0.2.3-alpha.3"
     "@deepseek-ai/dsh-shell-env": "npm:0.2.3-alpha.3"
     "@deepseek-ai/dsh-skill": "npm:0.2.3-alpha.3"
@@ -18881,6 +18894,7 @@ __metadata:
     micromark-util-classify-character: "npm:^2.0.1"
     micromark-util-sanitize-uri: "npm:^2.0.1"
     micromark-util-symbol: "npm:^2.0.1"
+    node-api-headers: "npm:1.9.0"
     papaparse: "npm:^5.5.0"
     playwright: "npm:1.63.0"
     pnpm: "npm:11.28.5"
@@ -18900,6 +18914,7 @@ __metadata:
     vite: "npm:8.2.1"
     vitest: "npm:4.1.8"
     yaml: "npm:^2.9.0"
+    zod: "npm:4.6.6"
     zustand: "npm:~4.4.7"
   dependenciesMeta:
     "@img/sharp-wasm32":
@@ -22922,6 +22937,13 @@ __metadata:
     node-addon-require-builtin-win32-x64-msvc:
       optional: true
   checksum: 10c0/3f42637741742239d9e2a7ecdf227c3c595f083d9657cf7e14156cc3d29120e87daba4f105f3dfd61a12151e31a07ccfd2a763c99315b5b6eb53782b17c62999
+  languageName: node
+  linkType: hard
+
+"node-api-headers@npm:1.9.0":
+  version: 1.9.0
+  resolution: "node-api-headers@npm:1.9.0"
+  checksum: 10c0/7702eb5218c25ff7cc96b4e342815b3bfe940cbd81f233015799e37dad4f34d34db68aa10945a5243b0c8d074f70fb88d90a553a088a52434c2343e532d50dc2
   languageName: node
   linkType: hard
 

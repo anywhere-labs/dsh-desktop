@@ -3,6 +3,8 @@ import { auditHostPlugins, configureHostLogging, hostHealth, hostLog, hostOperat
 import { basename, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { loadLayeredEnv } from '@deepseek-ai/dsh-app-boot'
+import * as textureHost from '#desktop-textures/host'
+import type {} from '@deepseek-ai/dsh-shared-texture'
 import { runProfile } from '@deepseek-ai/dsh/profile-boot'
 import type {} from '@deepseek-ai/dsh-client-connection'
 import type {} from '@deepseek-ai/dsh-host-webserver'
@@ -181,6 +183,11 @@ export async function main(): Promise<void> {
   })
   process.once('disconnect', () => { void stop().catch(fatal) })
   const { ctx } = await application
+  const frameReceiver = process.argv.indexOf('--frame-receiver-path')
+  if (!stopping && frameReceiver >= 0) {
+    ctx.provide('desktopFrameReceiver', { path: process.argv[frameReceiver + 1]! })
+    await ctx.plugin(textureHost)
+  }
   operations?.observe(ctx)
   if (!stopping) quitInspection = installDesktopQuitInspection(ctx)
   // The shell signs the official account plugin's embedded Platform pages (top-up, usage) in with this grant.

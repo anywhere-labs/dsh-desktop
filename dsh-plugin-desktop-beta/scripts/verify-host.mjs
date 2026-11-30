@@ -171,6 +171,12 @@ try {
   const disabledSchedule = await rpc('setPluginEnabled', { id: scheduleRow.entryId, enabled: false })
   assert.equal(disabledSchedule.application, 'applied', JSON.stringify(disabledSchedule))
   const availableBundles = await rpc('listBundles')
+  for (const name of ['@deepseek-ai/dsh-office-frame-forwarding-bundle', '@deepseek-ai/dsh-im-bundle']) {
+    const offer = availableBundles.find(row => row.name === name)
+    assert.ok(offer?.official && !offer.installed && !offer.enabled && offer.availability === 'missing', JSON.stringify(offer))
+    assert.deepEqual(offer.installTarget, { spec: `${name}@${upstreamVersion}`, version: upstreamVersion })
+    assert.ok(offer.meta?.title?.zh && !offer.error, JSON.stringify(offer))
+  }
   const connectorsTab = availableBundles.find(row => row.name === '@deepseek-ai/dsh-client-ui-connectors')
   assert.ok(connectorsTab?.optional && !connectorsTab.error, 'The official Connectors tab must be available')
   for (const name of CONNECTOR_BUNDLES) {

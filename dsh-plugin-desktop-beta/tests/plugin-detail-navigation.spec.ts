@@ -110,12 +110,13 @@ function fixture() {
   // Tabs other plugins contribute through `plugins.tab`.
   const tabs: { id: string; label: string }[] = []
   const setEnabled = vi.fn()
+  const installFrom = vi.fn()
   const setRowEnabled = vi.fn()
   const props = {
     useDocumentPortal: () => 'portal',
     useStore: (select: (state: unknown) => unknown) => select(navigation.getSnapshot()), actions: navigation.actions,
     t: (key: string) => key, ensure: vi.fn(), resolveText: (text: string) => text,
-    useConfigurations: () => [], usePluginManager: () => state, useConfigLedger: () => ledger, usePluginTabs: () => tabs, setEnabled, setRowEnabled,
+    useConfigurations: () => [], usePluginManager: () => state, useConfigLedger: () => ledger, usePluginTabs: () => tabs, setEnabled, setRowEnabled, installFrom,
     // dsh 0.2.3 reports the page's own plugin synchronization.
     useClientSync: (select: (sync: { syncing: boolean; failures: unknown[] }) => unknown) => select({ syncing: false, failures: [] }), retryClient: vi.fn(),
     useBundleDetails: (select: (details: unknown) => unknown) => select({}), useLocale: (select: (locale: { active: string }) => unknown) => select({ active: 'en' }),
@@ -126,7 +127,7 @@ function fixture() {
       return jsx('slot', { name, owner, options })
     },
   }
-  return { state, remote, item, ledger, tabs, actions: navigation.actions, setEnabled, setRowEnabled,
+  return { state, remote, item, ledger, tabs, actions: navigation.actions, setEnabled, setRowEnabled, installFrom,
     page: () => {
       cursor = 0
       const tree = Page!(props)
@@ -257,7 +258,7 @@ it('keeps an official optional bundle in the extensions group with its artwork, 
 it('draws a Desktop bundle group like the official experimental group, with its own More page, notice and member pages', () => {
   const app = fixture()
   const shipped = { ...app.remote, name: 'shipped-member', enabled: false, rows: [] }
-  const onDemand = { ...app.remote, name: 'on-demand-member', enabled: false, installed: false, availability: 'missing', rows: [] }
+  const onDemand = { ...app.remote, name: 'on-demand-member', enabled: false, installed: false, availability: 'missing', installTarget: { spec: 'on-demand-member@1.0.0', version: '1.0.0' }, rows: [] }
   app.state.packages.push(shipped, onDemand)
   app.ledger.groups.push({ id: 'beta', label: 'Beta plugins', bundles: [shipped.name, onDemand.name] })
   const packageCards = (tree: unknown): Node[] => nodes(tree).filter(node => typeof node.type === 'function' && node.type.name === 'PackageCard')
@@ -275,6 +276,16 @@ it('draws a Desktop bundle group like the official experimental group, with its 
   const notice = nodes(more).find(node => node.props.name === 'plugins.group')!
   expect([notice.props.owner, notice.props.options]).toEqual([{ group: 'beta' }, { only: 'beta' }])
   expect(packageCards(more).map(card => card.props.pkg.name)).toEqual([shipped.name, onDemand.name])
+  const missing = component(render(packageCards(more)[1]!), 'CardHead')!.props.end
+  expect([missing.props.variant, missing.props.size, missing.props.children]).toEqual(['outline', 'sm', 'installRun'])
+  missing.props.onClick()
+  expect(app.installFrom).toHaveBeenCalledExactlyOnceWith({ ...onDemand.installTarget, title: expect.any(String) })
+  onDemand.installed = true
+  onDemand.availability = 'profile'
+  const installed = component(render(packageCards(app.page())[1]!), 'CardHead')!.props.end
+  expect(switchOf(installed).props.checked).toBe(false)
+  switchOf(installed).props.onChange(true)
+  expect(app.setEnabled).toHaveBeenCalledWith(onDemand.name, true)
   // A member's page names the group in its breadcrumb and returns to the group's More page.
   packageCards(more)[0]!.props.onOpen()
   const detail = component(app.page(), 'PackageDetail')!

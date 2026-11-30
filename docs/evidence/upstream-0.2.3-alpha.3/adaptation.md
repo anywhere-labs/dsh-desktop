@@ -12,9 +12,9 @@ Beta 2.0.24-beta.3 和 Next 2.0.25-next 使用上游提交 `841f76d3c51966375ebe
 | --- | --- | --- |
 | 1 | 语音输入支持 DeepSeek 云端识别 | **直接采用**。随现有语音输入插件升级，云端识别走官方实现。 |
 | 2 | 实验性语音朗读 | **接入官方包**。Beta 和 Next 随包提供 `dsh-read-aloud-bundle`，朗读逻辑由上游实现。 |
-| 3 | 实验性 Office 原生预览 | **部分接入**。已纳入 `dsh-office-frame-forwarding-bundle` 和相应原生打包规则。桌面壳还缺 Electron 共享纹理传输，因此隐藏插件开关，继续使用已有的 PDF 和表格预览。 |
-| 4 | 实验性 IM 群聊与私聊 | **按需安装**。由官方独立分发，桌面默认组合未加入此插件。 |
-| 5 | 连接器标签、推荐卡片和自定义 MCP | **直接采用，删除旧补丁**。从桌面「Beta 插件」分组移除七个连接器，分组仅保留 OAR 子智能体。在「实验性插件」开启官方「连接器」标签后，即可用官方入口安装和管理连接器。删除将连接器并入普通按需目录的补丁及其生成逻辑。 |
+| 3 | 实验性 Office 原生预览 | **按需安装**。桌面将官方随附包改为「Beta 插件」中的按需包。未安装时提供右侧安装按钮，安装后改用官方启停开关。桌面从固定版本的上游源码构建 Main、Host 和 preload 的共享纹理桥，以及对应架构的接收器和传输模块。macOS、Windows 在具备原生引擎和 GPU 支持时使用这条路径，Linux 沿用 PDF 和表格预览。 |
+| 4 | 实验性 IM 群聊与私聊 | **按需安装**。「Beta 插件」可安装与 DSH 版本一致的官方 IM 组合，安装后可启停。实际收发消息依赖运营方配置平台凭据和准入会话。 |
+| 5 | 连接器标签、推荐卡片和自定义 MCP | **直接采用，删除旧补丁**。从桌面「Beta 插件」分组移除七个连接器。在「实验性插件」开启官方「连接器」标签后，即可用官方入口安装和管理连接器。删除将连接器并入普通按需目录的补丁及其生成逻辑。 |
 
 ### 体验优化（14 项）
 
@@ -91,11 +91,11 @@ Beta 2.0.24-beta.3 和 Next 2.0.25-next 使用上游提交 `841f76d3c51966375ebe
 
 ## 补丁去留
 
-按 `patches/` 下的上游包名对比，alpha.2 有 **29 个版本专属补丁**，alpha.3 保留 **28 个**。其中 11 个正文逐字节相同，17 个因上下文、构建产物标识或实际逻辑而更新。
+按 `patches/` 下的上游包名对比，两版都有 **29 个版本专属补丁**。11 个原文沿用，17 个迁移，1 个改作 Office 和 IM 的按需目录。
 
 | 处置 | 涉及内容 |
 | --- | --- |
-| 删除 1 个补丁 | `dsh-official-bundles` 整份删除。官方连接器页负责安装入口，桌面不再扩展普通按需目录。Profile 跨版本清理继续识别已安装的连接器。 |
+| 替换目录补丁 | 删除 `dsh-official-bundles` 的连接器目录合并逻辑。当前补丁为 Office 原生预览和 IM 提供按需安装条目。七个连接器继续由上游独立目录管理。 |
 | 迁移 17 个补丁 | 核心与 Host 包括 `dsh`、`dsh-app-boot`、`dsh-api-session-controller`、`dsh-plugin-manager`、`dsh-fs-local`。客户端包括 conversation、open-in-app、plugin-manager、schedule、settings-account、sidebar。实验插件包括 cot-translation、inspector、liveshare、ralph-bundle、session-search、subagent-oar。 |
 | 原文沿用 11 个补丁 | Computer Use 的 cua-driver-native、host-directory-picker-browse、host-open-in-app、http-proxy、plugin-detail、pwsh-local、sandbox-local、sandbox-windows-acl、session-reference、storage-json、web-app。仅更新补丁文件名中的版本。 |
 | 删除或替换桌面兼容代码 | LiveShare 专用登录窗口、primitives 运行时注入样式、Linux Office 的 WASM 回退。三者都位于桌面仓库源码，单独于安装补丁计数。 |
@@ -106,3 +106,5 @@ Beta 2.0.24-beta.3 和 Next 2.0.25-next 使用上游提交 `841f76d3c51966375ebe
 上游构建完成并生成 420 个运行时包。根目录 `corepack yarn check` 通过，覆盖类型、单元测试、变体一致性以及 Next 真实 Host 与 Profile 的组合。另行通过了 Beta Host 检查、Next 的 Chromium 窗口控制测试、Agents Anywhere 版本检查和 dshmarket 新鲜度检查。
 
 上述组合测试覆盖桌面集成路径。云端语音、第三方账号登录及连接器服务未逐项联机验收。此次也未运行签名安装包的原生平台验收。
+
+后续的按需安装改动在临时 Profile 中验证了 Office 和 IM 两个已发布包的安装、启用、停用及移除。macOS arm64 的共享纹理原生模块已构建。真实 Office 文档的画面显示和 Windows 运行效果留待实机验收。
