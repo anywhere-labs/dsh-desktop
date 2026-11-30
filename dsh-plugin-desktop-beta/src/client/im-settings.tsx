@@ -1,12 +1,15 @@
-import { useEffect, useId, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import type { Context } from '@deepseek-ai/cordis'
 import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots'
 import {
-  Button, Checkbox, IconChevronDownOutlineRegular, Menu, SegmentedControl, SettingsForm, SettingsSecretField, SettingsValueField,
+  Button, Checkbox, DisclosureRow, InlineEditor, IconChevronDownOutlineRegular, Menu, SegmentedControl, SettingsForm, SettingsSecretField, SettingsValueField,
 } from '@deepseek-ai/dsh-client-ui-primitives'
 import { BETA_ON_DEMAND } from '../upstream-family-labels.ts'
-import { IM_SETTINGS_ROUTE, type Adapter, type Dispatcher, type ImRow, type ImSettings, type Routing, type SourceRule } from '../im-settings.ts'
+import { IM_SETTINGS_ROUTE, type ImFormValues, type Dispatcher, type ImRow, type ImSettings, type Routing, type SourceRule } from '../im-settings.ts'
 
+import { IM_OPTIONS, validImOption, type ImOption, type ImValue } from '../im-options.ts'
+
+type Changes = Record<string, ImValue | null>
 type Translate = (zh: string, en: string) => string
 
 export function registerImSettings(ctx: Context): void {
@@ -23,7 +26,8 @@ function ImSettingsPage({ t }: PropsLocale<'desktop-next'>) {
   const sections: { value: ImRow; label: string }[] = [
     { value: 'im-feishu', label: tr('飞书 / Lark 机器人', 'Feishu / Lark bot') },
     { value: 'im-qq', label: tr('QQ 机器人', 'QQ bot') },
-    { value: 'im', label: tr('消息接收规则与共享会话', 'Message rules and shared session') },
+    { value: 'im', label: tr('接收规则与会话', 'Rules and session') },
+    { value: 'im-session-commands', label: tr('会话命令', 'Session commands') },
   ]
   const title = tr('IM 配置', 'IM settings')
   return <section aria-label={title}>
@@ -44,7 +48,8 @@ function ImSection({ row, title, tr, tabId, active }: { row: ImRow; title: strin
 
 function ImForm({ row, tr }: { row: ImRow; tr: Translate }) {
   const [snapshot, setSnapshot] = useState<ImSettings>()
-  const [draft, setDraft] = useState<Adapter | Routing>()
+  const [draft, setDraft] = useState<ImFormValues>()
+  const [changes, setChanges] = useState<Changes>({})
   const [secret, setSecret] = useState('')
   const [error, setError] = useState('')
   const [saved, setSaved] = useState(false)
@@ -54,7 +59,7 @@ function ImForm({ row, tr }: { row: ImRow; tr: Translate }) {
   const [reload, setReload] = useState(0)
   const url = IM_SETTINGS_ROUTE + '/' + row
   function accept(state: ImSettings) {
-    setSnapshot(state); setDraft(state.values); setSecret('')
+    setSnapshot(state); setDraft(state.values); setChanges({}); setSecret('')
   }
   useEffect(() => {
     const cancel = new AbortController()
@@ -68,6 +73,15 @@ function ImForm({ row, tr }: { row: ImRow; tr: Translate }) {
     }).catch(() => { if (!cancel.signal.aborted) setError('load') })
     return () => cancel.abort()
   }, [url, reload])
+  const hasDispatcher = draft && 'sources' in draft && !!draft.defaultDispatch
+  const groups = IM_OPTIONS[row].filter(group => !group.dispatcher || hasDispatcher)
+  const fields = groups.flatMap(group => group.fields)
+  const optionChanges: Changes = {}
+  for (const { key } of fields) {
+    const value = changes[key]
+    if (value !== undefined) optionChanges[key] = Array.isArray(value) ? value.map(id => id.trim()).filter(Boolean) : value
+  }
+  const invalidOptions = fields.some(field => optionChanges[field.key] != null && !validImOption(field, optionChanges[field.key]))
   const save = async () => {
     if (busy || !snapshot || !draft) return
     setBusy(true); setError(''); setSaved(false)
@@ -77,9 +91,9 @@ function ImForm({ row, tr }: { row: ImRow; tr: Translate }) {
         ...rule,
         chats: rule.chats?.map(id => id.trim()).filter(Boolean),
         users: rule.users?.map(id => id.trim()).filter(Boolean),
-      })) } : { ...draft, secret }
+      })) } : 'appId' in draft ? { ...draft, secret } : draft
       const response = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ revision: snapshot.revision, values }) })
+        body: JSON.stringify({ revision: snapshot.revision, values, optionChanges }) })
       const body = await response.json()
       if (response.ok) { accept(body); setSaved(true) }
       else setError(body.error)
@@ -99,32 +113,51 @@ function ImForm({ row, tr }: { row: ImRow; tr: Translate }) {
     if (error) return <div role="alert">{message} {retry}</div>
     return <p role="status">{inactive ? tr('安装并开启 IM 插件后即可配置。', 'Install and enable IM to configure it.') : tr('正在读取…', 'Loading…')} {inactive && retry}</p>
   }
-  const edit = (value: Adapter | Routing) => { setDraft(value); setSaved(false); setError('') }
-  const incomplete = 'sources' in draft
+  const edit = (value: ImFormValues) => { setDraft(value); setSaved(false); setError('') }
+  const duplicateRuleIds = 'sources' in draft && new Set(draft.sources.map(rule => rule.id.trim())).size !== draft.sources.length
+  const incomplete = duplicateRuleIds || invalidOptions || ('sources' in draft
     ? draft.sources.some(rule => !rule.id.trim() || !rule.bot.trim()) || Object.values(draft.defaultDispatch ?? {}).some(value => !value.trim())
-    : (!draft.appId.trim() && !draft.inheritedId) || (!secret.trim() && !draft.secretConfigured)
-  const dirty = !!secret || JSON.stringify(draft) !== JSON.stringify(snapshot?.values)
+    : 'appId' in draft && ((draft.appId !== '' && !draft.appId.trim()) || (secret !== '' && !secret.trim())
+      || (!draft.appId.trim() && !!snapshot && 'appId' in snapshot.values && !!snapshot.values.appId)))
+  const dirty = !!secret || Object.keys(optionChanges).length > 0 || JSON.stringify(draft) !== JSON.stringify(snapshot?.values)
+  const editOption = (key: string, value: ImValue | null) => {
+    setChanges(previous => {
+      const next = { ...previous }
+      if (JSON.stringify(value) === JSON.stringify(snapshot?.options[key] ?? null)) delete next[key]
+      else next[key] = value
+      return next
+    })
+    setSaved(false); setError('')
+  }
   return <form onSubmit={event => { event.preventDefault(); if (dirty && !incomplete) void save() }}>
     <SettingsForm labels={{ save: tr('保存', 'Save'), saving: tr('保存中…', 'Saving…'), saveFailed: message, unavailable: '', readOnly: '' }}
       state={{ available: true, writable: true, dirty, invalid: incomplete, saving: busy, failed: !!error }}
       onSave={() => { void save() }} onDiscard={() => { /* Drafts are local to this page. */ }}>
-      {'sources' in draft ? <RoutingFields value={draft} update={edit} tr={tr} disabled={busy} /> : <>
+      {'sources' in draft ? <RoutingFields value={draft} update={edit} tr={tr} disabled={busy} /> : 'appId' in draft ? <>
         {row === 'im-feishu' && <Choice label={tr('平台', 'Platform')} disabled={busy} value={draft.platform}
           items={[{ id: 'feishu', label: '飞书' }, { id: 'lark', label: 'Lark' }]}
           change={platform => edit({ ...draft, platform })} />}
         <Field label="App ID" value={draft.appId} disabled={busy}
           hint={row === 'im-feishu' ? tr('在开放平台启用机器人和长连接，订阅 im.message.receive_v1，发布后将机器人加入目标聊天。',
             'Enable the bot and long connection, subscribe to im.message.receive_v1, publish the app and add the bot to the chat.')
-            : tr('保存凭据后，在组件列表中开启 QQ 机器人。', 'After saving the credentials, enable the QQ bot in the component list.')}
+            : tr('保存凭据后，在组件列表中开启 QQ 机器人，并在「接收规则与会话」中添加机器人 ID。', 'After saving credentials, enable the QQ bot in Components and add its bot ID under Rules and session.')}
           placeholder={draft.inheritedId ? tr('留空沿用现有配置', 'Leave blank to keep the configured reference') : undefined}
           change={appId => edit({ ...draft, appId })} />
+        {draft.appId.trim() && <p>{tr('接收规则使用的机器人 ID', 'Bot ID for admission rules')} <code>{row === 'im-qq' ? 'qq:' : 'lark:'}{draft.appId.trim()}</code></p>}
         <SettingsSecretField id={secretId} label="App Secret" text={secret} disabled={busy} configured={draft.secretConfigured}
           stateLabel={draft.secretConfigured ? tr('已配置', 'Configured') : tr('未配置', 'Not configured')}
           hint={draft.secretConfigured ? tr('留空保留现有密钥。', 'Leave blank to keep the existing secret.') : ''}
           onEdit={text => { setSecret(text); setSaved(false); setError('') }} />
-      </>}
+      </> : <p>{tr('/help 和 /status 对所有已接纳的发送者开放。', '/help and /status are available to all admitted senders.')}</p>}
+      {snapshot && groups.map(group => <OptionGroup key={group.label[1]} group={group} tr={tr}>
+        {group.fields.map(field => <OptionField key={snapshot.revision + field.key} field={field} tr={tr} disabled={busy}
+          locked={snapshot.locked.includes(field.key)}
+          value={changes[field.key] === undefined ? snapshot.options[field.key] : changes[field.key] ?? undefined}
+          change={value => editOption(field.key, value)} />)}
+      </OptionGroup>)}
       <button type="submit" hidden disabled={busy || incomplete || !dirty} />
     </SettingsForm>
+    {duplicateRuleIds && <p role="status">{tr('每条接收规则需要使用不同的 ID。', 'Each admission rule needs a distinct ID.')}</p>}
     {saved && <p role="status">{tr('已保存到当前 Profile。', 'Saved to the current profile.')}</p>}
     {error && retry}
   </form>
@@ -174,6 +207,13 @@ function RoutingFields({ value, update, tr, disabled }: { value: Routing; update
         <Choice label={tr('保存的消息', 'Messages to store')} value={rule.store} disabled={disabled}
           items={[{ id: 'all', label: tr('全部', 'All messages') }, { id: 'addressed', label: tr('仅提及机器人', 'Only messages addressing the bot') }]}
           change={store => edit({ store })} />
+        {([-1, 1] as const).map(offset => <Button key={offset} size="sm" variant="outline"
+          disabled={disabled || !value.sources[index + offset]} onClick={() => {
+            const ordered = [...value.sources]
+            ordered.splice(index, 1)
+            ordered.splice(index + offset, 0, rule)
+            setRules(ordered)
+          }}>{offset < 0 ? tr('上移', 'Move up') : tr('下移', 'Move down')}</Button>)}
         <Button size="sm" disabled={disabled} onClick={() => setRules(value.sources.filter((_, i) => i !== index))}>{tr('删除规则', 'Remove rule')}</Button>
       </section>
     })}
@@ -204,4 +244,61 @@ function IdList({ ids, label, update, disabled, tr }: {
     update(text.split(','))
   }}><Field label={label} value={ids.join(',')} change={text => update(text.split(','))} disabled={disabled}
     hint={tr('用逗号分隔，也可粘贴多行 ID。', 'Separate IDs with commas, or paste one per line.')} /></div>
+}
+
+function OptionGroup({ group, children, tr }: { group: (typeof IM_OPTIONS)[ImRow][number]; children: ReactNode; tr: Translate }) {
+  const [open, setOpen] = useState(false)
+  const title = tr(...group.label)
+  if (!group.advanced) return <><h4>{title}</h4>{children}</>
+  return <DisclosureRow title={title} icon={null} open={open} expandable expandOnRowClick onToggle={() => setOpen(value => !value)}>
+    {children}
+  </DisclosureRow>
+}
+
+function OptionField({ field, value, change, tr, disabled, locked }: {
+  field: ImOption; value?: ImValue; change: (value: ImValue | null) => void; tr: Translate; disabled: boolean; locked: boolean
+}) {
+  const id = useId()
+  const label = tr(...field.label)
+  if (locked) return <p>{label} · {tr('由 Profile 自定义配置管理', 'Managed by custom profile configuration')}</p>
+  const display = value ?? field.initial
+  if (field.kind === 'choice') return <Choice label={label} value={String(display)} disabled={disabled}
+    items={field.choices!.map(([id, zh, en]) => ({ id, label: tr(zh, en) }))} change={change} />
+  if (field.kind === 'flag') return <Checkbox label={label} checked={display === true} disabled={disabled} onChange={change} />
+  if (field.kind === 'list') {
+    const optional = field.initial === undefined
+    return <>
+      {optional && <Checkbox label={tr('限制共享会话可用的工具', 'Limit the shared session to an allowlist')} disabled={disabled}
+        checked={value !== undefined} onChange={enabled => change(enabled ? [] : null)} />}
+      {(!optional || value !== undefined) && <IdList ids={Array.isArray(display) ? display : []} label={label} disabled={disabled} tr={tr} update={change} />}
+      {optional && value !== undefined && <small>{tr('列表留空将排除预设中的全部工具。', 'An empty allowlist excludes every preset tool.')}</small>}
+    </>
+  }
+  if (field.key === 'defaultDispatch.prompt.text') return <PromptField label={label} value={String(display ?? '')}
+    disabled={disabled} change={change} tr={tr} />
+  const numeric = field.kind === 'count'
+  const invalid = display !== undefined && !validImOption(field, display)
+  return <SettingsValueField id={id} label={label} text={String(display ?? '')} numeric={numeric} disabled={disabled}
+    overridden={value !== undefined} overriddenLabel={tr('已设置', 'Custom')} resetLabel={tr('恢复默认', 'Reset')}
+    invalid={invalid} invalidLabel={tr('请输入有效整数', 'Enter an integer in range') + ' (' + field.min + '–' + (field.max ?? '∞') + ')'}
+    onReset={() => change(null)} onEdit={text => change(numeric && /^\d+$/u.test(text) ? Number(text) : text)} />
+}
+
+function PromptField({ label, value, disabled, change, tr }: {
+  label: string; value: string; disabled: boolean; change: (value: string | null) => void; tr: Translate
+}) {
+  const [original, setOriginal] = useState<string | null>(null)
+  return <div>
+    <h5>{label}</h5>
+    {original !== null && !disabled
+      ? <InlineEditor label={label} value={value} onChange={text => change(text || null)} onSave={() => setOriginal(null)}
+        onCancel={() => { change(original || null); setOriginal(null) }} />
+      : <p>{value || tr('使用 DSH 默认会话提示词', 'Using the default DSH session instructions')}</p>}
+    <Button size="sm" variant="outline" disabled={disabled} onClick={() => setOriginal(original === null ? value : null)}>
+      {original === null ? tr('编辑提示词', 'Edit instructions') : tr('完成编辑', 'Finish editing')}
+    </Button>
+    {value && <Button size="sm" disabled={disabled} onClick={() => { change(null); setOriginal(null) }}>
+      {tr('恢复默认', 'Reset to default')}
+    </Button>}
+  </div>
 }

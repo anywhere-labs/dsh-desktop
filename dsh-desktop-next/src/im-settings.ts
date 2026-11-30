@@ -1,8 +1,11 @@
-/** Editable fields on the IM bundle's three configuration pages. */
+import type { ImValue } from './im-options.ts'
+
+/** Editable rows of the official IM bundle. */
 export const IM_SETTINGS_ROUTE = '/api/desktop/im-settings'
 export const IM_ROWS = {
   'im-feishu': '@deepseek-ai/cordis-plugin-im-adapter-lark',
   'im-qq': '@deepseek-ai/cordis-plugin-im-adapter-qq',
+  'im-session-commands': '@deepseek-ai/dsh-im-session-commands',
   im: '@deepseek-ai/dsh-im',
 } as const
 export type ImRow = keyof typeof IM_ROWS
@@ -30,7 +33,10 @@ export interface Adapter {
   secretConfigured: boolean
   platform: 'feishu' | 'lark'
 }
+export type ImFormValues = Adapter | Routing | { commands: true }
 export interface ImSettings {
   revision: string
-  values: Adapter | Routing
+  values: ImFormValues
+  options: Record<string, ImValue>
+  locked: string[]
 }

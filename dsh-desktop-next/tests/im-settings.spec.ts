@@ -1,7 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { resolve } from 'node:path'
 import type { Context } from '@deepseek-ai/cordis'
-import { applyImConfig, installImSettings, readImConfig } from '../src/host/im-settings.ts'
+import { applyImConfig, installImSettings, readImConfig, readImOptions } from '../src/host/im-settings.ts'
 import { IM_ROWS, IM_SETTINGS_ROUTE } from '../src/im-settings.ts'
 
 afterEach(() => vi.unstubAllEnvs())
@@ -67,4 +67,38 @@ it('scopes writes to the installed adapter, rejects stale drafts inside the edit
   expect((await request('im-qq', changes)).status).toBe(409)
   fail = true
   expect(await (await request('im-qq', changes)).json()).toEqual({ error: 'rejected' })
+})
+
+it('saves reply settings before bot setup and preserves unresolved credentials and custom options', () => {
+  const raw = { appId: fromEnv, secret: fromEnv, passive: { c2cReplies: 2 }, ws: fromEnv }
+  const base = { appId: '', secret: '' }
+  const result = applyImConfig('im-qq', raw, base, { stream: true, 'passive.groupReplies': 0 })
+  expect(result).toEqual({ ...raw, stream: true, passive: { c2cReplies: 2, groupReplies: 0 } })
+  expect(raw.passive).toEqual({ c2cReplies: 2 })
+  const view = readImOptions('im-qq', result)
+  expect(view.options).toEqual({ stream: true, 'passive.c2cReplies': 2, 'passive.groupReplies': 0 })
+  expect(view.locked).toContain('ws.retryTimes')
+  for (const patch of [{ 'ws.retryTimes': 1 }, { 'passive.groupReplies': -1 }, { linkPolicy: 'bad' }, { markdown: fromEnv }, { tokenUrl: 'other' }]) {
+    expect(() => applyImConfig('im-qq', raw, base, patch)).toThrow()
+  }
+  const feishu = { appId: '', secret: '', platform: 'feishu' }
+  expect(applyImConfig('im-feishu', {}, feishu, { callbacks: false })).toEqual({ callbacks: false, platform: 'feishu' })
+  expect(() => applyImConfig('im-feishu', {}, feishu, { callbackAnswerMs: 2501 })).toThrow()
+})
+
+it('keeps command admins and empty tool allowlists distinct from inherited defaults', () => {
+  const row = 'im-session-commands'
+  const commands = readImConfig(row, {})
+  expect(applyImConfig(row, {}, commands, { allow: 'admins', admins: ['qq:1|2'], passthrough: [] }))
+    .toEqual({ allow: 'admins', admins: ['qq:1|2'], passthrough: [] })
+  expect(() => applyImConfig(row, {}, commands, { admins: [fromEnv] })).toThrow()
+  const defaultDispatch = { agentPreset: 'standard', cwd: resolve('test'), provider: 'p', model: 'm' }
+  const values = { sources: [], defaultDispatch }
+  const changes = { 'defaultDispatch.restrict.allow': [], 'defaultDispatch.delivery': 'followup', 'tools.readOnly': true }
+  const saved = applyImConfig('im', values, values, changes)
+  expect(readImOptions('im', saved).options).toEqual(changes)
+  const reset = applyImConfig('im', saved, values, { 'defaultDispatch.restrict.allow': null })
+  expect(readImOptions('im', reset).options).toEqual({ 'defaultDispatch.delivery': 'followup', 'tools.readOnly': true })
+  expect(() => applyImConfig('im', saved, { sources: [], defaultDispatch: null }, changes)).toThrow()
+  expect(() => applyImConfig('im', values, values, { 'media.maxItems': 51 })).toThrow()
 })
