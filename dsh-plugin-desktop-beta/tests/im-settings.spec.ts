@@ -2,7 +2,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { resolve } from 'node:path'
 import { Context } from '@deepseek-ai/cordis'
 import { applyImConfig, installImCommandFallback, installImSettings, parseImCommand, readImConfig, readImOptions } from '../src/host/im-settings.ts'
-import { IM_ROWS, IM_SETTINGS_ROUTE, IM_SHARED_SESSION_ROUTE } from '../src/im-settings.ts'
+import { IM_ROWS, IM_SETTINGS_ROUTE, IM_SHARED_SESSION_ROUTE, IM_STATUS_ROUTE } from '../src/im-settings.ts'
 
 afterEach(() => vi.unstubAllEnvs())
 
@@ -211,4 +211,72 @@ it('parses paragraph-wrapped IM slash commands and backfills them before prepend
   } finally {
     await ctx.fiber.dispose()
   }
+})
+
+it('reports bot configuration, enablement and live connection status through the status route', async () => {
+  const entries = [
+    { options: { id: 'im-feishu', name: IM_ROWS['im-feishu'], disabled: false, config: { appId: 'cli_1', appSecret: 'sec-1', platform: 'lark' } } },
+    { options: { id: 'im-qq', name: IM_ROWS['im-qq'], disabled: true, config: { appId: '1903', secret: 'sec-2' } } },
+  ]
+  let liveBots: Array<{ id: string; platform: string; sid: string; status: number }> = [
+    { id: 'lark:cli_1', platform: 'lark', sid: 'lark:cli_1', status: 1 },
+  ]
+  const routes = new Map<string, (req: Request) => Promise<Response>>()
+  const services: Record<string, unknown> = {
+    configEditor: { entries: () => entries, editRow: async () => {} },
+    im: {
+      sessions: { get: () => undefined, reset: async () => undefined },
+      status: () => ({ bots: liveBots }),
+    },
+  }
+  const inner = {
+    get: (name: string) => services[name],
+    connection: { fetch: { register: (route: { path: string; fetch: (req: Request) => Promise<Response> }) => routes.set(route.path, route.fetch) } },
+  }
+  installImSettings({ inject: (_deps: string[], mount: (c: unknown) => void) => mount(inner) } as unknown as Context)
+
+  const readStatus = async () => (await routes.get(IM_STATUS_ROUTE)!(new Request('http://localhost' + IM_STATUS_ROUTE))).json()
+  expect(await readStatus()).toEqual({
+    bots: [
+      { row: 'im-feishu', platform: 'lark', botId: 'lark:cli_1', enabled: true, configured: true, connection: 'online' },
+      { row: 'im-qq', platform: 'qq', botId: 'qq:1903', enabled: false, configured: true, connection: 'disabled' },
+    ],
+  })
+
+  entries[1]!.options.disabled = false
+  liveBots = [
+    { id: 'lark:cli_1', platform: 'lark', sid: 'lark:cli_1', status: 4 },
+    { id: 'qq:1903', platform: 'qq', sid: 'qq:1903', status: 2 },
+  ]
+  expect(await readStatus()).toEqual({
+    bots: [
+      { row: 'im-feishu', platform: 'lark', botId: 'lark:cli_1', enabled: true, configured: true, connection: 'reconnecting' },
+      { row: 'im-qq', platform: 'qq', botId: 'qq:1903', enabled: true, configured: true, connection: 'connecting' },
+    ],
+  })
+
+  liveBots = []
+  expect(await readStatus()).toEqual({
+    bots: [
+      { row: 'im-feishu', platform: 'lark', botId: 'lark:cli_1', enabled: true, configured: true, connection: 'offline' },
+      { row: 'im-qq', platform: 'qq', botId: 'qq:1903', enabled: true, configured: true, connection: 'offline' },
+    ],
+  })
+
+  // Feishu reports platform === 'feishu' even when appId is inherited via env, and falls back to satori.bots.
+  entries[0]!.options.config = { appId: fromEnv, appSecret: fromEnv, platform: 'feishu' } as never
+  vi.stubEnv('DSH_FEISHU_APP_SECRET', 'sec-env')
+  services.im = undefined
+  services.satori = {
+    bots: [
+      { id: 'lark:cli_env', platform: 'feishu', sid: 'feishu:bot', status: 1 },
+      { id: 'qq:1903', platform: 'qq', sid: 'qq:1903', status: 1 },
+    ],
+  }
+  expect(await readStatus()).toEqual({
+    bots: [
+      { row: 'im-feishu', platform: 'feishu', botId: 'lark:cli_env', enabled: true, configured: true, connection: 'online' },
+      { row: 'im-qq', platform: 'qq', botId: 'qq:1903', enabled: true, configured: true, connection: 'online' },
+    ],
+  })
 })

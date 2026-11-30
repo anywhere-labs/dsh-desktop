@@ -59,7 +59,7 @@ export const IM_OPTIONS: Record<ImRow, Group[]> = {
     ] },
   ],
   im: [
-    { label: ['共享会话行为', 'Shared session behavior'], fields: [
+    { label: ['共享会话行为', 'Shared session behavior'], advanced: true, fields: [
       choice('defaultDispatch.delivery', ['消息投递方式', 'Message delivery'], 'steer', [
         ['steer', '加入当前轮次', 'Steer the current turn'], ['followup', '排队开始新轮次', 'Queue a follow-up turn'],
         ['inject', '仅补充上下文', 'Inject context only'],
