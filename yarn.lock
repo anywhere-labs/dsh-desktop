@@ -7411,17 +7411,6 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@deepseek-ai/dsh-official-bundles@patch:@deepseek-ai/dsh-official-bundles@file%3Avendor/dsh-runtime/0.2.3-alpha.3/deepseek-ai-dsh-official-bundles-0.2.3-alpha.3.tgz#./patches/dsh-official-bundles@0.2.3-alpha.3.patch::locator=deepseek-harness-desktop%40workspace%3A.":
-  version: 0.2.3-alpha.3
-  resolution: "@deepseek-ai/dsh-official-bundles@patch:@deepseek-ai/dsh-official-bundles@file%3Avendor/dsh-runtime/0.2.3-alpha.3/deepseek-ai-dsh-official-bundles-0.2.3-alpha.3.tgz%23vendor/dsh-runtime/0.2.3-alpha.3/deepseek-ai-dsh-official-bundles-0.2.3-alpha.3.tgz%3A%3Ahash=464dd6&locator=deepseek-harness-desktop%2540workspace%253A.#./patches/dsh-official-bundles@0.2.3-alpha.3.patch::version=0.2.3-alpha.3&hash=c80e68&locator=deepseek-harness-desktop%40workspace%3A."
-  dependencies:
-    "@deepseek-ai/dsh-package-manifest": "npm:0.2.3-alpha.3"
-  peerDependencies:
-    "@deepseek-ai/cordis": ~4.2.0-alpha.2
-  checksum: 10c0/bc7ac4c85256df152d3992a8cac08566aba8a7f42cf7c5d86f0ca5b5389ab40680a5ddd26623e3219ff238756e1eaf5fdf436c398db678dedac46bef62afb9ae
-  languageName: node
-  linkType: hard
-
 "@deepseek-ai/dsh-otel@file:vendor/dsh-runtime/0.2.1-rc.3/deepseek-ai-dsh-otel-0.2.1-rc.3.tgz::locator=deepseek-harness-desktop%40workspace%3A.":
   version: 0.2.1-rc.3
   resolution: "@deepseek-ai/dsh-otel@file:vendor/dsh-runtime/0.2.1-rc.3/deepseek-ai-dsh-otel-0.2.1-rc.3.tgz#vendor/dsh-runtime/0.2.1-rc.3/deepseek-ai-dsh-otel-0.2.1-rc.3.tgz::hash=0c72dd&locator=deepseek-harness-desktop%40workspace%3A."

@@ -4,7 +4,8 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, expect, it, vi } from 'vitest'
 import { composeEntries, getDshRuntimeVersion, loadOverlayPatches, loadProfileDirectory, type ProfilePnpmInvocation } from '@deepseek-ai/dsh-app-boot'
-import { ON_DEMAND_BUNDLES, OPTIONAL_BUNDLES } from '../src/upstream-family.ts'
+import { ON_DEMAND_BUNDLES } from '@deepseek-ai/dsh-official-bundles'
+import { OPTIONAL_BUNDLES } from '../src/upstream-family.ts'
 import { AA_PACKAGE, COMMUNITY_MARKET_PACKAGE, DSH_MARKET_PACKAGE, loadNextProfile, NEXT_PACKAGE, NextProfiles, OFFICIAL_MARKET_PACKAGE, profileName, readNextProfilePatches, WEB_BUNDLES } from '../src/profiles.ts'
 import { DEFAULT_OFFICIAL_MARKET_INDEX_URL } from '../src/profile-plugin-market.ts'
 import * as privateFiles from '../src/private-files.ts'
@@ -663,13 +664,14 @@ it('removes official on-demand bundles installed for another DSH release before 
   const dir = manager.ensure('desktop')
   const release = getDshRuntimeVersion()
   const [claude, codex] = ON_DEMAND_BUNDLES as [string, string]
-  // Codex pins an older release; the installed bundle was never placed.
-  saveOnDemand(dir, { [claude]: release, [codex]: '0.2.2-rc.1' }, { [codex]: undefined })
+  // A connector from the old Beta list also needs cleaning when the runtime changes.
+  const connector = '@deepseek-ai/dsh-linear'
+  saveOnDemand(dir, { [claude]: release, [codex]: '0.2.2-rc.1', [connector]: '0.2.3-alpha.2' }, { [codex]: undefined })
   const pnpm = fakePnpm(manager.home)
   const stderr = vi.spyOn(process.stderr, 'write').mockImplementation(() => true)
   try {
     const profile = loadNextProfile(dir, manager.home, NEXT_PACKAGE, pnpm.invocation)
-    expect(pnpm.calls()).toEqual([{ args: ['--config.offline=true', 'remove', codex], cwd: realpathSync(dir) }])
+    expect(pnpm.calls()).toEqual([{ args: ['--config.offline=true', 'remove', codex, connector], cwd: realpathSync(dir) }])
     const manifest = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8'))
     expect(manifest.dependencies).toEqual({ [claude]: release })
     expect(manifest.dsh.profile.bundles).toContain(claude)
@@ -677,7 +679,7 @@ it('removes official on-demand bundles installed for another DSH release before 
     expect(existsSync(join(dir, 'node_modules', codex))).toBe(false)
     expect(profile.layers.map(layer => layer.packageName)).toContain(claude)
     expect(profile.layers.map(layer => layer.packageName)).not.toContain(codex)
-    expect(stderr).toHaveBeenCalledWith(expect.stringContaining(`removed ${codex} from Profile desktop`))
+    expect(stderr).toHaveBeenCalledWith(expect.stringContaining(`removed ${codex}, ${connector} from Profile desktop`))
   } finally { stderr.mockRestore() }
 })
 

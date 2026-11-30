@@ -14,7 +14,7 @@ Beta 2.0.24-beta.3 和 Next 2.0.25-next 使用上游提交 `841f76d3c51966375ebe
 | 2 | 实验性语音朗读 | **接入官方包**。Beta 和 Next 随包提供 `dsh-read-aloud-bundle`，朗读逻辑由上游实现。 |
 | 3 | 实验性 Office 原生预览 | **部分接入**。已纳入 `dsh-office-frame-forwarding-bundle` 和相应原生打包规则。桌面壳还缺 Electron 共享纹理传输，因此隐藏插件开关，继续使用已有的 PDF 和表格预览。 |
 | 4 | 实验性 IM 群聊与私聊 | **按需安装**。由官方独立分发，桌面默认组合未加入此插件。 |
-| 5 | 连接器标签、推荐卡片和自定义 MCP | **直接采用官方页面，精简旧补丁**。alpha.2 自行解包七个连接器，提取多语言文案和图标。alpha.3 删除这段生成逻辑，`dsh-official-bundles` 补丁从 178 行新增缩为 3 行，直接把官方连接器目录并入按需目录。另保留 `dsh-client-ui-plugin-manager` 的分组插槽，让桌面「Beta 插件」仍可安装这些连接器。 |
+| 5 | 连接器标签、推荐卡片和自定义 MCP | **直接采用，删除旧补丁**。从桌面「Beta 插件」分组移除七个连接器，分组仅保留 OAR 子智能体。在「实验性插件」开启官方「连接器」标签后，即可用官方入口安装和管理连接器。删除将连接器并入普通按需目录的补丁及其生成逻辑。 |
 
 ### 体验优化（14 项）
 
@@ -91,14 +91,14 @@ Beta 2.0.24-beta.3 和 Next 2.0.25-next 使用上游提交 `841f76d3c51966375ebe
 
 ## 补丁去留
 
-按 `patches/` 下对应的上游包名对比，alpha.2 和 alpha.3 都有 **29 个版本专属补丁**。两版包名集合相同，11 个补丁正文逐字节相同，18 个补丁正文有变动，包括上下文、构建产物标识或实际逻辑的调整。
+按 `patches/` 下的上游包名对比，alpha.2 有 **29 个版本专属补丁**，alpha.3 保留 **28 个**。其中 11 个正文逐字节相同，17 个因上下文、构建产物标识或实际逻辑而更新。
 
 | 处置 | 涉及内容 |
 | --- | --- |
-| 精简旧补丁 | `dsh-official-bundles` 删除自建连接器目录，保留一行说明和两行目录合并。 |
-| 迁移其余 17 个补丁 | 核心与 Host 包括 `dsh`、`dsh-app-boot`、`dsh-api-session-controller`、`dsh-plugin-manager`、`dsh-fs-local`。客户端包括 conversation、open-in-app、plugin-manager、schedule、settings-account、sidebar。实验插件包括 cot-translation、inspector、liveshare、ralph-bundle、session-search、subagent-oar。 |
+| 删除 1 个补丁 | `dsh-official-bundles` 整份删除。官方连接器页负责安装入口，桌面不再扩展普通按需目录。Profile 跨版本清理继续识别已安装的连接器。 |
+| 迁移 17 个补丁 | 核心与 Host 包括 `dsh`、`dsh-app-boot`、`dsh-api-session-controller`、`dsh-plugin-manager`、`dsh-fs-local`。客户端包括 conversation、open-in-app、plugin-manager、schedule、settings-account、sidebar。实验插件包括 cot-translation、inspector、liveshare、ralph-bundle、session-search、subagent-oar。 |
 | 原文沿用 11 个补丁 | Computer Use 的 cua-driver-native、host-directory-picker-browse、host-open-in-app、http-proxy、plugin-detail、pwsh-local、sandbox-local、sandbox-windows-acl、session-reference、storage-json、web-app。仅更新补丁文件名中的版本。 |
-| 删除或替换桌面兼容代码 | LiveShare 专用登录窗口、primitives 运行时注入样式、Linux Office 的 WASM 回退。三者都位于桌面仓库源码，不计入 29 个安装补丁。 |
+| 删除或替换桌面兼容代码 | LiveShare 专用登录窗口、primitives 运行时注入样式、Linux Office 的 WASM 回退。三者都位于桌面仓库源码，单独于安装补丁计数。 |
 | 独立迁移的市场补丁 | 三个通道共用的 `.yarn/patches/dshmarket-desktop.patch` 迁至 dshmarket 1.85.0，单独计数。Agents Anywhere 另从官方 main 重建。 |
 
 ## 验证

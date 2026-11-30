@@ -9,7 +9,7 @@ import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSy
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
-import { OFFICIAL_CONNECTORS, OFFICIAL_OAR_SUBAGENTS } from '../../src/upstream-family-labels.ts'
+import { OFFICIAL_OAR_SUBAGENTS } from '../../src/upstream-family-labels.ts'
 
 const root = resolve(import.meta.dirname, '../../..')
 const require = createRequire(join(root, 'dsh-plugin-desktop-beta/package.json'))
@@ -284,15 +284,6 @@ patchPackage('dsh-client-ui-sidebar', ({ once }) => {
   once('function createPanelPins(){', `${desktopPanelPinsPersistence}\nfunction createPanelPins(){`)
   once('createSnapshotStore)({unpinned:NO_PANELS})', 'createSnapshotStore)({unpinned:NO_PANELS},desktopPanelPinsPersistence())')
 })
-
-// The official connector plugins, which the release installs separately and lists only on its opt-in Connectors tab,
-// install on demand like the official subagents from the release's own connector catalog, and leave a Profile updated
-// to another release as those do.
-if (OFFICIAL_CONNECTORS !== undefined) {
-  patchPackage('dsh-official-bundles', ({ once }) => {
-    once('];\n//#endregion\nexport {', '];\n// DSH Desktop offers the official connector plugins on demand among its Beta plugins.\nOFFICIAL_ON_DEMAND_CATALOG.push(...OFFICIAL_CONNECTOR_CATALOG);\nON_DEMAND_BUNDLES.push(...CONNECTOR_BUNDLES);\n//#endregion\nexport {')
-  }, () => 'lib/index.js')
-}
 
 // Plugins can still deliver a damaged in-memory draft to the editor, outside the persisted-draft decoder.
 patchPackage('dsh-client-ui-conversation', ({ once }) => {

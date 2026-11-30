@@ -19,7 +19,7 @@ vi.mock('@deepseek-ai/dsh-client-ui-primitives', () => ({
   Toast: 'aside', Modal: 'dialog', IconSettingsOutlineRegular: 'svg', IconWarningOutlineRegular: 'svg', Tag: 'span',
 }))
 import { BETA_PLUGIN_BUNDLES, BETA_PLUGINS_GROUP, registerPluginControls } from '../src/client/plugin-controls.tsx'
-import { OFFICIAL_CONNECTORS, OFFICIAL_OAR_SUBAGENTS } from '../src/upstream-family-labels.ts'
+import { OFFICIAL_OAR_SUBAGENTS } from '../src/upstream-family-labels.ts'
 
 afterEach(() => { hooks.states = []; hooks.cursor = 0; vi.unstubAllGlobals() })
 
@@ -64,8 +64,8 @@ function overview(packages: { name: string; enabled: boolean }[]) {
   return { hidden, groups, locale, tree: () => { hooks.cursor = 0; return View!(props) } }
 }
 
-it.runIf(OFFICIAL_CONNECTORS !== undefined)('groups OAR subagents and the official connectors as Beta plugins, in that order', () => {
-  expect(BETA_PLUGIN_BUNDLES).toEqual([OFFICIAL_OAR_SUBAGENTS.bundle, ...OFFICIAL_CONNECTORS!])
+it('lists only OAR subagents in Beta plugins', () => {
+  expect(BETA_PLUGIN_BUNDLES).toEqual([OFFICIAL_OAR_SUBAGENTS.bundle])
   const page = overview(BASE_BUNDLES.map(name => ({ name, enabled: false })))
   // The members leave the official lists through their group; only Desktop's own controls and the official native
   // Office preview, which needs the official Desktop's shared textures, are hidden.
@@ -84,7 +84,7 @@ it('keeps Remote Control and Computer Use (Next) as the only cards above the off
   expect(named(page.tree(), 'PluginCard').map(node => node.props.title)).toEqual(['远程控制', 'Computer Use（Next）'])
 })
 
-it.runIf(OFFICIAL_CONNECTORS !== undefined)('says on the Beta plugins page that the official plugins are optional and may be incomplete', () => {
+it('says on the Beta plugins page that the official plugins are optional and may be incomplete', () => {
   const Notice = overview(BASE_BUNDLES.map(name => ({ name, enabled: false }))).groups[0]!.view
   const zh = Notice({ t: (key: string) => key === 'language' ? 'zh' : key, group: BETA_PLUGINS_GROUP, bundles: BETA_PLUGIN_BUNDLES })
   expect(zh.props.className).toBe('dshNextBetaPluginsNotice')
