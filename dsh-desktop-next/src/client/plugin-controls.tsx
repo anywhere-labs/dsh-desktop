@@ -23,6 +23,7 @@ import {
 } from './market-toggle.ts'
 import { BETA_ON_DEMAND, OFFICIAL_OAR_SUBAGENTS, OFFICIAL_PLUGIN_INDEX } from '../upstream-family-labels.ts'
 import type { LaunchPresetBundle } from '../launch-presets.ts'
+import { registerImSettings } from './im-settings.tsx'
 import { registerLaunchPresets } from './launch-presets.tsx'
 
 const REMOTE = '@agents-anywhere/dsh-bridge-next'
@@ -102,6 +103,7 @@ export function registerPluginControls(ctx: Context): void {
       }, ComputerUseActions)
       return () => { group(); actions(); hiddenItem(); item(); for (const off of hidden) off(); dispose() }
     })
+    registerImSettings(inner)
     if (OAR_LAUNCH_PRESETS !== undefined) registerLaunchPresets(inner, OAR_LAUNCH_PRESETS)
   })
 }
