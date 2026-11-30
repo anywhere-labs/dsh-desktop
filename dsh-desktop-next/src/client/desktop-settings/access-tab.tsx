@@ -1,5 +1,6 @@
 /** The Browser access tab of the Desktop settings page. */
 
+import { DesktopSettingsGroup } from './group.tsx'
 import { useEffect, useState } from 'react'
 import { Check, Copy } from 'lucide-react'
 import type {
@@ -61,11 +62,7 @@ export function DesktopSettingsAccessTab({ model }: { model: DesktopSettingsMode
   } = model
   return (
     <>
-      <section className="dshDesktopSettingsGroup" aria-labelledby="dsh-desktop-web-title">
-        <div>
-          <h3 id="dsh-desktop-web-title">{t('webTitle')}</h3>
-          <p className="dshDesktopSettingsGroupIntro">{t('webIntro')}</p>
-        </div>
+      <DesktopSettingsGroup aria-labelledby="dsh-desktop-web-title" heading={t('webTitle')} description={t('webIntro')}>
         <DesktopSettingsToggleRow
           label={t('openBrowser')}
           checked={browserAccess}
@@ -123,7 +120,7 @@ export function DesktopSettingsAccessTab({ model }: { model: DesktopSettingsMode
             )}
           </>
         )}
-      </section>
+      </DesktopSettingsGroup>
 
       {tabSections?.access}
     </>

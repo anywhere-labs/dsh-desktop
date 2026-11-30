@@ -1,5 +1,6 @@
 /** The Profiles & data tab of the Desktop settings page. */
 
+import { DesktopSettingsGroup } from './group.tsx'
 import type { DesktopProfileView } from '../../../../dsh-plugin-desktop/src/client/desktop-settings-api.ts'
 import type { Translate } from './model.ts'
 import type { DesktopSettingsModel } from './use-desktop-settings-section.ts'
@@ -20,11 +21,7 @@ export function DesktopSettingsProfilesTab({ model }: { model: DesktopSettingsMo
   } = model
   return (
     <>
-      <section className="dshDesktopSettingsGroup" aria-labelledby="dsh-desktop-profile-title">
-        <div>
-          <h3 id="dsh-desktop-profile-title">{t('profileTitle')}</h3>
-          <p className="dshDesktopSettingsGroupIntro">{t('profileIntro')}</p>
-        </div>
+      <DesktopSettingsGroup aria-labelledby="dsh-desktop-profile-title" heading={t('profileTitle')} description={t('profileIntro')}>
         {busy === 'load' && view === undefined && <p className="dshDesktopSettingsHint">{t('loading')}</p>}
         {loadFailed && view === undefined && (
           <div>
@@ -111,14 +108,10 @@ export function DesktopSettingsProfilesTab({ model }: { model: DesktopSettingsMo
             </form>
           </>
         )}
-      </section>
+      </DesktopSettingsGroup>
 
       {capabilities?.pluginSelectors !== false && <>
-      <section className="dshDesktopSettingsGroup" aria-labelledby="dsh-desktop-market-title">
-        <div>
-          <h3 id="dsh-desktop-market-title">{t('marketTitle')}</h3>
-          <p className="dshDesktopSettingsGroupIntro">{t('marketIntro')}</p>
-        </div>
+      <DesktopSettingsGroup aria-labelledby="dsh-desktop-market-title" heading={t('marketTitle')} description={t('marketIntro')}>
         {view?.market.legacyDefaulted === true && <p className="dshDesktopSettingsNotice">{t('legacyMarketNotice')}</p>}
         {view !== undefined && view.market.requested !== view.market.effective && restart === 'none' && (
           <p className="dshDesktopSettingsNotice" role="status">{t('marketLoadFailed')}</p>
@@ -142,13 +135,9 @@ export function DesktopSettingsProfilesTab({ model }: { model: DesktopSettingsMo
             ))}
           </div>
         )}
-      </section>
+      </DesktopSettingsGroup>
 
-      <section className="dshDesktopSettingsGroup" aria-labelledby="dsh-desktop-aa-title">
-        <div>
-          <h3 id="dsh-desktop-aa-title">{t('aaTitle')}</h3>
-          <p className="dshDesktopSettingsGroupIntro">{t('aaIntro')}</p>
-        </div>
+      <DesktopSettingsGroup aria-labelledby="dsh-desktop-aa-title" heading={t('aaTitle')} description={t('aaIntro')}>
         {view?.aa?.requested === true && !view.aa.effective && restart === 'none' && (
           <p className="dshDesktopSettingsNotice" role="status">{t('aaLoadFailed')}</p>
         )}
@@ -171,7 +160,7 @@ export function DesktopSettingsProfilesTab({ model }: { model: DesktopSettingsMo
               ? t('retryAa') : (view.aa?.requested ?? false) === enabled ? t('selected') : undefined}
           />)}
         </div>}
-      </section>
+      </DesktopSettingsGroup>
 
       </>}
 

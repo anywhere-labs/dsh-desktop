@@ -1,18 +1,19 @@
 /** One official-component dialog for every native permission entry point. */
+import { DesktopSettingsGroup } from './desktop-settings/group.tsx'
 import { useEffect, useRef, useState } from 'react'
 import { Button, IconSettingsOutlineRegular, Modal, StateDot } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { DesktopPermission, DesktopPermissionSnapshot, DesktopPermissions } from '../permissions.ts'
 
 export function DesktopPermissionsSection({ service, language }: { service: DesktopPermissions; language: string }) {
   const zh = language.startsWith('zh')
-  return <section className="dshDesktopSettingsGroup" aria-label={zh ? '系统权限' : 'System permissions'}>
+  return <DesktopSettingsGroup aria-label={zh ? '系统权限' : 'System permissions'}>
     <div className="dshDesktopSettingsUpdateRow">
       <div className="dshDesktopSettingsUpdateSummary">
         <h3>{zh ? '系统权限' : 'System permissions'}</h3>
       </div>
       <DesktopPermissionsButton service={service} language={language} className="dshDesktopSettingsButton" />
     </div>
-  </section>
+  </DesktopSettingsGroup>
 }
 
 export function DesktopPermissionsButton({ service, language, iconOnly = false, disabled = false, label: customLabel, permission, className }: { service?: DesktopPermissions | undefined; language: string; iconOnly?: boolean; disabled?: boolean; label?: string; permission?: DesktopPermission | undefined; className?: string }) {

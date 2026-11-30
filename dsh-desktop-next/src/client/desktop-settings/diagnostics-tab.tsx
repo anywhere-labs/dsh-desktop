@@ -1,5 +1,6 @@
 /** The Diagnostics tab of the Desktop settings page. */
 
+import { DesktopSettingsGroup } from './group.tsx'
 import type { DesktopSettingsModel } from './use-desktop-settings-section.ts'
 import { DesktopSettingsSelect, DesktopSettingsToggleRow } from './controls.tsx'
 
@@ -8,8 +9,7 @@ export function DesktopSettingsDiagnosticsTab({ model }: { model: DesktopSetting
   const { t, desktopSettings, capabilities, tabSections, desktop, runPreference, settingsWritable } = model
   return (
     <>
-      {capabilities?.logging !== false && <section className="dshDesktopSettingsGroup" aria-labelledby="dsh-desktop-logging-title">
-        <h3 id="dsh-desktop-logging-title">{t('loggingTitle')}</h3>
+      {capabilities?.logging !== false && <DesktopSettingsGroup aria-labelledby="dsh-desktop-logging-title" heading={t('loggingTitle')}>
         <DesktopSettingsToggleRow
           label={t('developerLogging')}
           description={t('developerLoggingBody')}
@@ -32,7 +32,7 @@ export function DesktopSettingsDiagnosticsTab({ model }: { model: DesktopSetting
             onChange={(value) => { void runPreference(async () => { await desktopSettings.set('logLevel', value) }) }}
           />
         </div>
-      </section>}
+      </DesktopSettingsGroup>}
 
       {tabSections?.diagnostics}
     </>

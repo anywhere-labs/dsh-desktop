@@ -1,3 +1,4 @@
+import { DesktopSettingsGroup } from './desktop-settings/group.tsx'
 import { Button } from '@deepseek-ai/dsh-client-ui-primitives'
 import type { DesktopCommand, DesktopState } from '../desktop-contract.ts'
 import { manualUpdate, manualUpdateHint, releaseNotesUrl, updateAction, updateLabel } from '../update-state.ts'
@@ -9,8 +10,7 @@ export function NextUpdateSettings({ state, language, run }: { state: DesktopSta
   // Linux and portable Windows copies have no in-app installer; their download action opens the release page instead.
   const manual = manualUpdate(update, state.platform)
   const action = updateAction(update)
-  return <section className="dshDesktopSettingsGroup" data-next-updates>
-    <h3>{t('应用更新', 'App updates')}</h3>
+  return <DesktopSettingsGroup data-next-updates heading={t('应用更新', 'App updates')}>
     <p className="dshDesktopSettingsHint">DSH NEXT · {state.version}</p>
     <p role={update.phase === 'error' ? 'alert' : 'status'}>{updateLabel(update, language)}</p>
     {update.phase === 'ready' && <p className="dshDesktopSettingsHint">{t('安装时会重启应用并中断正在运行的任务，Profile 和会话会保留。', 'Installation restarts the app and interrupts running tasks. Profiles and sessions are retained.')}</p>}
@@ -24,5 +24,5 @@ export function NextUpdateSettings({ state, language, run }: { state: DesktopSta
         {action === 'install-update' ? t('安装并重启', 'Install and restart') : action === 'download-update' ? manual ? t('前往下载', 'Open download page') : t('下载更新', 'Download update') : t('检查更新', 'Check for updates')}
       </Button>
     </div>
-  </section>
+  </DesktopSettingsGroup>
 }

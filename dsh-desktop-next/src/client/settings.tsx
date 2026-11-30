@@ -1,4 +1,5 @@
 /** Mount the existing Desktop page and controls against Next's native adapter. */
+import { DesktopSettingsGroup } from './desktop-settings/group.tsx'
 import { useState } from 'react'
 import { Button } from '@deepseek-ai/dsh-client-ui-primitives'
 import { DesktopSettingsSection, DesktopSettingsSelect, DesktopSettingsToggleRow } from './DesktopSettingsSection.tsx'
@@ -159,7 +160,7 @@ function NextGeneralOptions({ adapter, state, language }: { adapter: NextSetting
   const { t, busy, command, savePreference, failureLine } = useDesktopOptions(adapter, state, language)
   return <>
     {failureLine}
-    <section className="dshDesktopSettingsGroup"><h3>{t('后台运行', 'Background operation')}</h3>
+    <DesktopSettingsGroup heading={t('后台运行', 'Background operation')}>
       <DesktopSettingsToggleRow
         label={t('关闭窗口后保持后台运行', 'Keep running after closing the window')}
         description={state.trayAvailable ? t('可从托盘重新打开窗口。', 'Reopen the window from the tray.') : t('系统托盘不可用，关闭主窗口将退出应用。', 'The tray is unavailable; closing the main window quits the application.')}
@@ -167,16 +168,16 @@ function NextGeneralOptions({ adapter, state, language }: { adapter: NextSetting
         disabled={state.safeMode}
         onChange={closeToTray => { void savePreference({ closeToTray }) }}
       />
-    </section>
+    </DesktopSettingsGroup>
     {adapter.bridge.permissions && <DesktopPermissionsSection service={adapter.bridge.permissions} language={language} />}
-    <section className="dshDesktopSettingsGroup" aria-label={t('设置向导', 'Setup wizard')} data-next-setup-wizard="">
+    <DesktopSettingsGroup aria-label={t('设置向导', 'Setup wizard')} data-next-setup-wizard="">
       <div className="dshDesktopSettingsUpdateRow">
         <div className="dshDesktopSettingsUpdateSummary">
           <h3>{t('设置向导', 'Setup wizard')}</h3>
         </div>
         <Button variant="outline" size="sm" className="dshDesktopSettingsButton" disabled={busy || state.busy || state.safeMode} onClick={() => { command({ type: 'restart-onboarding' }) }}>{t('重新打开', 'Reopen')}</Button>
       </div>
-    </section>
+    </DesktopSettingsGroup>
     <NextUpdateSettings state={state} language={language} run={command} />
   </>
 }
@@ -186,12 +187,12 @@ function NextDataOptions({ adapter, state, language }: { adapter: NextSettingsAd
   const { t, busy, command, action, failureLine } = useDesktopOptions(adapter, state, language)
   return <>
     {failureLine}
-    <section className="dshDesktopSettingsGroup" aria-label={t('数据目录', 'Data directory')}>
+    <DesktopSettingsGroup aria-label={t('数据目录', 'Data directory')}>
       <NextDataDirectory state={state} language={language} unavailable={busy || state.busy || state.safeMode} run={command} />
       <div className="dshDesktopSettingsToolActions">
         {action('open-home', '打开数据目录', 'Open data directory')}{action('open-profile', '打开 Profile 目录', 'Open Profile directory')}
       </div>
-    </section>
+    </DesktopSettingsGroup>
   </>
 }
 
@@ -200,7 +201,7 @@ function NextDiagnosticsOptions({ adapter, state, language }: { adapter: NextSet
   const { t, command, savePreference, action, failureLine } = useDesktopOptions(adapter, state, language)
   return <>
     {failureLine}
-    <section className="dshDesktopSettingsGroup"><h3>{t('诊断', 'Diagnostics')}</h3>
+    <DesktopSettingsGroup heading={t('诊断', 'Diagnostics')}>
       <div className="dshDesktopSettingsMaterialField">
         <span className="dshDesktopSettingsToggleLabel">{t('日志级别', 'Log level')}</span>
         <DesktopSettingsSelect
@@ -221,8 +222,8 @@ function NextDiagnosticsOptions({ adapter, state, language }: { adapter: NextSet
       <div className="dshDesktopSettingsToolActions">
         {action('open-logs', '打开日志目录', 'Open log directory')}{action('devtools', '开发者工具', 'Developer Tools')}
       </div>
-    </section>
-    <section className="dshDesktopSettingsGroup"><h3>{t('恢复', 'Recovery')}</h3>
+    </DesktopSettingsGroup>
+    <DesktopSettingsGroup heading={t('恢复', 'Recovery')}>
       <NextStartupLimit state={state} language={language} save={hostStartupTimeout => { void savePreference({ hostStartupTimeout }) }} />
       <div className="dshDesktopSettingsUpdateRow">
         <span className="dshDesktopSettingsChoiceCopy">
@@ -230,6 +231,6 @@ function NextDiagnosticsOptions({ adapter, state, language }: { adapter: NextSet
         </span>
         <button type="button" className="dshDesktopSettingsButton" onClick={() => { command({ type: 'controls', page: 'recovery' }) }}>{t('打开恢复助手', 'Open recovery assistant')}</button>
       </div>
-    </section>
+    </DesktopSettingsGroup>
   </>
 }
