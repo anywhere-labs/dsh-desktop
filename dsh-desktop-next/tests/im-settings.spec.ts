@@ -1,12 +1,19 @@
-import { expect, it } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
 import { resolve } from 'node:path'
 import type { Context } from '@deepseek-ai/cordis'
 import { applyImConfig, installImSettings, readImConfig } from '../src/host/im-settings.ts'
 import { IM_ROWS, IM_SETTINGS_ROUTE } from '../src/im-settings.ts'
 
+afterEach(() => vi.unstubAllEnvs())
+
 const fromEnv = { __jsExpr: 'process.env.DSH_FEISHU_APP_SECRET' }
 it('edits adapter credentials without reading the secret back or replacing blank environment references', () => {
   const config = { appId: { __jsExpr: 'process.env.DSH_FEISHU_APP_ID' }, appSecret: fromEnv, callbacks: true }
+  vi.stubEnv('DSH_FEISHU_APP_ID', undefined)
+  vi.stubEnv('DSH_FEISHU_APP_SECRET', undefined)
+  expect(readImConfig('im-feishu', config)).toMatchObject({ inheritedId: false, secretConfigured: false })
+  vi.stubEnv('DSH_FEISHU_APP_ID', 'test-id')
+  vi.stubEnv('DSH_FEISHU_APP_SECRET', 'test-secret')
   const fields = readImConfig('im-feishu', config)
   expect(fields).toEqual({ appId: '', inheritedId: true, secretConfigured: true, platform: 'feishu' })
   expect(applyImConfig('im-feishu', config, { ...fields, platform: 'lark', secret: '' })).toEqual({ ...config, platform: 'lark' })
@@ -48,7 +55,10 @@ it('scopes writes to the installed adapter, rejects stale drafts inside the edit
       method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body),
     }))
   }
-  expect((await request('im-feishu')).status).toBe(409)
+  const inactive = await request('im-feishu')
+  expect(inactive.status).toBe(200)
+  expect(await inactive.json()).toBeNull()
+  expect((await request('im-feishu', {})).status).toBe(409)
   const initial = await (await request('im-qq')).json()
   expect(JSON.stringify(initial)).not.toContain('private')
   const changes = { revision: initial.revision, values: { appId: 'new', secret: '' } }

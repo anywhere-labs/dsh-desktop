@@ -5,6 +5,7 @@ const hooks = vi.hoisted(() => ({ states: [] as unknown[], cursor: 0 }))
 vi.mock('react', async importOriginal => ({
   ...await importOriginal<typeof import('react')>(),
   useEffect: () => {},
+  useId: () => 'im-test',
   useRef: (current: unknown) => ({ current }),
   useState: (initial: unknown) => {
     const index = hooks.cursor++
@@ -15,7 +16,7 @@ vi.mock('react', async importOriginal => ({
   },
 }))
 vi.mock('@deepseek-ai/dsh-client-ui-primitives', () => ({
-  Button: 'button', PluginArtworkDefault: 'svg', Switch: 'input', StateDot: 'span',
+  SegmentedControl: 'tabs', Button: 'button', PluginArtworkDefault: 'svg', Switch: 'input', StateDot: 'span',
   Toast: 'aside', Modal: 'dialog', IconSettingsOutlineRegular: 'svg', IconWarningOutlineRegular: 'svg', Tag: 'span',
 }))
 import { BETA_PLUGIN_BUNDLES, BETA_PLUGINS_GROUP, registerPluginControls } from '../src/client/plugin-controls.tsx'
