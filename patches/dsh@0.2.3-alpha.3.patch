@@ -23,3 +23,17 @@ index b4131a6..9b729a7 100644
  }
  /** Options for {@link runProfile}. */
  export interface RunProfileOptions {
+diff --git a/package.json b/package.json
+index bc5bba4..67fbc8c 100644
+--- a/package.json
++++ b/package.json
+@@ -118,8 +118,7 @@
+     "@deepseek-ai/dsh-experimental-plugin-market-bundle": "0.2.3-alpha.3",
+     "@deepseek-ai/dsh-experimental-forge-bundle": "0.2.3-alpha.3",
+     "@deepseek-ai/dsh-deepseek-chat-import": "0.2.3-alpha.3",
+-    "@deepseek-ai/dsh-client-ui-connectors": "0.2.3-alpha.3",
+-    "@deepseek-ai/dsh-office-frame-forwarding-bundle": "0.2.3-alpha.3"
++    "@deepseek-ai/dsh-client-ui-connectors": "0.2.3-alpha.3"
+   },
+   "devDependencies": {
+     "@deepseek-ai/dsh-brand": "0.2.3-alpha.3",

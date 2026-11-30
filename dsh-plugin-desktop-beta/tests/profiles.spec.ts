@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, expect, it, vi } from 'vitest'
-import { composeEntries, getDshRuntimeVersion, loadOverlayPatches, loadProfileDirectory, type ProfilePnpmInvocation } from '@deepseek-ai/dsh-app-boot'
+import { composeEntries, createRuntimeResolution, getDshRuntimeVersion, loadOverlayPatches, loadProfileDirectory, resolveBundleDir, type ProfilePnpmInvocation } from '@deepseek-ai/dsh-app-boot'
 import { ON_DEMAND_BUNDLES } from '@deepseek-ai/dsh-official-bundles'
 import { OPTIONAL_BUNDLES } from '../src/upstream-family.ts'
 import { AA_PACKAGE, COMMUNITY_MARKET_PACKAGE, DSH_MARKET_PACKAGE, loadNextProfile, NEXT_PACKAGE, NextProfiles, OFFICIAL_MARKET_PACKAGE, profileName, readNextProfilePatches, WEB_BUNDLES } from '../src/profiles.ts'
@@ -17,6 +17,19 @@ afterEach(() => { for (const root of roots.splice(0)) rmSync(root, { recursive: 
 
 it.each(['../outside', 'a/b', 'a\\b', 'node_modules', 'CON', '', 'a'.repeat(65)])('rejects invalid profile name %s', name => {
   expect(() => profileName(name)).toThrow()
+})
+it('keeps Office and IM out of installation mappings and resolves each from the active Profile', async () => {
+  const manager = profiles()
+  const profileDir = manager.create('work')
+  const runtime = await createRuntimeResolution({ installAnchor: NEXT_PACKAGE, home: manager.home })
+  for (const name of ['@deepseek-ai/dsh-office-frame-forwarding-bundle', '@deepseek-ai/dsh-im-bundle']) {
+    expect(runtime.entries.some(entry => entry.name === name)).toBe(false)
+    expect(() => resolveBundleDir('dsh', name, NEXT_PACKAGE, profileDir)).toThrow()
+    const dir = join(profileDir, 'node_modules', name)
+    mkdirSync(dir, { recursive: true })
+    writeFileSync(join(dir, 'package.json'), JSON.stringify({ name }))
+    expect(resolveBundleDir('dsh', name, NEXT_PACKAGE, profileDir)).toBe(dir)
+  }
 })
 it('starts fresh homes with desktop and preserves an explicitly selected legacy Profile', () => {
   const manager = profiles()

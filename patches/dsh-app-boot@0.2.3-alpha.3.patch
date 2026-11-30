@@ -1,5 +1,5 @@
 diff --git a/lib/index.js b/lib/index.js
-index 7aded8f..b59330b 100644
+index 7aded8f..a139995 100644
 --- a/lib/index.js
 +++ b/lib/index.js
 @@ -8238,7 +8238,14 @@ function prefixes(path) {
@@ -38,7 +38,20 @@ index 7aded8f..b59330b 100644
  		const state = { route: { kind: "native" } };
  		parentRoutes.requests.set(request, state);
  		return state;
-@@ -9719,6 +9733,10 @@ function readBundlePatches(binName, context, initialProfile) {
+@@ -9584,6 +9598,12 @@ function packageDirFromAnchor(anchor, packageName) {
+ * @returns the bundle package's absolute directory.
+ */
+ function resolveBundleDir(binName, packageName, installAnchor, profileDir) {
++	// A desktop on-demand bundle belongs to this Profile, including in a hoisted development checkout.
++	if (existsSync(installAnchor) && readPackageManifest(installAnchor).dsh?.profileOnlyBundles?.includes(packageName)) {
++		const dir = join(profileDir, "node_modules", packageName);
++		if (existsSync(join(dir, "package.json"))) return dir;
++		throw new Error(`${binName}: bundle ${JSON.stringify(packageName)} is not installed in ${profileDir}`);
++	}
+ 	for (const anchor of [installAnchor, join(profileDir, "package.json")]) {
+ 		const dir = packageDirFromAnchor(anchor, packageName);
+ 		if (dir !== void 0) return dir;
+@@ -9719,6 +9739,10 @@ function readBundlePatches(binName, context, initialProfile) {
  * @throws When a present patch file or any overlay file is missing, unreadable, or not a patch list.
  */
  function readProfilePatches(binName, context, initialProfile) {

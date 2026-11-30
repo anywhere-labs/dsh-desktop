@@ -332,6 +332,10 @@
     "bundle": {
       "patch": "./cordis.patch.yml"
     },
+    "profileOnlyBundles": [
+      "@deepseek-ai/dsh-office-frame-forwarding-bundle",
+      "@deepseek-ai/dsh-im-bundle"
+    ],
     "optionalBundles": [
       "dsh-community-market",
       "dshmarket",
