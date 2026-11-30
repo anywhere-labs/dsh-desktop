@@ -4,8 +4,8 @@ import type { Context } from '@deepseek-ai/cordis'
 import type { Entry } from '@deepseek-ai/cordis-plugin-loader'
 import type {} from '@deepseek-ai/dsh-client-connection'
 import {
-  IM_ROWS, IM_SETTINGS_ROUTE, IM_SHARED_SESSION_ROUTE,
-  type ImFormValues, type ImRow, type ImSettings, type Routing, type SharedSessionState, type SourceRule,
+  IM_ROWS, IM_SETTINGS_ROUTE, IM_SHARED_SESSION_ROUTE, IM_STATUS_ROUTE,
+  type ImBotConnection, type ImBotRow, type ImBotStatus, type ImFormValues, type ImOverviewStatus, type ImRow, type ImSettings, type Routing, type SharedSessionState, type SourceRule,
 } from '../im-settings.ts'
 import { IM_OPTIONS, validImOption, type ImValue } from '../im-options.ts'
 import { hasImCredential } from '../im-credentials.ts'
@@ -20,11 +20,18 @@ interface SessionHeaderLike {
   readonly cwd?: unknown
   readonly agentPreset?: unknown
 }
+interface ImBotSnapshotLike {
+  readonly id?: unknown
+  readonly platform?: unknown
+  readonly sid?: unknown
+  readonly status?: unknown
+}
 interface ImHost {
   sessions: {
     get(key: string): { readonly sessionId: string } | undefined
     reset(key: string, reason: string): Promise<string | undefined>
   }
+  status?(): { readonly bots?: readonly ImBotSnapshotLike[] }
 }
 interface WorkspaceHost {
   readonly archivedSessionIds: readonly string[]
@@ -183,6 +190,61 @@ function persistenceHost(ctx: Context): PersistenceHost | undefined {
 function agentsHost(ctx: Context): AgentsHost | undefined {
   const value = ctx.get('agents') as Partial<AgentsHost> | undefined
   return value && typeof value === 'object' && typeof value.get === 'function' ? value as AgentsHost : undefined
+}
+
+function mapBotConnection(status: unknown): ImBotConnection {
+  if (status === 1) return 'online'
+  if (status === 2) return 'connecting'
+  if (status === 4) return 'reconnecting'
+  return 'offline'
+}
+
+function readLiveBots(ctx: Context): readonly ImBotSnapshotLike[] {
+  try {
+    const bots = imHost(ctx)?.status?.()?.bots
+    if (Array.isArray(bots) && bots.length > 0) return bots
+  } catch { /* ignore status errors while IM service restarts */ }
+  try {
+    const satori = ctx.get('satori') as { readonly bots?: readonly ImBotSnapshotLike[] } | undefined
+    if (Array.isArray(satori?.bots)) return satori.bots
+  } catch { /* ignore satori lookup errors */ }
+  return []
+}
+
+function matchesBotRow(bot: ImBotSnapshotLike, row: ImBotRow): boolean {
+  if (row === 'im-qq') {
+    return bot.platform === 'qq' || (typeof bot.id === 'string' && bot.id.startsWith('qq:'))
+  }
+  return bot.platform === 'feishu' || bot.platform === 'lark' || (typeof bot.id === 'string' && bot.id.startsWith('lark:'))
+}
+
+export function readImOverview(ctx: Context, editor: ImEditor): ImOverviewStatus {
+  const liveBots = readLiveBots(ctx)
+  const bots: ImBotStatus[] = []
+  for (const row of ['im-feishu', 'im-qq'] as const satisfies readonly ImBotRow[]) {
+    const entry = editor.entries().find(item => item.options.id === row && item.options.name === IM_ROWS[row])
+    if (!entry) continue
+    const config = literalRecord(entry.options.config) ? entry.options.config : {}
+    const enabled = !entry.options.disabled
+    const platform = row === 'im-qq' ? 'qq' : config.platform === 'lark' ? 'lark' : 'feishu'
+    const idPrefix = row === 'im-qq' ? 'qq' : 'lark'
+    const configured = hasImCredential(config.appId) && hasImCredential(config[secretKey(row)])
+    const appId = typeof config.appId === 'string' && config.appId.trim() ? config.appId.trim() : undefined
+    const expectedId = appId ? `${idPrefix}:${appId}` : undefined
+    const live = (expectedId ? liveBots.find(bot => bot.id === expectedId) : undefined)
+      ?? liveBots.find(bot => matchesBotRow(bot, row))
+    const botId = (typeof live?.id === 'string' && live.id.trim() ? live.id.trim() : undefined) ?? expectedId
+    const connection: ImBotConnection = !enabled ? 'disabled' : live ? mapBotConnection(live.status) : 'offline'
+    bots.push({
+      row,
+      platform,
+      ...(botId === undefined ? {} : { botId }),
+      enabled,
+      configured,
+      connection,
+    })
+  }
+  return { bots }
 }
 
 export async function readSharedSession(ctx: Context): Promise<SharedSessionState | null> {
@@ -366,6 +428,10 @@ export function installImSettings(ctx: Context): void {
         },
       })
     }
+    inner.connection.fetch.register({
+      path: IM_STATUS_ROUTE, methods: ['GET'], requestBody: 'buffered',
+      fetch: async (): Promise<Response> => reply(readImOverview(inner, editor)),
+    })
     inner.connection.fetch.register({
       path: IM_SHARED_SESSION_ROUTE, methods: ['POST'], requestBody: 'buffered',
       fetch: async (request: Request): Promise<Response> => {
