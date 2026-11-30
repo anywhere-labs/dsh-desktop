@@ -3,14 +3,38 @@ import { isAbsolute } from 'node:path'
 import type { Context } from '@deepseek-ai/cordis'
 import type { Entry } from '@deepseek-ai/cordis-plugin-loader'
 import type {} from '@deepseek-ai/dsh-client-connection'
-import { IM_ROWS, IM_SETTINGS_ROUTE, type ImFormValues, type ImRow, type Routing, type SourceRule } from '../im-settings.ts'
+import {
+  IM_ROWS, IM_SETTINGS_ROUTE, IM_SHARED_SESSION_ROUTE,
+  type ImFormValues, type ImRow, type ImSettings, type Routing, type SharedSessionState, type SourceRule,
+} from '../im-settings.ts'
 import { IM_OPTIONS, validImOption, type ImValue } from '../im-options.ts'
 import { hasImCredential } from '../im-credentials.ts'
 
 type Config = Record<string, unknown>
+const DISPATCHER_KEY = 'im:dispatcher'
 interface ImEditor {
   entries(): Entry[]
   editRow(entry: Entry, change: (current: Config) => Config): Promise<void>
+}
+interface SessionHeaderLike {
+  readonly cwd?: unknown
+  readonly agentPreset?: unknown
+}
+interface ImHost {
+  sessions: {
+    get(key: string): { readonly sessionId: string } | undefined
+    reset(key: string, reason: string): Promise<string | undefined>
+  }
+}
+interface WorkspaceHost {
+  readonly archivedSessionIds: readonly string[]
+  unarchiveSession(sessionId: string): Promise<void>
+}
+interface PersistenceHost {
+  stat(sessionId: string): Promise<{ readonly header?: SessionHeaderLike } | undefined>
+}
+interface AgentsHost {
+  get(sessionId: string): { readonly status?: unknown; readonly session?: { readonly header?: SessionHeaderLike } } | undefined
 }
 
 class Invalid extends Error {}
@@ -137,6 +161,51 @@ export function applyImConfig(row: ImRow, current: Config, input: unknown, chang
   return applyOptions(row, next, changes)
 }
 
+function imHost(ctx: Context): ImHost | undefined {
+  const value = ctx.get('im') as Partial<ImHost> | undefined
+  return value && typeof value === 'object' && value.sessions
+    && typeof value.sessions.get === 'function' && typeof value.sessions.reset === 'function'
+    ? value as ImHost : undefined
+}
+
+function workspaceHost(ctx: Context): WorkspaceHost | undefined {
+  const value = ctx.get('workspaceRegistry') as Partial<WorkspaceHost> | undefined
+  return value && typeof value === 'object' && Array.isArray(value.archivedSessionIds)
+    && typeof value.unarchiveSession === 'function'
+    ? value as WorkspaceHost : undefined
+}
+
+function persistenceHost(ctx: Context): PersistenceHost | undefined {
+  const value = ctx.get('sessionPersistence') as Partial<PersistenceHost> | undefined
+  return value && typeof value === 'object' && typeof value.stat === 'function' ? value as PersistenceHost : undefined
+}
+
+function agentsHost(ctx: Context): AgentsHost | undefined {
+  const value = ctx.get('agents') as Partial<AgentsHost> | undefined
+  return value && typeof value === 'object' && typeof value.get === 'function' ? value as AgentsHost : undefined
+}
+
+export async function readSharedSession(ctx: Context): Promise<SharedSessionState | null> {
+  const record = imHost(ctx)?.sessions.get(DISPATCHER_KEY)
+  if (!record) return null
+  const live = agentsHost(ctx)?.get(record.sessionId)
+  const persistence = persistenceHost(ctx)
+  const stored = live ? undefined : await persistence?.stat(record.sessionId).catch(() => undefined)
+  const archived = workspaceHost(ctx)?.archivedSessionIds.includes(record.sessionId) ?? false
+  const exists = !!live || (persistence ? !!stored : true)
+  if (!exists && !archived) return null
+  const header = live?.session?.header ?? stored?.header
+  const cwd = typeof header?.cwd === 'string' && header.cwd.trim() ? header.cwd : undefined
+  const agentPreset = typeof header?.agentPreset === 'string' && header.agentPreset.trim() ? header.agentPreset : undefined
+  return {
+    sessionId: record.sessionId,
+    archived,
+    running: live?.status === 'running',
+    ...(cwd === undefined ? {} : { cwd }),
+    ...(agentPreset === undefined ? {} : { agentPreset }),
+  }
+}
+
 export function installImSettings(ctx: Context): void {
   ctx.inject(['connection', 'configEditor'], inner => {
     const editor: ImEditor = inner.get('configEditor')
@@ -150,12 +219,14 @@ export function installImSettings(ctx: Context): void {
           const entry = editor.entries().find(item => item.options.id === row && item.options.name === IM_ROWS[row])
           if (!entry) return request.method === 'GET'
             ? reply(null) : reply({ error: 'inactive' }, 409)
-          const snapshot = () => {
+          const snapshot = async (): Promise<ImSettings> => {
             const current = entry.options.config ?? {}
-            return { revision: revision(current), values: readImConfig(row, current), ...readImOptions(row, current) }
+            const state: ImSettings = { revision: revision(current), values: readImConfig(row, current), ...readImOptions(row, current) }
+            if (row === 'im') state.session = await readSharedSession(inner)
+            return state
           }
           if (request.method === 'GET') {
-            try { return reply(snapshot()) } catch { return reply({ error: 'custom' }, 409) }
+            try { return reply(await snapshot()) } catch { return reply({ error: 'custom' }, 409) }
           }
           if (request.headers.get('content-type')?.split(';')[0] !== 'application/json') return reply({ error: 'invalid' }, 415)
           let body: Config
@@ -166,7 +237,7 @@ export function installImSettings(ctx: Context): void {
               if (body.revision !== revision(current)) { conflict = true; throw new Error('changed') }
               return applyImConfig(row, current, body.values, body.optionChanges)
             })
-            return reply(snapshot())
+            return reply(await snapshot())
           } catch (error) {
             // Upstream validation and adapter errors may contain submitted credentials.
             return reply({ error: conflict ? 'conflict' : error instanceof Invalid ? 'invalid' : 'rejected' }, conflict ? 409 : 400)
@@ -174,5 +245,30 @@ export function installImSettings(ctx: Context): void {
         },
       })
     }
+    inner.connection.fetch.register({
+      path: IM_SHARED_SESSION_ROUTE, methods: ['POST'], requestBody: 'buffered',
+      fetch: async (request: Request): Promise<Response> => {
+        if (request.headers.get('content-type')?.split(';')[0] !== 'application/json') return reply({ error: 'invalid' }, 415)
+        let body: Config
+        try { body = object(await request.json()) } catch { return reply({ error: 'invalid' }, 400) }
+        const action = body.action
+        if (action !== 'reset' && action !== 'unarchive') return reply({ error: 'invalid' }, 400)
+        const im = imHost(inner)
+        if (!im) return reply({ error: 'inactive' }, 409)
+        try {
+          if (action === 'reset') {
+            await im.sessions.reset(DISPATCHER_KEY, 'desktop-settings')
+          } else {
+            const record = im.sessions.get(DISPATCHER_KEY)
+            const workspace = workspaceHost(inner)
+            if (!record || !workspace) return reply({ error: 'inactive' }, 409)
+            await workspace.unarchiveSession(record.sessionId)
+          }
+          return reply({ session: await readSharedSession(inner) })
+        } catch {
+          return reply({ error: 'rejected' }, 400)
+        }
+      },
+    })
   })
 }

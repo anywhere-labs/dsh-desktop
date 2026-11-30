@@ -2,18 +2,52 @@ import { createContext, useContext, useEffect, useId, useRef, useState, type Rea
 import type { Context } from '@deepseek-ai/cordis'
 import type { PropsLocale, PropsRenderFactories } from '@deepseek-ai/dsh-client-ui-slots'
 import {
-  Button, DisclosureRow, InlineEditor, IconChevronDownOutlineRegular, Menu, SegmentedControl, Switch, SettingsForm, SettingsSecretField, SettingsValueField,
+  Button, DisclosureRow, InlineEditor, Input, IconChevronDownOutlineRegular, IconWarningOutlineRegular, Menu, type MenuEntry, SegmentedControl, Switch, SettingsForm, SettingsSecretField, SettingsValueField,
 } from '@deepseek-ai/dsh-client-ui-primitives'
-import type { ModelCatalog } from '@deepseek-ai/dsh-api-session-controller/types'
+import type { ModelCatalog, ModelProviderGroup } from '@deepseek-ai/dsh-api-session-controller/types'
 import type { AgentPresetRoster } from '@deepseek-ai/dsh-agent-preset-registry/types'
 import { desktopDirectoryPicker, NativeDirectoryFlow, shadowsHostDirectoryFlow } from './directory-picker.ts'
 import { BETA_ON_DEMAND } from '../upstream-family-labels.ts'
-import { IM_SETTINGS_ROUTE, type ImFormValues, type Dispatcher, type ImRow, type ImSettings, type Routing, type SourceRule } from '../im-settings.ts'
+import {
+  IM_SETTINGS_ROUTE, IM_SHARED_SESSION_ROUTE,
+  type ImFormValues, type Dispatcher, type ImRow, type ImSettings, type Routing, type SharedSessionAction, type SharedSessionState, type SourceRule,
+} from '../im-settings.ts'
 
 import { IM_OPTIONS, validImOption, type ImOption, type ImValue } from '../im-options.ts'
 
 type Changes = Record<string, ImValue | null>
 type Translate = (zh: string, en: string) => string
+
+const BUILT_IN_PRESET_LABELS: Record<string, [zh: string, en: string]> = {
+  standard: ['标准模式', 'Standard mode'],
+  ptc: ['PTC 模式', 'PTC mode'],
+  minimal: ['极简模式', 'Minimal mode'],
+  cordis: ['创造模式', 'Creator mode'],
+}
+
+function presetLabel(preset: { id: string; name?: string }, tr: Translate): string {
+  if (preset.name === undefined) {
+    const builtIn = BUILT_IN_PRESET_LABELS[preset.id]
+    if (builtIn) return tr(...builtIn)
+  }
+  return preset.name ?? preset.id
+}
+
+const modelRouteKey = (provider: string, model: string) => JSON.stringify([provider, model])
+
+function parseModelRouteKey(key: string): { provider: string; model: string } | null {
+  try {
+    const parsed = JSON.parse(key)
+    if (Array.isArray(parsed) && parsed.length === 2 && typeof parsed[0] === 'string' && typeof parsed[1] === 'string') {
+      return { provider: parsed[0], model: parsed[1] }
+    }
+  } catch { /* ignore */ }
+  return null
+}
+
+function isAbsolutePath(path: string): boolean {
+  return /^(?:\/|[A-Za-z]:[\\/]|\\\\)/u.test(path.trim())
+}
 
 type ImClient = PropsRenderFactories & { context: Context }
 const ImClientContext = createContext<ImClient | null>(null)
@@ -63,6 +97,9 @@ function ImForm({ row, tr }: { row: ImRow; tr: Translate }) {
   const [saved, setSaved] = useState(false)
   const [busy, setBusy] = useState(false)
   const [inactive, setInactive] = useState(false)
+  const [sessionBusy, setSessionBusy] = useState<SharedSessionAction | null>(null)
+  const [sessionError, setSessionError] = useState('')
+  const [sessionNotice, setSessionNotice] = useState<SharedSessionAction | null>(null)
   const secretId = useId()
   const [reload, setReload] = useState(0)
   const url = IM_SETTINGS_ROUTE + '/' + row
@@ -72,6 +109,7 @@ function ImForm({ row, tr }: { row: ImRow; tr: Translate }) {
   useEffect(() => {
     const cancel = new AbortController()
     setInactive(false); setError(''); setSaved(false); setSnapshot(undefined); setDraft(undefined); setSecret('')
+    setSessionBusy(null); setSessionError(''); setSessionNotice(null)
     void fetch(url, { cache: 'no-store', signal: cancel.signal }).then(async response => {
       const body = await response.json()
       if (cancel.signal.aborted) return
@@ -92,7 +130,7 @@ function ImForm({ row, tr }: { row: ImRow; tr: Translate }) {
   const invalidOptions = fields.some(field => optionChanges[field.key] != null && !validImOption(field, optionChanges[field.key]))
   const save = async () => {
     if (busy || !snapshot || !draft) return
-    setBusy(true); setError(''); setSaved(false)
+    setBusy(true); setError(''); setSaved(false); setSessionError(''); setSessionNotice(null)
     try {
       // Empty lines in a pasted allowlist are separators, never extra IDs.
       const values = 'sources' in draft ? { ...draft, sources: draft.sources.map(rule => ({
@@ -107,6 +145,22 @@ function ImForm({ row, tr }: { row: ImRow; tr: Translate }) {
       else setError(body.error)
     } catch { setError('network') }
     finally { setBusy(false) }
+  }
+  const runSessionAction = async (action: SharedSessionAction) => {
+    if (busy || sessionBusy) return
+    setSessionBusy(action); setSessionError(''); setSessionNotice(null)
+    try {
+      const response = await fetch(IM_SHARED_SESSION_ROUTE, { method: 'POST', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ action }) })
+      const body = await response.json()
+      if (response.ok) {
+        setSnapshot(previous => previous ? { ...previous, session: body.session ?? null } : previous)
+        setSessionNotice(action)
+      } else {
+        setSessionError(body.error ?? 'rejected')
+      }
+    } catch { setSessionError('network') }
+    finally { setSessionBusy(null) }
   }
   const errors: Record<string, string> = {
     inactive: tr('安装并开启 IM 插件后重新读取配置。', 'Install and enable the IM plugin, then reload.'),
@@ -124,7 +178,9 @@ function ImForm({ row, tr }: { row: ImRow; tr: Translate }) {
   const edit = (value: ImFormValues) => { setDraft(value); setSaved(false); setError('') }
   const duplicateRuleIds = 'sources' in draft && new Set(draft.sources.map(rule => rule.id.trim())).size !== draft.sources.length
   const incomplete = duplicateRuleIds || invalidOptions || ('sources' in draft
-    ? draft.sources.some(rule => !rule.id.trim() || !rule.bot.trim()) || Object.values(draft.defaultDispatch ?? {}).some(value => !value.trim())
+    ? draft.sources.some(rule => !rule.id.trim() || !rule.bot.trim())
+      || Object.values(draft.defaultDispatch ?? {}).some(value => !value.trim())
+      || (!!draft.defaultDispatch && !isAbsolutePath(draft.defaultDispatch.cwd))
     : 'appId' in draft && ((draft.appId !== '' && !draft.appId.trim()) || (secret !== '' && !secret.trim())
       || (!draft.appId.trim() && !!snapshot && 'appId' in snapshot.values && !!snapshot.values.appId)))
   const dirty = !!secret || Object.keys(optionChanges).length > 0 || JSON.stringify(draft) !== JSON.stringify(snapshot?.values)
@@ -142,7 +198,11 @@ function ImForm({ row, tr }: { row: ImRow; tr: Translate }) {
       state={{ available: true, writable: true, dirty, invalid: incomplete, saving: busy, failed: !!error }}
       onSave={() => { void save() }} onDiscard={() => { /* Drafts are local to this page. */ }}>
       <div className="dshImSections">
-        {'sources' in draft ? <RoutingFields value={draft} update={edit} tr={tr} disabled={busy} /> : 'appId' in draft ? <div className="dshImPanel">
+        {'sources' in draft ? <RoutingFields value={draft} update={edit} tr={tr} disabled={busy}
+          savedDispatch={snapshot && 'sources' in snapshot.values ? snapshot.values.defaultDispatch : null}
+          session={snapshot?.session ?? null} sessionBusy={sessionBusy} sessionNotice={sessionNotice}
+          sessionError={sessionError} onSessionAction={action => { void runSessionAction(action) }} />
+          : 'appId' in draft ? <div className="dshImPanel">
           {row === 'im-feishu' && <Choice label={tr('平台', 'Platform')} disabled={busy} value={draft.platform}
             items={[{ id: 'feishu', label: '飞书' }, { id: 'lark', label: 'Lark' }]}
             change={platform => edit({ ...draft, platform })} />}
@@ -228,22 +288,71 @@ function RuleActions({ index, count, disabled, tr, move, remove }: {
     </Button>} />
 }
 
+function ModelChoice({ label, providers, provider, model, change, disabled, tr }: {
+  label: string
+  providers: readonly ModelProviderGroup[]
+  provider: string
+  model: string
+  change: (next: { provider: string; model: string }) => void
+  disabled: boolean
+  tr: Translate
+}) {
+  const [open, setOpen] = useState(false)
+  const trigger = useRef<HTMLButtonElement>(null)
+  const selectedId = provider && model ? modelRouteKey(provider, model) : ''
+  const items: MenuEntry[] = []
+  let display = ''
+  for (const group of providers) {
+    const groupName = group.name || group.id
+    items.push({ type: 'label', id: 'provider:' + group.id, text: groupName })
+    for (const item of group.models) {
+      const id = modelRouteKey(group.id, item.id)
+      const itemName = item.name || item.id
+      items.push({ id, label: itemName })
+      if (id === selectedId) display = `${itemName} · ${groupName}`
+    }
+  }
+  if (selectedId && !display) {
+    display = `${model} · ${provider}`
+    items.push({ type: 'label', id: 'provider:unavailable', text: tr('当前配置（不可用）', 'Current setting (unavailable)') })
+    items.push({ id: selectedId, label: display })
+  }
+  const text = display || tr('选择模型', 'Choose model')
+  return <div className="dshImRow"><span>{label}</span><Menu align="end" open={open && !disabled} onClose={() => setOpen(false)} items={items} selectedId={selectedId} portal autoFocus
+    onSelect={id => {
+      setOpen(false); trigger.current?.focus()
+      const route = parseModelRouteKey(id)
+      if (route) change(route)
+    }}
+    anchor={<Button ref={trigger} size="sm" variant="outline" disabled={disabled || items.length === 0} aria-haspopup="menu" aria-expanded={open} aria-label={label + ' · ' + text}
+      onClick={() => setOpen(v => !v)}>{text} <IconChevronDownOutlineRegular size={14} /></Button>} /></div>
+}
+
 function WorkingDirectory({ value, change, disabled, tr }: {
   value: string; change: (path: string) => void; disabled: boolean; tr: Translate
 }) {
   const { context, renderFactorySlot } = useContext(ImClientContext)!
   const [open, setOpen] = useState(false)
   const [error, setError] = useState(false)
+  const inputId = useId()
   const anchorRef = useRef<HTMLButtonElement>(null)
   const picker = shadowsHostDirectoryFlow(document.documentElement.dataset.platform) && desktopDirectoryPicker()
   const close = () => setOpen(false)
-  const picked = (path: string) => { close(); change(path) }
+  const picked = (path: string) => { close(); setError(false); change(path) }
   const failed = () => { close(); setError(true) }
-  return <div className="dshImRow">
-    <div>{tr('工作目录', 'Working directory')}{value && <p className="dshImHint dshImPath" dir="auto">{value}</p>}
-      {error && <p role="alert">{tr('无法选择此目录，请重试。', 'Could not select this directory. Try again.')}</p>}</div>
-    <Button ref={anchorRef} size="sm" variant="outline" disabled={disabled || open}
-      onClick={() => { setError(false); setOpen(true) }}>{tr('选择文件夹…', 'Choose folder…')}</Button>
+  const invalidPath = !!value.trim() && !isAbsolutePath(value)
+  return <div className="dshImDir">
+    <label htmlFor={inputId}>{tr('工作目录', 'Working directory')}</label>
+    <div className="dshImDirControl">
+      <Input id={inputId} className="dshImDirInput" value={value} disabled={disabled} dir="auto"
+        placeholder={tr('输入绝对路径，或点击右侧选择文件夹', 'Enter an absolute path, or choose a folder')}
+        aria-invalid={invalidPath || undefined}
+        onChange={event => { setError(false); change(event.target.value) }} />
+      <Button ref={anchorRef} size="sm" variant="outline" disabled={disabled || open}
+        onClick={() => { setError(false); setOpen(true) }}>{tr('选择文件夹…', 'Choose folder…')}</Button>
+    </div>
+    {invalidPath && <p className="dshImHint" role="alert">{tr('工作目录需要是绝对路径。', 'Working directory must be an absolute path.')}</p>}
+    {error && <p className="dshImHint" role="alert">{tr('无法选择此目录，请重试。', 'Could not select this directory. Try again.')}</p>}
     {picker ? <NativeDirectoryFlow open={open} busy={disabled} pick={picker.pick} onPicked={picked} onCancel={close} onError={failed} />
       : renderFactorySlot('workspace.picker', { open, anchorRef, onClose: close, onPick: id => {
         const workspace = context.workspaces.list.getSnapshot().items.find(item => item.workspaceId === id)
@@ -285,20 +394,46 @@ function useDispatchCatalog(context: Context) {
   return { presets, catalog, failed, reload: () => setRevision(count => count + 1) }
 }
 
-function RoutingFields({ value, update, tr, disabled }: { value: Routing; update: (value: Routing) => void; tr: Translate; disabled: boolean }) {
+function RoutingFields({ value, update, tr, disabled, savedDispatch, session, sessionBusy, sessionNotice, sessionError, onSessionAction }: {
+  value: Routing
+  update: (value: Routing) => void
+  tr: Translate
+  disabled: boolean
+  savedDispatch: Dispatcher | null
+  session: SharedSessionState | null
+  sessionBusy: SharedSessionAction | null
+  sessionNotice: SharedSessionAction | null
+  sessionError: string
+  onSessionAction: (action: SharedSessionAction) => void
+}) {
   const { context } = useContext(ImClientContext)!
   const { presets, catalog, failed, reload } = useDispatchCatalog(context)
   const providers = catalog?.groups.filter(group => group.models.length > 0) ?? []
   const setRules = (sources: SourceRule[]) => update({ ...value, sources })
   const dispatcher = value.defaultDispatch
-  const models = providers.find(group => group.id === dispatcher?.provider)?.models ?? []
   const editDispatch = (patch: Partial<Dispatcher>) => {
     if (dispatcher) update({ ...value, defaultDispatch: { ...dispatcher, ...patch } })
+  }
+  const presetName = (id: string) => {
+    const found = presets.find(preset => preset.id === id)
+    return presetLabel(found ?? { id }, tr)
+  }
+  const presetItems = presets.map(preset => ({ id: preset.id, label: presetLabel(preset, tr) }))
+  if (dispatcher?.agentPreset && !presetItems.some(item => item.id === dispatcher.agentPreset)) {
+    presetItems.push({ id: dispatcher.agentPreset, label: presetName(dispatcher.agentPreset) })
   }
   const defaultRoute = providers.find(group => group.id === catalog?.default.provider)
   const writeLabel = tr('允许会话向此聊天发送消息', 'Allow the session to send messages to these chats')
   const storeLabel = tr('保存的消息', 'Messages to store')
   const dispatchLabel = tr('将提及机器人的消息交给共享会话', 'Route messages addressing the bot to the shared session')
+  const cwdMismatch = !!session?.cwd && !!savedDispatch?.cwd && session.cwd !== savedDispatch.cwd
+  const presetMismatch = !!session?.agentPreset && !!savedDispatch?.agentPreset && session.agentPreset !== savedDispatch.agentPreset
+  const hasWarning = !!session && (session.archived || cwdMismatch || presetMismatch)
+  const pendingDispatchEdit = !!dispatcher && !!savedDispatch
+    && (dispatcher.cwd !== savedDispatch.cwd || dispatcher.agentPreset !== savedDispatch.agentPreset)
+  const draftNeedsReset = !!session && !!dispatcher
+    && ((!!session.cwd && !!dispatcher.cwd && session.cwd !== dispatcher.cwd)
+      || (!!session.agentPreset && !!dispatcher.agentPreset && session.agentPreset !== dispatcher.agentPreset))
   const titleId = useId()
   return <div className="dshImRouting">
     <section aria-labelledby={titleId + '-rules'}>
@@ -339,6 +474,40 @@ function RoutingFields({ value, update, tr, disabled }: { value: Routing; update
     <section aria-labelledby={titleId + '-dispatch'}>
       <header className="dshImHeader"><h4 id={titleId + '-dispatch'}>{tr('共享会话', 'Shared session')}</h4></header>
       <p className="dshImHint">{tr('多个聊天共用一个会话。', 'Chats share one session.')}</p>
+      {hasWarning && session && <div className="dshImNotice" role="alert">
+        <div className="dshImNoticeCopy">
+          <IconWarningOutlineRegular size={16} />
+          <div>
+            <p>
+              {session.archived
+                ? cwdMismatch
+                  ? tr(`当前共享会话（${session.sessionId}）已归档，新的 IM 消息会被拦截且不会回复；同时它仍在使用旧工作目录 ${session.cwd}，建议直接重置以启用新目录。`,
+                    `The shared session (${session.sessionId}) is archived, so incoming IM messages are blocked without replies. It also still uses ${session.cwd}; reset it to start in the saved directory.`)
+                  : tr(`当前共享会话（${session.sessionId}）已归档，新的 IM 消息会被拦截且不会回复。可取消归档继续使用，或重置共享会话。`,
+                    `The shared session (${session.sessionId}) is archived, so incoming IM messages are blocked without replies. Unarchive it to resume, or reset the shared session.`)
+                : cwdMismatch
+                  ? tr(`当前共享会话仍在使用旧工作目录 ${session.cwd}。重置共享会话后，下一条消息将按已保存配置创建新会话。`,
+                    `The active shared session still uses ${session.cwd}. Reset it so the next message starts a new session with the saved settings.`)
+                  : tr(`当前共享会话仍在使用旧预设「${presetName(session.agentPreset!)}」。重置共享会话后，下一条消息将按已保存配置创建新会话。`,
+                    `The active shared session still uses preset ${presetName(session.agentPreset!)}. Reset it so the next message starts a new session with the saved settings.`)}
+            </p>
+            {pendingDispatchEdit && <p className="dshImHint">
+              {tr('你有未保存的共享会话修改，如需生效请先保存再重置。',
+                'Save your pending shared session changes before resetting to apply them.')}
+            </p>}
+          </div>
+        </div>
+        <div className="dshImActions">
+          {session.archived && <Button size="sm" variant="outline" disabled={disabled || !!sessionBusy}
+            onClick={() => onSessionAction('unarchive')}>
+            {sessionBusy === 'unarchive' ? tr('恢复中…', 'Unarchiving…') : tr('取消归档', 'Unarchive')}
+          </Button>}
+          <Button size="sm" variant="outline" disabled={disabled || !!sessionBusy}
+            onClick={() => onSessionAction('reset')}>
+            {sessionBusy === 'reset' ? tr('重置中…', 'Resetting…') : tr('重置共享会话', 'Reset shared session')}
+          </Button>
+        </div>
+      </div>}
       <div className="dshImPanel">
         <ToggleRow label={dispatchLabel} checked={!!dispatcher} disabled={disabled} onChange={enabled => update({ ...value,
           defaultDispatch: enabled ? {
@@ -348,21 +517,47 @@ function RoutingFields({ value, update, tr, disabled }: { value: Routing; update
             cwd: '',
           } : null })} />
         {dispatcher && <>
-          <Choice label={tr('智能体预设', 'Agent preset')} value={dispatcher.agentPreset} disabled={disabled || !presets.length}
-            placeholder={tr('选择预设', 'Choose preset')} items={presets.map(preset => ({ id: preset.id, label: preset.name || preset.id }))}
+          <Choice label={tr('智能体预设', 'Agent preset')} value={dispatcher.agentPreset} disabled={disabled || !presetItems.length}
+            placeholder={tr('选择预设', 'Choose preset')} items={presetItems}
             change={agentPreset => editDispatch({ agentPreset })} />
-          <Choice label={tr('模型提供方', 'Model provider')} value={dispatcher.provider} disabled={disabled || !providers.length}
-            placeholder={tr('选择提供方', 'Choose provider')} items={providers.map(group => ({ id: group.id, label: group.name || group.id }))}
-            change={provider => {
-              if (provider !== dispatcher.provider) editDispatch({ provider, model: '' })
-            }} />
-          <Choice label={tr('模型', 'Model')} value={dispatcher.model} disabled={disabled || !models.length}
-            placeholder={tr('选择模型', 'Choose model')} items={models.map(model => ({ id: model.id, label: model.name || model.id }))}
-            change={model => editDispatch({ model })} />
+          <ModelChoice label={tr('模型', 'Model')} providers={providers} provider={dispatcher.provider} model={dispatcher.model}
+            disabled={disabled} tr={tr} change={({ provider, model }) => editDispatch({ provider, model })} />
           {failed && <Button size="sm" onClick={reload}>{tr('重新读取选项', 'Reload options')}</Button>}
           <WorkingDirectory value={dispatcher.cwd} change={cwd => editDispatch({ cwd })} disabled={disabled} tr={tr} />
         </>}
+        {session && !hasWarning && <div className="dshImRow">
+          <div>
+            <span>{tr('当前共享会话', 'Active shared session')}</span>
+            <p className="dshImHint dshImPath" dir="auto">
+              {session.sessionId}
+              {session.running ? tr(' · 运行中', ' · Running') : ''}
+              {session.cwd ? ` · ${session.cwd}` : ''}
+            </p>
+            {draftNeedsReset && <p className="dshImHint">
+              {tr('修改工作目录或预设后，需先保存并重置共享会话才会生效。',
+                'After changing the working directory or preset, save and reset the shared session to apply it.')}
+            </p>}
+          </div>
+          <div className="dshImActions">
+            <Button size="sm" variant="outline" disabled={disabled || !!sessionBusy}
+              onClick={() => onSessionAction('reset')}>
+              {sessionBusy === 'reset' ? tr('重置中…', 'Resetting…') : tr('重置共享会话', 'Reset shared session')}
+            </Button>
+          </div>
+        </div>}
       </div>
+      {sessionNotice === 'reset' && <p className="dshImHint" role="status">
+        {tr('已重置共享会话。下一条 IM 消息将按已保存配置创建新会话。',
+          'Shared session reset. The next IM message will start a fresh session with the saved settings.')}
+      </p>}
+      {sessionNotice === 'unarchive' && <p className="dshImHint" role="status">
+        {tr('已取消归档共享会话。', 'Shared session unarchived.')}
+      </p>}
+      {sessionError && <p className="dshImHint" role="alert">
+        {sessionError === 'inactive'
+          ? tr('请先开启 IM 插件后再操作共享会话。', 'Enable the IM plugin before managing the shared session.')
+          : tr('共享会话操作失败，请重试。', 'Could not update the shared session. Try again.')}
+      </p>}
     </section>
   </div>
 }
