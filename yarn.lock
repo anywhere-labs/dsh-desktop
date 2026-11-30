@@ -19196,7 +19196,7 @@ __metadata:
       optional: true
     "@deepseek-ai/schemastery":
       optional: true
-  checksum: 10c0/d26c92cdf77f00cf7c46a83866756e59e4cdb78f45dd16db0f8919bd7f46aaf9a369e7733ec47d350dbf24152302bbe44c8dda8595221c08329a3ca86d1f5442
+  checksum: 10c0/b326216a064cc8140c620eb659b3affb1923efbe13381723b34280028fc648ec70fc2e0b765941d413de2a4c4ed8fd48b6041b42cffbde45404a98e39841099b
   languageName: node
   linkType: hard
 
