@@ -2,7 +2,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { resolve } from 'node:path'
 import type { Context } from '@deepseek-ai/cordis'
 import { applyImConfig, installImSettings, readImConfig, readImOptions } from '../src/host/im-settings.ts'
-import { IM_ROWS, IM_SETTINGS_ROUTE } from '../src/im-settings.ts'
+import { IM_ROWS, IM_SETTINGS_ROUTE, IM_SHARED_SESSION_ROUTE } from '../src/im-settings.ts'
 
 afterEach(() => vi.unstubAllEnvs())
 
@@ -101,4 +101,64 @@ it('keeps command admins and empty tool allowlists distinct from inherited defau
   expect(readImOptions('im', reset).options).toEqual({ 'defaultDispatch.delivery': 'followup', 'tools.readOnly': true })
   expect(() => applyImConfig('im', saved, { sources: [], defaultDispatch: null }, changes)).toThrow()
   expect(() => applyImConfig('im', values, values, { 'media.maxItems': 51 })).toThrow()
+})
+
+it('reports archived and stale shared-session state and supports unarchiving and resetting it', async () => {
+  const entry = {
+    options: {
+      id: 'im', name: IM_ROWS.im,
+      config: { sources: [], defaultDispatch: { agentPreset: 'standard', provider: 'p', model: 'm', cwd: resolve('next-cwd') } },
+    },
+  }
+  const routes = new Map<string, (req: Request) => Promise<Response>>()
+  const archived = new Set(['im-gen-0'])
+  const stored = new Map<string, { header: { cwd: string; agentPreset: string } }>([
+    ['im-gen-0', { header: { cwd: resolve('old-cwd'), agentPreset: 'standard' } }],
+  ])
+  let currentId = 'im-gen-0'
+  const reset = vi.fn(async () => {
+    const replaced = currentId
+    currentId = 'im-gen-1'
+    return replaced
+  })
+  const unarchiveSession = vi.fn(async (id: string) => { archived.delete(id) })
+  const services: Record<string, unknown> = {
+    configEditor: { entries: () => [entry], editRow: async () => {} },
+    im: { sessions: { get: (key: string) => key === 'im:dispatcher' ? { sessionId: currentId } : undefined, reset } },
+    workspaceRegistry: { get archivedSessionIds() { return [...archived] }, unarchiveSession },
+    sessionPersistence: { stat: async (id: string) => stored.get(id) },
+    agents: { get: () => undefined },
+  }
+  const inner = {
+    get: (name: string) => services[name],
+    connection: { fetch: { register: (route: { path: string; fetch: (req: Request) => Promise<Response> }) => routes.set(route.path, route.fetch) } },
+  }
+  installImSettings({ inject: (_deps: string[], mount: (c: unknown) => void) => mount(inner) } as unknown as Context)
+  const getIm = () => routes.get(IM_SETTINGS_ROUTE + '/im')!(new Request('http://localhost' + IM_SETTINGS_ROUTE + '/im'))
+  const postSession = (body: unknown, contentType = 'application/json') => routes.get(IM_SHARED_SESSION_ROUTE)!(
+    new Request('http://localhost' + IM_SHARED_SESSION_ROUTE, {
+      method: 'POST', headers: { 'content-type': contentType }, body: JSON.stringify(body),
+    }),
+  )
+
+  const initial = await (await getIm()).json()
+  expect(initial.session).toEqual({
+    sessionId: 'im-gen-0', archived: true, running: false, cwd: resolve('old-cwd'), agentPreset: 'standard',
+  })
+
+  expect((await postSession({ action: 'bad' })).status).toBe(400)
+  expect((await postSession({ action: 'reset' }, 'text/plain')).status).toBe(415)
+
+  const unarchived = await (await postSession({ action: 'unarchive' })).json()
+  expect(unarchiveSession).toHaveBeenCalledWith('im-gen-0')
+  expect(unarchived).toEqual({
+    session: { sessionId: 'im-gen-0', archived: false, running: false, cwd: resolve('old-cwd'), agentPreset: 'standard' },
+  })
+
+  const afterReset = await (await postSession({ action: 'reset' })).json()
+  expect(reset).toHaveBeenCalledWith('im:dispatcher', 'desktop-settings')
+  expect(afterReset).toEqual({ session: null })
+
+  services.im = undefined
+  expect((await postSession({ action: 'reset' })).status).toBe(409)
 })

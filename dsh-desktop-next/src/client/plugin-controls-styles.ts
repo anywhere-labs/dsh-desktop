@@ -101,8 +101,17 @@ button.dshNextMarketRemoveBtn:hover:not(:disabled) { background: color-mix(in sr
 .dshImDisclosure .dshImPanel { margin-top: 4px; }
 .dshImPrompt { display: grid; gap: 6px; padding-block: 12px; }
 .dshImPrompt .dshImHint { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.dshImDir { display: grid; gap: 8px; padding: 12px 0; color: var(--dsw-alias-label-primary); font-size: 13px; line-height: 1.5; }
+.dshImDirControl { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.dshImDirInput { flex: 1 1 auto; min-width: 0; }
+.dshImDirControl > button { flex: none; height: 32px; }
 .dshImActions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
-@media(max-width: 560px) { .dshNextMarketChoices { grid-template-columns: 1fr; } .dshNextPluginCard { align-items: flex-start; flex-wrap: wrap; } .dshNextPluginCardMain { flex-basis: calc(100% - 68px); } .dshNextPluginCardActions { margin-left: 62px; } .dshNextPermissionRow, .dshNextMarketSourceSectionHeader, .dshNextMarketSourceHeader, .dshNextMarketSourceItem, .dshNextMarketSourceNotice { align-items: flex-start; flex-direction: column; gap: 12px; } .dshNextPermissionRow .dshNextPluginActions { max-width: none; } }
+.dshImNotice { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 12px; padding: 10px 12px; border-radius: var(--dsw-radius-md, 8px); background: var(--dsw-alias-state-warn-tertiary); font-size: 12px; line-height: 18px; color: var(--dsw-alias-label-secondary); }
+.dshImNoticeCopy { display: flex; align-items: flex-start; gap: 8px; flex: 1; min-width: 0; }
+.dshImNoticeCopy > svg { flex: none; margin-top: 2px; color: var(--dsw-alias-state-warn-primary); }
+.dshImNoticeCopy p { margin: 0; overflow-wrap: anywhere; }
+.dshImNotice > .dshImActions { flex: none; }
+@media(max-width: 560px) { .dshNextMarketChoices { grid-template-columns: 1fr; } .dshNextPluginCard { align-items: flex-start; flex-wrap: wrap; } .dshNextPluginCardMain { flex-basis: calc(100% - 68px); } .dshNextPluginCardActions { margin-left: 62px; } .dshNextPermissionRow, .dshNextMarketSourceSectionHeader, .dshNextMarketSourceHeader, .dshNextMarketSourceItem, .dshNextMarketSourceNotice, .dshImNotice { align-items: flex-start; flex-direction: column; gap: 12px; } .dshNextPermissionRow .dshNextPluginActions { max-width: none; } }
 `
 
 export function installPluginControlsStyles(): () => void {
