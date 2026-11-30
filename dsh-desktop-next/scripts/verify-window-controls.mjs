@@ -912,10 +912,18 @@ try {
         probe.remove()
         return resolved
       }
+      const group = panel.querySelector('section[aria-labelledby="dsh-desktop-profile-title"]')
+      const card = group.querySelector(':scope > .dshDesktopSettingsCard')
+      const style = getComputedStyle(card)
       const cards = [...panel.querySelectorAll('.dshDesktopSettingsChoice')]
       const selected = getComputedStyle(cards.find(card => card.dataset.selected === 'true'))
       const other = getComputedStyle(cards.find(card => card.dataset.selected !== 'true' && card.getAttribute('aria-disabled') !== 'true'))
       return {
+        grouped: card.contains(cards[0]) && !card.contains(group.querySelector('h3')),
+        groupMaterial: style.backgroundColor === resolve('background-color', 'var(--dsw-alias-settings-card-fill)')
+          && style.borderTopStyle === 'solid'
+          && style.borderTopColor === resolve('border-top-color', 'var(--dsw-alias-settings-card-stroke)')
+          && style.borderTopLeftRadius === resolve('border-top-left-radius', 'var(--dsw-radius-xl)'),
         fill: other.backgroundColor === resolve('background-color', 'var(--dsw-alias-settings-card-fill)'),
         stroke: other.borderTopColor === resolve('border-top-color', 'var(--dsw-alias-settings-card-stroke)'),
         selectedFill: selected.backgroundColor === resolve('background-color', 'var(--dsw-alias-bg-module-platform)'),
@@ -923,7 +931,7 @@ try {
         radius: selected.borderTopLeftRadius === resolve('border-top-left-radius', 'var(--dsw-radius-xl)'),
       }
     })
-    assert.deepEqual(profileCards, { fill: true, stroke: true, selectedFill: true, selectedBorder: true, radius: true }, colorScheme)
+    assert.deepEqual(profileCards, { grouped: true, groupMaterial: true, fill: true, stroke: true, selectedFill: true, selectedBorder: true, radius: true }, colorScheme)
     await settings.locator('#dsh-desktop-profile-title').scrollIntoViewIfNeeded()
     await page.screenshot({ path: join(screenshots, `desktop-profiles-${colorScheme}.png`), animations: 'disabled' })
   }
@@ -931,7 +939,7 @@ try {
   await dataDirectory.locator('code').getByText('[temporary test home]', { exact: true }).waitFor()
   await dataDirectory.getByText('应用内选择', { exact: true }).waitFor()
   await dataDirectory.getByText('应用内选择优先于 DSH_DESKTOP_NEXT_HOME。如需重置当前数据目录，请先备份，再到恢复助手中操作。', { exact: true }).waitFor()
-  assert.equal(await dataDirectory.evaluate(row => row.parentElement?.previousElementSibling?.getAttribute('aria-labelledby') === 'dsh-desktop-profile-title'
+  assert.equal(await dataDirectory.evaluate(row => row.closest('section')?.previousElementSibling?.getAttribute('aria-labelledby') === 'dsh-desktop-profile-title'
     && row.nextElementSibling?.classList.contains('dshDesktopSettingsToolActions')), true)
   await dataDirectory.getByRole('button', { name: /^(切换|Change)$/ }).click()
   assert.equal(controlCommands.at(-1).type, 'change-data-directory')

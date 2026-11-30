@@ -19,6 +19,7 @@ const CSS = `
 }
 .dshDesktopSettingsHeader h2 { font-size: 22px; line-height: 1.35; }
 .dshDesktopSettingsGroup h3 { font-size: 16px; line-height: 1.4; }
+.dshDesktopSettings .dshDesktopSettingsGroup h3 { font-size: 13px; line-height: 22px; font-weight: 500; }
 .dshDesktopSettingsHeader p,
 .dshDesktopSettingsGroupIntro,
 .dshDesktopSettingsHint {
@@ -30,9 +31,23 @@ const CSS = `
 .dshDesktopSettingsGroup {
   display: flex;
   flex-direction: column;
-  gap: 12px;
-  padding-top: 16px;
-  border-top: 0.5px solid var(--dsw-alias-border-l2);
+  gap: 10px;
+  min-width: 0;
+}
+.dshDesktopSettingsCard {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: 0 16px;
+  border: 0.5px solid var(--dsw-alias-settings-card-stroke, var(--dsw-alias-border-l2));
+  border-radius: var(--dsw-radius-xl, 16px);
+  background: var(--dsw-alias-settings-card-fill, var(--dsw-alias-bg-layer-2));
+}
+.dshDesktopSettingsCard:empty { display: none; }
+.dshDesktopSettingsCard > :first-child { --desktop-card-space-before: 16px; }
+.dshDesktopSettingsCard > :last-child { --desktop-card-space-after: 16px; }
+.dshDesktopSettingsCard > :not(.dshDesktopSettingsToggleRow, .dshDesktopSettingsMaterialField, .dshDesktopSettingsUpdateRow, .dshDesktopSettingsExpandableGroup) {
+  margin-block: var(--desktop-card-space-before, 8px) var(--desktop-card-space-after, 8px);
 }
 /* The official SegmentedTabs at the Plugins page's width rules; a label that cannot fit ends in an ellipsis. */
 .dshDesktopSettingsTabs {
@@ -52,14 +67,10 @@ const CSS = `
 .dshDesktopSettingsTabPanel {
   display: flex;
   flex-direction: column;
-  gap: 24px;
+  gap: 28px;
   min-width: 0;
 }
 .dshDesktopSettingsTabPanel[hidden] { display: none; }
-.dshDesktopSettingsTabPanel > .dshDesktopSettingsGroup:first-child {
-  padding-top: 0;
-  border-top: 0;
-}
 .dshDesktopSettingsList { display: grid; gap: 8px; }
 .dshDesktopSettingsChoice {
   display: flex;
@@ -92,22 +103,10 @@ const CSS = `
   border-radius: 0;
   background: transparent;
 }
-.dshDesktopSettingsGroup > :is(.dshDesktopSettingsToggleRow, .dshDesktopSettingsMaterialField, .dshDesktopSettingsUpdateRow):first-child,
-.dshDesktopSettingsGroup > .dshDesktopSettingsExpandableGroup:first-child > .dshDesktopSettingsToggleRow:first-child {
-  padding-top: 0;
-}
-.dshDesktopSettingsGroup > :is(.dshDesktopSettingsToggleRow, .dshDesktopSettingsMaterialField, .dshDesktopSettingsUpdateRow):has(+ .dshDesktopSettingsHint:last-child),
-.dshDesktopSettingsGroup > .dshDesktopSettingsExpandableGroup:has(+ .dshDesktopSettingsHint:last-child) > .dshDesktopSettingsToggleRow:last-child,
-.dshDesktopSettingsGroup > .dshDesktopSettingsExpandableGroup:has(+ .dshDesktopSettingsHint:last-child) > .dshDesktopSettingsExpandedRows:last-child > :last-child {
+.dshDesktopSettingsCard > :is(.dshDesktopSettingsToggleRow, .dshDesktopSettingsMaterialField, .dshDesktopSettingsUpdateRow):last-child,
+.dshDesktopSettingsCard > .dshDesktopSettingsExpandableGroup:last-child > :last-child,
+.dshDesktopSettingsCard > .dshDesktopSettingsExpandableGroup:last-child > .dshDesktopSettingsExpandedRows:last-child > :last-child {
   border-bottom: 0;
-  padding-bottom: 0;
-}
-.dshDesktopSettingsGroup > :is(.dshDesktopSettingsToggleRow, .dshDesktopSettingsMaterialField, .dshDesktopSettingsUpdateRow):last-child,
-.dshDesktopSettingsGroup > .dshDesktopSettingsExpandableGroup:last-child > .dshDesktopSettingsToggleRow:last-child,
-.dshDesktopSettingsGroup > .dshDesktopSettingsExpandableGroup:last-child > .dshDesktopSettingsExpandedRows:last-child > :last-child {
-  border-bottom: 0;
-  padding-bottom: 0;
-  margin-bottom: -8px;
 }
 .dshDesktopSettingsChoice[data-actionable="true"] { cursor: pointer; }
 .dshDesktopSettingsChoice[data-actionable="true"]:hover { background: var(--dsw-alias-interactive-bg-hover); }
@@ -262,7 +261,7 @@ button.dshDesktopSettingsButton {
   line-height: 22px;
   white-space: nowrap;
 }
-.dshDesktopSettingsGroup > .dshDesktopSettingsButton {
+.dshDesktopSettingsCard > .dshDesktopSettingsButton {
   align-self: flex-start;
   justify-self: start;
 }

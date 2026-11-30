@@ -1,5 +1,6 @@
 /** The General tab of the Desktop settings page. */
 
+import { DesktopSettingsGroup } from './group.tsx'
 import type { DesktopSettingsModel } from './use-desktop-settings-section.ts'
 import { Choice, DesktopSettingsSelect, DesktopSettingsToggleRow } from './controls.tsx'
 
@@ -13,11 +14,7 @@ export function DesktopSettingsGeneralTab({ model }: { model: DesktopSettingsMod
   } = model
   return (
     <>
-      <section className="dshDesktopSettingsGroup" aria-labelledby="dsh-desktop-presentation-title">
-        <div>
-          <h3 id="dsh-desktop-presentation-title">{t('presentationTitle')}</h3>
-          {capabilities?.windowModes !== false && <p className="dshDesktopSettingsGroupIntro">{t('presentationIntro')}</p>}
-        </div>
+      <DesktopSettingsGroup aria-labelledby="dsh-desktop-presentation-title" heading={t('presentationTitle')} description={capabilities?.windowModes !== false && t('presentationIntro')}>
         {desktop.status === 'unavailable' && <p className="dshDesktopSettingsNotice">{t('readOnly')}</p>}
         {capabilities?.windowModes !== false && <div className="dshDesktopSettingsList" role="radiogroup" aria-labelledby="dsh-desktop-presentation-title">
           <Choice
@@ -90,14 +87,12 @@ export function DesktopSettingsGeneralTab({ model }: { model: DesktopSettingsMod
             </div>
           )}
         </div>
-      </section>
+      </DesktopSettingsGroup>
 
-      <section className="dshDesktopSettingsGroup" aria-labelledby="dsh-desktop-notifications-title">
-        <h3>{t('notificationsTitle')}</h3>
+      <DesktopSettingsGroup aria-labelledby="dsh-desktop-notifications-title" heading={t('notificationsTitle')}>
         {notifications.status === 'unavailable' && <p className="dshDesktopSettingsNotice">{t('readOnly')}</p>}
         <div className="dshDesktopSettingsExpandableGroup">
           <DesktopSettingsToggleRow
-            titleId="dsh-desktop-notifications-title"
             label={t('notificationsEnabled')}
             description={t('notificationsIntro')}
             checked={notificationValue.enabled}
@@ -151,14 +146,10 @@ export function DesktopSettingsGeneralTab({ model }: { model: DesktopSettingsMod
             </div>
           )}
         </div>
-      </section>
+      </DesktopSettingsGroup>
 
       {capabilities?.updates !== false && (
-        <section className="dshDesktopSettingsGroup" aria-labelledby="dsh-desktop-updates-title">
-          <div>
-            <h3 id="dsh-desktop-updates-title">{t('updatesTitle')}</h3>
-            <p className="dshDesktopSettingsGroupIntro">{t('updatesIntro')}</p>
-          </div>
+        <DesktopSettingsGroup aria-labelledby="dsh-desktop-updates-title" heading={t('updatesTitle')} description={t('updatesIntro')}>
           <div className="dshDesktopSettingsUpdateRow">
             <span className="dshDesktopSettingsChoiceCopy">
               <span className="dshDesktopSettingsChoiceTitle">{t('currentVersion')}</span>
@@ -176,7 +167,7 @@ export function DesktopSettingsGeneralTab({ model }: { model: DesktopSettingsMod
           {updateCheck === 'failed' && (
             <p className="dshDesktopSettingsError" role="alert">{t('checkForUpdatesError')}</p>
           )}
-        </section>
+        </DesktopSettingsGroup>
       )}
 
       {tabSections?.general}
