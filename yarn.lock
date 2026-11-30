@@ -7413,12 +7413,12 @@ __metadata:
 
 "@deepseek-ai/dsh-official-bundles@patch:@deepseek-ai/dsh-official-bundles@file%3Avendor/dsh-runtime/0.2.3-alpha.3/deepseek-ai-dsh-official-bundles-0.2.3-alpha.3.tgz#./patches/dsh-official-bundles@0.2.3-alpha.3.patch::locator=deepseek-harness-desktop%40workspace%3A.":
   version: 0.2.3-alpha.3
-  resolution: "@deepseek-ai/dsh-official-bundles@patch:@deepseek-ai/dsh-official-bundles@file%3Avendor/dsh-runtime/0.2.3-alpha.3/deepseek-ai-dsh-official-bundles-0.2.3-alpha.3.tgz%23vendor/dsh-runtime/0.2.3-alpha.3/deepseek-ai-dsh-official-bundles-0.2.3-alpha.3.tgz%3A%3Ahash=464dd6&locator=deepseek-harness-desktop%2540workspace%253A.#./patches/dsh-official-bundles@0.2.3-alpha.3.patch::version=0.2.3-alpha.3&hash=8d3fb6&locator=deepseek-harness-desktop%40workspace%3A."
+  resolution: "@deepseek-ai/dsh-official-bundles@patch:@deepseek-ai/dsh-official-bundles@file%3Avendor/dsh-runtime/0.2.3-alpha.3/deepseek-ai-dsh-official-bundles-0.2.3-alpha.3.tgz%23vendor/dsh-runtime/0.2.3-alpha.3/deepseek-ai-dsh-official-bundles-0.2.3-alpha.3.tgz%3A%3Ahash=464dd6&locator=deepseek-harness-desktop%2540workspace%253A.#./patches/dsh-official-bundles@0.2.3-alpha.3.patch::version=0.2.3-alpha.3&hash=67ea29&locator=deepseek-harness-desktop%40workspace%3A."
   dependencies:
     "@deepseek-ai/dsh-package-manifest": "npm:0.2.3-alpha.3"
   peerDependencies:
     "@deepseek-ai/cordis": ~4.2.0-alpha.2
-  checksum: 10c0/c6ccc5ab8207efcf423830a018c8a85c194539a89ab5bcfca8c2e348e9b345f64dab42493c9562e4acff4bd8d99884fb625efe5ebe6c1b5dda666aa994720a96
+  checksum: 10c0/90972dcbe1b861064cfa1595cbbe60f966a947cbc7d43f07ebb5dab86aaeb8629e7a411e5a3fbc20e952354c81f188dcaa87e4ece8ae0cc65dc6c430a31ce4ea
   languageName: node
   linkType: hard
 
@@ -13023,7 +13023,7 @@ __metadata:
 
 "@deepseek-ai/dsh@patch:@deepseek-ai/dsh@file%3Avendor/dsh-runtime/0.2.3-alpha.3/deepseek-ai-dsh-0.2.3-alpha.3.tgz#./patches/dsh@0.2.3-alpha.3.patch::locator=deepseek-harness-desktop%40workspace%3A.":
   version: 0.2.3-alpha.3
-  resolution: "@deepseek-ai/dsh@patch:@deepseek-ai/dsh@file%3Avendor/dsh-runtime/0.2.3-alpha.3/deepseek-ai-dsh-0.2.3-alpha.3.tgz%23vendor/dsh-runtime/0.2.3-alpha.3/deepseek-ai-dsh-0.2.3-alpha.3.tgz%3A%3Ahash=f162e7&locator=deepseek-harness-desktop%2540workspace%253A.#./patches/dsh@0.2.3-alpha.3.patch::version=0.2.3-alpha.3&hash=8b6f73&locator=deepseek-harness-desktop%40workspace%3A."
+  resolution: "@deepseek-ai/dsh@patch:@deepseek-ai/dsh@file%3Avendor/dsh-runtime/0.2.3-alpha.3/deepseek-ai-dsh-0.2.3-alpha.3.tgz%23vendor/dsh-runtime/0.2.3-alpha.3/deepseek-ai-dsh-0.2.3-alpha.3.tgz%3A%3Ahash=f162e7&locator=deepseek-harness-desktop%2540workspace%253A.#./patches/dsh@0.2.3-alpha.3.patch::version=0.2.3-alpha.3&hash=f0b943&locator=deepseek-harness-desktop%40workspace%3A."
   dependencies:
     "@deepseek-ai/cordis": "npm:~4.2.0-alpha.2"
     "@deepseek-ai/cordis-plugin-include": "npm:~1.2.0-alpha.2"
@@ -13123,7 +13123,7 @@ __metadata:
     node-addon-require-builtin: "npm:^0.1.10"
   bin:
     dsh: lib/bin.js
-  checksum: 10c0/a6273cd2c12cf9d383bea439a3b4bbeaad6c99bf742352c13a883a4f8c03b2571b6414d92d53de234616dcae861deb57c20d8011cd520f6d5e8450fb9347760b
+  checksum: 10c0/23a334c8e6a5031c32fc22e3adc4321388a0598f7336f9f35e328e94a939d58b74c7636eebc0488541104e90850cded4351022d40b51500b1831ac71dacf9866
   languageName: node
   linkType: hard
 
@@ -18519,6 +18519,7 @@ __metadata:
     "@deepseek-ai/dsh-mcp-client": "npm:0.2.3-alpha.3"
     "@deepseek-ai/dsh-message-feedback": "npm:0.2.3-alpha.3"
     "@deepseek-ai/dsh-native-command": "npm:0.2.3-alpha.3"
+    "@deepseek-ai/dsh-office-frame-forwarding-bundle": "npm:0.2.3-alpha.3"
     "@deepseek-ai/dsh-official-bundles": "npm:0.2.3-alpha.3"
     "@deepseek-ai/dsh-output-retention": "npm:0.2.3-alpha.3"
     "@deepseek-ai/dsh-permission-presets": "npm:0.2.3-alpha.3"
@@ -18783,6 +18784,7 @@ __metadata:
     "@deepseek-ai/dsh-mcp-client": "npm:0.2.3-alpha.3"
     "@deepseek-ai/dsh-message-feedback": "npm:0.2.3-alpha.3"
     "@deepseek-ai/dsh-native-command": "npm:0.2.3-alpha.3"
+    "@deepseek-ai/dsh-office-frame-forwarding-bundle": "npm:0.2.3-alpha.3"
     "@deepseek-ai/dsh-official-bundles": "npm:0.2.3-alpha.3"
     "@deepseek-ai/dsh-output-retention": "npm:0.2.3-alpha.3"
     "@deepseek-ai/dsh-permission-presets": "npm:0.2.3-alpha.3"
@@ -19194,7 +19196,7 @@ __metadata:
       optional: true
     "@deepseek-ai/schemastery":
       optional: true
-  checksum: 10c0/b326216a064cc8140c620eb659b3affb1923efbe13381723b34280028fc648ec70fc2e0b765941d413de2a4c4ed8fd48b6041b42cffbde45404a98e39841099b
+  checksum: 10c0/d26c92cdf77f00cf7c46a83866756e59e4cdb78f45dd16db0f8919bd7f46aaf9a369e7733ec47d350dbf24152302bbe44c8dda8595221c08329a3ca86d1f5442
   languageName: node
   linkType: hard
 

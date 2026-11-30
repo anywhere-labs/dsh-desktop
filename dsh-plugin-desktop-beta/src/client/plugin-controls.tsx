@@ -33,7 +33,7 @@ type Translate = (cn: string, en: string) => string
 /** Launch choices of the OAR provider rows, on their configuration pages. */
 const OAR_LAUNCH_PRESETS: LaunchPresetBundle | undefined = OFFICIAL_OAR_SUBAGENTS
 
-/** The Beta plugins group on the Plugins page includes OAR subagents and the on-demand Office and IM plugins. */
+/** The Beta plugins group on the Plugins page includes OAR subagents and the on-demand IM plugin. */
 export const BETA_PLUGINS_GROUP = 'beta'
 export const BETA_PLUGIN_BUNDLES: readonly string[] = [
   ...OAR_LAUNCH_PRESETS === undefined ? [] : [OAR_LAUNCH_PRESETS.bundle],

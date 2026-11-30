@@ -164,6 +164,7 @@
     "@deepseek-ai/dsh-mcp-client": "0.2.3-alpha.3",
     "@deepseek-ai/dsh-message-feedback": "0.2.3-alpha.3",
     "@deepseek-ai/dsh-native-command": "0.2.3-alpha.3",
+    "@deepseek-ai/dsh-office-frame-forwarding-bundle": "0.2.3-alpha.3",
     "@deepseek-ai/dsh-official-bundles": "0.2.3-alpha.3",
     "@deepseek-ai/dsh-output-retention": "0.2.3-alpha.3",
     "@deepseek-ai/dsh-permission-presets": "0.2.3-alpha.3",
@@ -333,7 +334,6 @@
       "patch": "./cordis.patch.yml"
     },
     "profileOnlyBundles": [
-      "@deepseek-ai/dsh-office-frame-forwarding-bundle",
       "@deepseek-ai/dsh-im-bundle"
     ],
     "optionalBundles": [

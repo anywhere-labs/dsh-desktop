@@ -171,12 +171,12 @@ try {
   const disabledSchedule = await rpc('setPluginEnabled', { id: scheduleRow.entryId, enabled: false })
   assert.equal(disabledSchedule.application, 'applied', JSON.stringify(disabledSchedule))
   const availableBundles = await rpc('listBundles')
-  for (const name of ['@deepseek-ai/dsh-office-frame-forwarding-bundle', '@deepseek-ai/dsh-im-bundle']) {
-    const offer = availableBundles.find(row => row.name === name)
-    assert.ok(offer?.official && !offer.installed && !offer.enabled && offer.availability === 'missing', JSON.stringify(offer))
-    assert.deepEqual(offer.installTarget, { spec: `${name}@${upstreamVersion}`, version: upstreamVersion })
-    assert.ok(offer.meta?.title?.zh && !offer.error, JSON.stringify(offer))
-  }
+  const office = availableBundles.find(row => row.name === '@deepseek-ai/dsh-office-frame-forwarding-bundle')
+  assert.ok(office?.official && office.optional && office.availability === 'installation' && !office.enabled && !office.error, JSON.stringify(office))
+  const im = availableBundles.find(row => row.name === '@deepseek-ai/dsh-im-bundle')
+  assert.ok(im?.official && !im.installed && !im.enabled && im.availability === 'missing', JSON.stringify(im))
+  assert.deepEqual(im.installTarget, { spec: `${im.name}@${upstreamVersion}`, version: upstreamVersion })
+  assert.ok(im.meta?.title?.zh && !im.error, JSON.stringify(im))
   const connectorsTab = availableBundles.find(row => row.name === '@deepseek-ai/dsh-client-ui-connectors')
   assert.ok(connectorsTab?.optional && !connectorsTab.error, 'The official Connectors tab must be available')
   for (const name of CONNECTOR_BUNDLES) {

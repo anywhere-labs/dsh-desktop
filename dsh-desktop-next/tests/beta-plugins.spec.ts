@@ -64,8 +64,8 @@ function overview(packages: { name: string; enabled: boolean }[]) {
   return { hidden, groups, locale, tree: () => { hooks.cursor = 0; return View!(props) } }
 }
 
-it('lists OAR subagents followed by on-demand Office and IM in Beta plugins', () => {
-  expect(BETA_PLUGIN_BUNDLES).toEqual([OFFICIAL_OAR_SUBAGENTS.bundle, '@deepseek-ai/dsh-office-frame-forwarding-bundle', '@deepseek-ai/dsh-im-bundle'])
+it('lists OAR subagents followed by on-demand IM in Beta plugins', () => {
+  expect(BETA_PLUGIN_BUNDLES).toEqual([OFFICIAL_OAR_SUBAGENTS.bundle, '@deepseek-ai/dsh-im-bundle'])
   const page = overview(BASE_BUNDLES.map(name => ({ name, enabled: false })))
   expect(page.hidden).toEqual(BASE_BUNDLES)
   expect(page.groups).toHaveLength(1)

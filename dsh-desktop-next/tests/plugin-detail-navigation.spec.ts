@@ -22,7 +22,7 @@ vi.mock('@deepseek-ai/dsh-client-ui-primitives', () => ({
   Toast: 'aside', Modal: 'dialog', IconSettingsOutlineRegular: 'svg',
   IconWarningOutlineRegular: 'svg', Tag: 'span',
 }))
-import { registerPluginControls } from '../src/client/plugin-controls.tsx'
+import { BETA_PLUGIN_BUNDLES, registerPluginControls } from '../src/client/plugin-controls.tsx'
 import { ComputerUseSettings } from '../src/client/computer-use.tsx'
 
 afterEach(() => { hooks.effects = []; hooks.states = []; hooks.cursor = 0; vi.unstubAllGlobals() })
@@ -42,7 +42,7 @@ const groups = (tree: Node): string[] => nodes(tree).filter(node => node.props['
 const cardCount = (tree: Node): number => nodes(tree).filter(node => typeof node.type === 'function' && ['PackageCard', 'ItemCard'].includes(node.type.name)).length
 
 /** Execute the installed official page, replacing only its external services and React hook scheduler. */
-function fixture() {
+function fixture(desktop = false) {
   const hookState: unknown[] = []
   let cursor = 0
   // Layout effects run after each render, before the next one; the page's scroll memory runs there.
@@ -79,7 +79,7 @@ function fixture() {
     }
     throw new Error(`Unexpected browser dependency: ${id}`)
   }
-  runInNewContext(source, { window: { __ModuleLoader__: { load: (entry: { factory: (require: unknown) => { apply: typeof apply } }) => { apply = entry.factory(require).apply } } } })
+  runInNewContext(source, { ...(desktop ? { dshDesktop: {} } : {}), window: { __ModuleLoader__: { load: (entry: { factory: (require: unknown) => { apply: typeof apply } }) => { apply = entry.factory(require).apply } } } })
   const noop = () => () => {}
   apply!({ inject: noop, effect: (effect: () => void) => effect(), on: noop, provide: noop,
     locale: { register: noop, bind: () => (key: string) => key, resolveText: (text: string) => text }, remote: { $on: noop },
@@ -253,6 +253,22 @@ it('keeps an official optional bundle in the extensions group with its artwork, 
   const top = component(detail, 'DetailTop')!
   switchOf(component(top.props.actions, 'EnableSwitch')!).props.onChange(false)
   expect(app.setEnabled).toHaveBeenLastCalledWith(name, false)
+})
+
+it('offers Office in the official experimental More page and pins it after enabling', () => {
+  const app = fixture(true)
+  const office = { ...app.remote, name: '@deepseek-ai/dsh-office-frame-forwarding-bundle', enabled: false }
+  app.state.packages.push(office)
+  app.ledger.groups.push({ id: 'beta', label: 'Beta plugins', bundles: [...BETA_PLUGIN_BUNDLES] })
+  const officeCard = () => nodes(app.page()).find(node => typeof node.type === 'function' && node.type.name === 'PackageCard' && node.props.pkg.name === office.name)
+  expect(officeCard()).toBeUndefined()
+  app.actions.setView({ kind: 'more' })
+  const card = officeCard()!
+  switchOf(component(render(card), 'CardHead')!.props.end).props.onChange(true)
+  expect(app.setEnabled).toHaveBeenCalledWith(office.name, true)
+  office.enabled = true
+  app.actions.setView({ kind: 'list' })
+  expect(officeCard()).toBeDefined()
 })
 
 it('draws a Desktop bundle group like the official experimental group, with its own More page, notice and member pages', () => {

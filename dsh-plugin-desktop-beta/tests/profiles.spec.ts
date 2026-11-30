@@ -18,18 +18,21 @@ afterEach(() => { for (const root of roots.splice(0)) rmSync(root, { recursive: 
 it.each(['../outside', 'a/b', 'a\\b', 'node_modules', 'CON', '', 'a'.repeat(65)])('rejects invalid profile name %s', name => {
   expect(() => profileName(name)).toThrow()
 })
-it('keeps Office and IM out of installation mappings and resolves each from the active Profile', async () => {
+it('ships optional Office and resolves on-demand IM from the active Profile', async () => {
   const manager = profiles()
   const profileDir = manager.create('work')
   const runtime = await createRuntimeResolution({ installAnchor: NEXT_PACKAGE, home: manager.home })
-  for (const name of ['@deepseek-ai/dsh-office-frame-forwarding-bundle', '@deepseek-ai/dsh-im-bundle']) {
-    expect(runtime.entries.some(entry => entry.name === name)).toBe(false)
-    expect(() => resolveBundleDir('dsh', name, NEXT_PACKAGE, profileDir)).toThrow()
-    const dir = join(profileDir, 'node_modules', name)
-    mkdirSync(dir, { recursive: true })
-    writeFileSync(join(dir, 'package.json'), JSON.stringify({ name }))
-    expect(resolveBundleDir('dsh', name, NEXT_PACKAGE, profileDir)).toBe(dir)
-  }
+  const office = '@deepseek-ai/dsh-office-frame-forwarding-bundle'
+  expect(OPTIONAL_BUNDLES).toContain(office)
+  expect(ON_DEMAND_BUNDLES).not.toContain(office)
+  expect(runtime.entries.find(entry => entry.name === office)?.scope).toBe('installation')
+  const name = '@deepseek-ai/dsh-im-bundle'
+  expect(runtime.entries.some(entry => entry.name === name)).toBe(false)
+  expect(() => resolveBundleDir('dsh', name, NEXT_PACKAGE, profileDir)).toThrow()
+  const dir = join(profileDir, 'node_modules', name)
+  mkdirSync(dir, { recursive: true })
+  writeFileSync(join(dir, 'package.json'), JSON.stringify({ name }))
+  expect(resolveBundleDir('dsh', name, NEXT_PACKAGE, profileDir)).toBe(dir)
 })
 it('starts fresh homes with desktop and preserves an explicitly selected legacy Profile', () => {
   const manager = profiles()

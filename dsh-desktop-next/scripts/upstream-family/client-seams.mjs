@@ -214,23 +214,14 @@ declare module '@deepseek-ai/dsh-client-ui-slots' {
 }`)
 })
 
-// Desktop installs these two releases into the Profile. Leave the upstream Connectors catalog independent.
+// IM installs into the Profile. Office uses the upstream optional bundle and experimental group.
 patchPackage('dsh-official-bundles', ({ once }) => {
-  const officePackage = join(root, `vendor/dsh-runtime/${version}/deepseek-ai-dsh-office-frame-forwarding-bundle-${version}.tgz`)
-  const icon = execFileSync('tar', ['-xOf', officePackage, 'package/icon.svg']).toString('base64')
   const entries = [
-    { packageName: BETA_ON_DEMAND.office, meta: {
-      title: { zh: 'Office 桌面原生预览', en: 'Native Office preview' },
-      description: { zh: '预览 Office 文档、表格和演示文稿。', en: 'Preview Office documents, spreadsheets and presentations.' },
-      icon: `data:image/svg+xml;base64,${icon}`,
-    } },
     { packageName: BETA_ON_DEMAND.im, meta: {
       title: { zh: 'IM 即时通讯', en: 'Instant messaging' },
       description: { zh: '在已配置的群聊和私聊中向智能体发送任务并接收回复。', en: 'Send tasks and receive agent replies in configured group and direct chats.' },
     } },
   ]
-  once('	"@deepseek-ai/dsh-office-frame-forwarding-bundle",\n	"@deepseek-ai/dsh-experimental-session-search",',
-    '	"@deepseek-ai/dsh-experimental-session-search",')
   const anchor = 'const OFFICIAL_CONNECTOR_CATALOG ='
   once(anchor, `OFFICIAL_ON_DEMAND_CATALOG.push(...${JSON.stringify(entries, null, '\t')});\nON_DEMAND_BUNDLES.push(...${JSON.stringify(Object.values(BETA_ON_DEMAND))});\n${anchor}`)
 }, () => 'lib/index.js')

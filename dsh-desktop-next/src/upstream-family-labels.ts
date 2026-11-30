@@ -5,7 +5,6 @@
  */
 
 export const BETA_ON_DEMAND = {
-  office: '@deepseek-ai/dsh-office-frame-forwarding-bundle',
   im: '@deepseek-ai/dsh-im-bundle',
 } as const
 
