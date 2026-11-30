@@ -4,6 +4,7 @@ import type { Context } from '@deepseek-ai/cordis'
 import type { Entry } from '@deepseek-ai/cordis-plugin-loader'
 import type {} from '@deepseek-ai/dsh-client-connection'
 import { IM_ROWS, IM_SETTINGS_ROUTE, type Adapter, type ImRow, type Routing, type SourceRule } from '../im-settings.ts'
+import { hasImCredential } from '../im-credentials.ts'
 
 type Config = Record<string, unknown>
 interface ImEditor {
@@ -59,8 +60,8 @@ export function readImConfig(row: ImRow, config: Config): Adapter | Routing {
   if (row === 'im-feishu' && config.platform !== undefined && config.platform !== 'feishu' && config.platform !== 'lark') throw new Invalid()
   return {
     appId: typeof config.appId === 'string' ? config.appId : '',
-    inheritedId: !!config.appId && typeof config.appId !== 'string',
-    secretConfigured: Boolean(config[secretKey(row)]),
+    inheritedId: typeof config.appId !== 'string' && hasImCredential(config.appId),
+    secretConfigured: hasImCredential(config[secretKey(row)]),
     platform: config.platform === 'lark' ? 'lark' : 'feishu',
   }
 }
@@ -79,9 +80,9 @@ export function applyImConfig(row: ImRow, current: Config, input: unknown): Conf
     else delete next.defaultDispatch
   } else {
     if (values.appId !== '') next.appId = string(values.appId)
-    else if (!current.appId || typeof current.appId === 'string') throw new Invalid()
+    else if (!hasImCredential(current.appId) || typeof current.appId === 'string') throw new Invalid()
     if (values.secret !== '') next[secretKey(row)] = string(values.secret)
-    else if (!current[secretKey(row)]) throw new Invalid()
+    else if (!hasImCredential(current[secretKey(row)])) throw new Invalid()
     if (row === 'im-feishu') {
       if (values.platform !== 'feishu' && values.platform !== 'lark') throw new Invalid()
       next.platform = values.platform
@@ -101,7 +102,8 @@ export function installImSettings(ctx: Context): void {
         path: IM_SETTINGS_ROUTE + '/' + row, methods: ['GET', 'POST'], requestBody: 'buffered',
         fetch: async (request: Request): Promise<Response> => {
           const entry = editor.entries().find(item => item.options.id === row && item.options.name === IM_ROWS[row])
-          if (!entry) return reply({ error: 'inactive' }, 409)
+          if (!entry) return request.method === 'GET'
+            ? reply(null) : reply({ error: 'inactive' }, 409)
           const snapshot = () => {
             const current = entry.options.config ?? {}
             return { revision: revision(current), values: readImConfig(row, current) }

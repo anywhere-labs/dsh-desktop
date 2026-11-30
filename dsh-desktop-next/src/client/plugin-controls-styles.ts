@@ -31,11 +31,6 @@ const STYLES = `
 .dshNextPluginCardActions .dshNextPluginActions { flex-wrap: nowrap; }
 .dshNextPluginDetail, .dshNextComputerUse { display: grid; gap: 12px; }
 .dshNextLaunchPresets { display: grid; gap: 12px; max-width: 720px; color: var(--dsw-alias-label-primary); }
-.dshImSection > summary { cursor: pointer; padding: 8px 0; font-weight: 500; }
-.dshImSection fieldset { min-width: 0; display: grid; gap: 12px; margin: 0; padding: 12px 0; border: 0; }
-.dshImSection fieldset fieldset { border-top: 1px solid var(--dsw-alias-border-l2); }
-.dshImSection label { display: block; font-size: 13px; }
-.dshImSection label > :is(select, textarea, input:not([type="checkbox"])) { display: block; margin-top: 4px; }
 .dshNextLaunchPresets p { margin: 0; }
 .dshNextLaunchPresetsTitle { margin: 0; font-size: 14px; line-height: 22px; font-weight: 500; }
 .dshNextLaunchPresetChoices { display: grid; gap: 8px; }
