@@ -12,7 +12,7 @@ export interface ImOption {
   max?: number
   kind: 'flag' | 'choice' | 'list' | 'count' | 'text'
 }
-interface Group { label: Label; fields: ImOption[]; advanced?: boolean; dispatcher?: boolean }
+interface Group { label: Label; fields: ImOption[]; advanced?: boolean }
 
 const flag = (key: string, zh: string, en: string, initial: boolean): ImOption => ({ key, label: [zh, en], initial, kind: 'flag' })
 const count = (key: string, zh: string, en: string, initial: number, min = 1, max?: number): ImOption =>
@@ -59,7 +59,7 @@ export const IM_OPTIONS: Record<ImRow, Group[]> = {
     ] },
   ],
   im: [
-    { label: ['共享会话行为', 'Shared session behavior'], dispatcher: true, fields: [
+    { label: ['共享会话行为', 'Shared session behavior'], fields: [
       choice('defaultDispatch.delivery', ['消息投递方式', 'Message delivery'], 'steer', [
         ['steer', '加入当前轮次', 'Steer the current turn'], ['followup', '排队开始新轮次', 'Queue a follow-up turn'],
         ['inject', '仅补充上下文', 'Inject context only'],
@@ -68,7 +68,7 @@ export const IM_OPTIONS: Record<ImRow, Group[]> = {
       list('defaultDispatch.restrict.allow', '仅允许这些工具', 'Allow only these tools'),
       list('defaultDispatch.restrict.deny', '禁用的工具', 'Denied tools', []),
     ] },
-    { label: ['会话输出与提示词顺序', 'Session output and prompt ordering'], advanced: true, dispatcher: true, fields: [
+    { label: ['会话输出与提示词顺序', 'Session output and prompt ordering'], advanced: true, fields: [
       { key: 'defaultDispatch.output', label: ['输出渲染器 ID', 'Output renderer ID'], initial: 'none', kind: 'text' },
       { key: 'defaultDispatch.prompt.name', label: ['提示词段名称', 'Prompt section name'], initial: 'im:dispatcher', kind: 'text' },
       count('defaultDispatch.prompt.order', '提示词段顺序', 'Prompt section order', 81, 0),
