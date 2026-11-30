@@ -226,6 +226,7 @@ try {
   // After standalone setup finishes, the main window opens and runs the account continuation.
   await page.goto(origin); await surface.waitFor()
   await surface.getByRole('alert').filter({ hasText: 'setup state unavailable' }).waitFor()
+  assert.equal(await surface.evaluate(element => element.closest('[inert]') === null), true, 'the retry surface must remain interactive')
   await surface.getByRole('button', { name: /^(重试|Retry)$/ }).first().click()
   await surface.getByRole('heading', { name: '桌面设置已完成' }).waitFor()
   assert.equal(await page.locator('#root').evaluate(element => element.inert), true)
