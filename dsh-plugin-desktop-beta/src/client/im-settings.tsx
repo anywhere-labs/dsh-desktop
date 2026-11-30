@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import type { Context } from '@deepseek-ai/cordis'
 import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots'
 import {
-  Button, Checkbox, DisclosureRow, InlineEditor, IconChevronDownOutlineRegular, Menu, SegmentedControl, Switch, SettingsForm, SettingsSecretField, SettingsValueField,
+  Button, DisclosureRow, InlineEditor, IconChevronDownOutlineRegular, Menu, SegmentedControl, Switch, SettingsForm, SettingsSecretField, SettingsValueField,
 } from '@deepseek-ai/dsh-client-ui-primitives'
 import { BETA_ON_DEMAND } from '../upstream-family-labels.ts'
 import { IM_SETTINGS_ROUTE, type ImFormValues, type Dispatcher, type ImRow, type ImSettings, type Routing, type SourceRule } from '../im-settings.ts'
@@ -32,7 +32,7 @@ function ImSettingsPage({ t }: PropsLocale<'desktop-next'>) {
   const title = tr('IM 配置', 'IM settings')
   return <section aria-label={title}>
     <h4>{title}</h4>
-    <SegmentedControl id={id} label={title} options={sections} value={selected} onChange={setSelected} />
+    <div className="dshImTabs"><SegmentedControl id={id} label={title} options={sections} value={selected} onChange={setSelected} /></div>
     {sections.map(({ value, label }) => <ImSection key={value} row={value} title={label} tabId={id + '-' + value}
       active={selected === value} tr={tr} />)}
   </section>
@@ -133,28 +133,31 @@ function ImForm({ row, tr }: { row: ImRow; tr: Translate }) {
     <SettingsForm labels={{ save: tr('保存', 'Save'), saving: tr('保存中…', 'Saving…'), saveFailed: message, unavailable: '', readOnly: '' }}
       state={{ available: true, writable: true, dirty, invalid: incomplete, saving: busy, failed: !!error }}
       onSave={() => { void save() }} onDiscard={() => { /* Drafts are local to this page. */ }}>
-      {'sources' in draft ? <RoutingFields value={draft} update={edit} tr={tr} disabled={busy} /> : 'appId' in draft ? <>
-        {row === 'im-feishu' && <Choice label={tr('平台', 'Platform')} disabled={busy} value={draft.platform}
-          items={[{ id: 'feishu', label: '飞书' }, { id: 'lark', label: 'Lark' }]}
-          change={platform => edit({ ...draft, platform })} />}
-        <Field label="App ID" value={draft.appId} disabled={busy}
-          hint={row === 'im-feishu' ? tr('在开放平台启用机器人和长连接，订阅 im.message.receive_v1，发布后将机器人加入目标聊天。',
-            'Enable the bot and long connection, subscribe to im.message.receive_v1, publish the app and add the bot to the chat.')
-            : tr('保存凭据后，在组件列表中开启 QQ 机器人，并在「接收规则与会话」中添加机器人 ID。', 'After saving credentials, enable the QQ bot in Components and add its bot ID under Rules and session.')}
-          placeholder={draft.inheritedId ? tr('留空沿用现有配置', 'Leave blank to keep the configured reference') : undefined}
-          change={appId => edit({ ...draft, appId })} />
-        {draft.appId.trim() && <p>{tr('接收规则使用的机器人 ID', 'Bot ID for admission rules')} <code>{row === 'im-qq' ? 'qq:' : 'lark:'}{draft.appId.trim()}</code></p>}
-        <SettingsSecretField id={secretId} label="App Secret" text={secret} disabled={busy} configured={draft.secretConfigured}
-          stateLabel={draft.secretConfigured ? tr('已配置', 'Configured') : tr('未配置', 'Not configured')}
-          hint={draft.secretConfigured ? tr('留空保留现有密钥。', 'Leave blank to keep the existing secret.') : ''}
-          onEdit={text => { setSecret(text); setSaved(false); setError('') }} />
-      </> : <p>{tr('/help 和 /status 对所有已接纳的发送者开放。', '/help and /status are available to all admitted senders.')}</p>}
-      {snapshot && groups.map(group => <OptionGroup key={group.label[1]} group={group} tr={tr}>
-        {group.fields.map(field => <OptionField key={snapshot.revision + field.key} field={field} tr={tr} disabled={busy}
-          locked={snapshot.locked.includes(field.key)}
-          value={changes[field.key] === undefined ? snapshot.options[field.key] : changes[field.key] ?? undefined}
-          change={value => editOption(field.key, value)} />)}
-      </OptionGroup>)}
+      <div className="dshImSections">
+        {'sources' in draft ? <RoutingFields value={draft} update={edit} tr={tr} disabled={busy} /> : 'appId' in draft ? <div className="dshImPanel">
+          {row === 'im-feishu' && <Choice label={tr('平台', 'Platform')} disabled={busy} value={draft.platform}
+            items={[{ id: 'feishu', label: '飞书' }, { id: 'lark', label: 'Lark' }]}
+            change={platform => edit({ ...draft, platform })} />}
+          <Field label="App ID" value={draft.appId} disabled={busy}
+            hint={row === 'im-feishu' ? tr('在开放平台启用机器人和长连接，订阅 im.message.receive_v1，发布后将机器人加入目标聊天。',
+              'Enable the bot and long connection, subscribe to im.message.receive_v1, publish the app and add the bot to the chat.')
+              : tr('保存凭据后，在组件列表中开启 QQ 机器人，并在「接收规则与会话」中添加机器人 ID。', 'After saving credentials, enable the QQ bot in Components and add its bot ID under Rules and session.')}
+            placeholder={draft.inheritedId ? tr('留空沿用现有配置', 'Leave blank to keep the configured reference') : undefined}
+            change={appId => edit({ ...draft, appId })} />
+          {draft.appId.trim() && <div className="dshImRow"><span>{tr('接收规则使用的机器人 ID', 'Bot ID for admission rules')}</span>
+            <code>{row === 'im-qq' ? 'qq:' : 'lark:'}{draft.appId.trim()}</code></div>}
+          <SettingsSecretField id={secretId} label="App Secret" text={secret} disabled={busy} configured={draft.secretConfigured}
+            stateLabel={draft.secretConfigured ? tr('已配置', 'Configured') : tr('未配置', 'Not configured')}
+            hint={draft.secretConfigured ? tr('留空保留现有密钥。', 'Leave blank to keep the existing secret.') : ''}
+            onEdit={text => { setSecret(text); setSaved(false); setError('') }} />
+        </div> : <p className="dshImHint">{tr('/help 和 /status 对所有已接纳的发送者开放。', '/help and /status are available to all admitted senders.')}</p>}
+        {snapshot && groups.map(group => <OptionGroup key={group.label[1]} group={group} tr={tr}>
+          {group.fields.map(field => <OptionField key={snapshot.revision + field.key} field={field} tr={tr} disabled={busy}
+            locked={snapshot.locked.includes(field.key)}
+            value={changes[field.key] === undefined ? snapshot.options[field.key] : changes[field.key] ?? undefined}
+            change={value => editOption(field.key, value)} />)}
+        </OptionGroup>)}
+      </div>
       <button type="submit" hidden disabled={busy || incomplete || !dirty} />
     </SettingsForm>
     {duplicateRuleIds && <p role="status">{tr('每条接收规则需要使用不同的 ID。', 'Each admission rule needs a distinct ID.')}</p>}
@@ -170,21 +173,25 @@ function Field({ label, value, change, disabled, placeholder, hint }: {
     overridden={false} invalid={false} overriddenLabel="" resetLabel="" invalidLabel="" onReset={() => {}} onEdit={change} />
 }
 
+function ToggleRow(props: Parameters<typeof Switch>[0]) {
+  return <label className="dshImRow"><span>{props.label}</span><Switch {...props} /></label>
+}
+
 /** The anchored value menu used by the official Web Search settings card. */
-function Choice<T extends string>({ label, items, value, change, disabled, separateLabel }: {
-  separateLabel?: boolean; label: string; items: { id: T; label: string }[]; value: T; change: (value: T) => void; disabled: boolean
+function Choice<T extends string>({ label, items, value, change, disabled }: {
+  label: string; items: { id: T; label: string }[]; value: T; change: (value: T) => void; disabled: boolean
 }) {
   const [open, setOpen] = useState(false)
   const trigger = useRef<HTMLButtonElement>(null)
   const selected = items.find(item => item.id === value)
-  return <div><Menu open={open && !disabled} onClose={() => setOpen(false)} items={items} selectedId={value} portal autoFocus
+  return <div className="dshImRow"><span>{label}</span><Menu align="end" open={open && !disabled} onClose={() => setOpen(false)} items={items} selectedId={value} portal autoFocus
     onSelect={id => {
       setOpen(false); trigger.current?.focus()
       const item = items.find(option => option.id === id)
       if (item) change(item.id)
     }}
-    anchor={<Button ref={trigger} size="sm" variant="outline" disabled={disabled} aria-haspopup="menu" aria-expanded={open} aria-label={separateLabel ? label + ' · ' + selected?.label : undefined}
-      onClick={() => setOpen(v => !v)}>{!separateLabel && label + ' · '}{selected?.label} <IconChevronDownOutlineRegular size={14} /></Button>} /></div>
+    anchor={<Button ref={trigger} size="sm" variant="outline" disabled={disabled} aria-haspopup="menu" aria-expanded={open} aria-label={label + ' · ' + selected?.label}
+      onClick={() => setOpen(v => !v)}>{selected?.label} <IconChevronDownOutlineRegular size={14} /></Button>} /></div>
 }
 
 function RuleActions({ index, count, disabled, tr, move, remove }: {
@@ -222,18 +229,18 @@ function RoutingFields({ value, update, tr, disabled }: { value: Routing; update
   const titleId = useId()
   return <div className="dshImRouting">
     <section aria-labelledby={titleId + '-rules'}>
-      <header className="dshImRoutingHeader">
+      <header className="dshImHeader">
         <h4 id={titleId + '-rules'}>{tr('接收规则', 'Admission rules')}</h4>
         <Button size="sm" variant="outline" disabled={disabled} onClick={() => setRules([...value.sources, {
           id: '', bot: '', writable: false, store: 'addressed',
         }])}>{tr('添加接收规则', 'Add admission rule')}</Button>
       </header>
-      <p className="dshImRoutingHint">{tr('按顺序使用首条匹配规则。聊天或发送者列表留空表示允许所有。',
+      <p className="dshImHint">{tr('按顺序使用首条匹配规则。聊天或发送者列表留空表示允许所有。',
         'The first matching rule applies. An empty chat or sender list allows all.')}</p>
       {value.sources.map((rule, index) => {
         const edit = (patch: Partial<SourceRule>) => setRules(value.sources.map((item, i) => i === index ? { ...item, ...patch } : item))
-        return <section key={index} className="dshImRoutingPanel" aria-labelledby={titleId + '-rule-' + index}>
-          <header className="dshImRoutingHeader"><h5 id={titleId + '-rule-' + index}>{tr('接收规则', 'Admission rule')} {index + 1}</h5>
+        return <section key={index} className="dshImPanel" aria-labelledby={titleId + '-rule-' + index}>
+          <header className="dshImHeader"><h5 id={titleId + '-rule-' + index}>{tr('接收规则', 'Admission rule')} {index + 1}</h5>
             <RuleActions index={index} count={value.sources.length} disabled={disabled} tr={tr}
               remove={() => setRules(value.sources.filter((_, i) => i !== index))}
               move={offset => {
@@ -249,25 +256,19 @@ function RoutingFields({ value, update, tr, disabled }: { value: Routing; update
           {(['chats', 'users'] as const).map(key => <IdList key={key} disabled={disabled} ids={rule[key] ?? []}
             label={key === 'chats' ? tr('允许的聊天 ID', 'Allowed chat IDs') : tr('允许的发送者 ID', 'Allowed sender IDs')}
             update={ids => edit({ [key]: ids })} tr={tr} />)}
-          <div className="dshImRoutingRow"><span>{writeLabel}</span>
-            <Switch label={writeLabel} checked={rule.writable} disabled={disabled} onChange={writable => edit({ writable })} />
-          </div>
-          <div className="dshImRoutingRow"><span>{storeLabel}</span>
-            <Choice label={storeLabel} separateLabel value={rule.store} disabled={disabled}
-              items={[{ id: 'all', label: tr('全部', 'All messages') }, { id: 'addressed', label: tr('仅提及机器人', 'Only messages addressing the bot') }]}
-              change={store => edit({ store })} />
-          </div>
+          <ToggleRow label={writeLabel} checked={rule.writable} disabled={disabled} onChange={writable => edit({ writable })} />
+          <Choice label={storeLabel} value={rule.store} disabled={disabled}
+            items={[{ id: 'all', label: tr('全部', 'All messages') }, { id: 'addressed', label: tr('仅提及机器人', 'Only messages addressing the bot') }]}
+            change={store => edit({ store })} />
         </section>
       })}
     </section>
     <section aria-labelledby={titleId + '-dispatch'}>
-      <header className="dshImRoutingHeader"><h4 id={titleId + '-dispatch'}>{tr('共享会话', 'Shared session')}</h4></header>
-      <p className="dshImRoutingHint">{tr('多个聊天共用一个会话。', 'Chats share one session.')}</p>
-      <div className="dshImRoutingPanel">
-        <div className="dshImRoutingRow"><span>{dispatchLabel}</span>
-          <Switch label={dispatchLabel} checked={!!dispatcher} disabled={disabled} onChange={enabled => update({ ...value,
-            defaultDispatch: enabled ? { agentPreset: 'standard', provider: 'deepseek-official', model: 'deepseek-flash', cwd: '' } : null })} />
-        </div>
+      <header className="dshImHeader"><h4 id={titleId + '-dispatch'}>{tr('共享会话', 'Shared session')}</h4></header>
+      <p className="dshImHint">{tr('多个聊天共用一个会话。', 'Chats share one session.')}</p>
+      <div className="dshImPanel">
+        <ToggleRow label={dispatchLabel} checked={!!dispatcher} disabled={disabled} onChange={enabled => update({ ...value,
+          defaultDispatch: enabled ? { agentPreset: 'standard', provider: 'deepseek-official', model: 'deepseek-flash', cwd: '' } : null })} />
         {dispatcher && ([
           ['agentPreset', tr('智能体预设', 'Agent preset')], ['provider', tr('模型提供方 ID', 'Provider ID')],
           ['model', tr('模型 ID', 'Model ID')], ['cwd', tr('工作目录（绝对路径）', 'Working directory (absolute path)')],
@@ -279,8 +280,8 @@ function RoutingFields({ value, update, tr, disabled }: { value: Routing; update
 }
 
 /** A comma-separated field also accepts a pasted column of IDs. */
-function IdList({ ids, label, update, disabled, tr }: {
-  ids: string[]; label: string; update: (ids: string[]) => void; disabled: boolean; tr: Translate
+function IdList({ ids, label, update, disabled, tr, hint }: {
+  ids: string[]; label: string; update: (ids: string[]) => void; disabled: boolean; tr: Translate; hint?: string
 }) {
   return <div onPaste={event => {
     const input = event.target
@@ -290,15 +291,17 @@ function IdList({ ids, label, update, disabled, tr }: {
     const text = input.value.slice(0, input.selectionStart ?? 0) + pasted.replace(/\r?\n|\r/gu, ',') + input.value.slice(input.selectionEnd ?? input.value.length)
     update(text.split(','))
   }}><Field label={label} value={ids.join(',')} change={text => update(text.split(','))} disabled={disabled}
-    hint={tr('用逗号分隔，也可粘贴多行 ID。', 'Separate IDs with commas, or paste one per line.')} /></div>
+    hint={hint ?? tr('用逗号分隔，也可粘贴多行 ID。', 'Separate IDs with commas, or paste one per line.')} /></div>
 }
 
 function OptionGroup({ group, children, tr }: { group: (typeof IM_OPTIONS)[ImRow][number]; children: ReactNode; tr: Translate }) {
   const [open, setOpen] = useState(false)
   const title = tr(...group.label)
-  if (!group.advanced) return <><h4>{title}</h4>{children}</>
-  return <DisclosureRow title={title} icon={null} open={open} expandable expandOnRowClick onToggle={() => setOpen(value => !value)}>
-    {children}
+  const panel = <div className="dshImPanel">{children}</div>
+  if (!group.advanced) return <section aria-label={title}><header className="dshImHeader"><h4>{title}</h4></header>{panel}</section>
+  return <DisclosureRow title={title} icon={<IconChevronDownOutlineRegular />} previewChevron={false} open={open}
+    className="dshImDisclosure" rowClassName="dshImDisclosureHeader" expandable expandOnRowClick onToggle={() => setOpen(value => !value)}>
+    {panel}
   </DisclosureRow>
 }
 
@@ -307,18 +310,18 @@ function OptionField({ field, value, change, tr, disabled, locked }: {
 }) {
   const id = useId()
   const label = tr(...field.label)
-  if (locked) return <p>{label} · {tr('由 Profile 自定义配置管理', 'Managed by custom profile configuration')}</p>
+  if (locked) return <div className="dshImRow"><span>{label}</span><small>{tr('由 Profile 自定义配置管理', 'Managed by custom profile configuration')}</small></div>
   const display = value ?? field.initial
   if (field.kind === 'choice') return <Choice label={label} value={String(display)} disabled={disabled}
     items={field.choices!.map(([id, zh, en]) => ({ id, label: tr(zh, en) }))} change={change} />
-  if (field.kind === 'flag') return <Checkbox label={label} checked={display === true} disabled={disabled} onChange={change} />
+  if (field.kind === 'flag') return <ToggleRow label={label} checked={display === true} disabled={disabled} onChange={change} />
   if (field.kind === 'list') {
     const optional = field.initial === undefined
     return <>
-      {optional && <Checkbox label={tr('限制共享会话可用的工具', 'Limit the shared session to an allowlist')} disabled={disabled}
+      {optional && <ToggleRow label={tr('限制共享会话可用的工具', 'Limit the shared session to an allowlist')} disabled={disabled}
         checked={value !== undefined} onChange={enabled => change(enabled ? [] : null)} />}
-      {(!optional || value !== undefined) && <IdList ids={Array.isArray(display) ? display : []} label={label} disabled={disabled} tr={tr} update={change} />}
-      {optional && value !== undefined && <small>{tr('列表留空将排除预设中的全部工具。', 'An empty allowlist excludes every preset tool.')}</small>}
+      {(!optional || value !== undefined) && <IdList ids={Array.isArray(display) ? display : []} label={label} disabled={disabled} tr={tr} update={change}
+        hint={optional ? tr('用逗号分隔工具名。列表留空将排除预设中的全部工具。', 'Separate tool names with commas. An empty allowlist excludes every preset tool.') : undefined} />}
     </>
   }
   if (field.key === 'defaultDispatch.prompt.text') return <PromptField label={label} value={String(display ?? '')}
@@ -335,17 +338,20 @@ function PromptField({ label, value, disabled, change, tr }: {
   label: string; value: string; disabled: boolean; change: (value: string | null) => void; tr: Translate
 }) {
   const [original, setOriginal] = useState<string | null>(null)
-  return <div>
-    <h5>{label}</h5>
+  return <div className="dshImPrompt">
+    <div className="dshImHeader"><h5>{label}</h5>
+      <div className="dshImActions">
+        <Button size="sm" variant="outline" disabled={disabled} onClick={() => setOriginal(original === null ? value : null)}>
+          {original === null ? tr('编辑提示词', 'Edit instructions') : tr('完成编辑', 'Finish editing')}
+        </Button>
+        {value && <Button size="sm" disabled={disabled} onClick={() => { change(null); setOriginal(null) }}>
+          {tr('恢复默认', 'Reset to default')}
+        </Button>}
+      </div>
+    </div>
     {original !== null && !disabled
       ? <InlineEditor label={label} value={value} onChange={text => change(text || null)} onSave={() => setOriginal(null)}
         onCancel={() => { change(original || null); setOriginal(null) }} />
-      : <p>{value || tr('使用 DSH 默认会话提示词', 'Using the default DSH session instructions')}</p>}
-    <Button size="sm" variant="outline" disabled={disabled} onClick={() => setOriginal(original === null ? value : null)}>
-      {original === null ? tr('编辑提示词', 'Edit instructions') : tr('完成编辑', 'Finish editing')}
-    </Button>
-    {value && <Button size="sm" disabled={disabled} onClick={() => { change(null); setOriginal(null) }}>
-      {tr('恢复默认', 'Reset to default')}
-    </Button>}
+      : <p className="dshImHint">{value || tr('使用 DSH 默认会话提示词', 'Using the default DSH session instructions')}</p>}
   </div>
 }
