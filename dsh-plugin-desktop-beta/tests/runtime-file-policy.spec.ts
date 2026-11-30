@@ -115,7 +115,13 @@ it('retains native prebuilds and Office engines for every architecture of a univ
   expect(nextRuntimeFileExclusion('@deepseek-ai/libreoffice-kit-darwin-x64/program/soffice', universal)).toBeUndefined()
   expect(nextRuntimeFileExclusion('@deepseek-ai/libreoffice-kit-win32-x64/bin/libreoffice-kit.exe', universal)).toBe('LibreOffice other platform')
   expect(nextRuntimeFileExclusion('@deepseek-ai/libreoffice-kit-wasm/assets/soffice.data', universal)).toBe('LibreOffice other platform')
-  expect(nextRuntimeFileExclusion('@deepseek-ai/libreoffice-kit-wasm/assets/soffice.data', linuxX64)).toBeUndefined()
+  expect(nextRuntimeFileExclusion('@deepseek-ai/libreoffice-kit-wasm/assets/soffice.data', linuxX64)).toBe('LibreOffice other platform')
+  for (const arch of ['arm64', 'x64']) {
+    const manifest = `@deepseek-ai/libreoffice-kit-linux-${arch}-glibc/package.json`
+    expect(nextRuntimeFileExclusion(manifest, { platform: 'linux', archs: [arch] })).toBeUndefined()
+    expect(nextRuntimeFileExclusion(manifest, universal)).toBe('LibreOffice other platform')
+  }
+  expect(nextRuntimeFileExclusion('@deepseek-ai/libreoffice-kit-linux-arm64-glibc/package.json', linuxX64)).toBe('LibreOffice other platform')
   expect(nextRuntimeFileExclusion('@deepseek-ai/libreoffice-kit-darwin-arm64/program/soffice', linuxX64)).toBe('LibreOffice other platform')
   expect(nextRuntimeFileExclusion('@deepseek-ai/libreoffice-kit-win32-x64/bin/libreoffice-kit.exe', linuxX64)).toBe('LibreOffice other platform')
   expect(nextRuntimeFileExclusion('@img/sharp-darwin-arm64/lib/sharp-darwin-arm64.node', universal)).toBeUndefined()

@@ -35,22 +35,25 @@ function onboarding() {
       })],
     })
   }
-  function DesktopOnboardingContinuationPage({ children, setVisible }) {
+  function DesktopOnboardingContinuationPage({ children, setVisible, useDocumentPortal }) {
+    const Portal = useDocumentPortal()
     react.useLayoutEffect(() => {
       setVisible(true)
       globalThis.dshOnboarding?.setActive(true)
       return () => { setVisible(false); globalThis.dshOnboarding?.setActive(false) }
     }, [setVisible])
-    return react_jsx_runtime.jsx(OnboardingSurface, { children: react_jsx_runtime.jsx('div', {
+    // OnboardingSurface makes #root inert. Mount the continuation in the same body portal as the official flow.
+    const content = react_jsx_runtime.jsx('div', {
       className: 'dshDesktopOnboardingContent', 'data-desktop-onboarding': 'desktop-extension',
       style: { width: '100%', height: '100%' }, children,
-    }) })
+    })
+    return react_jsx_runtime.jsx(Portal, { children: react_jsx_runtime.jsx(OnboardingSurface, { children: content }) })
   }
   function DesktopOnboardingEntry(props) {
     const account = props.useAccount(value => value)
     const renderNext = () => react_jsx_runtime.jsx(OfficialDesktopOnboardingEntry, props)
     const renderSurface = children => react_jsx_runtime.jsx(DesktopOnboardingContinuationPage, {
-      children, setVisible: props.setVisible,
+      children, setVisible: props.setVisible, useDocumentPortal: props.useDocumentPortal,
     })
     const renderLoading = () => renderSurface(react_jsx_runtime.jsx('div', {
       role: 'status', children: props.t('onboardingLoading'),

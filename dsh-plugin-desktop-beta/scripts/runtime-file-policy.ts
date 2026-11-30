@@ -1,4 +1,5 @@
 /** Desktop-only omissions from the production dependency tree Electron Builder copies into the payload. */
+import { officeEngineSuffix } from './office-packages.ts'
 import { cuaNativeExclusion, cuaWindowsNativeExclusion } from './upstream-family.ts'
 
 /** Platform and every CPU architecture whose native dependencies one Next package carries. */
@@ -80,13 +81,13 @@ export function nextRuntimeFileExclusion(path: string, target: NextPackagingTarg
   // pnpm vendors these optional prebuilds inside dist/node_modules, outside the manifest closure.
   const reflink = /^@reflink\/reflink-(darwin|linux|win32)-(x64|arm64|ia32)(?:-(?:gnu|musl|msvc))?$/u.exec(name)
   if (reflink !== null && !targets.includes(`${reflink[1]}-${reflink[2]}`)) return 'Reflink other platform or architecture'
-  const officeEngines = target.platform === 'linux' ? ['wasm'] : targets
   if (name === '@deepseek-ai/libreoffice-kit') {
     const prebuild = /^frame-forwarding\/prebuilds\/((?:darwin|win32)-(?:arm64|x64))(?:\/|$)/u.exec(entry)?.[1]
     if (prebuild !== undefined && !targets.includes(prebuild)) return 'LibreOffice frame forwarding other platform or CPU'
   }
   if (name.startsWith('@deepseek-ai/libreoffice-kit-')) {
-    if (!officeEngines.some(suffix => name === `@deepseek-ai/libreoffice-kit-${suffix}`)) return 'LibreOffice other platform'
+    const suffix = name.slice('@deepseek-ai/libreoffice-kit-'.length)
+    if (!target.archs.some(arch => officeEngineSuffix({ platform: target.platform, arch }) === suffix)) return 'LibreOffice other platform'
   }
   const sharp = sharpBackendExclusion(name, target)
   if (sharp !== undefined) return sharp
