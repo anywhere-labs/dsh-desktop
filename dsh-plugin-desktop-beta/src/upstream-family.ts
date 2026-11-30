@@ -10,7 +10,11 @@ import type { ProfileContext, StartupError } from '@deepseek-ai/dsh-app-boot'
 import type {} from '@deepseek-ai/dsh-client-connection'
 import type { IndexInjection, WebEntryUrl, WebFallback as WebServerFallback, WebResource, WebResourceRoute, WebRoute } from '@deepseek-ai/dsh-host-webserver'
 
-export { ON_DEMAND_BUNDLES, OPTIONAL_BUNDLES, PROFILE_TEMPLATES } from '@deepseek-ai/dsh-official-bundles'
+import { CONNECTOR_BUNDLES, ON_DEMAND_BUNDLES } from '@deepseek-ai/dsh-official-bundles'
+
+// Both installers pin packages to the running release. Profile cleanup covers packages installed by either.
+export const PROFILE_VERSIONED_BUNDLES = [...ON_DEMAND_BUNDLES, ...CONNECTOR_BUNDLES]
+export { OPTIONAL_BUNDLES, PROFILE_TEMPLATES } from '@deepseek-ai/dsh-official-bundles'
 
 /**
  * Render the plugin states and missing-service observations a failed startup recorded before
@@ -53,11 +57,6 @@ export { installFileActions } from './upstream-family/file-actions.ts'
 export { installDesktopFileDrag } from './upstream-family/file-drag.ts'
 export { createFileDragAuthorization } from './upstream-family/file-drag-authorization.ts'
 export { installHostFileDragResources } from './upstream-family/file-drag-resource.ts'
-
-// The LiveShare bundle of dsh 0.2.2 signs its owner in through a Relay popup the page opens itself. The Desktop window
-// opens that one popup, keeps it on web pages, and addresses the Relay's code to the Desktop document. The module lives
-// below src/upstream-family/.
-export { liveshareOwnerLogin } from './upstream-family/liveshare-owner-login.ts'
 
 /**
  * Collect the Web boot injections for the Desktop window.

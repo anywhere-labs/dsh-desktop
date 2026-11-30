@@ -22,7 +22,7 @@ vi.mock('@deepseek-ai/dsh-client-ui-primitives', () => ({
   Toast: 'aside', Modal: 'dialog', IconSettingsOutlineRegular: 'svg',
   IconWarningOutlineRegular: 'svg', Tag: 'span',
 }))
-import { registerPluginControls } from '../src/client/plugin-controls.tsx'
+import { BETA_PLUGIN_BUNDLES, registerPluginControls } from '../src/client/plugin-controls.tsx'
 import { ComputerUseSettings } from '../src/client/computer-use.tsx'
 
 afterEach(() => { hooks.effects = []; hooks.states = []; hooks.cursor = 0; vi.unstubAllGlobals() })
@@ -42,7 +42,7 @@ const groups = (tree: Node): string[] => nodes(tree).filter(node => node.props['
 const cardCount = (tree: Node): number => nodes(tree).filter(node => typeof node.type === 'function' && ['PackageCard', 'ItemCard'].includes(node.type.name)).length
 
 /** Execute the installed official page, replacing only its external services and React hook scheduler. */
-function fixture() {
+function fixture(desktop = false) {
   const hookState: unknown[] = []
   let cursor = 0
   // Layout effects run after each render, before the next one; the page's scroll memory runs there.
@@ -63,8 +63,9 @@ function fixture() {
       useLayoutEffect(effect: () => void) { layoutEffects.push(effect) },
     }
     if (id === 'react-dom') return {}
-    if (id === '@deepseek-ai/dsh-client-ui-primitives') return new Proxy({}, { get: (_, name) => (props: Node['props']) => jsx(String(name), props) })
-    if (id === '@deepseek-ai/dsh-client-ui-slots') return { resolveSlotLabel: (label: unknown) => label }
+    // dsh 0.2.3-alpha.3 bundles name these packages through their /client subpath; the package root stays equivalent.
+    if (id === '@deepseek-ai/dsh-client-ui-primitives' || id === '@deepseek-ai/dsh-client-ui-primitives/client') return new Proxy({}, { get: (_, name) => (props: Node['props']) => jsx(String(name), props) })
+    if (id === '@deepseek-ai/dsh-client-ui-slots' || id === '@deepseek-ai/dsh-client-ui-slots/client') return { resolveSlotLabel: (label: unknown) => label }
     if (id === '@deepseek-ai/dsh-client-store') return {
       createSnapshotStore: (state: unknown) => {
         let current = state
@@ -78,9 +79,9 @@ function fixture() {
     }
     throw new Error(`Unexpected browser dependency: ${id}`)
   }
-  runInNewContext(source, { window: { __ModuleLoader__: { load: (entry: { factory: (require: unknown) => { apply: typeof apply } }) => { apply = entry.factory(require).apply } } } })
+  runInNewContext(source, { ...(desktop ? { dshDesktop: {} } : {}), window: { __ModuleLoader__: { load: (entry: { factory: (require: unknown) => { apply: typeof apply } }) => { apply = entry.factory(require).apply } } } })
   const noop = () => () => {}
-  apply!({ effect: (effect: () => void) => effect(), on: noop, provide: noop,
+  apply!({ inject: noop, effect: (effect: () => void) => effect(), on: noop, provide: noop,
     locale: { register: noop, bind: () => (key: string) => key, resolveText: (text: string) => text }, remote: { $on: noop },
     // The page mounts only while the Peer may list bundles; this fixture always may.
     remoteAccess: { whenAccess: (_method: string, body: () => Iterable<unknown>) => { [...body()] } },
@@ -109,11 +110,13 @@ function fixture() {
   // Tabs other plugins contribute through `plugins.tab`.
   const tabs: { id: string; label: string }[] = []
   const setEnabled = vi.fn()
+  const installFrom = vi.fn()
   const setRowEnabled = vi.fn()
   const props = {
+    useDocumentPortal: () => 'portal',
     useStore: (select: (state: unknown) => unknown) => select(navigation.getSnapshot()), actions: navigation.actions,
     t: (key: string) => key, ensure: vi.fn(), resolveText: (text: string) => text,
-    useConfigurations: () => [], usePluginManager: () => state, useConfigLedger: () => ledger, usePluginTabs: () => tabs, setEnabled, setRowEnabled,
+    useConfigurations: () => [], usePluginManager: () => state, useConfigLedger: () => ledger, usePluginTabs: () => tabs, setEnabled, setRowEnabled, installFrom,
     // dsh 0.2.3 reports the page's own plugin synchronization.
     useClientSync: (select: (sync: { syncing: boolean; failures: unknown[] }) => unknown) => select({ syncing: false, failures: [] }), retryClient: vi.fn(),
     useBundleDetails: (select: (details: unknown) => unknown) => select({}), useLocale: (select: (locale: { active: string }) => unknown) => select({ active: 'en' }),
@@ -124,7 +127,7 @@ function fixture() {
       return jsx('slot', { name, owner, options })
     },
   }
-  return { state, remote, item, ledger, tabs, actions: navigation.actions, setEnabled, setRowEnabled,
+  return { state, remote, item, ledger, tabs, actions: navigation.actions, setEnabled, setRowEnabled, installFrom,
     page: () => {
       cursor = 0
       const tree = Page!(props)
@@ -252,10 +255,26 @@ it('keeps an official optional bundle in the extensions group with its artwork, 
   expect(app.setEnabled).toHaveBeenLastCalledWith(name, false)
 })
 
+it('offers Office in the official experimental More page and pins it after enabling', () => {
+  const app = fixture(true)
+  const office = { ...app.remote, name: '@deepseek-ai/dsh-office-frame-forwarding-bundle', enabled: false }
+  app.state.packages.push(office)
+  app.ledger.groups.push({ id: 'beta', label: 'Beta plugins', bundles: [...BETA_PLUGIN_BUNDLES] })
+  const officeCard = () => nodes(app.page()).find(node => typeof node.type === 'function' && node.type.name === 'PackageCard' && node.props.pkg.name === office.name)
+  expect(officeCard()).toBeUndefined()
+  app.actions.setView({ kind: 'more' })
+  const card = officeCard()!
+  switchOf(component(render(card), 'CardHead')!.props.end).props.onChange(true)
+  expect(app.setEnabled).toHaveBeenCalledWith(office.name, true)
+  office.enabled = true
+  app.actions.setView({ kind: 'list' })
+  expect(officeCard()).toBeDefined()
+})
+
 it('draws a Desktop bundle group like the official experimental group, with its own More page, notice and member pages', () => {
   const app = fixture()
   const shipped = { ...app.remote, name: 'shipped-member', enabled: false, rows: [] }
-  const onDemand = { ...app.remote, name: 'on-demand-member', enabled: false, installed: false, availability: 'missing', rows: [] }
+  const onDemand = { ...app.remote, name: 'on-demand-member', enabled: false, installed: false, availability: 'missing', installTarget: { spec: 'on-demand-member@1.0.0', version: '1.0.0' }, rows: [] }
   app.state.packages.push(shipped, onDemand)
   app.ledger.groups.push({ id: 'beta', label: 'Beta plugins', bundles: [shipped.name, onDemand.name] })
   const packageCards = (tree: unknown): Node[] => nodes(tree).filter(node => typeof node.type === 'function' && node.type.name === 'PackageCard')
@@ -273,6 +292,16 @@ it('draws a Desktop bundle group like the official experimental group, with its 
   const notice = nodes(more).find(node => node.props.name === 'plugins.group')!
   expect([notice.props.owner, notice.props.options]).toEqual([{ group: 'beta' }, { only: 'beta' }])
   expect(packageCards(more).map(card => card.props.pkg.name)).toEqual([shipped.name, onDemand.name])
+  const missing = component(render(packageCards(more)[1]!), 'CardHead')!.props.end
+  expect([missing.props.variant, missing.props.size, missing.props.children]).toEqual(['outline', 'sm', 'installRun'])
+  missing.props.onClick()
+  expect(app.installFrom).toHaveBeenCalledExactlyOnceWith({ ...onDemand.installTarget, title: expect.any(String) })
+  onDemand.installed = true
+  onDemand.availability = 'profile'
+  const installed = component(render(packageCards(app.page())[1]!), 'CardHead')!.props.end
+  expect(switchOf(installed).props.checked).toBe(false)
+  switchOf(installed).props.onChange(true)
+  expect(app.setEnabled).toHaveBeenCalledWith(onDemand.name, true)
   // A member's page names the group in its breadcrumb and returns to the group's More page.
   packageCards(more)[0]!.props.onOpen()
   const detail = component(app.page(), 'PackageDetail')!

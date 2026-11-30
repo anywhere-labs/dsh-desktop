@@ -173,7 +173,11 @@ function assertAgentOnly(ctx: Context, agent: Agent, name: string): void {
   const tools = ctx.get('tools')
   if (!tools) return
   const prefix = `mcp__${name}__`
-  for (const definition of tools.definitions(agent)) {
+  // Older runtimes expose registrations through definitions. With registry roots, inspect
+  // the global root directly so a PTC Agent cannot conceal an accidentally global native tool.
+  const legacy = tools as typeof tools & { definitions?(scope: Agent): readonly { name: string }[] }
+  const definitions = legacy.definitions?.(agent) ?? tools.getAll()
+  for (const definition of definitions) {
     if (definition.name.startsWith(prefix) && tools.get(definition.name) === definition) {
       throw new McpStartError(`MCP 服务器「${name}」的工具会出现在所有会话里，已经卸下：这个 DSH 不能只给一个会话添加 MCP 服务器。`)
     }

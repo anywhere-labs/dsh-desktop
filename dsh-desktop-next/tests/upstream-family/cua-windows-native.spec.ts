@@ -33,10 +33,10 @@ function write(path: string, content: string | Buffer): void {
 function desktop(options: { bundle?: boolean; provider?: boolean } = {}): string {
   const root = temporary('desktop-cua-windows-')
   const bundle = options.bundle ?? true
-  write(join(root, 'package.json'), JSON.stringify({ name: 'dsh-desktop-next', dependencies: bundle ? { [BUNDLE]: '0.2.3-alpha.2' } : {} }))
-  if (bundle) write(join(root, 'node_modules', BUNDLE, 'package.json'), JSON.stringify({ name: BUNDLE, version: '0.2.3-alpha.2' }))
+  write(join(root, 'package.json'), JSON.stringify({ name: 'dsh-desktop-next', dependencies: bundle ? { [BUNDLE]: '0.2.3-alpha.3' } : {} }))
+  if (bundle) write(join(root, 'node_modules', BUNDLE, 'package.json'), JSON.stringify({ name: BUNDLE, version: '0.2.3-alpha.3' }))
   if (bundle && (options.provider ?? true)) {
-    write(join(root, 'node_modules', PROVIDER, 'package.json'), JSON.stringify({ name: PROVIDER, version: '0.2.3-alpha.2' }))
+    write(join(root, 'node_modules', PROVIDER, 'package.json'), JSON.stringify({ name: PROVIDER, version: '0.2.3-alpha.3' }))
     write(join(root, 'node_modules', PROVIDER, 'src', 'index.ts'), 'export const name = "cua-windows"\n')
   }
   return root
@@ -45,7 +45,7 @@ function desktop(options: { bundle?: boolean; provider?: boolean } = {}): string
 /** The provider's copy in an upstream checkout: the same release, plus the helper sources the package omits. */
 function checkout(options: { version?: string; index?: string } = {}): string {
   const root = temporary('upstream-cua-windows-')
-  write(join(root, 'package.json'), JSON.stringify({ name: PROVIDER, version: options.version ?? '0.2.3-alpha.2' }))
+  write(join(root, 'package.json'), JSON.stringify({ name: PROVIDER, version: options.version ?? '0.2.3-alpha.3' }))
   write(join(root, 'src', 'index.ts'), options.index ?? 'export const name = "cua-windows"\n')
   write(join(root, 'native', 'Directory.Build.props'), '<Project />\n')
   write(join(root, 'native', 'protocol.schema.json'), '{}\n')
@@ -125,7 +125,7 @@ it('fails when the package ships the bundle but its Windows provider is not inst
 })
 
 it.each([
-  ['another release', { version: '0.2.3-alpha.3' }],
+  ['another release', { version: '0.2.3-alpha.2' }],
   ['other provider sources', { index: 'export const name = "cua-windows-next"\n' }],
 ])('refuses an upstream checkout that holds %s of the provider', (_case, options) => {
   const run = publisher()

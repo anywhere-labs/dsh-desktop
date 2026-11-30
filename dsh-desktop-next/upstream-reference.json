@@ -1,7 +1,7 @@
 {
   "repository": "https://github.com/deepseek-ai/deepseek-harness",
-  "commit": "4b399c39a6d1479cd84ca591b4d7c88e24d38a96",
-  "version": "0.2.3-alpha.2",
+  "commit": "841f76d3c51966375ebed9b25512ebce4ac02079",
+  "version": "0.2.3-alpha.3",
   "files": [
     {
       "upstream": "apps/desktop/src/host-process.ts",
@@ -94,7 +94,7 @@
     {
       "upstream": "apps/desktop/src/preload-menu.ts",
       "local": "src/preload-menu.ts",
-      "upstreamSha256": "456b5004c2c0c7f511e7b2d732ad1bfc394712cb26c9f38d8852aba75c0d1c60"
+      "upstreamSha256": "b99ec1d4aa3640b1f7bfbf6b627f8b8354405896758dc5b93cedf4081b85a9f7"
     },
     {
       "upstream": "apps/desktop/src/windows-layout.ts",
@@ -174,7 +174,7 @@
     {
       "upstream": "scripts/libreoffice-packages.mjs",
       "local": "scripts/office-packages.ts",
-      "upstreamSha256": "dee06b3337deec553858d9edbbbef09bbca88dadefead0903cbd42162acfe445"
+      "upstreamSha256": "da520d7d6a30a9549c63961a3f80ba6149048f89635fa769761a5094f9c3c7a7"
     },
     {
       "upstream": "apps/desktop/scripts/macos-runtime.ts",

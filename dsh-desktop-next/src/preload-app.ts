@@ -1,5 +1,6 @@
 /** Boot, directory-picker, host-path and Platform-page contracts; no generic IPC bridge. */
 import { contextBridge, ipcRenderer, webUtils } from 'electron'
+import { createSharedTextureClientExport } from '#desktop-textures/preload'
 import { IPC } from './ipc.ts'
 import { PLATFORM_IPC } from './platform-ipc.ts'
 import { markDocumentPlatform, syncWindowFullscreen } from './preload-platform.ts'
@@ -43,7 +44,7 @@ if (location.protocol === 'dsh-app:' && location.hostname === 'app') {
   })
   // dsh 0.1.7 implements the native Sidebar browser itself and reads its transport from this
   // carrier; without `browser` the official plugin silently falls back to the sandboxed iframe.
-  contextBridge.exposeInMainWorld('dshDesktop', { protocolVersion: 1, browser: createDesktopBrowserBridge(), ...createDesktopKeyboardBridge(), ...createDesktopFileActionsBridge?.(), ...createDesktopFileDragBridge?.() })
+  contextBridge.exposeInMainWorld('dshDesktop', { protocolVersion: 1, textures: createSharedTextureClientExport(ipcRenderer), browser: createDesktopBrowserBridge(), ...createDesktopKeyboardBridge(), ...createDesktopFileActionsBridge?.(), ...createDesktopFileDragBridge?.() })
   contextBridge.exposeInMainWorld('dshDesktopBoot', {
     ready: async () => {
       const boot = await ipcRenderer.invoke(IPC.boot)

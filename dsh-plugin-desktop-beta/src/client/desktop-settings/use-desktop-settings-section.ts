@@ -65,7 +65,7 @@ export function useDesktopSettingsSection({
   const [notificationsOpen, setNotificationsOpen] = useState(false)
   const notificationsRegionId = useId()
   const [updateCheck, setUpdateCheck] = useState<'idle' | 'checking' | 'failed'>('idle')
-  const lanPoll = useRef<AbortController>()
+  const lanPoll = useRef<AbortController>(undefined)
 
   const publishView = useCallback((next: DesktopSettingsView) => {
     setView(current => JSON.stringify(current) === JSON.stringify(next) ? current : next)

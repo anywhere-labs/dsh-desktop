@@ -14,7 +14,7 @@ import { pluginMarketPatch } from './profile-plugin-market.ts'
 import { RETIRED_SCHEDULE_BUNDLE, retiredSchedulePatch } from './profile-schedule.ts'
 import { removeLinkProjectionsSafely } from '../../dsh-plugin-desktop/src/link-projections.ts'
 import { insideArchive, unpackedPath } from './asar-archive-policy.ts'
-import { ON_DEMAND_BUNDLES, PROFILE_TEMPLATES, RETIRED_PROFILE_BUNDLES, profileOverlays } from './upstream-family.ts'
+import { PROFILE_VERSIONED_BUNDLES, PROFILE_TEMPLATES, RETIRED_PROFILE_BUNDLES, profileOverlays } from './upstream-family.ts'
 
 export const NEXT_PACKAGE = fileURLToPath(new URL('../package.json', import.meta.url))
 export const WEB_BUNDLES = [...PROFILE_TEMPLATES.web!.bundles]
@@ -265,13 +265,13 @@ export class NextProfiles {
     return value
   }
   /**
-   * Remove the official on-demand bundles (the Codex and Claude Code subagents, Computer Use) that this Profile
+   * Remove the official on-demand bundles (subagents and connectors) that this Profile
    * installed for another DSH release, as removing them in Plugins does. Their release pins every DSH package they
    * depend on, and the Profile's hoisted pnpm layout puts those packages at its top level, where the runtime resolver
    * prefers them to the installation's own: once this application runs another release, core rows load the old
    * packages or are denied, so the subagent tools disappear, or the Host stops at storage-domain. The bundles
    * themselves no longer match the release either. pnpm removes them offline, which prunes the pinned packages, and
-   * they leave the selection; Plugins then offers them as not installed, and switching one on installs the current release.
+   * they leave the selection; they can then be installed at the current release from the appropriate plugin page.
    * @param name - Profile name.
    * @param pnpm - The bundled pnpm.
    * @param runtimeVersion - The DSH release this installation runs.
@@ -281,7 +281,7 @@ export class NextProfiles {
     const dir = this.directory(name)
     const declared = this.manifest(name).dependencies
     const dependencies = isRecord(declared) ? declared : {}
-    const stale = ON_DEMAND_BUNDLES.filter((bundle) => {
+    const stale = PROFILE_VERSIONED_BUNDLES.filter((bundle) => {
       if (!Object.hasOwn(dependencies, bundle)) return false
       // The installed copy decides; a dependency pnpm never placed keeps the exact version it was saved with.
       let version = dependencies[bundle]
@@ -373,7 +373,7 @@ function retireStaleOnDemandBundles(manager: NextProfiles, name: string, pnpm: P
   try {
     const removed = manager.removeStaleOnDemandBundles(name, pnpm)
     if (removed.length > 0) {
-      process.stderr.write(`dsh-plugin-desktop-beta: removed ${removed.join(', ')} from Profile ${name}: installed for another DSH release than ${getDshRuntimeVersion()}; switching one on in Plugins installs this release\n`)
+      process.stderr.write(`dsh-plugin-desktop-beta: removed ${removed.join(', ')} from Profile ${name}: installed for another DSH release than ${getDshRuntimeVersion()}; reinstall from its plugin page for this release\n`)
     }
   } catch (cause) {
     process.stderr.write(`dsh-plugin-desktop-beta: could not remove on-demand bundles of another DSH release from Profile ${name}: ${String(cause)}\n`)

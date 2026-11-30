@@ -21,7 +21,7 @@ import {
   readDshMarketRegion, removeMarketSourcesFromOfficial, resolveActiveMarketSource, toggleMarketEndpointInOfficial,
   type BuiltInMarketKey, type MarketName, type MarketRuntimeState,
 } from './market-toggle.ts'
-import { OFFICIAL_CONNECTORS, OFFICIAL_OAR_SUBAGENTS, OFFICIAL_PLUGIN_INDEX } from '../upstream-family-labels.ts'
+import { BETA_ON_DEMAND, OFFICIAL_OAR_SUBAGENTS, OFFICIAL_PLUGIN_INDEX } from '../upstream-family-labels.ts'
 import type { LaunchPresetBundle } from '../launch-presets.ts'
 import { registerLaunchPresets } from './launch-presets.tsx'
 
@@ -33,12 +33,11 @@ type Translate = (cn: string, en: string) => string
 /** Launch choices of the OAR provider rows, on their configuration pages. */
 const OAR_LAUNCH_PRESETS: LaunchPresetBundle | undefined = OFFICIAL_OAR_SUBAGENTS
 
-/** The group of official plugins upstream ships or publishes without listing, under the Plugins page's Beta plugins. */
+/** The Beta plugins group on the Plugins page includes OAR subagents and the on-demand IM plugin. */
 export const BETA_PLUGINS_GROUP = 'beta'
-/** Its members in page order: the shipped OAR subagents, then the connectors installed on demand. */
 export const BETA_PLUGIN_BUNDLES: readonly string[] = [
   ...OAR_LAUNCH_PRESETS === undefined ? [] : [OAR_LAUNCH_PRESETS.bundle],
-  ...OFFICIAL_CONNECTORS ?? [],
+  ...Object.values(BETA_ON_DEMAND),
 ]
 
 interface BundlesCacheEntry {

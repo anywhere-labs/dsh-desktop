@@ -40,7 +40,7 @@ export function Panel({ language }: { language: string }) {
   const [refreshError, setRefreshError] = useState('')
   const [refreshing, setRefreshing] = useState(false)
   const liveSequence = useRef(0)
-  const refreshRequest = useRef<AbortController>()
+  const refreshRequest = useRef<AbortController | undefined>(undefined)
   const running = useRef(new Set<Action>())
   const mounted = useRef(true)
   const managementLoaded = useRef(false)

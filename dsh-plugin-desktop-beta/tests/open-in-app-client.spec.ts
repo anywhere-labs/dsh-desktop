@@ -24,7 +24,7 @@ async function client(apps: string[]) {
   // React and most primitives matter only once a component renders.
   const modules: Record<string, unknown> = {
     '@deepseek-ai/dsh-client-store': { createSnapshotStore: store },
-    '@deepseek-ai/dsh-client-ui-primitives': { isMobileDevice: () => false },
+    '@deepseek-ai/dsh-client-ui-primitives/client': { isMobileDevice: () => false },
   }
   let plugin: Plugin
   const source = readFileSync(createRequire(import.meta.url).resolve('@deepseek-ai/dsh-client-ui-open-in-app/client'), 'utf8')

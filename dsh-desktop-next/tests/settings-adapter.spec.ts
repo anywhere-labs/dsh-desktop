@@ -158,7 +158,7 @@ it('installs sidebar footer balanced grid styles and toggles the off attribute',
   expect(css).toMatch(/body \[data-slot="sidebar\.footer\.action"\] \{[^}]*display: grid !important;[^}]*grid-template-columns: var\(--dsh-footer-grid-columns, repeat\(4, minmax\(0, 1fr\)\)\);[^}]*overflow-x: hidden;/)
   expect(css).toMatch(/html\[data-dsh-sidebar-footer-balanced="off"\]:not\(\[data-dsh-sidebar-footer-compat="off"\]\) body \[data-slot="sidebar\.footer\.action"\] \{\s*display: flex !important;\s*flex-direction: row;\s*flex-wrap: wrap;/)
   expect(css).toMatch(/body \[class\*="collapsed"\] \[data-slot="sidebar\.footer\.action"\],\s*html\[data-dsh-sidebar-footer-balanced="off"\] body \[class\*="collapsed"\] \[data-slot="sidebar\.footer\.action"\],\s*html\[data-dsh-sidebar-footer-compat="off"\] body \[data-slot="sidebar\.footer\.action"\] \{\s*display: grid !important;\s*grid-template-columns: minmax\(0, 1fr\) !important;\s*justify-items: center;\s*\}/)
-  expect(css).toMatch(/body \[data-slot="sidebar\.footer\.action"\] > \[data-dsh-footer-item="compact"\] \{[^}]*grid-column: span 1;[^}]*justify-self: center;/)
+  expect(css).toMatch(/body \[data-slot="sidebar\.footer\.action"\] > \[data-slot-item\] > \[data-dsh-footer-item="compact"\] \{[^}]*grid-column: span 1;[^}]*justify-self: center;/)
   setSidebarFooterCompat(false)
   expect(attrs.get(SIDEBAR_FOOTER_COMPAT_ATTRIBUTE)).toBe('off')
   setSidebarFooterCompat(true)
@@ -224,5 +224,14 @@ it('balances multi-row compact footer items into equal-split columns and keeps l
   for (const compact of children.slice(2)) {
     expect(compact.getAttribute('data-dsh-footer-item')).toBe('compact')
   }
+  expect(styleProps.get('--dsh-footer-grid-columns')).toBe('repeat(3, minmax(0, 1fr))')
+
+  // dsh 0.2.3 renders each list entry inside a `display: contents` item root; the entry's own elements are laid out.
+  for (const child of children) child.setAttribute('data-dsh-footer-item', '')
+  const itemRoot = (entry: (typeof children)[number]) => ({ nodeType: 1, tagName: 'DIV', childNodes: [entry], children: [entry],
+    hasAttribute: (name: string) => name === 'data-slot-item', getAttribute: () => null, setAttribute: () => { throw new Error('item roots stay unmarked') } })
+  styleProps.clear()
+  balanceSidebarFooterSlot({ ...slot, clientWidth: 216, children: children.map(itemRoot), style: slot.style } as unknown as HTMLElement)
+  expect(children.map(child => child.getAttribute('data-dsh-footer-item'))).toEqual(['full', 'full', ...mixedSix.map(() => 'compact')])
   expect(styleProps.get('--dsh-footer-grid-columns')).toBe('repeat(3, minmax(0, 1fr))')
 })

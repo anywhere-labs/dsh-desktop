@@ -4,20 +4,9 @@
  * (scripts/verify-desktop-variants.mjs); it stays free of imports because renderer bundles use it.
  */
 
-/**
- * Official connector plugins this release publishes on npm without listing them anywhere. Desktop adds them to the
- * official on-demand catalog (`patches/dsh-official-bundles@<version>.patch`), so they install at the running DSH
- * version, and lists them among the Beta plugins in this order.
- */
-export const OFFICIAL_CONNECTORS: readonly string[] | undefined = [
-  '@deepseek-ai/dsh-linear',
-  '@deepseek-ai/dsh-notion',
-  '@deepseek-ai/dsh-tencent-docs',
-  '@deepseek-ai/dsh-feishu',
-  '@deepseek-ai/dsh-wecom',
-  '@deepseek-ai/dsh-tencent-meeting',
-  '@deepseek-ai/dsh-dingtalk',
-]
+export const BETA_ON_DEMAND = {
+  im: '@deepseek-ai/dsh-im-bundle',
+} as const
 
 /** How the official `@deepseek-ai/dsh-experimental-plugin-market-bundle` presents itself in its locale files. */
 export const OFFICIAL_PLUGIN_INDEX = {
