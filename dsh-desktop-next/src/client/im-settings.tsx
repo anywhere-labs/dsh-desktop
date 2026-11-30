@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import type { Context } from '@deepseek-ai/cordis'
 import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots'
 import {
-  Button, Checkbox, DisclosureRow, InlineEditor, IconChevronDownOutlineRegular, Menu, SegmentedControl, SettingsForm, SettingsSecretField, SettingsValueField,
+  Button, Checkbox, DisclosureRow, InlineEditor, IconChevronDownOutlineRegular, Menu, SegmentedControl, Switch, SettingsForm, SettingsSecretField, SettingsValueField,
 } from '@deepseek-ai/dsh-client-ui-primitives'
 import { BETA_ON_DEMAND } from '../upstream-family-labels.ts'
 import { IM_SETTINGS_ROUTE, type ImFormValues, type Dispatcher, type ImRow, type ImSettings, type Routing, type SourceRule } from '../im-settings.ts'
@@ -171,8 +171,8 @@ function Field({ label, value, change, disabled, placeholder, hint }: {
 }
 
 /** The anchored value menu used by the official Web Search settings card. */
-function Choice<T extends string>({ label, items, value, change, disabled }: {
-  label: string; items: { id: T; label: string }[]; value: T; change: (value: T) => void; disabled: boolean
+function Choice<T extends string>({ label, items, value, change, disabled, separateLabel }: {
+  separateLabel?: boolean; label: string; items: { id: T; label: string }[]; value: T; change: (value: T) => void; disabled: boolean
 }) {
   const [open, setOpen] = useState(false)
   const trigger = useRef<HTMLButtonElement>(null)
@@ -183,52 +183,99 @@ function Choice<T extends string>({ label, items, value, change, disabled }: {
       const item = items.find(option => option.id === id)
       if (item) change(item.id)
     }}
-    anchor={<Button ref={trigger} size="sm" variant="outline" disabled={disabled} aria-haspopup="menu" aria-expanded={open}
-      onClick={() => setOpen(v => !v)}>{label} · {selected?.label} <IconChevronDownOutlineRegular size={14} /></Button>} /></div>
+    anchor={<Button ref={trigger} size="sm" variant="outline" disabled={disabled} aria-haspopup="menu" aria-expanded={open} aria-label={separateLabel ? label + ' · ' + selected?.label : undefined}
+      onClick={() => setOpen(v => !v)}>{!separateLabel && label + ' · '}{selected?.label} <IconChevronDownOutlineRegular size={14} /></Button>} /></div>
+}
+
+function RuleActions({ index, count, disabled, tr, move, remove }: {
+  index: number; count: number; disabled: boolean; tr: Translate; move: (offset: number) => void; remove: () => void
+}) {
+  const [open, setOpen] = useState(false)
+  const trigger = useRef<HTMLButtonElement>(null)
+  const label = tr('规则操作', 'Rule actions')
+  return <Menu open={open && !disabled} onClose={() => setOpen(false)} align="end" portal autoFocus
+    items={[
+      { id: 'up', label: tr('上移', 'Move up'), disabled: index === 0 },
+      { id: 'down', label: tr('下移', 'Move down'), disabled: index + 1 === count },
+      { type: 'separator', id: 'divider' },
+      { id: 'remove', label: tr('删除规则', 'Remove rule'), danger: true },
+    ]}
+    onSelect={action => {
+      setOpen(false)
+      trigger.current?.focus()
+      if (action === 'remove') remove()
+      else if (action === 'up' && index > 0) move(-1)
+      else if (action === 'down' && index + 1 < count) move(1)
+    }}
+    anchor={<Button ref={trigger} size="sm" disabled={disabled} aria-haspopup="menu" aria-expanded={open}
+      aria-label={label + ' ' + (index + 1)} onClick={() => setOpen(value => !value)}>
+      {label}<IconChevronDownOutlineRegular size={14} />
+    </Button>} />
 }
 
 function RoutingFields({ value, update, tr, disabled }: { value: Routing; update: (value: Routing) => void; tr: Translate; disabled: boolean }) {
   const setRules = (sources: SourceRule[]) => update({ ...value, sources })
   const dispatcher = value.defaultDispatch
-  return <>
-    <p>{tr('按顺序使用首条匹配规则。多个聊天共用一个会话。聊天或发送者列表留空表示允许所有。',
-      'The first matching rule applies. Chats share one session. An empty chat or sender list allows all.')}</p>
-    {value.sources.map((rule, index) => {
-      const edit = (patch: Partial<SourceRule>) => setRules(value.sources.map((item, i) => i === index ? { ...item, ...patch } : item))
-      return <section key={index}><h4>{tr('接收规则', 'Admission rule')} {index + 1}</h4>
-        <Field label={tr('规则 ID', 'Rule ID')} value={rule.id} disabled={disabled} change={id => edit({ id })} />
-        <Field label={tr('机器人 ID', 'Bot ID')} value={rule.bot} disabled={disabled} placeholder="lark:cli_… / qq:…"
-          change={bot => edit({ bot })} />
-        {(['chats', 'users'] as const).map(key => <IdList key={key} disabled={disabled} ids={rule[key] ?? []}
-          label={key === 'chats' ? tr('允许的聊天 ID', 'Allowed chat IDs') : tr('允许的发送者 ID', 'Allowed sender IDs')}
-          update={ids => edit({ [key]: ids })} tr={tr} />)}
-        <Checkbox checked={rule.writable} disabled={disabled} onChange={writable => edit({ writable })}
-          label={tr('允许会话向此聊天发送消息', 'Allow the session to send messages to these chats')} />
-        <Choice label={tr('保存的消息', 'Messages to store')} value={rule.store} disabled={disabled}
-          items={[{ id: 'all', label: tr('全部', 'All messages') }, { id: 'addressed', label: tr('仅提及机器人', 'Only messages addressing the bot') }]}
-          change={store => edit({ store })} />
-        {([-1, 1] as const).map(offset => <Button key={offset} size="sm" variant="outline"
-          disabled={disabled || !value.sources[index + offset]} onClick={() => {
-            const ordered = [...value.sources]
-            ordered.splice(index, 1)
-            ordered.splice(index + offset, 0, rule)
-            setRules(ordered)
-          }}>{offset < 0 ? tr('上移', 'Move up') : tr('下移', 'Move down')}</Button>)}
-        <Button size="sm" disabled={disabled} onClick={() => setRules(value.sources.filter((_, i) => i !== index))}>{tr('删除规则', 'Remove rule')}</Button>
-      </section>
-    })}
-    <div><Button size="sm" variant="outline" disabled={disabled} onClick={() => setRules([...value.sources, {
-      id: '', bot: '', writable: false, store: 'addressed',
-    }])}>{tr('添加接收规则', 'Add admission rule')}</Button></div>
-    <Checkbox checked={!!dispatcher} disabled={disabled} onChange={enabled => update({ ...value,
-      defaultDispatch: enabled ? { agentPreset: 'standard', provider: 'deepseek-official', model: 'deepseek-flash', cwd: '' } : null })}
-      label={tr('将提及机器人的消息交给共享会话', 'Route messages addressing the bot to the shared session')} />
-    {dispatcher && ([
-      ['agentPreset', tr('智能体预设', 'Agent preset')], ['provider', tr('模型提供方 ID', 'Provider ID')],
-      ['model', tr('模型 ID', 'Model ID')], ['cwd', tr('工作目录（绝对路径）', 'Working directory (absolute path)')],
-    ] satisfies [keyof Dispatcher, string][]).map(([key, label]) => <Field key={key} label={label} value={dispatcher[key]} disabled={disabled}
-      change={text => update({ ...value, defaultDispatch: { ...dispatcher, [key]: text } })} />)}
-  </>
+  const writeLabel = tr('允许会话向此聊天发送消息', 'Allow the session to send messages to these chats')
+  const storeLabel = tr('保存的消息', 'Messages to store')
+  const dispatchLabel = tr('将提及机器人的消息交给共享会话', 'Route messages addressing the bot to the shared session')
+  const titleId = useId()
+  return <div className="dshImRouting">
+    <section aria-labelledby={titleId + '-rules'}>
+      <header className="dshImRoutingHeader">
+        <h4 id={titleId + '-rules'}>{tr('接收规则', 'Admission rules')}</h4>
+        <Button size="sm" variant="outline" disabled={disabled} onClick={() => setRules([...value.sources, {
+          id: '', bot: '', writable: false, store: 'addressed',
+        }])}>{tr('添加接收规则', 'Add admission rule')}</Button>
+      </header>
+      <p className="dshImRoutingHint">{tr('按顺序使用首条匹配规则。聊天或发送者列表留空表示允许所有。',
+        'The first matching rule applies. An empty chat or sender list allows all.')}</p>
+      {value.sources.map((rule, index) => {
+        const edit = (patch: Partial<SourceRule>) => setRules(value.sources.map((item, i) => i === index ? { ...item, ...patch } : item))
+        return <section key={index} className="dshImRoutingPanel" aria-labelledby={titleId + '-rule-' + index}>
+          <header className="dshImRoutingHeader"><h5 id={titleId + '-rule-' + index}>{tr('接收规则', 'Admission rule')} {index + 1}</h5>
+            <RuleActions index={index} count={value.sources.length} disabled={disabled} tr={tr}
+              remove={() => setRules(value.sources.filter((_, i) => i !== index))}
+              move={offset => {
+                const ordered = [...value.sources]
+                ordered.splice(index, 1)
+                ordered.splice(index + offset, 0, rule)
+                setRules(ordered)
+              }} />
+          </header>
+          <Field label={tr('规则 ID', 'Rule ID')} value={rule.id} disabled={disabled} change={id => edit({ id })} />
+          <Field label={tr('机器人 ID', 'Bot ID')} value={rule.bot} disabled={disabled} placeholder="lark:cli_… / qq:…"
+            change={bot => edit({ bot })} />
+          {(['chats', 'users'] as const).map(key => <IdList key={key} disabled={disabled} ids={rule[key] ?? []}
+            label={key === 'chats' ? tr('允许的聊天 ID', 'Allowed chat IDs') : tr('允许的发送者 ID', 'Allowed sender IDs')}
+            update={ids => edit({ [key]: ids })} tr={tr} />)}
+          <div className="dshImRoutingRow"><span>{writeLabel}</span>
+            <Switch label={writeLabel} checked={rule.writable} disabled={disabled} onChange={writable => edit({ writable })} />
+          </div>
+          <div className="dshImRoutingRow"><span>{storeLabel}</span>
+            <Choice label={storeLabel} separateLabel value={rule.store} disabled={disabled}
+              items={[{ id: 'all', label: tr('全部', 'All messages') }, { id: 'addressed', label: tr('仅提及机器人', 'Only messages addressing the bot') }]}
+              change={store => edit({ store })} />
+          </div>
+        </section>
+      })}
+    </section>
+    <section aria-labelledby={titleId + '-dispatch'}>
+      <header className="dshImRoutingHeader"><h4 id={titleId + '-dispatch'}>{tr('共享会话', 'Shared session')}</h4></header>
+      <p className="dshImRoutingHint">{tr('多个聊天共用一个会话。', 'Chats share one session.')}</p>
+      <div className="dshImRoutingPanel">
+        <div className="dshImRoutingRow"><span>{dispatchLabel}</span>
+          <Switch label={dispatchLabel} checked={!!dispatcher} disabled={disabled} onChange={enabled => update({ ...value,
+            defaultDispatch: enabled ? { agentPreset: 'standard', provider: 'deepseek-official', model: 'deepseek-flash', cwd: '' } : null })} />
+        </div>
+        {dispatcher && ([
+          ['agentPreset', tr('智能体预设', 'Agent preset')], ['provider', tr('模型提供方 ID', 'Provider ID')],
+          ['model', tr('模型 ID', 'Model ID')], ['cwd', tr('工作目录（绝对路径）', 'Working directory (absolute path)')],
+        ] satisfies [keyof Dispatcher, string][]).map(([key, label]) => <Field key={key} label={label} value={dispatcher[key]} disabled={disabled}
+          change={text => update({ ...value, defaultDispatch: { ...dispatcher, [key]: text } })} />)}
+      </div>
+    </section>
+  </div>
 }
 
 /** A comma-separated field also accepts a pasted column of IDs. */
