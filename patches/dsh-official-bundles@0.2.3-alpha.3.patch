@@ -1,0 +1,27 @@
+diff --git a/lib/index.js b/lib/index.js
+index fab7f85..23cab8d 100644
+--- a/lib/index.js
++++ b/lib/index.js
+@@ -222,6 +222,22 @@ const OFFICIAL_ON_DEMAND_CATALOG = [{
+ 	}
+ }];
+ /** Official connector entries in `CONNECTOR_BUNDLES` order, independent of installed packages and registry availability. */
++OFFICIAL_ON_DEMAND_CATALOG.push(...[
++	{
++		"packageName": "@deepseek-ai/dsh-im-bundle",
++		"meta": {
++			"title": {
++				"zh": "IM 即时通讯",
++				"en": "Instant messaging"
++			},
++			"description": {
++				"zh": "在已配置的群聊和私聊中向智能体发送任务并接收回复。",
++				"en": "Send tasks and receive agent replies in configured group and direct chats."
++			}
++		}
++	}
++]);
++ON_DEMAND_BUNDLES.push(...["@deepseek-ai/dsh-im-bundle"]);
+ const OFFICIAL_CONNECTOR_CATALOG = [
+ 	{
+ 		packageName: "@deepseek-ai/dsh-feishu",

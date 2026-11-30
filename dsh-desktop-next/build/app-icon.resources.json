@@ -1,0 +1,66 @@
+{
+  "source": "app-icon.icon",
+  "sourceSha256": "a30c9c4979176f1868c61e3df50fc34282c2ecd07d7e1bbd13ded51d254a3cd9",
+  "mac": {
+    "input": "app-icon.icon",
+    "legacy": "app-icon.icns",
+    "catalogName": "Icon"
+  },
+  "png": {
+    "platform": "macOS",
+    "rendition": "Default",
+    "designGeneration": 27,
+    "size": 1024
+  },
+  "preview": {
+    "input": "app-icon.png",
+    "size": 128
+  },
+  "dark": {
+    "rendition": "Dark",
+    "input": "app-icon.icon"
+  },
+  "linux": {
+    "input": "app-icon.png",
+    "sizes": [
+      16,
+      22,
+      24,
+      32,
+      48,
+      64,
+      128,
+      256,
+      512
+    ]
+  },
+  "tray": {
+    "input": "app-icon.icon/Assets/whale-cobalt.svg",
+    "color": "#3563BF"
+  },
+  "outputs": {
+    "app-icon.png": "01446dbec621714d77b04c70b303cf9dc7b6e87dc374df65a2a8312e0b46daa8",
+    "app-icon-mac.png": "01829924e8d0c5c13d077a36c1b9cfbee120eeb1ba89881e7db52ef229f32d01",
+    "app-icon.ico": "7e64a189ff9764bbf7e56089ab604107829dfc91570b89de5ac2adb709034fa2",
+    "app-icon.icns": "e48d3e9e58a6859ceff87b38c2b416a929fe88d1896e4b3753b42a809923a245",
+    "app-icon-preview.png": "d282336e8eb1467486c6460f80fa00ab361b70225a58c73098399bc0215ba009",
+    "app-icon-dark.png": "4558f179792006a93eab859f5adc87357c1503bf44cebe6627b99df70e266cfc",
+    "app-icon-dark.ico": "d2f1078f11da725a55e3712cb3a0b585f22039cf5d1d34e2743d742c700aa6ae",
+    "app-icon-preview-dark.png": "133653ab880bc40e4b675c1b3b9df2e4ce9ad78ce6c3e3e39ff70378337b035d",
+    "icons/16x16.png": "aa83d43dda785e0b4217bc088e0ba809c5bfc78018b9e509f02230e7d6b8150e",
+    "icons/22x22.png": "c090d38acdc6106e4c1c73e798966e4afa3daf11dc55f7d49ce091e71eb6a808",
+    "icons/24x24.png": "ea19e45dced9c42bc9fe91cb7c8992d7bce0d356ba6015d62b658ebff691d408",
+    "icons/32x32.png": "3b75ddb950dea2aab03f71b4b223d8bddd653d98ab4ea4c761189f90219dff9c",
+    "icons/48x48.png": "8138ed09c5a8d805a11b8e806b5d613af90b3617dda99eaa31e2345be7a4f9e7",
+    "icons/64x64.png": "0819cfc946ebbbb17d9697cc88f9fa295e2c6d9e9970d079e8e5db1661af4780",
+    "icons/128x128.png": "d282336e8eb1467486c6460f80fa00ab361b70225a58c73098399bc0215ba009",
+    "icons/256x256.png": "1ca3749b9202a0bfbcd5abdbf8ba1885f0fcfef7c62e196928ec4542e4fe1459",
+    "icons/512x512.png": "b0975959dc3adf4e2d13fbb7aae0d5452c198e71270ad6c90bd0e085abb96ccc",
+    "../assets/tray-iconTemplate.png": "cd8b3de8326c6a337cda51bfea690f977684a0826414751a788002b355212bc4",
+    "../assets/tray-iconTemplate@2x.png": "01dc75ccfdddcddfec1789bb992ab29dd3e639af3e34b44c53624ab0d373751b",
+    "../assets/tray-icon-blue.png": "f73e4bb123bbdb4241045ef371588fdeda78d638379488867b9f7ce8a48f4148",
+    "../assets/tray-icon-blue@1.25x.png": "0b9766c2e74415e4b1f5d5cc93cfece2d56243ce64254634ed7eb216971417ed",
+    "../assets/tray-icon-blue@1.5x.png": "c0ca43112fa0eca9a7ef13ebb3f101f5107e51c4b12025152df9f9efa3e4db45",
+    "../assets/tray-icon-blue@2x.png": "774f72f2f557edfd19e14879509c55498a1ab79473ada5054d6d52349f3281ac"
+  }
+}

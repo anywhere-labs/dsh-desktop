@@ -12,5 +12,14 @@ node_modules/
 dsh-plugin-desktop/dist/
 dsh-plugin-desktop/lib/
 dsh-community-market/lib/
+dsh-tokens-anywhere/lib/
+dsh-acp-bridge/lib/
 
 .env.yarn
+dsh-desktop-next/lib/
+dsh-desktop-next/dist/
+dsh-desktop-next/.desktop-next/
+dsh-desktop-next/.desktop-build/
+dsh-plugin-desktop/.desktop-build/
+dsh-plugin-desktop-beta/.desktop-next/
+dsh-plugin-desktop-beta/.desktop-build/

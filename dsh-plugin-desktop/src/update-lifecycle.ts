@@ -13,6 +13,7 @@ import { desktopTrayLabel } from './tray-locale.ts'
 import {
   checkForDesktopUpdate,
   parseSemVer,
+  parseCanonicalChannelVersion,
   type DesktopReleaseChannel,
   type UpdateCheckResult,
 } from './update-checker.ts'
@@ -245,6 +246,7 @@ class DesktopUpdateLifecycleOwner implements DesktopUpdateLifecycle {
       const confirmedVersion = confirmedResult?.status === 'update-available'
         ? confirmedResult.latestVersion
         : undefined
+      const confirmedDigests = confirmedResult?.installerSha256
       if (channel === (this.options.adapter.releaseChannel ?? 'stable')) this.observeResult(confirmedResult)
       if (confirmedVersion !== version || this.disposed) return
 
@@ -253,10 +255,13 @@ class DesktopUpdateLifecycleOwner implements DesktopUpdateLifecycle {
       this.downloadingVersion = version
       this.registration.refresh()
       try {
+        // An omitted digest must not surface as a trailing undefined argument:
+        // the beta variant's spec pins the exact call shape.
+        const digestArguments = confirmedDigests === undefined ? [] : [confirmedDigests] as const
         if (this.options.adapter.releaseChannel === undefined && channel === 'stable') {
-          await this.options.adapter.downloadAndOpen(version, controller.signal)
+          await this.options.adapter.downloadAndOpen(version, controller.signal, undefined, ...digestArguments)
         } else {
-          await this.options.adapter.downloadAndOpen(version, controller.signal, channel)
+          await this.options.adapter.downloadAndOpen(version, controller.signal, channel, ...digestArguments)
         }
       } catch {
         // Network, filesystem, and installer-opening failures are deliberately silent.
@@ -382,7 +387,7 @@ function isSupportedVersion(value: unknown): value is string {
     || (parsed?.prerelease.length === 2
       && parsed.prerelease[0] === 'beta'
       && /^[0-9]+$/u.test(parsed.prerelease[1]!))
-  return parsed !== null && supportedPrerelease && parsed.version === value
+  return parsed !== null && (supportedPrerelease || parseCanonicalChannelVersion(value, 'next') !== null) && parsed.version === value
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

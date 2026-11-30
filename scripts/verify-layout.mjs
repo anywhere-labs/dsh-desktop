@@ -15,13 +15,17 @@ const workspace = readJson('package.json')
 const upstream = readJson('upstream.json')
 const stablePlugin = readJson('dsh-plugin-desktop/package.json')
 const betaPlugin = readJson('dsh-plugin-desktop-beta/package.json')
+const nextDesktop = readJson('dsh-desktop-next/package.json')
+const nextReference = readJson('dsh-desktop-next/upstream-reference.json')
 const fabric = readJson('dsh-community-fabric/package.json')
 const market = readJson('dsh-community-market/package.json')
+const tokensAnywhere = readJson('dsh-tokens-anywhere/package.json')
+const acpBridge = readJson('dsh-acp-bridge/package.json')
 const upstreamPackage = readJson('deepseek-harness/package.json')
 
 if (stablePlugin.name !== 'dsh-plugin-desktop') fail('the stable Desktop workspace must retain dsh-plugin-desktop')
 if (betaPlugin.name !== 'dsh-plugin-desktop-beta') fail('the Beta Desktop workspace must publish as dsh-plugin-desktop-beta')
-if (!['stable', 'beta'].includes(upstream.activeChannel)) fail('the pinned upstream checkout must follow a declared release channel')
+if (!['stable', 'beta', 'next'].includes(upstream.activeChannel)) fail('the pinned upstream checkout must follow a declared release channel')
 const activeUpstream = upstream.channels?.[upstream.activeChannel]
 if (activeUpstream === undefined) fail('the active upstream channel is missing')
 
@@ -31,21 +35,29 @@ if (workspace.packageManager !== 'yarn@4.18.0') {
 if (JSON.stringify(workspace.workspaces) !== JSON.stringify([
   'dsh-plugin-desktop',
   'dsh-plugin-desktop-beta',
+  'dsh-desktop-next',
   'dsh-community-fabric',
   'dsh-community-market',
+  'dsh-tokens-anywhere',
+  'dsh-acp-bridge',
 ])) {
-  fail('the root Yarn workspace must contain the desktop, community-fabric, and community-market packages')
+  fail('the root Yarn workspace must contain the desktop, community-fabric, community-market, dsh-tokens-anywhere, and ACP bridge packages')
 }
 for (const [name, manifest] of [
   ['dsh-plugin-desktop', stablePlugin],
   ['dsh-plugin-desktop-beta', betaPlugin],
+  ['dsh-desktop-next', nextDesktop],
   ['dsh-community-fabric', fabric],
   ['dsh-community-market', market],
+  ['@agents-anywhere/dsh-tokens-anywhere', tokensAnywhere],
+  ['dsh-acp-bridge', acpBridge],
 ]) {
   if (manifest.packageManager !== undefined) fail(`${name} must inherit the root Yarn release`)
 }
 if (fabric.name !== 'dsh-community-fabric') fail('the Fabric workspace must own dsh-community-fabric')
 if (market.name !== 'dsh-community-market') fail('the market workspace must own dsh-community-market')
+if (tokensAnywhere.name !== '@agents-anywhere/dsh-tokens-anywhere') fail('the Tokens Anywhere workspace must own @agents-anywhere/dsh-tokens-anywhere')
+if (acpBridge.name !== '@agents-anywhere/dsh-acp-bridge') fail('the ACP bridge workspace must publish as @agents-anywhere/dsh-acp-bridge')
 const claudePath = resolve(root, 'CLAUDE.md')
 const claudeStat = lstatSync(claudePath)
 // Windows checkouts materialize the symlink as a regular file holding the
@@ -63,10 +75,18 @@ for (const legacyFile of [
   'dsh-plugin-desktop/pnpm-workspace.yaml',
   'dsh-plugin-desktop-beta/pnpm-lock.yaml',
   'dsh-plugin-desktop-beta/pnpm-workspace.yaml',
+  'dsh-desktop-next/pnpm-lock.yaml',
+  'dsh-desktop-next/pnpm-workspace.yaml',
   'dsh-community-fabric/pnpm-lock.yaml',
   'dsh-community-fabric/pnpm-workspace.yaml',
   'dsh-community-market/pnpm-lock.yaml',
   'dsh-community-market/pnpm-workspace.yaml',
+  'dsh-tokens-anywhere/pnpm-lock.yaml',
+  'dsh-tokens-anywhere/pnpm-workspace.yaml',
+  'dsh-acp-bridge/pnpm-lock.yaml',
+  'dsh-acp-bridge/pnpm-workspace.yaml',
+  'dsh-acp-bridge/yarn.lock',
+  'dsh-acp-bridge/.yarnrc.yml',
 ]) {
   if (existsSync(resolve(root, legacyFile))) fail(`${legacyFile} must not exist`)
 }
@@ -84,8 +104,11 @@ for (const [owner, manifest] of [
   ['root', workspace],
   ['stable desktop', stablePlugin],
   ['beta desktop', betaPlugin],
+  ['next desktop', nextDesktop],
   ['fabric', fabric],
   ['market', market],
+  ['tokens anywhere', tokensAnywhere],
+  ['ACP bridge', acpBridge],
 ]) {
   for (const field of ['dependencies', 'devDependencies', 'optionalDependencies', 'peerDependencies', 'resolutions']) {
     for (const [name, range] of Object.entries(manifest[field] ?? {})) {
@@ -115,7 +138,7 @@ if (run('git', ['remote', 'get-url', 'origin'], upstreamDir) !== upstream.reposi
 if (upstreamPackage.version !== activeUpstream.sourceVersion) {
   fail('deepseek-harness package version differs from upstream.json')
 }
-for (const [channel, plugin] of [['stable', stablePlugin], ['beta', betaPlugin]]) {
+for (const [channel, plugin] of [['stable', stablePlugin], ['beta', betaPlugin], ['next', nextDesktop]]) {
   const metadata = upstream.channels?.[channel]
   if (metadata?.package !== plugin.name) fail(`${channel} upstream metadata points at the wrong package`)
   for (const name of Object.keys(plugin.dependencies).filter(name => name === '@deepseek-ai/dsh' || name.startsWith('@deepseek-ai/dsh-'))) {
@@ -124,5 +147,20 @@ for (const [channel, plugin] of [['stable', stablePlugin], ['beta', betaPlugin]]
     }
   }
 }
+// Tokens Anywhere is built against Next's runtime; its specs check that its declared DSH range holds that release.
+for (const [name, version] of Object.entries(tokensAnywhere.devDependencies)) {
+  if ((name === '@deepseek-ai/dsh' || name.startsWith('@deepseek-ai/dsh-')) && version !== upstream.channels.next.runtimePackageVersion) {
+    fail(`${tokensAnywhere.name} ${name} must use the recorded next DSH runtime package family`)
+  }
+}
 
-process.stdout.write(`verify-layout: dual Desktop workspaces and upstream ${activeUpstream.commit.slice(0, 10)} are consistent\n`)
+if (nextDesktop.name !== 'dsh-desktop-next' || nextDesktop.private !== true) fail('Next must remain a private experimental package')
+const nextChannel = upstream.channels.next
+if (nextChannel.commit !== nextReference.commit || nextChannel.sourceVersion !== nextReference.version) {
+  fail('the next upstream channel differs from the Next upstream reference')
+}
+for (const [name, version] of Object.entries(nextDesktop.dependencies)) {
+  if ((name === '@deepseek-ai/dsh' || name.startsWith('@deepseek-ai/dsh-')) && version !== nextReference.version) fail(`Next ${name} must match the pinned upstream family`)
+}
+
+process.stdout.write(`verify-layout: Desktop workspaces including Next and upstream ${activeUpstream.commit.slice(0, 10)} are consistent\n`)

@@ -1,7 +1,7 @@
-/** Build a signed and notarized macOS DMG from validated release credentials. */
+/** Build signed and notarized macOS DMGs from validated release credentials. */
 
 import { spawnSync } from 'node:child_process'
-import { rmSync } from 'node:fs'
+import { readFileSync, rmSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import {
@@ -9,9 +9,14 @@ import {
   assertMacReleaseReady,
   withoutMacReleaseSecrets,
 } from './release-preflight.ts'
-import { prepareInstalledMacUniversalRuntime } from './mac-universal.ts'
+import { prepareInstalledMacUniversalRuntime, type MacSmokeArchitecture } from './mac-universal.ts'
 import { prepareFsExtForElectron } from './prepare-fs-ext.ts'
 import { electronBuilderEnvironment } from './electron-builder-environment.ts'
+import { desktopRuntimeTargets, prepareDesktopInterpreters, primaryRuntimeDirectory, verifyPreparedDesktopRuntime } from './prepare-runtime.ts'
+import { signMacRuntime, withMacSigningIdentity } from './sign-runtime.ts'
+
+/** Application one release DMG holds: one CPU's, or the universal application carrying both. */
+export type MacReleaseTarget = MacSmokeArchitecture
 
 /** Injectable release boundary used by focused tests. */
 export interface MacReleaseOptions {
@@ -36,8 +41,15 @@ export interface MacReleaseOptions {
   ) => void
   /** Report non-secret release progress. */
   readonly log: (message: string) => void
-  /** Validate and prepare both architecture-specific runtime trees. */
-  readonly prepareRuntime: () => void
+  /** DMGs to build into the output directory, in order; one universal DMG when omitted. */
+  readonly targets?: readonly MacReleaseTarget[]
+  /** Validate and prepare the runtime trees the next DMG packages. */
+  readonly prepareRuntime: (target: MacReleaseTarget) => void
+  /**
+   * Notarize the DMGs. Only a drill build passes false: it is signed for the in-app updater, which checks the signing
+   * team, and Gatekeeper refuses it when it is opened from a download. Defaults to true.
+   */
+  readonly notarize?: boolean
 }
 
 function listCodeSigningIdentities(env: NodeJS.ProcessEnv): string {
@@ -76,6 +88,7 @@ function defaultReleaseOptions(): MacReleaseOptions {
       prepareFsExtForElectron({ platform: 'darwin', arch: 'arm64', desktopRoot })
       prepareFsExtForElectron({ platform: 'darwin', arch: 'x64', desktopRoot })
       prepareInstalledMacUniversalRuntime(desktopRoot)
+      verifyPreparedDesktopRuntime(desktopRoot, 'darwin')
     },
   }
 }
@@ -85,39 +98,74 @@ function defaultReleaseOptions(): MacReleaseOptions {
  * @param options - Injectable process and command boundaries.
  */
 export function releaseMac(options: MacReleaseOptions = defaultReleaseOptions()): void {
+  const notarize = options.notarize !== false
   const releaseEnvironment = adaptMacReleaseEnvironment(options.env)
   const buildEnvironment = withoutMacReleaseSecrets(releaseEnvironment)
   const result = assertMacReleaseReady({
     env: releaseEnvironment,
     platform: options.platform,
+    notarize,
     listCodeSigningIdentities: () => options.listCodeSigningIdentities(buildEnvironment),
   })
   options.log(
-    `macOS release preflight passed: ${result.identity}; signing via ${result.signing}; notarization via ${result.notarization}`,
+    `macOS release preflight passed: ${result.identity}; signing via ${result.signing}; ${result.notarization === 'skipped'
+      ? 'notarization skipped for a drill build' : `notarization via ${result.notarization}`}`,
   )
 
   // The workspace check includes the package build and repository-layout gate. Signing
   // material is withheld from every build, test, Loader smoke, and layout subprocess.
+  options.run(
+    process.execPath,
+    ['scripts/prepare-agents-anywhere-release.mjs', '--verify-release'],
+    resolve(options.desktopRoot, '..'),
+    buildEnvironment,
+  )
+  options.run(process.execPath, ['scripts/prepare-dsh-market.mjs', '--check'], resolve(options.desktopRoot, '..'), buildEnvironment)
   options.run('yarn', ['run', 'check'], resolve(options.desktopRoot, '..'), buildEnvironment)
   options.resetOutput()
-  options.prepareRuntime()
-  options.run('yarn', [
-    'exec', 'electron-builder', '--mac', 'dmg', '--universal',
-    '--config.forceCodeSigning=true', '--config.mac.notarize=true',
-    '--config.npmRebuild=false',
-    `--config.directories.output=${options.outputDir}`,
-  ], options.desktopRoot, electronBuilderEnvironment(releaseEnvironment))
+  for (const target of options.targets ?? ['universal']) {
+    options.prepareRuntime(target)
+    options.run('yarn', [
+      'exec', 'electron-builder', '--mac', 'dmg', `--${target}`,
+      '--config.forceCodeSigning=true', `--config.mac.notarize=${String(notarize)}`,
+      '--config.npmRebuild=false',
+      `--config.directories.output=${options.outputDir}`,
+    ], options.desktopRoot, electronBuilderEnvironment(releaseEnvironment))
+  }
+  // The verifier leaves out the Gatekeeper and stapler checks only for a DMG built without notarization.
+  const verifyEnvironment = { ...buildEnvironment }
+  if (notarize) delete verifyEnvironment.DSH_MAC_SKIP_NOTARIZATION
+  else verifyEnvironment.DSH_MAC_SKIP_NOTARIZATION = '1'
   options.run(
     process.execPath,
     ['scripts/verify-mac-release.ts', options.outputDir],
     options.desktopRoot,
-    buildEnvironment,
+    verifyEnvironment,
   )
 }
 
 const invokedPath = process.argv[1]
 if (invokedPath !== undefined && resolve(invokedPath) === fileURLToPath(import.meta.url)) {
   try {
+    const desktopRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..')
+    // The preflight the release flow repeats; the payload signatures must carry the identity it selects.
+    const releaseEnvironment = adaptMacReleaseEnvironment(process.env)
+    const ready = assertMacReleaseReady({
+      env: releaseEnvironment,
+      platform: process.platform,
+      listCodeSigningIdentities: () => listCodeSigningIdentities(withoutMacReleaseSecrets(releaseEnvironment)),
+    })
+    const appId = (JSON.parse(readFileSync(resolve(desktopRoot, 'package.json'), 'utf8')) as { build: { appId: string } }).build.appId
+    // Like upstream Desktop, every Mach-O payload file is signed before electron-builder runs; osx-sign would leave the Python extension modules unsigned.
+    await prepareDesktopInterpreters({
+      desktopRoot,
+      sign: runtimeRoot => withMacSigningIdentity(releaseEnvironment, ready.identity, async (signer) => {
+        for (const { arch } of desktopRuntimeTargets('darwin')) {
+          const signed = await signMacRuntime(primaryRuntimeDirectory(runtimeRoot, arch), appId, signer, arch)
+          console.log(`Signed ${String(signed)} native files of the ${arch} primary runtime as ${ready.identity}`)
+        }
+      }),
+    })
     releaseMac()
   } catch (error) {
     console.error(error instanceof Error ? error.message : String(error))

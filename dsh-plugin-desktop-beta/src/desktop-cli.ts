@@ -3,23 +3,19 @@
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { dirname, join } from 'node:path'
 import { resolveDshHome } from '@deepseek-ai/dsh-home-paths'
-import { resolveProfileDir } from '@deepseek-ai/dsh-app-boot'
-import { packagedDependencyPath } from './packaged-runtime-path.ts'
-import { assertDesktopProfileName } from './profile-manager.ts'
-import { withoutForwardedDesktopPnpmPolicy } from './pnpm-policy.ts'
-import { installProfilePackageResolver } from './module-resolution.ts'
+import { resolveProfileDir, type ProfilePnpmInvocation } from '@deepseek-ai/dsh-app-boot'
+import { createRequire } from 'node:module'
+import { NEXT_PACKAGE } from './profiles.ts'
+import { profileName as assertDesktopProfileName } from './profiles.ts'
+import { applyDesktopPackageManagerPolicy, withoutForwardedDesktopPnpmPolicy } from './pnpm-policy.ts'
+import { bundledPnpmInvocation, ELECTRON_HEADERS_URL } from './bundled-pnpm.ts'
+import { disableAsarArchiveView, type AsarArchiveProcess } from './asar-archive-policy.ts'
+import { installWindowsCliSignals } from './windows-cli-signals.ts'
 
-const RUN_AS_NODE = 'ELECTRON_RUN_AS_NODE'
 const DEFAULT_PROFILE = 'DSH_DESKTOP_DEFAULT_PROFILE'
 const DSH_ENTRY_URL = pathToFileURL(
-  packagedDependencyPath(import.meta.url, '@deepseek-ai/dsh/lib/bin.js'),
+  join(dirname(createRequire(NEXT_PACKAGE).resolve('@deepseek-ai/dsh/package.json')), 'lib', 'bin.js'),
 ).href
-
-export function clearElectronRunAsNode(environment: NodeJS.ProcessEnv): void {
-  for (const key of Object.keys(environment)) {
-    if (key.toUpperCase() === RUN_AS_NODE) delete environment[key]
-  }
-}
 
 export function withDefaultDesktopProfile(argv: readonly string[], profileName: string): string[] {
   assertDesktopProfileName(profileName)
@@ -38,7 +34,7 @@ function takeDefaultProfile(environment: NodeJS.ProcessEnv): string | undefined 
     if (key.toUpperCase() !== DEFAULT_PROFILE) continue
     const value = environment[key]
     if (value !== undefined && profileName !== undefined && value !== profileName) {
-      throw new Error('dsh-desktop: conflicting default profile environment values')
+      throw new Error('dsh-plugin-desktop-beta: conflicting default profile environment values')
     }
     profileName ??= value
     delete environment[key]
@@ -75,9 +71,22 @@ export function desktopCliProfileManifestUrl(
   // check at the Desktop process boundary so an upstream contract regression
   // cannot turn a CLI flag into an arbitrary module-resolution anchor.
   if (dirname(profileDirectory) !== profileRoot) {
-    throw new Error(`dsh-desktop: unsafe CLI profile path for ${JSON.stringify(profileName)}`)
+    throw new Error(`dsh-plugin-desktop-beta: unsafe CLI profile path for ${JSON.stringify(profileName)}`)
   }
   return pathToFileURL(join(profileDirectory, 'package.json')).href
+}
+
+/**
+ * Bundled pnpm for terminal `dsh` commands, so plugin commands do not depend on the terminal `PATH`.
+ * Native dependencies build for the running Electron ABI, as through the terminal `pnpm` command.
+ * @param electronVersion - Running Electron version; outside Electron the native-module settings are omitted.
+ * @returns Package-manager invocation passed to the official CLI.
+ */
+export function desktopCliPackageManager(electronVersion: string | undefined = process.versions.electron): ProfilePnpmInvocation {
+  const invocation = bundledPnpmInvocation(dirname(NEXT_PACKAGE))
+  if (electronVersion === undefined) return invocation
+  return { ...invocation, env: { ...invocation.env,
+    npm_config_runtime: 'electron', npm_config_target: electronVersion, npm_config_disturl: ELECTRON_HEADERS_URL } }
 }
 
 /**
@@ -86,36 +95,37 @@ export function desktopCliProfileManifestUrl(
  */
 export async function runDesktopDshCli(
   environment: NodeJS.ProcessEnv = process.env,
-  load: (url: string) => Promise<{ runCli(options: { allowDesktopProfile: boolean }): Promise<void> }> = url => import(url),
+  load: (url: string) => Promise<{ runCli(options: { manageDesktopProfile: boolean, packageManager: ProfilePnpmInvocation }): Promise<void> }> = url => import(url),
   argv: string[] = process.argv,
+  asarProcess: AsarArchiveProcess = process,
 ): Promise<void> {
+  applyDesktopPackageManagerPolicy(environment)
   const profileName = takeDefaultProfile(environment)
-  clearElectronRunAsNode(environment)
+  // Keep ELECTRON_RUN_AS_NODE: confined commands start the Windows ACL runner as process.execPath.
+  // The CLI's agent lists and reads user workspaces; see asar-archive-policy.ts.
+  disableAsarArchiveView(DSH_ENTRY_URL, asarProcess)
   const selected = profileName === undefined
     ? argv.slice(2)
     : withDefaultDesktopProfile(argv.slice(2), profileName)
   argv.splice(2, argv.length - 2, ...withoutForwardedDesktopPnpmPolicy(selected))
-  const selectedProfile = selectedDesktopCliProfile(argv.slice(2))
-  const releaseResolver = selectedProfile !== undefined
-    && /([\\/])app\.asar\1/u.test(fileURLToPath(DSH_ENTRY_URL))
-    ? installProfilePackageResolver(desktopCliProfileManifestUrl(selectedProfile, environment))
-    : undefined
-  // The DSH CLI settles once a long-lived Profile is ready;
-  // later HMR and Loader imports still need the same process-wide resolver.
-  // Keep it until process exit rather than treating CLI settlement as app
-  // shutdown. A packaged CLI process owns exactly one Profile invocation.
-  if (releaseResolver === undefined) {
-    await (await load(DSH_ENTRY_URL)).runCli({ allowDesktopProfile: true })
-    return
-  }
-  const releaseAtExit = (): void => { releaseResolver() }
-  process.once('exit', releaseAtExit)
-  try {
-    await (await load(DSH_ENTRY_URL)).runCli({ allowDesktopProfile: true })
-  } catch (cause) {
-    process.off('exit', releaseAtExit)
-    releaseResolver()
-    throw cause
+  await (await load(DSH_ENTRY_URL)).runCli({ manageDesktopProfile: true, packageManager: desktopCliPackageManager() })
+}
+
+/**
+ * Let Ctrl+C and Ctrl+Break reach the CLI's own listeners on Windows, where Electron's Node mode would otherwise end
+ * the process at once. A handler that cannot be registered keeps that native behavior, and the CLI still starts.
+ * @param platform - Platform the CLI runs on.
+ * @param install - Console handler registration.
+ * @param warn - Receives the reason when the handler is missing.
+ */
+export function deliverWindowsConsoleSignals(
+  platform: NodeJS.Platform = process.platform,
+  install: () => void = installWindowsCliSignals,
+  warn: (message: string) => void = message => { process.stderr.write(message) },
+): void {
+  if (platform !== 'win32') return
+  try { install() } catch (cause) {
+    warn(`dsh-plugin-desktop-beta: Ctrl+C will end dsh without its own cleanup: ${cause instanceof Error ? cause.message : String(cause)}\n`)
   }
 }
 
@@ -125,8 +135,9 @@ function isDirectExecution(): boolean {
 }
 
 if (isDirectExecution()) {
+  deliverWindowsConsoleSignals()
   void runDesktopDshCli().catch((cause: unknown) => {
-    process.stderr.write(`dsh-desktop: failed to start packaged dsh: ${cause instanceof Error ? cause.stack ?? cause.message : String(cause)}\n`)
+    process.stderr.write(`dsh-plugin-desktop-beta: failed to start packaged dsh: ${cause instanceof Error ? cause.stack ?? cause.message : String(cause)}\n`)
     process.exitCode = 1
   })
 }

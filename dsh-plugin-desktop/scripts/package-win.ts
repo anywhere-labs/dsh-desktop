@@ -1,11 +1,13 @@
-/** Build an unsigned Windows x64 artifact on a native Windows host. */
+/** Build an unsigned Windows artifact on a native host supported by the Desktop channel. */
 
 import { spawnSync } from 'node:child_process'
 import { createRequire } from 'node:module'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { windowsUnpackedDirectory, type WindowsArchitecture } from './windows-architecture.ts'
 import { prepareFsExtForElectron } from './prepare-fs-ext.ts'
 import { electronBuilderEnvironment } from './electron-builder-environment.ts'
+import { prepareDesktopInterpreters, verifyPreparedDesktopRuntime } from './prepare-runtime.ts'
 
 const WINDOWS_SIGNING_KEYS = [
   'CSC_IDENTITY_AUTO_DISCOVERY',
@@ -16,6 +18,29 @@ const WINDOWS_SIGNING_KEYS = [
   'WIN_CSC_LINK',
 ] as const
 
+const WINDOWS_COMPRESSION_LEVELS = new Set(['store', 'normal', 'maximum'])
+
+/**
+ * Read an optional electron-builder compression override for unsigned CI
+ * artifacts. Compression dominates the Windows job while the smoke artifacts
+ * are never published, so CI may select `store`; release builds leave the
+ * variable unset and keep `build.win.compression`.
+ * @param environment - Environment of the packaging process.
+ * @returns The override, or `undefined` to keep the package configuration.
+ */
+export function windowsCompressionOverride(
+  environment: NodeJS.ProcessEnv,
+): string | undefined {
+  const value = environment.DSH_WINDOWS_PACKAGE_COMPRESSION
+  if (value === undefined || value === '') return undefined
+  if (!WINDOWS_COMPRESSION_LEVELS.has(value)) {
+    throw new Error(
+      `DSH_WINDOWS_PACKAGE_COMPRESSION must be store, normal, or maximum; received ${JSON.stringify(value)}`,
+    )
+  }
+  return value
+}
+
 /** Injectable native Windows packaging boundary used by focused tests. */
 export interface WindowsPackageOptions {
   /** Environment inherited by the packaging command. */
@@ -24,6 +49,8 @@ export interface WindowsPackageOptions {
   readonly platform: NodeJS.Platform
   /** Node architecture executing the package build. */
   readonly arch: string
+  /** Native CPU targets this Desktop channel supports. */
+  readonly supportedArchs?: readonly WindowsArchitecture[]
   /** Node version executing the package build. */
   readonly nodeVersion: string
   /** Repository root containing the Yarn workspace. */
@@ -99,6 +126,7 @@ export function createWindowsPackageOptions(verifier = './verify-win-installer.t
     builderCli: require.resolve('electron-builder/cli.js'),
     prepareRuntime: () => {
       prepareFsExtForElectron({ platform: 'win32', arch: 'x64', desktopRoot })
+      verifyPreparedDesktopRuntime(desktopRoot, 'win32')
     },
     verifier: fileURLToPath(new URL(verifier, import.meta.url)),
     nodeExecutable: process.execPath,
@@ -112,8 +140,8 @@ function assertWindowsPackageHost(options: WindowsPackageOptions, artifact: stri
   if (options.platform !== 'win32') {
     throw new Error(`Windows ${artifact} must be built on a native Windows host`)
   }
-  if (options.arch !== 'x64') {
-    throw new Error(`Windows ${artifact} requires x64 Node; received ${options.arch}`)
+  if (!(options.supportedArchs ?? ['x64']).includes(options.arch as WindowsArchitecture)) {
+    throw new Error(`Windows ${artifact} requires ${(options.supportedArchs ?? ['x64']).join(' or ')} Node; received ${options.arch}`)
   }
   const versionMatch = /^(\d+)\.(\d+)\./u.exec(options.nodeVersion)
   const major = Number(versionMatch?.[1])
@@ -125,16 +153,24 @@ function assertWindowsPackageHost(options: WindowsPackageOptions, artifact: stri
   }
 }
 
-/** Run the gates and package one unsigned x64 Windows artifact. */
+/** Run the gates and package one unsigned native Windows artifact. */
 export function packageWindowsArtifact(
   options: WindowsPackageOptions,
   target: 'nsis' | 'zip',
   artifact: 'installer' | 'portable archive',
 ): void {
   assertWindowsPackageHost(options, artifact)
+  const compression = windowsCompressionOverride(options.env)
+  const reuseUnpacked = options.env.DSH_WINDOWS_REUSE_UNPACKED === '1'
 
   const cleanEnvironment = withoutWindowsSigningSecrets(options.env)
-  options.log(`Building an unsigned Windows x64 ${artifact}; Authenticode is a separate release step.`)
+  options.log(`Building an unsigned Windows ${options.arch} ${artifact}; Authenticode is a separate release step.`)
+  if (compression !== undefined) {
+    options.log(`Packaging the ${artifact} with ${compression} compression.`)
+  }
+  if (reuseUnpacked) {
+    options.log('Reusing the unpacked Windows application directory.')
+  }
   if (options.env.DSH_PACKAGE_CHECK_ALREADY_RAN !== '1') {
     options.run(
       options.commandShell,
@@ -157,12 +193,14 @@ export function packageWindowsArtifact(
       options.builderCli,
       '--win',
       target,
-      '--x64',
+      `--${options.arch}`,
       '--publish',
       'never',
       '--config.win.signExecutable=false',
       '--config.npmRebuild=false',
       '--config.electronFuses.onlyLoadAppFromAsar=false',
+      ...(compression === undefined ? [] : [`--config.win.compression=${compression}`]),
+      ...(reuseUnpacked ? [`--prepackaged=${join(options.desktopRoot, 'dist', windowsUnpackedDirectory(options.arch))}`] : []),
     ],
     options.desktopRoot,
     electronBuilderEnvironment({
@@ -178,7 +216,7 @@ export function packageWindowsArtifact(
   )
 }
 
-/** Run the headless release gates and package one unsigned x64 NSIS installer. */
+/** Run the headless release gates and package one unsigned native NSIS installer. */
 export function packageWindowsInstaller(
   options: WindowsPackageOptions = createWindowsPackageOptions(),
 ): void {
@@ -188,6 +226,8 @@ export function packageWindowsInstaller(
 const invokedPath = process.argv[1]
 if (invokedPath !== undefined && resolve(invokedPath) === fileURLToPath(import.meta.url)) {
   try {
+    // The interpreter payload is downloaded and assembled before the long package gate; the flow re-checks it right before electron-builder.
+    await prepareDesktopInterpreters({ desktopRoot: resolve(dirname(fileURLToPath(import.meta.url)), '..') })
     packageWindowsInstaller()
   } catch (error) {
     console.error(error instanceof Error ? error.message : String(error))

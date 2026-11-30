@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
+import { join } from 'node:path'
 import {
   packageWindowsArtifact,
   packageWindowsInstaller,
@@ -152,6 +153,61 @@ describe('Windows x64 installer packaging', () => {
     ])
   })
 
+  it('overrides electron-builder compression only when requested', () => {
+    const calls: CommandCall[] = []
+    const logs: string[] = []
+    const value = {
+      ...options(calls, logs),
+      env: {
+        ...options(calls).env,
+        DSH_PACKAGE_CHECK_ALREADY_RAN: '1',
+        DSH_WINDOWS_PACKAGE_COMPRESSION: 'store',
+      },
+    }
+
+    packageWindowsArtifact(value, 'zip', 'portable archive')
+
+    expect(calls).toHaveLength(2)
+    expect(calls[0]?.args.at(-1)).toBe('--config.win.compression=store')
+    expect(logs).toContain('Packaging the portable archive with store compression.')
+  })
+
+  it('reuses the unpacked Windows directory when requested', () => {
+    const calls: CommandCall[] = []
+    const logs: string[] = []
+    const value = {
+      ...options(calls, logs),
+      env: {
+        ...options(calls).env,
+        DSH_PACKAGE_CHECK_ALREADY_RAN: '1',
+        DSH_WINDOWS_PACKAGE_COMPRESSION: 'store',
+        DSH_WINDOWS_REUSE_UNPACKED: '1',
+      },
+    }
+
+    packageWindowsArtifact(value, 'zip', 'portable archive')
+
+    expect(calls).toHaveLength(2)
+    expect(calls[0]?.args).toContain('--config.win.compression=store')
+    expect(calls[0]?.args.at(-1)?.replaceAll('\\', '/')).toBe(
+      '--prepackaged=C:/repo/dsh-plugin-desktop/dist/win-unpacked',
+    )
+    expect(logs).toContain('Reusing the unpacked Windows application directory.')
+  })
+
+  it('rejects an unknown compression override before running commands', () => {
+    const calls: CommandCall[] = []
+    const value = {
+      ...options(calls),
+      env: { ...options(calls).env, DSH_WINDOWS_PACKAGE_COMPRESSION: 'fast' },
+    }
+
+    expect(() => packageWindowsInstaller(value)).toThrow(
+      'DSH_WINDOWS_PACKAGE_COMPRESSION must be store, normal, or maximum',
+    )
+    expect(calls).toEqual([])
+  })
+
   it.each([
     ['darwin', 'x64', '22.23.2', 'native Windows host'],
     ['win32', 'arm64', '22.23.2', 'requires x64 Node'],
@@ -180,4 +236,15 @@ describe('Windows x64 installer packaging', () => {
     expect(() => packageWindowsInstaller(value)).toThrow('headless check failed')
     expect(calls).toHaveLength(1)
   })
+})
+
+
+it('builds native ARM64 and reuses its own unpacked application when the channel supports it', () => {
+  const calls: CommandCall[] = []
+  const value = options(calls)
+  packageWindowsInstaller({ ...value, arch: 'arm64', supportedArchs: ['x64', 'arm64'],
+    env: { ...value.env, DSH_PACKAGE_CHECK_ALREADY_RAN: '1', DSH_WINDOWS_REUSE_UNPACKED: '1' } })
+  expect(calls[0]?.args).toContain('--arm64')
+  expect(calls[0]?.args).not.toContain('--x64')
+  expect(calls[0]?.args).toContain(`--prepackaged=${join(value.desktopRoot, 'dist', 'win-arm64-unpacked')}`)
 })

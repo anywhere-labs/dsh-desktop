@@ -1,40 +1,27 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   Button,
-  IconCheckOutline16,
-  IconChevronDownOutline14,
-  IconChevronUpOutline14,
-  IconCordisPluginOutline14,
-  IconDataOutline16,
-  IconDownloadOutline16,
-  IconGlobeOutline14,
-  IconPlusOutline16,
-  IconRefreshOutline16,
-  IconRightUpOutline16,
-  IconSearchOutline16,
-  IconSettingsOutline16,
-  IconTrashOutline16,
+  IconCheckOutlineRegular,
+  IconDataOutlineRegular,
+  IconDownloadOutlineRegular,
+  IconPlusOutlineRegular,
+  IconRightUpOutlineRegular,
+  IconSettingsOutlineRegular,
   Input,
   Modal,
   Pill,
-  StateDot,
-  Tooltip,
+  Toast,
 } from '@deepseek-ai/dsh-client-ui-primitives'
-import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
-import type { CatalogSnapshot } from '../contracts/generated/catalog-snapshot.js'
 import type {
-  MarketBuiltInProvider,
   MarketCatalogResponse,
-  MarketCatalogSourceResult,
-  MarketInstallationView,
   MarketInstallableResponse,
+  MarketInstallationView,
+  MarketOperationApplication,
   MarketOperationPreviewRequest,
   MarketOperationPreviewResponse,
   MarketSourceMutation,
-  MarketSourceView,
   MarketStateResponse,
 } from '../api-types.js'
-import { marketMediaAssetUrl } from '../media/ref.js'
 import {
   executeMarketOperation,
   mutateMarketSource,
@@ -45,200 +32,46 @@ import {
   readMarketInstallations,
   readMarketState,
   readMoreMarketCatalog,
-  requestMarketRestart,
+  setMarketInstallationEnabled,
 } from './api.js'
+import {
+  catalogAdapterGuideUrl,
+  catalogFailureMessage,
+  currentUpdateChecks,
+  type InstallationLoadOutcome,
+  installRequirementsUrl,
+  isDesktopUnavailable,
+  type MarketSettingsTabProps,
+  type MarketView,
+  matchingInstallation,
+  mergeCatalogPages,
+  mergeInstallablePages,
+  operationErrorDetails,
+  operationErrorMessage,
+  type OperationNotice,
+  retainEnabledCatalog,
+  safeHttpsExternalHref,
+  selectedSource,
+  updatableNames,
+  type UpdateFailure,
+  type VisibleItem,
+  visibleItemKey,
+} from './market-surface/model.js'
+import { DiscoverView } from './market-surface/DiscoverView.js'
+import { InstallableView } from './market-surface/InstallableView.js'
+import { InstalledView } from './market-surface/InstalledView.js'
+import { SourcesView } from './market-surface/SourcesView.js'
+import { ItemActionModal } from './market-surface/ItemActionModal.js'
+import { OperationConfirmModal } from './market-surface/OperationConfirmModal.js'
+import { useUpdateChecks } from './market-surface/use-update-checks.js'
 
-type MarketItem = CatalogSnapshot['items'][number]
-export type MarketView = 'discover' | 'installable' | 'installed' | 'sources'
-const INSTALL_REQUIREMENTS_DOCS = {
-  en: 'https://github.com/anywhere-labs/deepseek-harness-desktop/blob/master/dsh-community-market/docs/install-and-uninstall.md',
-  zh: 'https://github.com/anywhere-labs/deepseek-harness-desktop/blob/master/dsh-community-market/docs/install-and-uninstall.zh.md',
-} as const
-const CATALOG_ADAPTER_GUIDE_DOCS = {
-  en: 'https://github.com/anywhere-labs/deepseek-harness-desktop/blob/master/dsh-community-market/docs/catalog-adapter-guide.md',
-  zh: 'https://github.com/anywhere-labs/deepseek-harness-desktop/blob/master/dsh-community-market/docs/catalog-adapter-guide.zh.md',
-} as const
-const DSH_DESKTOP_ISSUES_URL = 'https://github.com/anywhere-labs/deepseek-harness-desktop/issues'
-
-function installRequirementsUrl(locale: string): string {
-  return locale.toLowerCase().startsWith('zh') ? INSTALL_REQUIREMENTS_DOCS.zh : INSTALL_REQUIREMENTS_DOCS.en
-}
-
-function catalogAdapterGuideUrl(locale: string): string {
-  return locale.toLowerCase().startsWith('zh') ? CATALOG_ADAPTER_GUIDE_DOCS.zh : CATALOG_ADAPTER_GUIDE_DOCS.en
-}
-
-interface VisibleItem {
-  readonly item: MarketItem
-  readonly source: MarketSourceView
-  readonly stale: boolean
-}
-
-interface CompletedOperation {
-  readonly preview: MarketOperationPreviewResponse
-  readonly restartToken: string
-}
-
-type ManualInstallHint = MarketCatalogResponse['manualInstall'][number]
-
-type InstallationLoadOutcome =
-  | { readonly installations: readonly MarketInstallationView[] }
-  | { readonly error: string }
-
-function visibleItemKey(value: VisibleItem): string {
-  return `${value.source.sourceRecordId}\0${value.source.providerId}\0${value.item.id}\0${value.item.package?.name ?? ''}`
-}
-
-function matchingInstallation(
-  value: VisibleItem,
-  installations: readonly MarketInstallationView[],
-): MarketInstallationView | undefined {
-  const packageName = value.item.package?.name
-  if (packageName === undefined) return undefined
-  const matches = installations.filter(installation => installation.packageName === packageName)
-  return matches.length === 1 ? matches[0] : undefined
-}
-
-function isDesktopUnavailable(cause: unknown): boolean {
-  return cause !== null
-    && typeof cause === 'object'
-    && 'status' in cause
-    && (cause as { status?: unknown }).status === 503
-}
-
-function operationErrorMessage(cause: unknown, fallback: string): string {
-  return cause instanceof Error && cause.message.trim().length > 0
-    ? cause.message
-    : fallback
-}
-
-function operationErrorDetails(cause: unknown): string | undefined {
-  const details = cause !== null && typeof cause === 'object' && 'details' in cause
-    ? (cause as { readonly details?: unknown }).details
-    : undefined
-  return typeof details === 'string' && details.trim().length > 0 ? details : undefined
-}
-
-function catalogFailureMessage(
-  cause: unknown,
-  source: MarketSourceView,
-  t: MarketSettingsTabProps['t'],
-): string {
-  const code = cause !== null && typeof cause === 'object' && 'code' in cause
-    ? (cause as { code?: unknown }).code
-    : undefined
-  const reason = code === 'catalog-timeout'
-    ? t('catalogFailureTimeout')
-    : code === 'catalog-invalid-response'
-      ? t('catalogFailureInvalidResponse')
-      : t('catalogFailureUnavailable')
-  return `${t('catalogFailureSource')}: ${source.name}. ${reason}`
-}
-
-function PluginIcon({ item, large = false }: { item: MarketItem; large?: boolean }) {
-  const icon = item.media?.icon
-  return (
-    <div className={large ? 'dshMarketGlyph dshMarketGlyphLarge' : 'dshMarketGlyph'}>
-      <IconCordisPluginOutline14 size={large ? 28 : 20} />
-      {icon !== undefined && (
-        <img
-          src={marketMediaAssetUrl(icon.assetRef)}
-          alt=""
-          loading="lazy"
-          decoding="async"
-          referrerPolicy="no-referrer"
-          onError={event => { event.currentTarget.remove() }}
-        />
-      )}
-    </div>
-  )
-}
-
-export type MarketSettingsTabProps = PropsRuntime<'settings.plugins.tab'>
-  & PropsLocale<'community-market'>
-  & {
-    readLocale: () => string
-    initialView?: MarketView
-  }
+export type { MarketSettingsTabProps, MarketView } from './market-surface/model.js'
 
 export interface MarketSurfaceProps {
   readonly readLocale: () => string
   readonly t: MarketSettingsTabProps['t']
   readonly showHeader?: boolean
   readonly initialView?: MarketView
-}
-
-function retainEnabledCatalog(
-  catalog: MarketCatalogResponse | undefined,
-  sources: readonly MarketSourceView[],
-): MarketCatalogResponse | undefined {
-  if (catalog === undefined) return undefined
-  const selected = [...sources]
-    .filter(source => source.enabled)
-    .sort((left, right) => left.order - right.order)
-    .at(0)
-  if (selected === undefined) return undefined
-  const result = catalog.results.find(value => value.source.sourceRecordId === selected.sourceRecordId)
-  return result === undefined ? undefined : { ...catalog, results: [{ ...result, source: selected }] }
-}
-
-function selectedSource(sources: readonly MarketSourceView[]): MarketSourceView | undefined {
-  return [...sources]
-    .filter(source => source.enabled)
-    .sort((left, right) => left.order - right.order)
-    .at(0)
-}
-
-function mergeCatalogPages(
-  catalog: MarketCatalogResponse | undefined,
-  pages: readonly MarketCatalogSourceResult[],
-  manualInstall: readonly ManualInstallHint[],
-): MarketCatalogResponse | undefined {
-  if (catalog === undefined || pages.length === 0) return catalog
-  const updates = new Map(pages.map(page => [page.source.sourceRecordId, page]))
-  const results = catalog.results.map(current => {
-    const next = updates.get(current.source.sourceRecordId)
-    if (current.snapshot === undefined || next?.snapshot === undefined) return current
-    const seen = new Set<string>()
-    const items = [...current.snapshot.items, ...next.snapshot.items].filter(item => {
-      if (seen.has(item.id)) return false
-      seen.add(item.id)
-      return true
-    })
-    return {
-      ...next,
-      source: current.source,
-      snapshot: { ...next.snapshot, items, page: next.snapshot.page },
-    }
-  })
-  const hints = new Map([...catalog.manualInstall, ...manualInstall].map(hint => [
-    `${hint.sourceRecordId}:${hint.itemId}`,
-    hint,
-  ]))
-  return { ...catalog, results, manualInstall: [...hints.values()], fetchedAt: new Date().toISOString() }
-}
-
-function mergeInstallablePages(
-  current: MarketInstallableResponse | undefined,
-  next: MarketInstallableResponse,
-): MarketInstallableResponse {
-  if (current === undefined || current.source.sourceRecordId !== next.source.sourceRecordId) return next
-  const seen = new Set<string>()
-  const items = [...current.items, ...next.items].filter(item => {
-    if (seen.has(item.id)) return false
-    seen.add(item.id)
-    return true
-  })
-  const hints = new Map([...current.manualInstall, ...next.manualInstall].map(hint => [
-    `${hint.sourceRecordId}:${hint.itemId}`,
-    hint,
-  ]))
-  return {
-    ...next,
-    items,
-    categories: next.categories.length === 0 ? current.categories : next.categories,
-    manualInstall: [...hints.values()],
-  }
 }
 
 export function MarketSurface({ initialView = 'installable', readLocale, t, showHeader = true }: MarketSurfaceProps) {
@@ -276,22 +109,28 @@ export function MarketSurface({ initialView = 'installable', readLocale, t, show
   const [selectedInventoryLoading, setSelectedInventoryLoading] = useState(false)
   const [selectedInventoryError, setSelectedInventoryError] = useState<string>()
   const [operationPreview, setOperationPreview] = useState<MarketOperationPreviewResponse>()
-  const [operationSuccess, setOperationSuccess] = useState<CompletedOperation>()
+  const [operationNotice, setOperationNotice] = useState<OperationNotice>()
+  const [togglingPackage, setTogglingPackage] = useState<string>()
+  const [toggleError, setToggleError] = useState<string>()
   const [operationError, setOperationError] = useState<string>()
   const [operationErrorDetailsValue, setOperationErrorDetailsValue] = useState<string>()
   const [operationExecutionFailed, setOperationExecutionFailed] = useState(false)
   const [operationPending, setOperationPending] = useState(false)
   const [desktopActionError, setDesktopActionError] = useState<string>()
   const [desktopActionPending, setDesktopActionPending] = useState(false)
-  const readRequest = useRef<AbortController>()
-  const pageRequest = useRef<AbortController>()
-  const mutationRequest = useRef<AbortController>()
-  const installableRequest = useRef<AbortController>()
-  const installationsRequest = useRef<AbortController>()
-  const operationRequest = useRef<AbortController>()
-  const operationStage = useRef<'preview' | 'execute'>()
-  const desktopActionRequest = useRef<AbortController>()
-  const selectedKeyRef = useRef<string>()
+  const { updateChecks, updateChecksRef, updateCheckRequest, commitUpdateChecks, queueUpdateChecks } = useUpdateChecks()
+  const [updateFailure, setUpdateFailure] = useState<UpdateFailure>()
+  const readRequest = useRef<AbortController | undefined>(undefined)
+  const pageRequest = useRef<AbortController | undefined>(undefined)
+  const mutationRequest = useRef<AbortController | undefined>(undefined)
+  const installableRequest = useRef<AbortController | undefined>(undefined)
+  const installationsRequest = useRef<AbortController | undefined>(undefined)
+  const operationRequest = useRef<AbortController | undefined>(undefined)
+  const operationStage = useRef<'preview' | 'execute' | undefined>(undefined)
+  const desktopActionRequest = useRef<AbortController | undefined>(undefined)
+  const toggleRequest = useRef<AbortController | undefined>(undefined)
+  const noticeSeq = useRef(0)
+  const selectedKeyRef = useRef<string | undefined>(undefined)
   const viewRef = useRef<MarketView>(initialView)
 
   const rememberCategories = useCallback((next: MarketCatalogResponse) => {
@@ -417,7 +256,13 @@ export function MarketSurface({ initialView = 'installable', readLocale, t, show
     }
   }, [loadCatalog, t])
 
-  const loadInstallations = useCallback(async (): Promise<InstallationLoadOutcome | undefined> => {
+  /**
+   * Read the inventory. The Installed view checks each updatable package once; `recheckUpdates` checks every
+   * updatable package, or the named ones, again, as the official Refresh and update do.
+   */
+  const loadInstallations = useCallback(async (
+    recheckUpdates: boolean | readonly string[] = false,
+  ): Promise<InstallationLoadOutcome | undefined> => {
     installationsRequest.current?.abort()
     const request = new AbortController()
     installationsRequest.current = request
@@ -430,6 +275,13 @@ export function MarketSurface({ initialView = 'installable', readLocale, t, show
       setInstallations(response.installations)
       setInstallationsLoaded(true)
       setInstallationsUnavailable(false)
+      commitUpdateChecks(currentUpdateChecks(updateChecksRef.current, response.installations))
+      const updatable = updatableNames(response.installations)
+      const recheck = recheckUpdates === true
+        ? updatable
+        : recheckUpdates === false ? [] : updatable.filter(name => recheckUpdates.includes(name))
+      queueUpdateChecks(recheck, true)
+      if (viewRef.current === 'installed') queueUpdateChecks(updatable, false)
       return { installations: response.installations }
     } catch (cause) {
       if (request.signal.aborted || installationsRequest.current !== request) return
@@ -443,7 +295,7 @@ export function MarketSurface({ initialView = 'installable', readLocale, t, show
         setInstallationsLoading(false)
       }
     }
-  }, [t])
+  }, [commitUpdateChecks, queueUpdateChecks, t])
 
   const loadInstallable = useCallback(async (
     refresh = false,
@@ -494,13 +346,19 @@ export function MarketSurface({ initialView = 'installable', readLocale, t, show
     }
   }, [readLocale, t])
 
+  // Mount once. The loaders are re-created whenever the locale hands out a new
+  // `t` (a client plugin registering or dropping its dictionary does that in the
+  // middle of a toggle or install), and re-running this effect on that change
+  // would abort the very request that caused it.
+  const loaders = useRef({ loadState, loadInstallable })
+  loaders.current = { loadState, loadInstallable }
   useEffect(() => {
     setQuery('')
     if (viewRef.current === 'installable') {
-      void loadState('', [], false, false)
-      void loadInstallable(false, '', [])
+      void loaders.current.loadState('', [], false, false)
+      void loaders.current.loadInstallable(false, '', [])
     } else {
-      void loadState('', [])
+      void loaders.current.loadState('', [])
     }
     return () => {
       readRequest.current?.abort()
@@ -510,6 +368,8 @@ export function MarketSurface({ initialView = 'installable', readLocale, t, show
       installationsRequest.current?.abort()
       operationRequest.current?.abort()
       desktopActionRequest.current?.abort()
+      toggleRequest.current?.abort()
+      updateCheckRequest.current?.abort()
       readRequest.current = undefined
       pageRequest.current = undefined
       mutationRequest.current = undefined
@@ -517,17 +377,19 @@ export function MarketSurface({ initialView = 'installable', readLocale, t, show
       installationsRequest.current = undefined
       operationRequest.current = undefined
       desktopActionRequest.current = undefined
+      toggleRequest.current = undefined
+      updateCheckRequest.current = undefined
     }
-  }, [loadInstallable, loadState])
+  }, [])
 
   useEffect(() => {
     // Source state can resolve before React commits it. Load after the view and
     // state are committed, so a click in that gap cannot miss the first catalog.
     if (view === 'discover' && state !== undefined && selectedSource(state.sources) !== undefined
-      && catalog === undefined && readRequest.current === undefined) {
+      && catalog === undefined && error === undefined && readRequest.current === undefined) {
       void loadCatalog(state, appliedQuery, selectedCategories)
     }
-  }, [view, state, catalog, appliedQuery, selectedCategories, loadCatalog])
+  }, [view, state, catalog, error, appliedQuery, selectedCategories, loadCatalog])
 
   const items = useMemo(() => catalog?.results.flatMap(result =>
     (result.snapshot?.items ?? []).map(item => ({ item, source: result.source, stale: result.stale }))) ?? [], [catalog])
@@ -578,7 +440,7 @@ export function MarketSurface({ initialView = 'installable', readLocale, t, show
       const next: MarketStateResponse = {
         sources,
         builtIns: state?.builtIns ?? [],
-        desktopActions: state?.desktopActions ?? { openTerminal: false, requestRestart: false },
+        desktopActions: state?.desktopActions ?? { openTerminal: false },
       }
       const sourceChanged = selectedSource(state?.sources ?? [])?.sourceRecordId
         !== selectedSource(sources)?.sourceRecordId
@@ -708,8 +570,8 @@ export function MarketSurface({ initialView = 'installable', readLocale, t, show
     setOperationError(undefined)
     setOperationErrorDetailsValue(undefined)
     setOperationExecutionFailed(false)
+    setUpdateFailure(undefined)
     setDesktopActionError(undefined)
-    setOperationSuccess(undefined)
     try {
       const preview = await previewMarketOperation(requestValue, request.signal)
       if (request.signal.aborted || operationRequest.current !== request) return
@@ -725,7 +587,9 @@ export function MarketSurface({ initialView = 'installable', readLocale, t, show
       } else {
         setOperationError(operationErrorMessage(cause, t(requestValue.action === 'install'
           ? 'previewError'
-          : 'uninstallPreviewError')))
+          : requestValue.action === 'uninstall' ? 'uninstallPreviewError' : 'updatePreviewError')))
+        // The Host no longer offers the update the last check found; check the package again.
+        if (requestValue.action === 'update') queueUpdateChecks([requestValue.packageName], true)
       }
     } finally {
       if (operationRequest.current === request) {
@@ -751,7 +615,6 @@ export function MarketSurface({ initialView = 'installable', readLocale, t, show
     setSelectedInventoryLoading(false)
     setSelectedInventoryError(undefined)
     setOperationPreview(undefined)
-    setOperationSuccess(undefined)
     setOperationError(undefined)
     setOperationErrorDetailsValue(undefined)
     setOperationExecutionFailed(false)
@@ -773,8 +636,12 @@ export function MarketSurface({ initialView = 'installable', readLocale, t, show
       if (selectedKeyRef.current !== selectionKey) return
       const installation = matchingInstallation(value, current)
       setSelectedInventoryLoading(false)
-      if (installation !== undefined) setSelectedInstallation(installation)
-      else beginInstallPreview()
+      if (installation === undefined) {
+        beginInstallPreview()
+        return
+      }
+      setSelectedInstallation(installation)
+      if (installation.updatable) queueUpdateChecks([installation.packageName], false)
     }
     if (installationsLoaded) {
       resolveInventory(installations)
@@ -828,19 +695,32 @@ export function MarketSurface({ initialView = 'installable', readLocale, t, show
       const result = await executeMarketOperation(preview.previewId, request.signal)
       if (request.signal.aborted || operationRequest.current !== request) return
       if (result.action !== preview.action) throw new Error('operation response action mismatch')
+      if (result.action === 'update') {
+        // Whatever the outcome, read the inventory and check the package's versions again, as the official page does.
+        void loadInstallations([result.packageName])
+        if (result.outcome !== 'updated') {
+          setOperationExecutionFailed(true)
+          setUpdateFailure({ ...result, outcome: result.outcome })
+          return
+        }
+        setOperationPreview(undefined)
+        announce(`${t('updateComplete', { version: result.version })}${applicationHint(result.application ?? 'applied')}`)
+        return
+      }
       setInstallations(current => {
         if (result.action === 'install') return current
         return current.filter(installation => installation.packageName !== result.packageName)
       })
-      setInstallationsLoaded(true)
       setOperationPreview(undefined)
       selectedKeyRef.current = undefined
       setSelected(undefined)
-      setOperationSuccess({ preview, restartToken: result.restartToken })
+      announce(`${t(result.action === 'install' ? 'installComplete' : 'uninstallComplete')}${applicationHint(result.application)}`)
       if (result.action === 'install' && viewRef.current === 'installable') {
         void loadInstallable(false, appliedInstallableQuery, installableCategories)
       }
-      if (result.action === 'uninstall' && viewRef.current === 'installed') {
+      // The official manager applied the change live; read its inventory again
+      // wherever the Installed state is on screen or already cached.
+      if (viewRef.current === 'installed' || installationsLoaded) {
         void loadInstallations()
       }
     } catch (cause) {
@@ -863,26 +743,66 @@ export function MarketSurface({ initialView = 'installable', readLocale, t, show
     }
   }
 
-  const runDesktopAction = async (action: 'open-terminal' | 'request-restart', restartToken?: string) => {
+  const announce = (text: string) => {
+    noticeSeq.current += 1
+    setOperationNotice({ seq: noticeSeq.current, text })
+  }
+
+  const applicationHint = (application: MarketOperationApplication): string => application === 'restart-required'
+    ? ` ${t('restartHint')}`
+    : application === 'overridden' ? ` ${t('overriddenHint')}` : ''
+
+  const openTerminal = async () => {
     if (desktopActionRequest.current !== undefined) return
     const request = new AbortController()
     desktopActionRequest.current = request
     setDesktopActionPending(true)
     setDesktopActionError(undefined)
     try {
-      if (action === 'open-terminal') await openMarketTerminal(request.signal)
-      else if (restartToken !== undefined) await requestMarketRestart(restartToken, request.signal)
-      else throw new Error('restart token missing')
+      await openMarketTerminal(request.signal)
     } catch (cause) {
       if (request.signal.aborted || desktopActionRequest.current !== request) return
-      setDesktopActionError(t(isDesktopUnavailable(cause)
-        ? 'desktopActionUnavailable'
-        : action === 'open-terminal' ? 'terminalError' : 'restartError'))
+      setDesktopActionError(t(isDesktopUnavailable(cause) ? 'desktopActionUnavailable' : 'terminalError'))
     } finally {
       if (desktopActionRequest.current === request) {
         desktopActionRequest.current = undefined
         setDesktopActionPending(false)
       }
+    }
+  }
+
+  const toggleInstallation = async (packageName: string, enabled: boolean) => {
+    if (toggleRequest.current !== undefined || operationRequest.current !== undefined) return
+    const request = new AbortController()
+    toggleRequest.current = request
+    setTogglingPackage(packageName)
+    setToggleError(undefined)
+    try {
+      const result = await setMarketInstallationEnabled(packageName, enabled, request.signal)
+      if (request.signal.aborted || toggleRequest.current !== request) return
+      setInstallations(current => current.map(installation => installation.packageName === result.packageName
+        ? { ...installation, enabled: result.enabled }
+        : installation))
+      setSelectedInstallation(current => current?.packageName === result.packageName
+        ? { ...current, enabled: result.enabled }
+        : current)
+      announce(`${t(result.enabled ? 'enableComplete' : 'disableComplete')}${applicationHint(result.application)}`)
+      // Read the official inventory again: a layer the Host could not load reports its error there.
+      if (viewRef.current === 'installed' || installationsLoaded) void loadInstallations()
+    } catch (cause) {
+      if (request.signal.aborted || toggleRequest.current !== request) return
+      if (isDesktopUnavailable(cause)) {
+        setInstallationsUnavailable(true)
+        setInstallationsError(t('desktopUnavailable'))
+        setToggleError(t('desktopUnavailable'))
+      } else {
+        setToggleError(operationErrorMessage(cause, t('toggleError')))
+        // Show the selection the Host saved whatever it could apply.
+        void loadInstallations()
+      }
+    } finally {
+      if (toggleRequest.current === request) toggleRequest.current = undefined
+      setTogglingPackage(current => current === packageName ? undefined : current)
     }
   }
 
@@ -903,16 +823,16 @@ export function MarketSurface({ initialView = 'installable', readLocale, t, show
       <div className="dshMarketViewBar">
         <div className="dshMarketViewSwitch" role="group" aria-label={t('title')}>
           <Pill active={view === 'discover'} aria-pressed={view === 'discover'} onClick={() => selectMarketView('discover')}>
-            <IconDataOutline16 size={14} /><span>{t('discover')}</span>
+            <IconDataOutlineRegular size={14} /><span>{t('discover')}</span>
           </Pill>
           <Pill active={view === 'installable'} aria-pressed={view === 'installable'} onClick={() => selectMarketView('installable')}>
-            <IconDownloadOutline16 size={14} /><span>{t('installable')}</span>
+            <IconDownloadOutlineRegular size={14} /><span>{t('installable')}</span>
           </Pill>
           <Pill active={view === 'installed'} aria-pressed={view === 'installed'} onClick={() => selectMarketView('installed')}>
-            <IconCheckOutline16 size={14} /><span>{t('installed')}</span>
+            <IconCheckOutlineRegular size={14} /><span>{t('installed')}</span>
           </Pill>
           <Pill active={view === 'sources'} aria-pressed={view === 'sources'} onClick={() => selectMarketView('sources')}>
-            <IconSettingsOutline16 size={14} /><span>{t('sources')}</span>
+            <IconSettingsOutlineRegular size={14} /><span>{t('sources')}</span>
           </Pill>
         </div>
         <Pill className="dshMarketCurrentSource">
@@ -922,7 +842,7 @@ export function MarketSurface({ initialView = 'installable', readLocale, t, show
               ? `${t('currentSource')}: ${currentSource.name}`
               : (
                 <a href={currentSourceHref} target="_blank" rel="noopener noreferrer">
-                  {t('currentSource')}: {currentSource.name} <IconRightUpOutline16 size={12} />
+                  {t('currentSource')}: {currentSource.name} <IconRightUpOutlineRegular size={12} />
                 </a>
               )}
         </Pill>
@@ -997,10 +917,21 @@ export function MarketSurface({ initialView = 'installable', readLocale, t, show
             unavailable={installationsUnavailable}
             error={installationsError ?? operationError}
             operationPending={operationPending}
-            onRetry={() => { void loadInstallations() }}
-            onUninstall={bundleId => {
-              void beginOperationPreview({ action: 'uninstall', bundleId })
+            togglingPackage={togglingPackage}
+            toggleError={toggleError}
+            updateChecks={updateChecks}
+            onRetry={() => {
+              setToggleError(undefined)
+              void loadInstallations(true)
             }}
+            onToggle={(packageName, enabled) => { void toggleInstallation(packageName, enabled) }}
+            onUninstall={packageName => {
+              void beginOperationPreview({ action: 'uninstall', packageName })
+            }}
+            onUpdate={packageName => {
+              void beginOperationPreview({ action: 'update', packageName })
+            }}
+            onCheckUpdate={packageName => { queueUpdateChecks([packageName], true) }}
             t={t}
           />
         ) : (
@@ -1030,17 +961,28 @@ export function MarketSurface({ initialView = 'installable', readLocale, t, show
           executionFailed={operationExecutionFailed}
           desktopActionError={desktopActionError}
           desktopActionPending={desktopActionPending}
+          toggling={togglingPackage}
+          toggleError={toggleError}
+          updateCheck={selectedInstallation === undefined ? undefined : updateChecks[selectedInstallation.packageName]}
           canOpenTerminal={state?.desktopActions.openTerminal === true}
           verificationHelpHref={installRequirementsUrl(readLocale())}
           onClose={closeItem}
           onConfirm={() => { void executePreview() }}
-          onOpenTerminal={() => { void runDesktopAction('open-terminal') }}
-          onUninstall={bundleId => {
+          onOpenTerminal={() => { void openTerminal() }}
+          onToggle={(packageName, enabled) => { void toggleInstallation(packageName, enabled) }}
+          onUninstall={packageName => {
             selectedKeyRef.current = undefined
             setSelected(undefined)
             setSelectedInstallation(undefined)
-            void beginOperationPreview({ action: 'uninstall', bundleId })
+            void beginOperationPreview({ action: 'uninstall', packageName })
           }}
+          onUpdate={packageName => {
+            selectedKeyRef.current = undefined
+            setSelected(undefined)
+            setSelectedInstallation(undefined)
+            void beginOperationPreview({ action: 'update', packageName })
+          }}
+          onCheckUpdate={packageName => { queueUpdateChecks([packageName], true) }}
           t={t}
         />
       )}
@@ -1049,26 +991,25 @@ export function MarketSurface({ initialView = 'installable', readLocale, t, show
           preview={operationPreview}
           pending={operationPending}
           error={operationError}
+          failure={updateFailure}
           onCancel={() => {
             if (operationPending) return
             setOperationPreview(undefined)
             setOperationError(undefined)
             setOperationErrorDetailsValue(undefined)
             setOperationExecutionFailed(false)
+            setUpdateFailure(undefined)
           }}
           onConfirm={() => { void executePreview() }}
           t={t}
         />
       )}
-      {operationSuccess !== undefined && (
-        <OperationSuccessModal
-          operation={operationSuccess}
-          canRestart={state?.desktopActions.requestRestart === true}
-          pending={desktopActionPending}
-          error={desktopActionError}
-          onClose={() => setOperationSuccess(undefined)}
-          onRestart={() => { void runDesktopAction('request-restart', operationSuccess.restartToken) }}
-          t={t}
+      {operationNotice !== undefined && (
+        <Toast
+          key={operationNotice.seq}
+          text={operationNotice.text}
+          tone="success"
+          onDone={() => setOperationNotice(undefined)}
         />
       )}
       <Modal
@@ -1083,7 +1024,7 @@ export function MarketSurface({ initialView = 'installable', readLocale, t, show
           <Button variant="ghost" disabled={mutationPending} onClick={() => setAddOpen(false)}>{t('cancel')}</Button>
           <Button
             variant="primary"
-            icon={<IconPlusOutline16 />}
+            icon={<IconPlusOutlineRegular />}
             disabled={mutationPending || !manifestUrl.trim()}
             onClick={() => {
               void mutate({ action: 'add-standard', manifestUrl: manifestUrl.trim() }).then(succeeded => {
@@ -1117,956 +1058,4 @@ export function MarketSettingsTab({ initialView, readLocale, t }: MarketSettings
     readLocale={readLocale}
     t={t}
   />
-}
-
-function DiscoverView(props: {
-  state?: MarketStateResponse | undefined
-  items: readonly VisibleItem[]
-  metadata: MarketCatalogResponse['metadata']
-  query: string
-  categoryOptions: readonly string[]
-  selectedCategories: readonly string[]
-  loading: boolean
-  loadingMore: boolean
-  mutationPending: boolean
-  error?: string | undefined
-  loadMoreError?: string | undefined
-  partialFailure: boolean
-  hasMore: boolean
-  onQuery: (value: string) => void
-  onSearch: () => void
-  onRefresh: () => void
-  onToggleCategory: (category: string) => void
-  onLoadMore: () => void
-  onSources: () => void
-  onSelect: (value: VisibleItem) => void
-  t: MarketSettingsTabProps['t']
-}) {
-  const noSources = props.state !== undefined && !props.state.sources.some(source => source.enabled)
-  if (noSources) return (
-    <div className="dshMarketEmpty">
-      <div className="dshMarketEmptyIcon"><IconGlobeOutline14 size={24} /></div>
-      <h2>{props.t('emptyTitle')}</h2>
-      <p>{props.t('emptyBody')}</p>
-      <Button variant="primary" icon={<IconSettingsOutline16 />} onClick={props.onSources}>{props.t('chooseSources')}</Button>
-    </div>
-  )
-  return (
-    <div className="dshMarketContent">
-      {props.metadata !== undefined && (
-        <div className="dshMarketIndexMeta" role="status">
-          <span>{props.t('scannedAt')}: {props.metadata.scannedAt}</span>
-          <span>{props.t('cacheExpiresAt')}: {props.metadata.expiresAt}</span>
-          {props.metadata.providerRevision !== undefined && (
-            <span>{props.t('providerRevision')}: {props.metadata.providerRevision}</span>
-          )}
-          <span>{props.metadata.cacheStatus === 'fresh' ? props.t('freshScan') : props.t('cachedScan')}</span>
-        </div>
-      )}
-      <form className="dshMarketToolbar" onSubmit={event => { event.preventDefault(); props.onSearch() }}>
-        <Input
-          className="dshMarketSearch"
-          icon={<IconSearchOutline16 />}
-          value={props.query}
-          disabled={props.mutationPending}
-          placeholder={props.t('search')}
-          onChange={event => props.onQuery(event.currentTarget.value)}
-        />
-        <Button type="submit" variant="primary" disabled={props.mutationPending} icon={<IconSearchOutline16 />}>{props.t('searchAction')}</Button>
-        <Tooltip label={props.t('refresh')}>
-          <Button
-            type="button"
-            size="sm"
-            variant="toolbar"
-            aria-label={props.t('refresh')}
-            disabled={props.loading || props.loadingMore || props.mutationPending}
-            icon={<IconRefreshOutline16 />}
-            onClick={props.onRefresh}
-          />
-        </Tooltip>
-        <Pill>{props.items.length}</Pill>
-      </form>
-      {props.categoryOptions.length > 0 && (
-        <div className="dshMarketCategories" role="group" aria-label={props.t('categories')}>
-          <span>{props.t('categories')}</span>
-          {props.categoryOptions.map(category => (
-            <Pill
-              key={category}
-              active={props.selectedCategories.includes(category)}
-              aria-pressed={props.selectedCategories.includes(category)}
-              disabled={props.mutationPending}
-              onClick={() => props.onToggleCategory(category)}
-            >{category}</Pill>
-          ))}
-        </div>
-      )}
-      {props.partialFailure && <div className="dshMarketBanner" role="status"><StateDot state="warning" />{props.t('partialFailure')}</div>}
-      {props.error !== undefined && (
-        <div className="dshMarketEmpty" role="alert">
-          <StateDot state="error" size={14} />
-          <h2>{props.t('catalogError')}</h2><p>{props.error}</p>
-          <Button variant="outline" icon={<IconRefreshOutline16 />} onClick={props.onRefresh}>{props.t('retry')}</Button>
-        </div>
-      )}
-      {props.error === undefined && props.loading && props.items.length === 0 && (
-        <div className="dshMarketEmpty"><StateDot state="ongoing" size={16} /><p>{props.t('loading')}</p></div>
-      )}
-      {props.error === undefined && !props.loading && props.items.length === 0 && (
-        <div className="dshMarketEmpty"><h2>{props.t('noResults')}</h2></div>
-      )}
-      <div className="dshMarketGrid">
-        {props.items.map(value => <PluginCard key={`${value.source.sourceRecordId}:${value.item.id}`} value={value} onClick={() => props.onSelect(value)} t={props.t} />)}
-      </div>
-      {(props.hasMore || props.loadMoreError !== undefined) && (
-        <div className="dshMarketPagination">
-          {props.loadMoreError !== undefined && <div className="dshMarketPaginationError" role="status">{props.loadMoreError}</div>}
-          {props.hasMore && (
-            <Button
-              type="button"
-              variant="outline"
-              disabled={props.loading || props.loadingMore || props.mutationPending}
-              onClick={props.onLoadMore}
-            >{props.loadingMore ? props.t('loadingMore') : props.t('loadMore')}</Button>
-          )}
-        </div>
-      )}
-    </div>
-  )
-}
-
-function InstallableView(props: {
-  state?: MarketStateResponse | undefined
-  items: readonly VisibleItem[]
-  totalItems: number
-  query: string
-  categoryOptions: readonly string[]
-  selectedCategories: readonly string[]
-  metadata: MarketInstallableResponse['metadata'] | undefined
-  loaded: boolean
-  loading: boolean
-  loadingMore: boolean
-  hasMore: boolean
-  unavailable: boolean
-  error?: string | undefined
-  operationPending: boolean
-  onQuery: (value: string) => void
-  onSearch: () => void
-  onRefresh: () => void
-  onToggleCategory: (category: string) => void
-  onLoadMore: () => void
-  onRetry: () => void
-  onSources: () => void
-  onInstall: (value: VisibleItem) => void
-  t: MarketSettingsTabProps['t']
-}) {
-  const noSources = props.state !== undefined && !props.state.sources.some(source => source.enabled)
-  if (noSources) return (
-    <div className="dshMarketEmpty">
-      <div className="dshMarketEmptyIcon"><IconGlobeOutline14 size={24} /></div>
-      <h2>{props.t('emptyTitle')}</h2>
-      <p>{props.t('emptyBody')}</p>
-      <Button variant="primary" icon={<IconSettingsOutline16 />} onClick={props.onSources}>{props.t('chooseSources')}</Button>
-    </div>
-  )
-  if (props.unavailable) return (
-    <div className="dshMarketEmpty" role="status">
-      <StateDot state="warning" size={16} />
-      <h2>{props.t('desktopRequiredTitle')}</h2>
-      <p>{props.t('desktopUnavailable')}</p>
-    </div>
-  )
-  if (props.loading) return (
-    <div className="dshMarketEmpty"><StateDot state="ongoing" size={16} /><p>{props.t('scanningInstallable')}</p></div>
-  )
-  if (!props.loaded && props.error !== undefined) return (
-    <div className="dshMarketEmpty" role="alert">
-      <StateDot state="error" size={14} />
-      <h2>{props.t('installableError')}</h2>
-      <Button variant="outline" icon={<IconRefreshOutline16 />} onClick={props.onRetry}>{props.t('retry')}</Button>
-    </div>
-  )
-  if (!props.loaded) return (
-    <div className="dshMarketEmpty"><StateDot state="ongoing" size={16} /><p>{props.t('scanningInstallable')}</p></div>
-  )
-  return (
-    <div className="dshMarketContent">
-      <div className="dshMarketSectionHead">
-        <div><h2>{props.t('installable')}</h2><p>{props.t('installableBody')}</p></div>
-        <Button
-          variant="outline"
-          size="sm"
-          disabled={props.loading || props.operationPending}
-          icon={<IconRefreshOutline16 />}
-          onClick={props.onRefresh}
-        >{props.t('rescanInstallable')}</Button>
-      </div>
-      {props.metadata !== undefined && (
-        <div className="dshMarketIndexMeta" role="status">
-          <span>{props.t('scannedAt')}: {props.metadata.scannedAt}</span>
-          {props.metadata.providerRevision !== undefined && (
-            <span>{props.t('providerRevision')}: {props.metadata.providerRevision}</span>
-          )}
-          <span>{props.metadata.cacheStatus === 'fresh' ? props.t('freshScan') : props.t('cachedScan')}</span>
-        </div>
-      )}
-      <form className="dshMarketToolbar" onSubmit={event => { event.preventDefault(); props.onSearch() }}>
-        <Input
-          className="dshMarketSearch"
-          icon={<IconSearchOutline16 />}
-          value={props.query}
-          disabled={props.operationPending}
-          placeholder={props.t('search')}
-          onChange={event => props.onQuery(event.currentTarget.value)}
-        />
-        <Button
-          type="submit"
-          variant="primary"
-          disabled={props.operationPending}
-          icon={<IconSearchOutline16 />}
-        >{props.t('searchAction')}</Button>
-        <Pill>{props.totalItems}</Pill>
-      </form>
-      {props.categoryOptions.length > 0 && (
-        <div className="dshMarketCategories" role="group" aria-label={props.t('categories')}>
-          <span>{props.t('categories')}</span>
-          {props.categoryOptions.map(category => (
-            <Pill
-              key={category}
-              active={props.selectedCategories.includes(category)}
-              aria-pressed={props.selectedCategories.includes(category)}
-              disabled={props.operationPending}
-              onClick={() => props.onToggleCategory(category)}
-            >{category}</Pill>
-          ))}
-        </div>
-      )}
-      {props.error !== undefined && (
-        <div className="dshMarketBanner" role="alert">
-          <StateDot state="error" />
-          <span>{props.error}</span>
-        </div>
-      )}
-      {props.items.length === 0 && !props.hasMore && (
-        <div className="dshMarketEmpty"><h2>{props.t('noInstallable')}</h2><p>{props.t('noInstallableBody')}</p></div>
-      )}
-      <div className="dshMarketGrid">
-        {props.items.map(value => (
-          <PluginCard
-            key={`${value.source.sourceRecordId}:${value.item.id}`}
-            value={value}
-            actionLabel={props.t('install')}
-            disabled={props.operationPending}
-            onClick={() => props.onInstall(value)}
-            t={props.t}
-          />
-        ))}
-      </div>
-      {props.hasMore && (
-        <div className="dshMarketPagination">
-          <Button
-            type="button"
-            variant="outline"
-            disabled={props.operationPending || props.loadingMore}
-            onClick={props.onLoadMore}
-          >{props.loadingMore ? props.t('loadingMore') : props.t('loadMore')}</Button>
-        </div>
-      )}
-    </div>
-  )
-}
-
-function InstalledView(props: {
-  installations: readonly MarketInstallationView[]
-  loaded: boolean
-  loading: boolean
-  unavailable: boolean
-  error?: string | undefined
-  operationPending: boolean
-  onRetry: () => void
-  onUninstall: (bundleId: string) => void
-  t: MarketSettingsTabProps['t']
-}) {
-  if (props.unavailable) return (
-    <div className="dshMarketEmpty" role="status">
-      <StateDot state="warning" size={16} />
-      <h2>{props.t('desktopRequiredTitle')}</h2>
-      <p>{props.t('desktopUnavailable')}</p>
-    </div>
-  )
-  if (!props.loaded && props.loading) return (
-    <div className="dshMarketEmpty"><StateDot state="ongoing" size={16} /><p>{props.t('loadingInstallations')}</p></div>
-  )
-  if (!props.loaded && props.error !== undefined) return (
-    <div className="dshMarketEmpty" role="alert">
-      <StateDot state="error" size={14} />
-      <h2>{props.t('installationsError')}</h2>
-      <Button variant="outline" icon={<IconRefreshOutline16 />} onClick={props.onRetry}>{props.t('retry')}</Button>
-    </div>
-  )
-  return (
-    <div className="dshMarketContent">
-      <div className="dshMarketSectionHead">
-        <div><h2>{props.t('installed')}</h2><p>{props.t('installedBody')}</p></div>
-        <Button
-          variant="outline"
-          size="sm"
-          disabled={props.loading || props.operationPending}
-          icon={<IconRefreshOutline16 />}
-          onClick={props.onRetry}
-        >{props.t('refresh')}</Button>
-      </div>
-      {props.error !== undefined && <div className="dshMarketBanner" role="alert"><StateDot state="error" />{props.error}</div>}
-      {props.installations.length === 0 ? (
-        <div className="dshMarketEmpty"><h2>{props.t('noInstalled')}</h2><p>{props.t('noInstalledBody')}</p></div>
-      ) : (
-        <div className="dshMarketReceipts">
-          {props.installations.map(installation => (
-            <InstallationCard
-              key={installation.bundleId}
-              installation={installation}
-              operationPending={props.operationPending}
-              onUninstall={props.onUninstall}
-              t={props.t}
-            />
-          ))}
-        </div>
-      )}
-    </div>
-  )
-}
-
-function InstallationCard(props: {
-  installation: MarketInstallationView
-  operationPending: boolean
-  onUninstall: (bundleId: string) => void
-  t: MarketSettingsTabProps['t']
-}) {
-  const { installation } = props
-  const packageName = installation.packageName
-  const displayName = packageName
-  return (
-    <article className="dshMarketReceipt">
-      <div className="dshMarketReceiptMain">
-        <div className="dshMarketReceiptTitle">
-          <StateDot state={installation.status === 'disabled' ? 'warning' : 'done'} size={10} />
-          <h3>{displayName}</h3>
-          <Pill>{props.t('profileDependency')}</Pill>
-          <Pill>{props.t(installation.status === 'disabled' ? 'disabledPlugin' : 'activePlugin')}</Pill>
-        </div>
-        <div className="dshMarketReceiptMeta">
-          <span>{packageName}</span>
-          {installation.status === 'disabled' && <span>{props.t('disabledRestartRequired')}</span>}
-        </div>
-      </div>
-      <div className="dshMarketReceiptActions">
-        {installation.action === 'uninstall' && <Button
-          variant="outline"
-          size="sm"
-          aria-label={`${props.t('uninstall')}: ${displayName}`}
-          disabled={props.operationPending}
-          icon={<IconTrashOutline16 />}
-          onClick={() => props.onUninstall(installation.bundleId)}
-        >{props.t('uninstall')}</Button>}
-      </div>
-    </article>
-  )
-}
-
-function sourceDisplayLabel(source: MarketSourceView): string {
-  const attribution = source.attribution?.name
-  return attribution === undefined || attribution === source.name
-    ? source.name
-    : `${source.name} · ${attribution}`
-}
-
-function safeHttpsExternalHref(value: string | undefined): string | undefined {
-  if (value === undefined) return undefined
-  try {
-    const url = new URL(value)
-    if (url.protocol !== 'https:' || url.username || url.password || url.hash || (url.port && url.port !== '443')) {
-      return undefined
-    }
-    return url.href
-  } catch {
-    return undefined
-  }
-}
-
-function PluginCard({ value, actionLabel, disabled = false, onClick, t }: {
-  value: VisibleItem
-  actionLabel?: string | undefined
-  disabled?: boolean
-  onClick: () => void
-  t: MarketSettingsTabProps['t']
-}) {
-  const publisher = value.item.publisher?.name ?? value.source.name
-  const sourceLabel = sourceDisplayLabel(value.source)
-  return (
-    <button
-      type="button"
-      className="dshMarketCard"
-      aria-haspopup="dialog"
-      aria-label={actionLabel === undefined ? undefined : `${actionLabel}: ${value.item.displayName}`}
-      disabled={disabled}
-      onClick={onClick}
-    >
-      <div className="dshMarketCardTop">
-        <PluginIcon item={value.item} />
-        <div className="dshMarketCardName"><strong>{value.item.displayName}</strong><span>{publisher}</span></div>
-      </div>
-      <p className="dshMarketSummary">{value.item.summary}</p>
-      <div className="dshMarketTags">
-        <Pill>{t('source')}: {sourceLabel}</Pill>
-        {actionLabel !== undefined && <Pill>{actionLabel}</Pill>}
-        {value.stale && <Pill>{t('stale')}</Pill>}
-        {value.item.categories?.slice(0, 2).map(category => <Pill key={category}>{category}</Pill>)}
-      </div>
-    </button>
-  )
-}
-
-function SourceAttribution({ attribution }: {
-  attribution: NonNullable<MarketSourceView['attribution']>
-}) {
-  const href = safeHttpsExternalHref(attribution.url)
-  return (
-    <div className="dshMarketSourceAttribution">
-      {href === undefined
-        ? <span>{attribution.name}</span>
-        : <a href={href} target="_blank" rel="noopener noreferrer">{attribution.name}</a>}
-      {attribution.notice !== undefined && <span>{attribution.notice}</span>}
-    </div>
-  )
-}
-
-function ItemSourceRow({ source, t }: {
-  source: MarketSourceView
-  t: MarketSettingsTabProps['t']
-}) {
-  const label = sourceDisplayLabel(source)
-  const href = safeHttpsExternalHref(source.homepage)
-    ?? safeHttpsExternalHref(source.attribution?.url)
-  return (
-    <div className="dshMarketItemSourceRow">
-      <span>{t('source')}:</span>
-      {href === undefined
-        ? <span>{label}</span>
-        : (
-          <a
-            href={href}
-            target="_blank"
-            rel="noopener noreferrer"
-            aria-label={`${t('source')}: ${label}`}
-          >
-            {label} <IconRightUpOutline16 size={12} />
-          </a>
-        )}
-    </div>
-  )
-}
-
-function SourcesView({ state, catalog, error, pending, adapterGuideHref, onMutation, onAddStandard, t }: {
-  state?: MarketStateResponse | undefined
-  catalog?: MarketCatalogResponse | undefined
-  error?: string | undefined
-  pending: boolean
-  adapterGuideHref: string
-  onMutation: (mutation: MarketSourceMutation) => void
-  onAddStandard: () => void
-  t: MarketSettingsTabProps['t']
-}) {
-  const selectedKeys = new Set(state?.sources.map(source => source.builtInProviderKey).filter(Boolean))
-  const available = state?.builtIns.filter(provider => !selectedKeys.has(provider.key)) ?? []
-  return (
-    <div className="dshMarketContent">
-      <div className="dshMarketSectionHead">
-        <div><h2>{t('sources')}</h2><p>{t('sourceNotice')}</p></div>
-        <Button variant="outline" disabled={pending} icon={<IconPlusOutline16 />} onClick={onAddStandard}>{t('addStandard')}</Button>
-      </div>
-      <div className="dshMarketBanner dshMarketSourceGuide">
-        <IconGlobeOutline14 size={14} />
-        <span>
-          {t('sourcePartnershipBefore')}
-          <a href={DSH_DESKTOP_ISSUES_URL} target="_blank" rel="noopener noreferrer">{t('sourcePartnershipContact')}</a>
-          {t('sourcePartnershipAfter')}{' '}
-          <a href={adapterGuideHref} target="_blank" rel="noopener noreferrer">{t('sourcePartnershipGuide')}</a>
-        </span>
-      </div>
-      {error !== undefined && <div className="dshMarketBanner" role="alert"><StateDot state="error" />{error}</div>}
-      <div className="dshMarketSources" role="radiogroup" aria-label={t('sourceSelection')}>
-        {state?.sources.map((source, index, sources) => (
-          <SourceRow
-            key={source.sourceRecordId}
-            source={source}
-            result={catalog?.results.find(result => result.source.sourceRecordId === source.sourceRecordId)}
-            pending={pending}
-            canMoveUp={index > 0}
-            canMoveDown={index < sources.length - 1}
-            onMoveUp={() => onMutation({ action: 'move', sourceRecordId: source.sourceRecordId, direction: 'up' })}
-            onMoveDown={() => onMutation({ action: 'move', sourceRecordId: source.sourceRecordId, direction: 'down' })}
-            onSelect={() => {
-              if (!source.enabled) onMutation({ action: 'select', sourceRecordId: source.sourceRecordId })
-            }}
-            onRemove={() => onMutation({ action: 'remove', sourceRecordId: source.sourceRecordId })}
-            t={t}
-          />
-        ))}
-      </div>
-      {available.length > 0 && <div className="dshMarketSources dshMarketAvailableSources">
-        {available.map(provider => (
-          <AvailableSource
-            key={provider.key}
-            provider={provider}
-            pending={pending}
-            onAdd={() => onMutation({ action: 'add-builtin', key: provider.key })}
-            t={t}
-          />
-        ))}
-      </div>}
-    </div>
-  )
-}
-
-function SourceRow({ source, result, pending, canMoveUp, canMoveDown, onMoveUp, onMoveDown, onSelect, onRemove, t }: {
-  source: MarketSourceView
-  result?: MarketCatalogSourceResult | undefined
-  pending: boolean
-  canMoveUp: boolean
-  canMoveDown: boolean
-  onMoveUp: () => void
-  onMoveDown: () => void
-  onSelect: () => void
-  onRemove: () => void
-  t: MarketSettingsTabProps['t']
-}) {
-  const endpointHost = (() => {
-    try { return new URL(source.endpoint).host }
-    catch { return source.endpoint }
-  })()
-  const resultLabel = result === undefined
-    ? t('notChecked')
-    : result.error !== undefined && result.snapshot === undefined
-      ? t('unavailable')
-      : result.stale
-        ? t('lastStale')
-        : t('available')
-  const resultState = result === undefined
-    ? 'ongoing'
-    : result.error !== undefined && result.snapshot === undefined
-      ? 'error'
-      : result.stale
-        ? 'warning'
-        : 'done'
-  return (
-    <div className="dshMarketSource">
-      <div>
-        <h3>{source.name}{source.partnership && <Pill>{t('partner')}</Pill>}</h3>
-        <p>{source.description ?? source.endpoint}</p>
-        {source.attribution !== undefined && <SourceAttribution attribution={source.attribution} />}
-        <div className="dshMarketSourceMeta">
-          {source.attribution === undefined && <span>{source.providerId}</span>}
-          <span>{endpointHost}</span>
-          <span>{source.registrationKind === 'built-in' ? t('builtIn') : t('standardAdapter')}</span>
-          <span><StateDot state={resultState} size={10} />{resultLabel}</span>
-        </div>
-      </div>
-      <div className="dshMarketSourceActions">
-        <Tooltip label={t('moveUp')}>
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            aria-label={t('moveUp')}
-            disabled={pending || !canMoveUp}
-            icon={<IconChevronUpOutline14 />}
-            onClick={onMoveUp}
-          />
-        </Tooltip>
-        <Tooltip label={t('moveDown')}>
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            aria-label={t('moveDown')}
-            disabled={pending || !canMoveDown}
-            icon={<IconChevronDownOutline14 />}
-            onClick={onMoveDown}
-          />
-        </Tooltip>
-        <Button
-          variant="outline"
-          size="sm"
-          role="radio"
-          aria-checked={source.enabled}
-          disabled={pending}
-          icon={source.enabled ? <IconCheckOutline16 /> : undefined}
-          onClick={onSelect}
-        >{source.enabled ? t('selectedSource') : t('selectSource')}</Button>
-        <Tooltip label={t('remove')}>
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            aria-label={t('remove')}
-            disabled={pending}
-            icon={<IconTrashOutline16 />}
-            onClick={onRemove}
-          />
-        </Tooltip>
-      </div>
-    </div>
-  )
-}
-
-function AvailableSource({ provider, pending, onAdd, t }: {
-  provider: MarketBuiltInProvider
-  pending: boolean
-  onAdd: () => void
-  t: MarketSettingsTabProps['t']
-}) {
-  return (
-    <div className="dshMarketSource">
-      <div>
-        <h3>{provider.name}{provider.partnership && <Pill>{t('partner')}</Pill>}</h3>
-        <p>{provider.description}</p>
-        <SourceAttribution attribution={provider.attribution} />
-      </div>
-      <Button variant="outline" size="sm" disabled={pending} icon={<IconPlusOutline16 />} onClick={onAdd}>{t('add')}</Button>
-    </div>
-  )
-}
-
-function OperationFacts({ operation, showExpiry = true, t }: {
-  operation: MarketOperationPreviewResponse
-  showExpiry?: boolean
-  t: MarketSettingsTabProps['t']
-}) {
-  return (
-    <dl className="dshMarketOperationFacts">
-      <div><dt>{t('plugin')}</dt><dd>{operation.displayName}</dd></div>
-      <div><dt>{t('package')}</dt><dd>{operation.packageName}</dd></div>
-      {operation.version !== undefined && <div><dt>{t('exactVersion')}</dt><dd>{operation.version}</dd></div>}
-      <div><dt>{t('profile')}</dt><dd>{operation.profileName}</dd></div>
-      {showExpiry && <div><dt>{t('previewExpires')}</dt><dd>{operation.expiresAt}</dd></div>}
-    </dl>
-  )
-}
-
-function OperationConfirmModal({ preview, pending, error, onCancel, onConfirm, t }: {
-  preview: MarketOperationPreviewResponse
-  pending: boolean
-  error?: string | undefined
-  onCancel: () => void
-  onConfirm: () => void
-  t: MarketSettingsTabProps['t']
-}) {
-  const installing = preview.action === 'install'
-  const title = installing
-    ? t('confirmInstallTitle')
-    : t('confirmUninstallTitle')
-  const description = installing
-    ? t('confirmInstallBody')
-    : t('confirmUninstallBody')
-  const confirmLabel = pending
-    ? installing
-      ? t('installing')
-      : t('uninstalling')
-    : installing
-      ? t('confirmInstall')
-      : t('confirmUninstall')
-  return (
-    <Modal
-      open
-      className="dshMarketModal dshMarketConfirmModal"
-      contentClassName="dshMarketModalContent"
-      onClose={onCancel}
-      closeLabel={t('cancel')}
-      title={title}
-      description={description}
-      footer={<div className="dshMarketModalActions">
-        <Button variant="ghost" disabled={pending} onClick={onCancel}>{t('cancel')}</Button>
-        <Button
-          variant="primary"
-          disabled={pending}
-          icon={installing ? <IconDownloadOutline16 /> : <IconTrashOutline16 />}
-          onClick={onConfirm}
-        >{confirmLabel}</Button>
-      </div>}
-    >
-      <div className="dshMarketOperationReview">
-        <OperationFacts operation={preview} t={t} />
-        {installing && <div className="dshMarketOperationWarning"><StateDot state="warning" size={12} /><span>{t('operationWarning')}</span></div>}
-        {installing && (
-          <div className="dshMarketOperationWarning">
-            <StateDot state="warning" size={12} />
-            <span>
-              {t('operationRiskBeforeContact')}
-              <a href={DSH_DESKTOP_ISSUES_URL} target="_blank" rel="noopener noreferrer">{t('contactUs')}</a>
-              {t('operationRiskAfterContact')}
-            </span>
-          </div>
-        )}
-        <div className="dshMarketOperationWarning"><StateDot state="warning" size={12} /><span>{t('restartAfterOperation')}</span></div>
-        {pending && <div className="dshMarketOperationProgress" role="status"><StateDot state="ongoing" size={12} />{confirmLabel}</div>}
-        {error !== undefined && <div className="dshMarketError" role="alert">{error}</div>}
-      </div>
-    </Modal>
-  )
-}
-
-function OperationSuccessModal({ operation, canRestart, pending, error, onClose, onRestart, t }: {
-  operation: CompletedOperation
-  canRestart: boolean
-  pending: boolean
-  error?: string | undefined
-  onClose: () => void
-  onRestart: () => void
-  t: MarketSettingsTabProps['t']
-}) {
-  const title = operation.preview.action === 'install'
-    ? t('installComplete')
-    : t('uninstallComplete')
-  return (
-    <Modal
-      open
-      className="dshMarketModal dshMarketStatusModal"
-      contentClassName="dshMarketModalContent"
-      onClose={() => { if (!pending) onClose() }}
-      closeLabel={t('close')}
-      title={title}
-      description={t('restartRequiredTitle')}
-      footer={<div className="dshMarketModalActions">
-        <Button variant="ghost" disabled={pending} onClick={onClose}>{t('restartLater')}</Button>
-        <Button
-          variant="primary"
-          disabled={!canRestart || pending}
-          icon={<IconRefreshOutline16 />}
-          onClick={onRestart}
-        >{pending ? t('restarting') : t('restartNow')}</Button>
-      </div>}
-    >
-      <div className="dshMarketOperationReview">
-        <OperationFacts operation={operation.preview} showExpiry={false} t={t} />
-        <div className="dshMarketOperationSuccess" role="status">
-          <StateDot state="done" size={12} />
-          <span>{t('restartRequiredBody')}</span>
-        </div>
-        {error !== undefined && <div className="dshMarketError" role="alert">{error}</div>}
-      </div>
-    </Modal>
-  )
-}
-
-function ItemActionModal({
-  value,
-  installation,
-  inventoryLoading,
-  inventoryError,
-  manualInstall,
-  preview,
-  pending,
-  operationError,
-  operationDetails,
-  executionFailed,
-  desktopActionError,
-  desktopActionPending,
-  canOpenTerminal,
-  verificationHelpHref,
-  onClose,
-  onConfirm,
-  onOpenTerminal,
-  onUninstall,
-  t,
-}: {
-  value: VisibleItem
-  installation: MarketInstallationView | undefined
-  inventoryLoading: boolean
-  inventoryError?: string | undefined
-  manualInstall: ManualInstallHint | undefined
-  preview: MarketOperationPreviewResponse | undefined
-  pending: boolean
-  operationError?: string | undefined
-  operationDetails?: string | undefined
-  executionFailed: boolean
-  desktopActionError?: string | undefined
-  desktopActionPending: boolean
-  canOpenTerminal: boolean
-  verificationHelpHref: string
-  onClose: () => void
-  onConfirm: () => void
-  onOpenTerminal: () => void
-  onUninstall: (bundleId: string) => void
-  t: MarketSettingsTabProps['t']
-}) {
-  const checking = preview === undefined && pending && operationError === undefined
-  const failureInstallCommand = preview === undefined
-    ? undefined
-    : preview.version === undefined
-      ? `dsh plugin add ${preview.packageName}`
-      : `dsh plugin add --save-exact ${preview.packageName}@${preview.version}`
-  const footer = executionFailed ? <>
-    {canOpenTerminal && (
-      <Button
-        variant="primary"
-        disabled={desktopActionPending}
-        onClick={onOpenTerminal}
-      >{desktopActionPending ? t('openingTerminal') : t('openTerminal')}</Button>
-    )}
-    <Button variant="ghost" disabled={desktopActionPending} onClick={onClose}>{t('close')}</Button>
-  </> : installation === undefined && preview !== undefined ? <>
-    <Button variant="ghost" disabled={pending} onClick={onClose}>{t('cancel')}</Button>
-    <Button
-      variant="primary"
-      disabled={pending}
-      icon={<IconDownloadOutline16 />}
-      onClick={onConfirm}
-    >{pending ? t('installing') : t('confirmInstall')}</Button>
-  </> : <>
-    {value.item.repository !== undefined && (
-      <Button
-        variant="outline"
-        icon={<IconRightUpOutline16 size={12} />}
-        onClick={() => window.open(value.item.repository!.url, '_blank', 'noopener,noreferrer')}
-      >{t('repository')}</Button>
-    )}
-    {installation === undefined
-      && !inventoryLoading
-      && inventoryError === undefined
-      && manualInstall !== undefined
-      && canOpenTerminal && (
-      <Button
-        variant="primary"
-        disabled={desktopActionPending}
-        onClick={onOpenTerminal}
-      >{desktopActionPending ? t('openingTerminal') : t('openTerminal')}</Button>
-    )}
-    <Button variant="ghost" disabled={desktopActionPending} onClick={onClose}>{t('close')}</Button>
-  </>
-  return (
-    <Modal
-      open
-      className="dshMarketModal dshMarketWideModal"
-      contentClassName="dshMarketModalContent"
-      onClose={onClose}
-      title={executionFailed ? t('installFailedTitle') : preview === undefined ? value.item.displayName : t('confirmInstallTitle')}
-      closeLabel={t('close')}
-      {...(executionFailed
-        ? { description: t('installFailedBody') }
-        : preview === undefined ? {} : { description: t('confirmInstallBody') })}
-      footer={<div className="dshMarketModalActions">{footer}</div>}
-    >
-      <>
-        <ItemSourceRow source={value.source} t={t} />
-        {preview !== undefined && executionFailed ? (
-          <div className="dshMarketOperationReview">
-            <OperationFacts operation={preview} showExpiry={false} t={t} />
-            <div className="dshMarketFailureSummary" role="alert">
-              <StateDot state="error" size={12} />
-              <span>{operationError ?? t('executeError')}</span>
-            </div>
-            <div className="dshMarketOperationWarning">
-              <StateDot state="warning" size={12} />
-              <span>{t('installFailureTerminalHint')}</span>
-            </div>
-            {failureInstallCommand !== undefined && (
-              <div className="dshMarketCommand">
-                <span>{t('installCommand')}</span>
-                <code>{failureInstallCommand}</code>
-              </div>
-            )}
-            <div className="dshMarketFailureOutput">
-              <span>{t('failureOutput')}</span>
-              <pre>{operationDetails ?? t('noFailureOutput')}</pre>
-            </div>
-            {desktopActionError !== undefined && <div className="dshMarketError" role="alert">{desktopActionError}</div>}
-          </div>
-        ) : preview !== undefined ? (
-          <div className="dshMarketOperationReview">
-            <OperationFacts operation={preview} t={t} />
-            <div className="dshMarketOperationWarning"><StateDot state="warning" size={12} /><span>{t('operationWarning')}</span></div>
-            <div className="dshMarketOperationWarning">
-              <StateDot state="warning" size={12} />
-              <span>
-                {t('operationRiskBeforeContact')}
-                <a href={DSH_DESKTOP_ISSUES_URL} target="_blank" rel="noopener noreferrer">{t('contactUs')}</a>
-                {t('operationRiskAfterContact')}
-              </span>
-            </div>
-            <div className="dshMarketOperationWarning"><StateDot state="warning" size={12} /><span>{t('restartAfterOperation')}</span></div>
-            {pending && <div className="dshMarketOperationProgress" role="status"><StateDot state="ongoing" size={12} />{t('installing')}</div>}
-            {operationError !== undefined && <div className="dshMarketError" role="alert">{operationError}</div>}
-          </div>
-        ) : (
-          <div className="dshMarketDetails">
-            <div className="dshMarketDetailsIntro">
-              <PluginIcon item={value.item} large />
-              <p>{value.item.description ?? value.item.summary}</p>
-            </div>
-            {inventoryLoading && (
-              <div className="dshMarketOperationProgress" role="status">
-                <StateDot state="ongoing" size={12} />{t('loadingInstallations')}
-              </div>
-            )}
-            {inventoryError !== undefined && (
-              <div className="dshMarketBanner" role="alert">
-                <StateDot state="warning" />
-                <span>{inventoryError}</span>
-              </div>
-            )}
-            {installation !== undefined && (
-              <div className="dshMarketReceipts">
-                <InstallationCard
-                  installation={installation}
-                  operationPending={pending}
-                  onUninstall={onUninstall}
-                  t={t}
-                />
-              </div>
-            )}
-            {!inventoryLoading && inventoryError === undefined && installation === undefined && checking && (
-              <div className="dshMarketOperationProgress" role="status">
-                <StateDot state="ongoing" size={12} />{t('checkingInstallMethod')}
-              </div>
-            )}
-            {installation === undefined && !inventoryLoading && !checking && operationError !== undefined && (
-              <div className="dshMarketBanner" role="alert">
-                <StateDot state="warning" />
-                <span>{operationError}</span>
-                <a href={verificationHelpHref} target="_blank" rel="noopener noreferrer">
-                  {t('verificationDetails')} <IconRightUpOutline16 size={12} />
-                </a>
-              </div>
-            )}
-            {installation === undefined && !inventoryLoading && inventoryError === undefined && !checking && manualInstall !== undefined ? (
-              <div className="dshMarketManualInstall">
-                <div><h3>{t('manualInstallTitle')}</h3><p>{t('manualInstallBody')}</p></div>
-                <div className="dshMarketCommand">
-                  <span>{t('installCommand')}</span>
-                  <code>{manualInstall.displayCommand}</code>
-                </div>
-                <div className="dshMarketOperationWarning"><StateDot state="warning" size={12} /><span>{t('manualNotVerified')}</span></div>
-                {manualInstall.mutable && (
-                  <div className="dshMarketOperationWarning"><StateDot state="warning" size={12} /><span>{t('mutableGithubWarning')}</span></div>
-                )}
-                <div className="dshMarketOperationWarning"><StateDot state="warning" size={12} /><span>{t('operationWarning')}</span></div>
-                <div className="dshMarketOperationWarning">
-                  <StateDot state="warning" size={12} />
-                  <span>
-                    {t('operationRiskBeforeContact')}
-                    <a href={DSH_DESKTOP_ISSUES_URL} target="_blank" rel="noopener noreferrer">{t('contactUs')}</a>
-                    {t('operationRiskAfterContact')}
-                  </span>
-                </div>
-              </div>
-            ) : installation === undefined
-              && !inventoryLoading
-              && inventoryError === undefined
-              && !checking
-              && operationError === undefined ? <div>{t('readOnly')}</div> : null}
-            {desktopActionError !== undefined && <div className="dshMarketError" role="alert">{desktopActionError}</div>}
-          </div>
-        )}
-      </>
-    </Modal>
-  )
 }

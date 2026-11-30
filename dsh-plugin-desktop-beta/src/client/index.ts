@@ -1,110 +1,129 @@
-import type { Context as ClientContext } from '@deepseek-ai/cordis'
-import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
-import type {} from '@deepseek-ai/dsh-client-ui-session/client'
-import type {} from '@deepseek-ai/dsh-client-ui-sidebar/client'
-import type {} from '@deepseek-ai/cordis-plugin-loader'
+/** Compose Next capabilities into the official frontend. */
+import { createElement, useEffect, useState } from 'react'
+import type { Context } from '@deepseek-ai/cordis'
+import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
+import type { MainPanelId } from '@deepseek-ai/dsh-client-ui-layout/client'
 import type {} from '@deepseek-ai/dsh-client-locale/client'
-// Type-only service and SlotMap convergence for the Desktop settings section.
-import type {} from '@deepseek-ai/dsh-client-ui-settings/client'
-import type {} from '@deepseek-ai/dsh-client-ui-theme/client'
+import type {} from '@deepseek-ai/dsh-client-ui-layout/client'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
-import { applyAdvancedShell } from './advanced-shell.ts'
-import { startRendererBootReporter } from './boot-health.ts'
-import { applyDesktopSettings } from './desktop-settings.ts'
-import { installDesktopDirectoryPickerBridge } from './directory-picker.ts'
-import { parseDesktopClientEnvironment } from './environment.ts'
-import { applyExtendedShell } from './extended-shell.ts'
-import { installSidebarFooterStyles } from './sidebar-footer-styles.ts'
-import { desktopWindowService, provideDesktopWindow } from './window-service.ts'
+import type {} from '@deepseek-ai/dsh-client-ui-settings/client'
+import { installDesktopSettingsStyles } from './desktop-settings-styles.ts'
+import { installSidebarFooterStyles, setSidebarFooterBalanced, setSidebarFooterCompat } from './sidebar-footer-styles.ts'
+import { NextSettingsAdapter } from './settings-adapter.ts'
+import { NextDesktopSettings, NextDesktopActions } from './settings.tsx'
+import { installWindowStyles } from './styles.ts'
+import { registerDesktopOnboarding } from './onboarding.tsx'
+import './onboarding.css'
+import { registerPluginControls } from './plugin-controls.tsx'
+import { installPluginControlsStyles } from './plugin-controls-styles.ts'
+import { registerComputerUseCommandUi } from './computer-use-command-ui.tsx'
+import { installOfficialComputerUseStyles, registerDesktopSettingsIcon } from './upstream-family.ts'
+import { desktopDirectoryPicker, registerDesktopDirectoryPicker, shadowsHostDirectoryFlow } from './directory-picker.ts'
+import { SettingsRequests } from './settings-requests.tsx'
+import type { DesktopSettingsLocaleKey } from '../../../dsh-plugin-desktop/src/client/desktop-settings-locales.ts'
+import { installRendererRecovery } from './renderer-recovery.ts'
+import { installClientDiagnostics } from './client-diagnostics.ts'
 
-export { applyAdvancedShell } from './advanced-shell.ts'
-export { applyDesktopSettings } from './desktop-settings.ts'
-export { applyExtendedShell, applyFramedShell } from './extended-shell.ts'
-export {
-  createDesktopSettingsApi,
-  desktopSettingsPaths,
-  parseDesktopActionAcceptance,
-  parseDesktopRestartAcceptance,
-  parseDesktopSettingsView,
-} from './desktop-settings-api.ts'
-export type {
-  DesktopMarketProvider,
-  DesktopMarketView,
-  DesktopProfileView,
-  DesktopRestartAcceptance,
-  DesktopSettingsApi,
-  DesktopSettingsView,
-} from './desktop-settings-api.ts'
-export { DesktopSettingsSection } from './DesktopSettingsSection.tsx'
-export { DesktopTerminalSettingsAction } from './DesktopTerminalSettingsAction.tsx'
-export type {
-  DesktopTerminalSettingsActionInjected,
-  DesktopTerminalSettingsActionProps,
-} from './DesktopTerminalSettingsAction.tsx'
-export type {
-  DesktopNotificationSettings,
-  DesktopSettingsSectionInjected,
-  DesktopSettingsSectionProps,
-  DesktopShellSettings,
-} from './DesktopSettingsSection.tsx'
-export {
-  RENDERER_BOOT_REPORT_PATH,
-  rendererBootReport,
-  sendRendererBootReport,
-  startRendererBootReporter,
-} from './boot-health.ts'
-export type { RendererBootLoader, RendererBootReport } from './boot-health.ts'
-export { parseDesktopClientEnvironment } from './environment.ts'
-export type {
-  DesktopClientEnvironment,
-  DesktopClientMaterial,
-  DesktopClientMode,
-  DesktopClientPlatform,
-} from './environment.ts'
-export { desktopWindowService, provideDesktopWindow } from './window-service.ts'
-export type {
-  DesktopWindowDragRegion,
-  DesktopWindowInsets,
-  DesktopWindowService,
-} from './contracts.ts'
-
-/** Services required by Desktop settings and Desktop-owned presentations. */
-export const inject = [
-  'slots',
-  'locale',
-  'connection',
-  'remote',
-  'settingsScope',
-  'sessions',
-  'theme',
-  'uiRenderer',
-]
-
-/** Register desktop-owned client surfaces for the current BrowserWindow mode. @param ctx - browser Cordis context. */
-export function apply(ctx: ClientContext): void {
-  const environment = parseDesktopClientEnvironment(window.location.search)
-  if (!environment) return
-  ctx.effect(
-    () => provideDesktopWindow(ctx, desktopWindowService(environment)),
-    'dsh-plugin-desktop: native window geometry service',
-  )
-  const desktopSettings = applyDesktopSettings(ctx, environment)
-  // Every mode shares the footer seat: upstream's row flex would otherwise let
-  // two launchers crush each other, and compatibility mode installs no frame styles.
-  ctx.effect(
-    () => installSidebarFooterStyles(),
-    'dsh-plugin-desktop: sidebar footer stacking styles',
-  )
-  ctx.effect(
-    () => startRendererBootReporter(ctx.loader),
-    'dsh-plugin-desktop: renderer boot health report',
-  )
-  if (environment.platform === 'win32') {
-    ctx.effect(
-      () => installDesktopDirectoryPickerBridge(),
-      'dsh-plugin-desktop: native directory picker bridge',
-    )
+declare module '@deepseek-ai/dsh-client-ui-slots' {
+  interface LocaleNamespaceMap {
+    'desktop.settings': DesktopSettingsLocaleKey | 'sidebarFooterCompat' | 'sidebarFooterCompatBody' | 'sidebarFooterBalanced' | 'sidebarFooterBalancedBody'
+      | 'tabs' | 'tabGeneral' | 'tabProfiles' | 'tabAccess' | 'tabDiagnostics'
+    'desktop-next': 'settings' | 'language' | 'safeMode' | 'safeModeDetail' | 'recovery' | 'dismiss'
   }
-  if (environment.mode === 'advanced') applyAdvancedShell(ctx, environment)
-  if (environment.mode === 'extended') applyExtendedShell(ctx, environment, desktopSettings)
+}
+
+export const inject = ['slots', 'layout', 'locale']
+
+export function apply(ctx: Context): void {
+  // Only the Desktop main window has the channel; an ordinary browser keeps its console.
+  const diagnostic = window.desktopNext?.renderer?.diagnostic
+  if (diagnostic) ctx.effect(() => installClientDiagnostics(ctx, diagnostic), 'Client failure reports')
+  ctx.effect(() => ctx.locale.register('desktop-next', {
+    zh: { settings: '桌面设置', language: 'zh', safeMode: '安全模式', safeModeDetail: '当前使用临时环境。退出安全模式并重启后返回原 Profile，临时数据不会保留。', dismiss: '关闭提示', recovery: '打开恢复助手' },
+    en: { settings: 'Desktop settings', language: 'en', safeMode: 'Safe mode', safeModeDetail: 'You are using a temporary environment. Exiting Safe Mode and restarting returns to the original Profile and removes the temporary data.', dismiss: 'Dismiss notice', recovery: 'Open recovery assistant' },
+  }), 'Next settings and recovery labels')
+  ctx.effect(() => installDesktopSettingsStyles('dsh-plugin-desktop-beta'), 'Shared Desktop settings styles')
+  ctx.effect(installPluginControlsStyles, 'Plugin controls and permission dialog styles')
+  if (installOfficialComputerUseStyles) ctx.effect(installOfficialComputerUseStyles, 'Official Computer Use row styles')
+  registerPluginControls(ctx)
+  registerComputerUseCommandUi(ctx)
+  // On macOS and Windows the Desktop window adds workspaces through the system folder dialog
+  // like upstream Desktop, whatever directory flow the Host mounted. Linux keeps the Host's
+  // flow, and ordinary browsers have no bridge.
+  const directoryPicker = desktopDirectoryPicker()
+  if (directoryPicker && shadowsHostDirectoryFlow(document.documentElement.dataset.platform)) {
+    registerDesktopDirectoryPicker(ctx, directoryPicker)
+  }
+  registerDesktopOnboarding(ctx)
+  if (window.desktopNext?.state) {
+    ctx.slots.inject('shell.overlay', () => ctx.slots.register({
+      name: 'shell.overlay', id: 'desktop-next-renderer-health', order: 0,
+      inject: () => ({ ctx }),
+    }, RendererHealth))
+    const permissions = window.desktopNext.permissions
+    if (permissions) ctx.effect(() => {
+      const dispose = ctx.reflect.provide('desktopPermissions', permissions)
+      return () => { void dispose() }
+    }, 'Native Desktop permissions')
+    ctx.effect(installSidebarFooterStyles, 'Shared Desktop sidebar footer layout')
+    const adapter = new NextSettingsAdapter(window.desktopNext)
+    ctx.effect(() => {
+      const syncSidebarFooterCompat = (): void => {
+        const value = adapter.desktopSettings.getSnapshot().value
+        setSidebarFooterCompat(value?.sidebarFooterCompat !== false)
+        setSidebarFooterBalanced(value?.sidebarFooterBalanced !== false)
+      }
+      syncSidebarFooterCompat()
+      return adapter.desktopSettings.subscribe(syncSidebarFooterCompat)
+    }, 'Sync Desktop sidebar footer compatibility setting')
+    const t = ctx.locale.bind('desktop-next')
+    // The settings shell shows our display icon for this section ID: through its icon slot where the release
+    // offers one, otherwise through the shell's Yarn patch, which maps the ID itself.
+    ctx.slots.inject('settings.section', () => ctx.slots.register({
+      name: 'settings.section', id: 'desktop', order: 100, locale: 'desktop-next', label: () => t('settings'),
+      inject: () => ({ adapter, openPlugins: () => ctx.layout.selectPanel('plugins' as MainPanelId) }),
+    }, DesktopSettings))
+    registerDesktopSettingsIcon?.(ctx, 'desktop')
+    ctx.slots.inject('settings.action', () => ctx.slots.register({
+      name: 'settings.action', id: 'desktop-native-actions', order: 1, locale: 'desktop-next', inject: () => ({ adapter }),
+    }, SettingsActions))
+    ctx.slots.inject('shell.overlay', () => ctx.slots.register({
+      name: 'shell.overlay', id: 'desktop-next-settings-requests', order: 90, locale: 'desktop-next',
+    }, SettingsRequests))
+    ctx.slots.inject('shell.overlay', () => ctx.slots.register({
+      name: 'shell.overlay', id: 'desktop-next-safe-mode', order: 100, locale: 'desktop-next',
+    }, SafeModeNotice))
+  }
+  ctx.effect(installWindowStyles, 'Next native materials and recovery notice')
+}
+
+/** The effect runs only after React mounts the assembled shell. */
+function RendererHealth({ ctx }: { ctx: Context }) {
+  useEffect(() => {
+    const bridge = window.desktopNext?.renderer
+    if (bridge) return installRendererRecovery(ctx, bridge)
+  }, [ctx])
+  return null
+}
+
+function SafeModeNotice({ t }: PropsLocale<'desktop-next'>) {
+  const [safe, setSafe] = useState(false)
+  useEffect(() => {
+    let disposed = false
+    void window.desktopNext?.state().then(state => { if (!disposed) setSafe(state.safeMode) }).catch(() => {})
+    return () => { disposed = true }
+  }, [])
+  return safe ? createElement('aside', { className: 'dshNextSafeModeNotice', 'aria-label': t('safeMode') },
+    createElement('button', { type: 'button', className: 'dshNextSafeModeDismiss', 'aria-label': t('dismiss'), onClick: () => setSafe(false) }, '×'),
+    createElement('strong', null, t('safeMode')), createElement('p', null, t('safeModeDetail')),
+    createElement('button', { type: 'button', onClick: () => { void window.desktopNext?.command({ type: 'controls', page: 'recovery' }).catch(() => {}) } }, t('recovery')),
+  ) : null
+}
+
+function DesktopSettings({ t, adapter, close, openPlugins }: PropsLocale<'desktop-next'> & PropsRuntime<'settings.section'> & { adapter: NextSettingsAdapter; openPlugins(): void }) {
+  return createElement(NextDesktopSettings, { adapter, language: t('language'), onOpenPlugins: () => { openPlugins(); close() } })
+}
+
+function SettingsActions({ t, adapter }: PropsLocale<'desktop-next'> & { adapter: NextSettingsAdapter }) {
+  return createElement(NextDesktopActions, { adapter, language: t('language') })
 }

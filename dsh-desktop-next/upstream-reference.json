@@ -1,0 +1,229 @@
+{
+  "repository": "https://github.com/deepseek-ai/deepseek-harness",
+  "commit": "841f76d3c51966375ebed9b25512ebce4ac02079",
+  "version": "0.2.3-alpha.3",
+  "files": [
+    {
+      "upstream": "apps/desktop/src/host-process.ts",
+      "local": "src/host-process.ts",
+      "upstreamSha256": "fb64b5a77ea65aaa8887268d7f9e2b2051768aa7fa1e5b1e416c8acb4f40c5d0",
+      "commit": "b830ec950faba0a46dda564be3e2d854afed94f1",
+      "version": "0.2.1-rc.5"
+    },
+    {
+      "upstream": "apps/desktop/src/browser-guests.ts",
+      "local": "src/browser-guests.ts",
+      "upstreamSha256": "5911d6bcbce79b68bd951d27da40bf8b8c9ab57b7d715dd0586d5e74e8e515f4"
+    },
+    {
+      "upstream": "apps/desktop/src/preload-browser.ts",
+      "local": "src/preload-browser.ts",
+      "upstreamSha256": "17c386171796e77f6a2bfa3c86382a20cce36013275beca978f31b424ef25e9e"
+    },
+    {
+      "upstream": "apps/desktop/src/node-environment.ts",
+      "local": "src/node-environment.ts",
+      "upstreamSha256": "cd760fede0ea4838269b09f9d68fd95dde2956d3542f16ed2a6b9629b02339bf"
+    },
+    {
+      "upstream": "apps/desktop/src/web-document.ts",
+      "local": "src/web-document.ts",
+      "upstreamSha256": "70da9451b517f8a3b094b2e361b4d666662052b7761cc0302b97d10e46b3f3ce",
+      "commit": "9c2670d3bce5275e0d1610272958121af87787bb",
+      "version": "0.2.2-rc.5"
+    },
+    {
+      "upstream": "apps/desktop/src/backend-controller.ts",
+      "local": "src/backend-controller.ts",
+      "upstreamSha256": "eec9641e9abf40586464d7b3d4ffa8d968e040696f3fc7923507faae3d82ed27"
+    },
+    {
+      "upstream": "apps/desktop/src/startup-error.ts",
+      "local": "src/startup-error.ts",
+      "upstreamSha256": "ba75b42f56dd8352eecd7ad94841cb32142cebcdab864c8e4c04452788a47378"
+    },
+    {
+      "upstream": "apps/desktop/src/single-instance.ts",
+      "local": "src/single-instance.ts",
+      "upstreamSha256": "dc6a6e263a6fdedc3f1cfacb97eb6f60dd5b04ad5d3b02daae4640f2e30a5150"
+    },
+    {
+      "upstream": "apps/desktop/tests/host-process.spec.ts",
+      "local": "tests/host-process.spec.ts",
+      "upstreamSha256": "a1b7178cc5e6e017298aefc795966f7ffb5a51e7efc06f6c2b39f7bb1f8438ab",
+      "commit": "b830ec950faba0a46dda564be3e2d854afed94f1",
+      "version": "0.2.1-rc.5"
+    },
+    {
+      "upstream": "apps/desktop/tests/node-environment.spec.ts",
+      "local": "tests/node-environment.spec.ts",
+      "upstreamSha256": "431e9488b13dfe5b746f3ca62598645a755b2acc7559c5505e03afe2c67b3ae2"
+    },
+    {
+      "upstream": "apps/desktop/tests/web-document.spec.ts",
+      "local": "tests/web-document.spec.ts",
+      "upstreamSha256": "251ac35160cf4d5d6d3080158333a4c5e06f2590f414a8f67b3b7b215283d349",
+      "commit": "9c2670d3bce5275e0d1610272958121af87787bb",
+      "version": "0.2.2-rc.5"
+    },
+    {
+      "upstream": "apps/desktop/tests/backend-controller.spec.ts",
+      "local": "tests/backend-controller.spec.ts",
+      "upstreamSha256": "924fbe2145d44c9cec10f024e78a98f37f49c62a6287e85fc98ff3c6b8d96028"
+    },
+    {
+      "upstream": "apps/desktop/tests/single-instance.spec.ts",
+      "local": "tests/single-instance.spec.ts",
+      "upstreamSha256": "763eb83b7e2c5082ab1ee31c2a21916f636a3921de0d7fad6485de9a849bd97b"
+    },
+    {
+      "upstream": "apps/desktop/src/preload-platform.ts",
+      "local": "src/preload-platform.ts",
+      "upstreamSha256": "ab7e89b0a65c650a264a611f2abf3cc43346be796e2dbc9d24b0d04f7b96212f"
+    },
+    {
+      "upstream": "apps/desktop/src/preload-theme.ts",
+      "local": "src/preload-theme.ts",
+      "upstreamSha256": "5e9dc7e9d4014a2532141b3e2bfe763444badc27f63b07c589892723a49c7299"
+    },
+    {
+      "upstream": "apps/desktop/src/preload-windows.ts",
+      "local": "src/preload-windows.ts",
+      "upstreamSha256": "776cf6acd3ab4286844913a9f94bf7d3979186d846cda9f53e25a072d2f7e218"
+    },
+    {
+      "upstream": "apps/desktop/src/preload-menu.ts",
+      "local": "src/preload-menu.ts",
+      "upstreamSha256": "b99ec1d4aa3640b1f7bfbf6b627f8b8354405896758dc5b93cedf4081b85a9f7"
+    },
+    {
+      "upstream": "apps/desktop/src/windows-layout.ts",
+      "local": "src/windows-layout.ts",
+      "upstreamSha256": "c032247c34d9794171aa3bd67534d511aca9f8963058d9976fb57f8c06a24628"
+    },
+    {
+      "upstream": "apps/desktop/src/keyboard.ts",
+      "local": "src/keyboard.ts",
+      "upstreamSha256": "7cf07391d8998813ea894d0e5d2f47053f5cc13dc9f48f257856cd19143b6728",
+      "commit": "9c2670d3bce5275e0d1610272958121af87787bb",
+      "version": "0.2.2-rc.5"
+    },
+    {
+      "upstream": "apps/desktop/src/keybindings.ts",
+      "local": "src/keybindings.ts",
+      "upstreamSha256": "44b1d0c19a430acaf5b6d19b10d6e4db0eda450ecc333731d82cebb87a6e403f"
+    },
+    {
+      "upstream": "apps/desktop/tests/keybindings.spec.ts",
+      "local": "tests/keybindings.spec.ts",
+      "upstreamSha256": "3d90e7dfde4733a9fec33b44a3347805404d4ba0a1a68ca4648ec5e94002a3ad"
+    },
+    {
+      "upstream": "apps/desktop/src/runtime-tree.ts",
+      "local": "src/runtime-tree.ts",
+      "upstreamSha256": "0178c8bf156b85a0f5107f7f29a277c91f434ef345cb81550ce759f10fb3a7fb",
+      "commit": "b830ec950faba0a46dda564be3e2d854afed94f1",
+      "version": "0.2.1-rc.5"
+    },
+    {
+      "upstream": "apps/desktop/scripts/runtime-file-policy.ts",
+      "local": "scripts/runtime-file-policy.ts",
+      "upstreamSha256": "4f2daa3210c983d9cd8f1f0947382cd51b7a181dc50a51f59944f78a62c18940"
+    },
+    {
+      "upstream": "apps/desktop/tests/runtime-tree.spec.ts",
+      "local": "tests/runtime-tree.spec.ts",
+      "upstreamSha256": "4dfc31feb34b8e89cdead37cd8825da70de59549d7e8707427a5f405175b736b",
+      "commit": "b830ec950faba0a46dda564be3e2d854afed94f1",
+      "version": "0.2.1-rc.5"
+    },
+    {
+      "upstream": "apps/desktop/tests/runtime-file-policy.spec.ts",
+      "local": "tests/runtime-file-policy.spec.ts",
+      "upstreamSha256": "234b158efbecef711a42c1d253ace36079493082accc3043a32b5b80850ef485"
+    },
+    {
+      "upstream": "apps/desktop/tests/runtime-fixture.ts",
+      "local": "tests/runtime-fixture.ts",
+      "upstreamSha256": "578b43a9b65f23627134f954c642f722dff52c09340860142a49f285bc7ddac1"
+    },
+    {
+      "upstream": "scripts/primary-runtime/prepare.ts",
+      "local": "scripts/primary-runtime.ts",
+      "upstreamSha256": "fd2b9b1884595ffe7bc5aef361cf098b29f904496b4e06ae9400b155693d4758",
+      "commit": "b830ec950faba0a46dda564be3e2d854afed94f1",
+      "version": "0.2.1-rc.5"
+    },
+    {
+      "upstream": "scripts/primary-runtime/prepare.spec.ts",
+      "local": "tests/primary-runtime.spec.ts",
+      "upstreamSha256": "eda40c802fa8b7fb141c7a2d34639781b180ab2683c38dc69641b910f6cba309",
+      "commit": "b830ec950faba0a46dda564be3e2d854afed94f1",
+      "version": "0.2.1-rc.5"
+    },
+    {
+      "upstream": "scripts/primary-runtime/prune-python-tests.ts",
+      "local": "scripts/prune-python-tests.ts",
+      "upstreamSha256": "030e3db3e733ac0e4a3ded3762bdba498cbc57f91405567aef40c02018319881"
+    },
+    {
+      "upstream": "scripts/primary-runtime/prune-python-tests.spec.ts",
+      "local": "tests/prune-python-tests.spec.ts",
+      "upstreamSha256": "c3d5528a5ac6ef88b184a3652b16c6a1f3548f292341c6e777f711f3e3f97bd0"
+    },
+    {
+      "upstream": "scripts/libreoffice-packages.mjs",
+      "local": "scripts/office-packages.ts",
+      "upstreamSha256": "da520d7d6a30a9549c63961a3f80ba6149048f89635fa769761a5094f9c3c7a7"
+    },
+    {
+      "upstream": "apps/desktop/scripts/macos-runtime.ts",
+      "local": "scripts/sign-runtime.ts",
+      "upstreamSha256": "8b7e4cf628076083f491a2d6996f89254e1f33b4dd3bfa21b345b1d1da89b251",
+      "commit": "9c2670d3bce5275e0d1610272958121af87787bb",
+      "version": "0.2.2-rc.5"
+    },
+    {
+      "upstream": "apps/desktop/scripts/verify-macos-signature.mjs",
+      "local": "scripts/sign-runtime.ts",
+      "upstreamSha256": "b39245a6d5a53125897e77ca1c7747aa00d0a6fc54d2a794ab99d33b8d895258"
+    },
+    {
+      "upstream": "apps/desktop/scripts/macos-signing-keychain.mjs",
+      "local": "scripts/sign-runtime.ts",
+      "upstreamSha256": "e73ad2ab60d56e610dfa5322f5bcd27e43bd297f2bda83aa44c69cd8d0352b3e"
+    },
+    {
+      "upstream": "apps/desktop/tests/macos-runtime.spec.ts",
+      "local": "tests/sign-runtime.spec.ts",
+      "upstreamSha256": "56cc13c48e1937e2809a9b2719a9ec55837d650563aec414461cbfeebff86ade",
+      "commit": "9c2670d3bce5275e0d1610272958121af87787bb",
+      "version": "0.2.2-rc.5"
+    },
+    {
+      "upstream": "apps/desktop/src/quit-confirmation.ts",
+      "local": "src/quit-confirmation.ts",
+      "upstreamSha256": "5dfd6db2073a0cf43204af8138ccd000d0b8e04bff43ea773406afb4c3c3d5f9"
+    },
+    {
+      "upstream": "apps/desktop/tests/quit-confirmation.spec.ts",
+      "local": "tests/quit-confirmation.spec.ts",
+      "upstreamSha256": "8e2dd37cd4771f354f34c8cfd734785ab69cc91bedf040157a01d218b37c1b74"
+    },
+    {
+      "upstream": "apps/desktop-host/src/quit-inspection.ts",
+      "local": "src/host/quit-inspection.ts",
+      "upstreamSha256": "d732d8706a6fe5eb993c4dfd90fdec7203889507b0b13b957cfebebd80cd16e2"
+    },
+    {
+      "upstream": "apps/desktop-host/src/update-tasks.ts",
+      "local": "src/host/quit-inspection.ts",
+      "upstreamSha256": "ace98160f307323fd04055dc990ab1d52faeb848a0a03ec9cf43c475fad9972b"
+    },
+    {
+      "upstream": "apps/desktop-host/tests/quit-inspection.spec.ts",
+      "local": "tests/quit-inspection.spec.ts",
+      "upstreamSha256": "148f297350767e8831ab02b13658bebd3237834d4340daeb8053215ef2acd570"
+    }
+  ]
+}

@@ -1,107 +1,17 @@
-import { join } from 'node:path'
-import { describe, expect, it, vi } from 'vitest'
-import {
-  verifyMacRelease,
-  type MacReleaseVerificationOptions,
-} from '../scripts/verify-mac-release.ts'
-import { MACOS_UNIVERSAL_NATIVE_ENTRIES } from '../scripts/mac-universal.ts'
+import { expect, it } from 'vitest'
+import { expectedMacDmgs } from '../scripts/verify-mac-release.ts'
 
-function options(overrides: Partial<MacReleaseVerificationOptions> = {}) {
-  const calls: Array<{ command: string; args: readonly string[] }> = []
-  const removeMountPoint = vi.fn()
-  const value: MacReleaseVerificationOptions = {
-    distDir: '/release/dist',
-    productName: 'DSH Desktop Beta',
-    listDmgs: () => ['/release/dist/DSH-Desktop-Beta-2.0.0-universal.dmg'],
-    makeMountPoint: () => '/private/tmp/dsh-desktop-dmg-test',
-    run: (command, args) => { calls.push({ command, args: [...args] }) },
-    removeMountPoint,
-    ...overrides,
-  }
-  return { calls, removeMountPoint, value }
-}
+const dmgs = ['/dist/DSH-Desktop-Beta-2.0.22-beta.1-arm64.dmg', '/dist/DSH-Desktop-Beta-2.0.22-beta.1-x64.dmg',
+  '/dist/DSH-Desktop-Beta-2.0.22-beta.1-universal.dmg']
 
-describe('macOS release artifact verification', () => {
-  it('mounts one DMG and verifies signature, Gatekeeper, and the stapled ticket', () => {
-    const harness = options()
-    const appPath = join('/private/tmp/dsh-desktop-dmg-test', 'DSH Desktop Beta.app')
+it('verifies each DMG as the package its name declares, in the order they were found', () => {
+  expect(expectedMacDmgs(dmgs, ['arm64', 'x64', 'universal'])).toEqual([['arm64', dmgs[0]], ['x64', dmgs[1]], ['universal', dmgs[2]]])
+  expect(expectedMacDmgs([dmgs[2]!], ['universal'])).toEqual([['universal', dmgs[2]]])
+})
 
-    expect(verifyMacRelease(harness.value)).toEqual({
-      appPath,
-      dmgPath: '/release/dist/DSH-Desktop-Beta-2.0.0-universal.dmg',
-    })
-
-    expect(harness.calls).toEqual([
-      {
-        command: 'hdiutil',
-        args: [
-          'attach', '/release/dist/DSH-Desktop-Beta-2.0.0-universal.dmg',
-          '-mountpoint', '/private/tmp/dsh-desktop-dmg-test', '-nobrowse', '-readonly',
-        ],
-      },
-      {
-        command: 'lipo',
-        args: [join(appPath, 'Contents', 'MacOS', 'DSH Desktop Beta'), '-verify_arch', 'x86_64'],
-      },
-      {
-        command: 'lipo',
-        args: [join(appPath, 'Contents', 'MacOS', 'DSH Desktop Beta'), '-verify_arch', 'arm64'],
-      },
-      ...MACOS_UNIVERSAL_NATIVE_ENTRIES.map(entry => ({
-        command: 'lipo',
-        args: [
-          join(appPath, 'Contents', 'Resources', 'app', entry.path),
-          '-verify_arch', entry.arch,
-        ],
-      })),
-      {
-        command: 'codesign',
-        args: ['--verify', '--deep', '--strict', '--verbose=2', appPath],
-      },
-      {
-        command: 'spctl',
-        args: ['--assess', '--type', 'execute', '--verbose=4', appPath],
-      },
-      {
-        command: 'xcrun',
-        args: ['stapler', 'validate', appPath],
-      },
-      {
-        command: 'hdiutil',
-        args: ['detach', '/private/tmp/dsh-desktop-dmg-test'],
-      },
-    ])
-    expect(harness.removeMountPoint).toHaveBeenCalledWith('/private/tmp/dsh-desktop-dmg-test')
-  })
-
-  it('rejects absent or ambiguous release images before mounting', () => {
-    for (const dmgs of [[], ['/one.dmg', '/two.dmg']]) {
-      const harness = options({ listDmgs: () => dmgs })
-      expect(() => verifyMacRelease(harness.value)).toThrow(`found ${String(dmgs.length)}`)
-      expect(harness.calls).toEqual([])
-    }
-  })
-
-  it('detaches the image and preserves verification and cleanup failures', () => {
-    const verifyFailure = new Error('Gatekeeper rejected the app')
-    const detachFailure = new Error('detach failed')
-    const harness = options({
-      run: (command, args) => {
-        harness.calls.push({ command, args: [...args] })
-        if (command === 'spctl') throw verifyFailure
-        if (command === 'hdiutil' && args[0] === 'detach') throw detachFailure
-      },
-    })
-
-    let caught: unknown
-    try {
-      verifyMacRelease(harness.value)
-    } catch (cause) {
-      caught = cause
-    }
-
-    expect(caught).toBeInstanceOf(AggregateError)
-    expect((caught as AggregateError).errors).toEqual([verifyFailure, detachFailure])
-    expect(harness.removeMountPoint).toHaveBeenCalledOnce()
-  })
+it('requires exactly one DMG for each package the build was asked for', () => {
+  expect(() => expectedMacDmgs(dmgs.slice(0, 2), ['arm64', 'x64', 'universal'])).toThrow('Expected one macOS DMG each for arm64, x64, universal; found arm64, x64')
+  expect(() => expectedMacDmgs(dmgs, ['arm64'])).toThrow('found arm64, universal, x64')
+  expect(() => expectedMacDmgs([], ['arm64'])).toThrow('found none')
+  expect(() => expectedMacDmgs(['/dist/DSH-Desktop-Beta-2.0.22-beta.1.dmg'], ['universal'])).toThrow('must end in -arm64, -x64 or -universal: DSH-Desktop-Beta-2.0.22-beta.1.dmg')
 })

@@ -1,109 +1,25 @@
+import { existsSync, readdirSync } from 'node:fs'
+import { textureModules } from './scripts/upstream-family/texture-modules.ts'
 import { defineConfig } from 'tsdown'
 
-const PACKAGE_NAME = 'dsh-plugin-desktop-beta'
+// Workers of the modules that only a variant following a newer DSH release carries; each runs from its own file in lib/.
+const upstreamFamilyWorkers = existsSync('src/upstream-family')
+  ? Object.fromEntries(readdirSync('src/upstream-family').filter(name => name.endsWith('-worker.ts'))
+    .map(name => [name.slice(0, -'.ts'.length), `src/upstream-family/${name}`]))
+  : {}
 
 export default defineConfig([
   {
-    name: PACKAGE_NAME,
-    entry: {
-      index: 'src/index.ts',
-      'module-resolution': 'src/module-resolution.ts',
-      webserver: 'src/webserver.ts',
-      profile: 'src/profile.ts',
-      'profile-manager': 'src/profile-manager.ts',
-      'profile-service': 'src/profile-service.ts',
-      'desktop-plugins': 'src/desktop-plugins.ts',
-      pnpm: 'src/pnpm.ts',
-      profiles: 'src/profiles.ts',
-      diagnostics: 'src/diagnostics.ts',
-      notifications: 'src/notifications.ts',
-      'diagnostic-export-worker': 'src/diagnostic-export-worker.ts',
-      'packaged-runtime-smoke': 'src/packaged-runtime-smoke.ts',
-      runtime: 'src/runtime.ts',
-      'electron-runtime': 'src/electron-runtime.ts',
-      'desktop-runtime-environment': 'src/desktop-runtime-environment.ts',
-      'desktop-terminal': 'src/desktop-terminal.ts',
-      'desktop-cli': 'src/desktop-cli.ts',
-      terminal: 'src/terminal.ts',
-      'update-checker': 'src/update-checker.ts',
-      'update-download': 'src/update-download.ts',
-      updates: 'src/updates.ts',
-      'windows-pwsh-sandbox': 'src/windows-pwsh-sandbox.ts',
-      'windows-acl-runner': 'src/windows-acl-runner.ts',
-      main: 'src/main.ts',
-      'host-process-entry': 'src/host-process-entry.ts',
-    },
-    outDir: 'lib',
-    format: 'esm',
-    platform: 'node',
-    target: 'es2024',
-    fixedExtension: false,
-    dts: false,
-    clean: false,
-    sourcemap: true,
+    entry: { 'diagnostics-export': 'src/diagnostics-export.ts', keybindings: 'src/keybindings.ts', recovery: 'src/recovery.ts', 'browser-guests': 'src/browser-guests.ts', permissions: 'src/permissions.ts', 'desktop-cli': 'src/desktop-cli.ts', 'plugin-cli': 'src/plugin-cli.ts', 'desktop-runtime': 'src/desktop-runtime.ts', main: 'src/main.ts', host: 'src/host/index.ts', 'host-resolution': 'src/host/resolution.ts', profiles: 'src/profiles.ts', extensions: 'src/extensions.ts', webserver: 'src/webserver.ts', 'startup-entries': 'src/host/startup-entries.ts', 'host-process': 'src/host-process.ts', 'web-document': 'src/web-document.ts', 'app-downloads': 'src/app-downloads.ts', ...upstreamFamilyWorkers },
+    alias: textureModules, outDir: 'lib', format: 'esm', platform: 'node', target: 'es2024',
+    // The Vite builds write lib/ while tsdown runs; the build script empties it beforehand with scripts/clean.mjs.
+    fixedExtension: false, dts: false, clean: false,
+    deps: { neverBundle: ['electron', 'zod', '@deepseek-ai/dsh-shared-texture', '@deepseek-ai/dsh-util-values'] },
   },
-  {
-    name: `${PACKAGE_NAME}/bin`,
-    entry: { bin: 'src/bin.ts' },
-    outDir: 'lib',
-    format: 'esm',
-    platform: 'node',
-    target: 'es2024',
-    fixedExtension: false,
-    dts: false,
-    clean: false,
-    sourcemap: true,
-    outputOptions: {
-      banner: '#!/usr/bin/env node',
-    },
-  },
-  {
-    name: `${PACKAGE_NAME}/client`,
-    entry: { client: 'src/client/index.ts' },
-    tsconfig: 'tsconfig.client.json',
-    outDir: 'lib',
-    format: 'cjs',
-    platform: 'browser',
-    target: 'es2022',
-    define: {
-      'process.env.NODE_ENV': JSON.stringify('production'),
-    },
-    fixedExtension: false,
-    dts: false,
-    clean: false,
-    sourcemap: true,
-    external: [
-      'react',
-      'react/jsx-runtime',
-      'react-dom',
-      'react-dom/client',
-      '@deepseek-ai/cordis',
-      '@deepseek-ai/dsh-client-ui-slots',
-      '@deepseek-ai/dsh-client-ui-renderer',
-      '@deepseek-ai/dsh-client-ui-primitives',
-    ],
-    noExternal: (id: string) => id.startsWith('@deepseek-ai/') ? undefined : true,
-    outputOptions: {
-      entryFileNames: 'client.js',
-      banner: `window.__ModuleLoader__.load({ id: ${JSON.stringify(PACKAGE_NAME)}, factory: (require) => {`,
-      footer: 'return module.exports; } });',
-      intro: 'var module = { exports: {} }; var exports = module.exports;',
-    },
-  },
-  {
-    name: `${PACKAGE_NAME}/preload`,
-    entry: { preload: 'src/preload.ts', 'compatibility-preload': 'src/compatibility-preload.ts' },
-    outDir: 'lib',
-    format: 'cjs',
-    platform: 'node',
-    target: 'es2022',
-    fixedExtension: false,
-    dts: false,
-    clean: false,
-    sourcemap: true,
-    external: ['electron'],
-    outputOptions: {
-      entryFileNames: '[name].cjs',
-    },
-  },
+  ...['preload-app', 'preload-shell', 'preload-platform-account'].map(name => ({
+    entry: { [name]: `src/${name}.ts` },
+    alias: textureModules, outDir: 'lib', format: 'cjs' as const, platform: 'node' as const, target: 'es2024',
+    fixedExtension: false, dts: false, clean: false,
+    deps: { neverBundle: ['electron'] },
+  })),
 ])
