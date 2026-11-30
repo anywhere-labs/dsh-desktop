@@ -33,6 +33,7 @@ const BASE_BUNDLES = ['dsh-community-market', 'dshmarket', '@agents-anywhere/dsh
 /** Register the Plugins overview against a Host whose official manager lists these bundles. */
 function overview(packages: { name: string; enabled: boolean }[]) {
   vi.stubGlobal('window', { addEventListener: vi.fn(), removeEventListener: vi.fn() })
+  const configs = new Map<string, (props: any) => Node>()
   const hidden: string[] = []
   const groups: { options: Record<string, any>; view: (props: any) => Node }[] = []
   const locale = { language: 'zh' }
@@ -52,6 +53,7 @@ function overview(packages: { name: string; enabled: boolean }[]) {
         inject: () => ({ hooks: { pluginManager: { getSnapshot: () => ({ status: 'ready', packages }) } } }) }] : [] },
       inject: (_name: string, callback: () => unknown) => { callback() },
       register: (options: Record<string, any>, view: (props: any) => Node) => {
+        if (options.name === 'plugins.bundle.config') configs.set(options.key, view)
         if (options.name === 'plugins.overview') View = view
         if (options.name === 'plugins.bundle.hidden') hidden.push(options.key)
         if (options.name === 'plugins.group') groups.push({ options, view })
@@ -61,7 +63,7 @@ function overview(packages: { name: string; enabled: boolean }[]) {
   }
   registerPluginControls(ctx as Context)
   const props = { context: ctx, t: (key: string) => key === 'language' ? 'zh' : key, onOpenBundle: vi.fn(), onOpenItem: vi.fn() }
-  return { hidden, groups, locale, tree: () => { hooks.cursor = 0; return View!(props) } }
+  return { configs, hidden, groups, locale, tree: () => { hooks.cursor = 0; return View!(props) } }
 }
 
 it('lists OAR subagents followed by on-demand IM in Beta plugins', () => {
@@ -90,4 +92,13 @@ it('says on the Beta plugins page that the official plugins are optional and may
   expect(zh.props.children).toBe('这些插件由官方提供，请按需下载、配置和开启，目前可能还不完善')
   const en = Notice({ t: (key: string) => key === 'language' ? 'en' : key, group: BETA_PLUGINS_GROUP, bundles: BETA_PLUGIN_BUNDLES })
   expect(en.props.children).toBe('These plugins come from the official DeepSeek Harness releases. Download, configure and enable them as you need them; they may still be incomplete.')
+})
+
+it('opens Feishu/Lark, QQ and routing forms from the official IM bundle detail slot', () => {
+  const page = overview([])
+  const config = page.configs.get('@deepseek-ai/dsh-im-bundle')!
+  const sections = named(config({ t: () => 'zh', view: 'page' }), 'ImSection')
+  expect(sections.map(section => [section.props.row, section.props.title])).toEqual([
+    ['im-feishu', '飞书 / Lark 机器人'], ['im-qq', 'QQ 机器人'], ['im', '消息接收规则与共享会话'],
+  ])
 })
