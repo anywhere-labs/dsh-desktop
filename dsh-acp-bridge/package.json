@@ -71,8 +71,7 @@
     "@deepseek-ai/dsh-mcp-client": ">=0.2.2-rc.1 <0.3.0-0 || >=0.2.3-alpha.1 <0.3.0-0",
     "@deepseek-ai/dsh-scope": ">=0.2.2-rc.1 <0.3.0-0 || >=0.2.3-alpha.1 <0.3.0-0",
     "@deepseek-ai/dsh-typert-protocol": ">=0.2.2-rc.1 <0.3.0-0 || >=0.2.3-alpha.1 <0.3.0-0",
-    "@deepseek-ai/schemastery": "~3.18.4 || ~3.19.0 || ~3.20.0-alpha.1",
-    "react": "^18.3.1 || ^19.3.1"
+    "@deepseek-ai/schemastery": "~3.18.4 || ~3.19.0 || ~3.20.0-alpha.1"
   },
   "dependencies": {
     "@agentclientprotocol/sdk": "1.4.0",
@@ -172,10 +171,5 @@
   "engines": {
     "node": "^22.19.0 || >=24"
   },
-  "license": "MIT",
-  "peerDependenciesMeta": {
-    "react": {
-      "optional": true
-    }
-  }
+  "license": "MIT"
 }
