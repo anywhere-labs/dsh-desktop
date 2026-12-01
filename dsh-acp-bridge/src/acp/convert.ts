@@ -42,7 +42,11 @@ export function imageMediaType(mimeType: string | null | undefined): ImageMediaT
   return IMAGE_TYPES.get((mimeType ?? '').toLowerCase() as never)
 }
 
-const BASE64 = /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/
+const BASE64_CHARS = /^[A-Za-z0-9+/]*={0,2}$/u
+
+function isBase64(data: string): boolean {
+  return data.length > 0 && data.length % 4 === 0 && BASE64_CHARS.test(data)
+}
 
 function leaf(uri: string): string {
   const path = uri.split(/[?#]/u)[0] ?? uri
@@ -59,7 +63,7 @@ function displayUri(uri: string): string {
 function imagePart(data: string, mimeType: string | null | undefined, uri: string | null | undefined): PromptContentPart {
   const mediaType = imageMediaType(mimeType)
   if (!mediaType) throw new PromptError(`不支持的图片类型：${mimeType ?? '未知'}，只支持 PNG、JPEG、WebP、GIF。`)
-  if (!data || !BASE64.test(data)) throw new PromptError('图片数据必须是标准 base64。')
+  if (!isBase64(data)) throw new PromptError('图片数据必须是标准 base64。')
   return { type: 'image', mediaType, data, ...(uri ? { name: leaf(uri) } : {}) }
 }
 
@@ -99,7 +103,7 @@ export function promptParts(blocks: readonly AcpContent[]): PromptInput[] {
           flush()
           parts.push(imagePart(resource.blob, resource.mimeType, resource.uri))
         } else if ('blob' in resource && typeof resource.blob === 'string') {
-          if (!resource.blob || !BASE64.test(resource.blob)) throw new PromptError('文件数据必须是标准 base64。')
+          if (!isBase64(resource.blob)) throw new PromptError('文件数据必须是标准 base64。')
           flush()
           const name = resource.uri ? leaf(resource.uri) : ''
           parts.push({ type: 'upload', data: resource.blob, ...(name ? { name } : {}) })
