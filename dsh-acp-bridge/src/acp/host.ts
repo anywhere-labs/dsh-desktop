@@ -182,6 +182,11 @@ export class DshHost {
 
   defaultPreset(): string | undefined { return this.ctx.get('agentPresets')?.defaultId }
 
+  /** The preset a new session starts with: DSH's default, else the first usable preset when none is configured. */
+  async initialPreset(): Promise<string | undefined> {
+    return this.defaultPreset() ?? (await this.presetChoices().catch(() => []))[0]?.id
+  }
+
   /** Plan mode as the Agent sees it: preset-isolated services come first. */
   planMode(agent: Agent): PlanService | undefined {
     const presets = this.ctx.get('agentPresets') as { serviceFor?(agent: Agent, name: string): unknown } | undefined

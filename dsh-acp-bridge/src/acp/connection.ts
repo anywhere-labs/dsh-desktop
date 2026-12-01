@@ -174,9 +174,9 @@ export class AcpConnection implements AcpClient {
     const path = await directory(cwd)
     const mcp = await this.declarations(mcpServers, path)
     const catalog = await this.host.catalog()
+    const preset = await this.host.initialPreset()
     this.ensureOpen()
     const permission = this.host.defaultPermission()
-    const preset = this.host.defaultPreset()
     const session = AcpSession.create(this.host, this.hub, this, this.log, { cwd: path, mcp,
       ...(catalog?.default ? { model: catalog.default } : {}), ...(permission ? { permission } : {}), ...(preset ? { preset } : {}) })
     this.sessions.set(session.id, session)
