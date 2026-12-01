@@ -1,6 +1,7 @@
 /** Electron owns the child lifetime; the child owns the unchanged DSH Web server. */
 import { createProcessOutputLogging } from './process-output-logging.ts'
 import { serializeHostEnvironment } from './host-launch-environment.ts'
+import type { AppSuspensionGuard } from './app-suspension-guard.ts'
 import { utilityProcess } from 'electron'
 import { fileURLToPath } from 'node:url'
 import { performance } from 'node:perf_hooks'
@@ -20,6 +21,11 @@ export interface IsolatedHostOptions {
   bindHost(host: DesktopStartupGenerationHost): void
   requestQuit(code: number): void
   onFailure(error: Error, exit: IsolatedHostExit): void
+  /**
+   * Held while the Host is booted so a macOS lock screen cannot App-Nap the
+   * Host child and stall running agent work (see {@link AppSuspensionGuard}).
+   */
+  guard?: AppSuspensionGuard
 }
 
 /** What an unexpected Host exit leaves behind for evidence. */
@@ -77,6 +83,7 @@ export async function startIsolatedDesktopHost(options: IsolatedHostOptions): Pr
   child.once('exit', (code) => {
     stdoutLog.end(); stderrLog.end()
     exited = true
+    options.guard?.stop()
     rpc.close(`DSH Host exited (${code})`)
     resolveExit()
     if (!stopping && booted) {
@@ -109,6 +116,10 @@ export async function startIsolatedDesktopHost(options: IsolatedHostOptions): Pr
     const { desktopLaunchEnvironment, ...host } = options.host
     await rpc.call('boot', [{ ...host, launchEnvironmentLayers: serializeHostEnvironment(desktopLaunchEnvironment) }, runtimeSnapshot(options.runtime), options.rendererToken])
     booted = true
+    // The Host is live agent work: keep macOS from suspending it behind a
+    // lock screen. The guard is released by the Host's own exit, whatever
+    // path — a Desktop teardown or an unexpected exit — reaches it.
+    options.guard?.start()
   } catch (cause) {
     await stop()
     throw cause
