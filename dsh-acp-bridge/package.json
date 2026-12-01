@@ -2,6 +2,7 @@
   "name": "@agents-anywhere/dsh-acp-bridge",
   "version": "1.0.0",
   "description": "Agent Client Protocol (ACP) access to a running DeepSeek Harness: applications, scripts and automation tools use DSH sessions through stdio or a local RPC client API",
+  "icon": "./icon.svg",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/anywhere-labs/deepseek-harness-desktop.git",
@@ -23,11 +24,13 @@
     },
     "./stdio": "./lib/stdio.js",
     "./cordis.patch.yml": "./cordis.patch.yml",
+    "./icon": "./icon.svg",
     "./locale/*.json": "./locale/*.json",
     "./package.json": "./package.json"
   },
   "files": [
     "lib",
+    "icon.svg",
     "locale",
     "docs",
     "cordis.patch.yml",
