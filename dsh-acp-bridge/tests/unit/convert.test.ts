@@ -29,8 +29,26 @@ test('unsupported prompt content is refused before reaching DSH', () => {
   assert.throws(() => promptParts([{ type: 'audio', data: png, mimeType: 'audio/wav' }]), PromptError)
   assert.throws(() => promptParts([{ type: 'image', data: png, mimeType: 'image/tiff' }]), /图片类型/u)
   assert.throws(() => promptParts([{ type: 'image', data: 'not base64!', mimeType: 'image/png' }]), /base64/u)
+  assert.throws(() => promptParts([{ type: 'image', data: '', mimeType: 'image/png' }]), /base64/u)
+  assert.throws(() => promptParts([{ type: 'image', data: '====', mimeType: 'image/png' }]), /base64/u)
+  assert.throws(() => promptParts([{ type: 'image', data: 'A===', mimeType: 'image/png' }]), /base64/u)
+  assert.throws(() => promptParts([{ type: 'image', data: 'AA=A', mimeType: 'image/png' }]), /base64/u)
+  assert.throws(() => promptParts([{ type: 'image', data: 'AAA', mimeType: 'image/png' }]), /base64/u)
   assert.throws(() => promptParts([{ type: 'resource', resource: { uri: 'file:///a.bin', blob: 'not base64!' } }]), /文件数据/u)
   assert.throws(() => promptParts([{ type: 'text', text: '   ' }]), /不能为空/u)
+})
+
+test('large base64 images and embedded files validate without overflowing the stack', () => {
+  const bigImage = `${'A'.repeat(5_000_002)}==`
+  const bigFile = `${'B'.repeat(5_000_003)}=`
+  assert.deepEqual(promptParts([
+    { type: 'image', data: bigImage, mimeType: 'image/png' },
+    { type: 'resource', resource: { uri: 'file:///tmp/large.bin', blob: bigFile } },
+  ]), [
+    { type: 'image', mediaType: 'image/png', data: bigImage },
+    { type: 'upload', data: bigFile, name: 'large.bin' },
+  ])
+  assert.throws(() => promptParts([{ type: 'image', data: `${'A'.repeat(5_000_003)}!`, mimeType: 'image/png' }]), /base64/u)
 })
 
 test('the DSH todo list becomes plan entries', () => {
