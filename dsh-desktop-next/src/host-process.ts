@@ -43,6 +43,46 @@ export type DesktopPlatformLoginRequest = { readonly action: 'open'; readonly ur
 
 type PlatformLoginEvent = { readonly type: 'platform-login' } & DesktopPlatformLoginRequest
 
+/** Tokens Anywhere sign-in hand-off from the Tokens Anywhere plugin, through src/host/tokens-anywhere-shell.ts. */
+export type DesktopAnywhereLoginRequest =
+  | { readonly action: 'open'; readonly url: string; readonly callback: string }
+  | { readonly action: 'close'; readonly focus: boolean }
+
+/** Local files the Anywhere account writes: the active Profile's configuration, and the credentials document. */
+export type DesktopAnywhereFile = 'profile-config' | 'credentials'
+
+/** What the Anywhere account asks of the Electron shell. */
+export interface DesktopAnywhereBridge {
+  /** Show an attempt's authorize page in the built-in window, or settle the attempt once it ended. */
+  login(request: DesktopAnywhereLoginRequest): void
+  /** Seal a secret with the OS credential store, or open one it sealed; rejects while the store is unavailable. */
+  secret(action: 'seal' | 'open', value: string): Promise<string>
+  /** Show one of the files the account writes in the system file manager. */
+  reveal(file: DesktopAnywhereFile): void
+}
+
+type AnywhereLoginEvent = { readonly type: 'anywhere-login' } & DesktopAnywhereLoginRequest
+
+interface AnywhereRevealEvent {
+  readonly type: 'anywhere-reveal'
+  readonly file: DesktopAnywhereFile
+}
+
+interface AnywhereSecretEvent {
+  readonly type: 'anywhere-secret'
+  readonly requestId: number
+  readonly action: 'seal' | 'open'
+  readonly value: string
+}
+
+/** Longest secret the Host may ask to seal or open: a refresh token, or its sealed form. */
+const MAX_ANYWHERE_SECRET_CHARS = 8 * 1024
+
+/** The loopback redirect URI Tokens Anywhere accepts from DSH (anywhere-tokenhub docs/oauth-provider-design.md §3). */
+function isAnywhereCallback(value: unknown): boolean {
+  return typeof value === 'string' && /^http:\/\/127\.0\.0\.1:[1-9][0-9]{3,4}\/oauth\/callback$/u.test(value)
+}
+
 /** Same destination rule as upstream Desktop's account backend: HTTPS, or loopback HTTP for development. */
 function isPlatformLoginDestination(value: unknown): boolean {
   if (typeof value !== 'string') return false
@@ -76,7 +116,7 @@ export type { DesktopQuitInspection }
 /** Quit inspection deadline; a slower Host counts as unknown work and the shell asks before quitting. */
 export const QUIT_INSPECTION_DEADLINE_MS = 2_000
 
-type DesktopHostEvent = ReadyEvent | FatalEvent | PlatformSessionEvent | PlatformLoginEvent | InjectionsEvent | StartupEntriesEvent | QuitInspectionEvent | ({ readonly type: 'memory' } & HostMemoryUsage) | { type: 'permission'; requestId: number; action: DesktopPermissionAction; permission: DesktopPermission } | { type: 'logging-config'; requestId: number; error?: string } | { type: 'browser-access'; requestId: number; error?: string } | { type: 'notification'; notification: DesktopNotification } | { readonly type: 'shutdown-complete' } | { readonly type: 'desktop-action'; readonly action: 'restart' | 'terminal' } | {
+type DesktopHostEvent = ReadyEvent | FatalEvent | PlatformSessionEvent | PlatformLoginEvent | AnywhereLoginEvent | AnywhereSecretEvent | AnywhereRevealEvent | InjectionsEvent | StartupEntriesEvent | QuitInspectionEvent | ({ readonly type: 'memory' } & HostMemoryUsage) | { type: 'permission'; requestId: number; action: DesktopPermissionAction; permission: DesktopPermission } | { type: 'logging-config'; requestId: number; error?: string } | { type: 'browser-access'; requestId: number; error?: string } | { type: 'notification'; notification: DesktopNotification } | { readonly type: 'shutdown-complete' } | { readonly type: 'desktop-action'; readonly action: 'restart' | 'terminal' } | {
   readonly type: 'update-tasks'
   readonly requestId: number
   readonly active: boolean
@@ -121,6 +161,14 @@ function isDesktopHostEvent(message: unknown): message is DesktopHostEvent {
     }
     case 'platform-login':
       return (candidate.action === 'close' && typeof candidate.focus === 'boolean') || (candidate.action === 'open' && isPlatformLoginDestination(candidate.url))
+    case 'anywhere-login':
+      return (candidate.action === 'close' && typeof candidate.focus === 'boolean')
+        || (candidate.action === 'open' && isPlatformLoginDestination(candidate.url) && isAnywhereCallback(candidate.callback))
+    case 'anywhere-secret':
+      return Number.isSafeInteger(candidate.requestId) && (candidate.action === 'seal' || candidate.action === 'open')
+        && typeof candidate.value === 'string' && candidate.value.length > 0 && candidate.value.length <= MAX_ANYWHERE_SECRET_CHARS
+    case 'anywhere-reveal':
+      return candidate.file === 'profile-config' || candidate.file === 'credentials'
     case 'fatal':
       return typeof candidate.message === 'string' && (candidate.diagnostic === undefined || typeof candidate.diagnostic === 'string')
     case 'notification':
@@ -332,6 +380,7 @@ export class DesktopHostProcess {
     private readonly onDiagnostic?: (input: LogInput) => void,
     private readonly observer?: DesktopHostObserver,
     private readonly textures?: { channel: import('#desktop-textures/main').DesktopSharedTextures['channel']; receiver: string },
+    private readonly onAnywhere?: DesktopAnywhereBridge,
   ) {}
 
   /**
@@ -392,6 +441,26 @@ export class DesktopHostProcess {
         if (!this.stopping && !this.failureReported) {
           this.onPlatformLogin?.(message.action === 'open' ? { action: 'open', url: message.url } : { action: 'close', focus: message.focus })
         }
+      }
+      else if (message.type === 'anywhere-login') {
+        if (!this.stopping && !this.failureReported) {
+          this.onAnywhere?.login(message.action === 'open'
+            ? { action: 'open', url: message.url, callback: message.callback }
+            : { action: 'close', focus: message.focus })
+        }
+      }
+      else if (message.type === 'anywhere-secret') {
+        // The value never reaches a log: the IPC diagnostic above records only the type and request id.
+        const reply = (result: object): void => {
+          if (child.connected && !this.stopping && !this.failureReported) child.send({ type: 'anywhere-secret-result', requestId: message.requestId, ...result }, () => {})
+        }
+        void Promise.resolve().then(() => {
+          if (this.stopping || this.failureReported || !this.onAnywhere) throw new Error('Secure storage is unavailable')
+          return this.onAnywhere.secret(message.action, message.value)
+        }).then(value => reply({ value }), () => reply({ error: 'Secure storage is unavailable' }))
+      }
+      else if (message.type === 'anywhere-reveal') {
+        if (!this.stopping && !this.failureReported) this.onAnywhere?.reveal(message.file)
       }
       else if (message.type === 'shutdown-complete') {
         if (this.stopping) this.shutdownCompleted = true
@@ -516,6 +585,18 @@ export class DesktopHostProcess {
         child.send({ type: 'browser-access', requestId, enabled }, error => { if (error) reject(error) })
       }).catch(error => { end(error); throw error })
     } finally { end(); clearTimeout(timer); this.accessRequests.delete(requestId) }
+  }
+
+  /** Tell the Host's Anywhere account that the user closed the built-in sign-in window. */
+  anywhereLoginClosed(): void {
+    const child = this.child
+    if (child?.connected && !this.stopping && !this.failureReported) child.send({ type: 'anywhere-login-closed' }, () => {})
+  }
+
+  /** Tell the Host's Anywhere account that Tokens Anywhere's link opened DSH. */
+  anywhereLoginRequested(): void {
+    const child = this.child
+    if (child?.connected && !this.stopping && !this.failureReported) child.send({ type: 'anywhere-login-requested' }, () => {})
   }
 
   /**
