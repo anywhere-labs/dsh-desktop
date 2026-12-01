@@ -2,7 +2,7 @@
 
 English | [中文](README.zh.md)
 
-Tokens Anywhere for DeepSeek Harness. Choose the China site (`tokens.agents-anywhere.com`) or the international site (`tokens-anywhere.com`) to sign in with an Agents Anywhere account, and the chat models that site serves are set up as `llm-pi-ai` provider routes, one per vendor, with no API key to enter. Vendors follow the providers Tokens Anywhere names, and models that hold no conversation, such as video and embeddings models, are left out. Its page also shows the balance and the usage by day and model. Amounts are in the site's currency, as Tokens Anywhere bills: US dollars on the international site, yuan on the China site. On the international site, in Chinese, while Show local currency is on, the page shows them in yuan at the day's rate instead, rounded as the Tokens Anywhere console rounds them.
+Tokens Anywhere for DeepSeek Harness. Choose the China site (`tokens-anywhere.cn`) or the international site (`tokens-anywhere.com`) to sign in with an Agents Anywhere account, and the chat models that site serves are set up as `llm-pi-ai` provider routes, one per vendor, with no API key to enter. Vendors follow the providers Tokens Anywhere names, and models that hold no conversation, such as video and embeddings models, are left out. Its page also shows the balance and the usage by day and model. Amounts are in the site's currency, as Tokens Anywhere bills: US dollars on the international site, yuan on the China site. On the international site, in Chinese, while Show local currency is on, the page shows them in yuan at the day's rate instead, rounded as the Tokens Anywhere console rounds them.
 
 ## In DSH Next
 
@@ -10,7 +10,7 @@ DSH Next does not load this plugin yet. Where a Desktop serves the `desktopToken
 
 ## Elsewhere
 
-Without DSH Next, the page links the authorize page for the browser, and the refresh token is kept in memory only. After a restart the models keep working, and showing the balance and usage needs another sign-in. Both of Gemini's formats work there too.
+Without DSH Next, signing in opens the authorize page directly in the browser (with a manual link as fallback), and the refresh token is kept in memory only. After a restart the models keep working, and showing the balance and usage needs another sign-in. Both of Gemini's formats work there too.
 
 ## Compatibility
 

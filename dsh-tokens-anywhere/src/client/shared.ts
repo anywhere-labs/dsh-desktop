@@ -1,5 +1,8 @@
 /** What the account page shares: Host calls, wording of failures, number formats. */
-import type { AnywhereAccountSnapshot, AnywhereCurrency, AnywhereMoneyDisplay, AnywherePlacementState, AnywhereProblem } from '../account.ts'
+import {
+  ANYWHERE_ACCOUNT_ROUTES, type AnywhereAccountSnapshot, type AnywhereCurrency, type AnywhereMoneyDisplay,
+  type AnywherePlacementState, type AnywhereProblem,
+} from '../account.ts'
 
 export type Copy = (zh: string, en: string) => string
 
@@ -10,6 +13,7 @@ export type AnywherePlacementView = AnywherePlacementState
 export interface AnywherePlacement {
   getSnapshot(): AnywherePlacementView | undefined
   subscribe(listener: () => void): () => void
+  load(): Promise<void>
   set(change: { sidebar?: boolean; conversation?: boolean }): Promise<void>
 }
 
@@ -31,6 +35,39 @@ export async function callHost<T = unknown>(path: string, body?: object): Promis
     ? { cache: 'no-store' }
     : { method: 'POST', cache: 'no-store', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
   return await response.json() as RouteReply<T>
+}
+
+/** The placement in the plugin's configuration, read from and written through the Host's placement route. */
+export function anywherePlacement(): AnywherePlacement {
+  let view: AnywherePlacementView | undefined
+  let loading: Promise<void> | undefined
+  const listeners = new Set<() => void>()
+  const publish = (state: AnywherePlacementState | undefined): void => {
+    if (state === undefined) return
+    view = state
+    for (const listener of [...listeners]) listener()
+  }
+  const load = (): Promise<void> => {
+    loading ??= (async () => {
+      const reply = await callHost<AnywherePlacementState>(ANYWHERE_ACCOUNT_ROUTES.placement)
+      if (reply.result === undefined) throw new Error('placement-unavailable')
+      publish(reply.result)
+    })().finally(() => { loading = undefined })
+    return loading
+  }
+  return {
+    getSnapshot: () => view,
+    subscribe: (listener) => {
+      listeners.add(listener)
+      return () => { listeners.delete(listener) }
+    },
+    load,
+    set: async (change) => {
+      const reply = await callHost<AnywherePlacementState>(ANYWHERE_ACCOUNT_ROUTES.placement, change)
+      publish(reply.result)
+      if (reply.error !== undefined) throw new Error(reply.error.code)
+    },
+  }
 }
 
 /** A failure in the page's language, with Tokens Anywhere's own wording where it says more. */
@@ -79,11 +116,12 @@ export function moneyFormat(money: AnywhereMoneyDisplay | undefined, language: s
   return rate === undefined ? { locale, currency: 'USD' } : { locale, currency: 'CNY', rate }
 }
 
-/** An amount in the site's currency as the console writes it (web/lib/currency.ts): at least two decimals, at most six. */
+/** An amount in the site's currency: two decimals for yuan on the China site, and at least two (up to six) for US dollars. */
 export function formatAmount(amount: string, currency: AnywhereCurrency, locale: string): string {
   // Intl reads the decimal string itself, so six decimals never pass through a float.
   return new Intl.NumberFormat(locale, {
-    style: 'currency', currency, currencyDisplay: 'narrowSymbol', minimumFractionDigits: 2, maximumFractionDigits: 6,
+    style: 'currency', currency, currencyDisplay: 'narrowSymbol',
+    minimumFractionDigits: 2, maximumFractionDigits: currency === 'CNY' ? 2 : 6,
   }).format(amount as unknown as number)
 }
 

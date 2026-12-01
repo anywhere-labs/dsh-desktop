@@ -2,7 +2,7 @@
 
 [English](README.md) | 中文
 
-DeepSeek Harness 的 Tokens Anywhere 插件。登录时可以选择国内站（`tokens.agents-anywhere.com`）或国际站（`tokens-anywhere.com`），用 Agents Anywhere 账号登录后，所选站点提供的对话模型会按模型供应商自动配置成 `llm-pi-ai` 模型路由，每个供应商一条，不需要填写 API Key。供应商跟随 Tokens Anywhere 给出的供应商；不能对话的模型，比如视频模型和嵌入模型，不会配置。它的页面还能查看余额，以及按天、按模型统计的用量。金额按站点的币种显示，和 Tokens Anywhere 的计费一致：国际站是美元，国内站是人民币。在国际站上，中文界面下开着“显示当地货币”时，页面改按当天汇率以人民币显示，取整方式和 Tokens Anywhere 控制台一样。
+DeepSeek Harness 的 Tokens Anywhere 插件。登录时可以选择国内站（`tokens-anywhere.cn`）或国际站（`tokens-anywhere.com`），用 Agents Anywhere 账号登录后，所选站点提供的对话模型会按模型供应商自动配置成 `llm-pi-ai` 模型路由，每个供应商一条，不需要填写 API Key。供应商跟随 Tokens Anywhere 给出的供应商；不能对话的模型，比如视频模型和嵌入模型，不会配置。它的页面还能查看余额，以及按天、按模型统计的用量。金额按站点的币种显示，和 Tokens Anywhere 的计费一致：国际站是美元，国内站是人民币。在国际站上，中文界面下开着“显示当地货币”时，页面改按当天汇率以人民币显示，取整方式和 Tokens Anywhere 控制台一样。
 
 ## 在 DSH Next 中
 
@@ -10,7 +10,7 @@ DSH Next 暂未加载这个插件。桌面端提供 `desktopTokensAnywhere` Host
 
 ## 在其他环境中
 
-没有 DSH Next 时，页面会给出在浏览器中打开授权页的链接，刷新令牌只保存在内存里。重启后模型照常可用，查看余额和用量需要重新登录。Gemini 模型的两种格式在这里同样可用。
+没有 DSH Next 时，点击登录会直接在浏览器中打开授权页（页面也保留手动打开链接），刷新令牌只保存在内存里。重启后模型照常可用，查看余额和用量需要重新登录。Gemini 模型的两种格式在这里同样可用。
 
 ## 版本兼容
 

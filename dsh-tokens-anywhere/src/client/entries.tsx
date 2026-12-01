@@ -9,10 +9,11 @@ import type { MainPanelId } from '@deepseek-ai/dsh-client-ui-layout/client'
 import type {} from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type {} from '@deepseek-ai/dsh-client-ui-sidebar/client'
-import { ANYWHERE_ACCOUNT_ROUTES, type AnywherePlacementState } from '../account.ts'
 import { AnywhereAccountSettings } from './account.tsx'
 import type { ModelSettings } from './models.tsx'
-import { callHost, type AnywherePlacement, type AnywherePlacementView, type WatchRoutes } from './shared.ts'
+import { anywherePlacement, type AnywherePlacement, type WatchRoutes } from './shared.ts'
+
+export { anywherePlacement }
 
 /** The account page's main-column panel and its sidebar entry share this id. */
 export const ANYWHERE_PANEL_ID = 'tokens-anywhere' as MainPanelId
@@ -23,30 +24,6 @@ interface AccountFace {
   modelSettings: ModelSettings
   watchRoutes: WatchRoutes
   placement: AnywherePlacement
-}
-
-/** The placement in the plugin's configuration, read once and written through the Host's placement route. */
-export function anywherePlacement(): AnywherePlacement & { load(): Promise<void> } {
-  let view: AnywherePlacementView | undefined
-  const listeners = new Set<() => void>()
-  const publish = (state: AnywherePlacementState | undefined): void => {
-    if (state === undefined) return
-    view = state
-    for (const listener of [...listeners]) listener()
-  }
-  return {
-    getSnapshot: () => view,
-    subscribe: (listener) => {
-      listeners.add(listener)
-      return () => { listeners.delete(listener) }
-    },
-    load: async () => { publish((await callHost<AnywherePlacementState>(ANYWHERE_ACCOUNT_ROUTES.placement)).result) },
-    set: async (change) => {
-      const reply = await callHost<AnywherePlacementState>(ANYWHERE_ACCOUNT_ROUTES.placement, change)
-      publish(reply.result)
-      if (reply.error !== undefined) throw new Error(reply.error.code)
-    },
-  }
 }
 
 /** The account glyph, sized by its owner: the settings navigation and the left sidebar both draw it. */

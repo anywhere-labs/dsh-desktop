@@ -82,17 +82,30 @@ function ExternalLink({ href, className, children }: { href: string; className?:
   return <a href={href} className={className} target="_blank" rel="noreferrer">{children}</a>
 }
 
-function SignedOut({ state, t, language, busy, run, notice }: {
+interface SignInReply {
+  readonly authorizeUrl?: string
+  readonly opened?: boolean
+}
+
+/** Open the authorize page in the browser when the Desktop has no built-in sign-in window; Electron routes `window.open` to the system browser. */
+function openInBrowser(url: string): void {
+  if (typeof window === 'undefined' || typeof window.open !== 'function') return
+  window.open(url, '_blank', 'noopener,noreferrer')
+}
+
+function SignedOut({ state, t, language, busy, run, signIn, notice }: {
   state: AnywhereAccountSnapshot
   t: Copy
   language: string
   busy: ReadonlySet<Control>
   run: (control: Control, path: string, body?: object) => Promise<RouteReply | undefined>
+  signIn: (control: Control, body?: object) => Promise<void>
   notice: AnywhereProblem | undefined
 }) {
   const attempt = state.attempt
   const pending = attempt !== undefined && PENDING_PHASES.includes(attempt.phase)
   const waiting = attempt?.phase === 'waiting-browser'
+  const inWindow = attempt?.openedInWindow === true
   const failure = attempt !== undefined && attempt.error !== undefined && attempt.error.code !== 'cancelled' && !pending ? attempt.error : notice
   const signingInEdition = state.editions !== undefined ? originEdition(state.origin) : undefined
   const zh = language.startsWith('zh')
@@ -101,11 +114,17 @@ function SignedOut({ state, t, language, busy, run, notice }: {
   const agentsLink = <ExternalLink className="dshAnywhereInlineLink" href={AGENTS_ANYWHERE_ORIGIN}>Agents Anywhere</ExternalLink>
   const title = !pending ? (zh ? <>登录 {tokensLink}</> : <>Sign in to {tokensLink}</>)
     : waiting
-      ? signingInEdition === 'cn'
-        ? t('请在登录窗口中完成国内站登录', 'Finish signing in to the China site')
-        : signingInEdition === 'global'
-          ? t('请在登录窗口中完成国际站登录', 'Finish signing in to the international site')
-          : t('请在登录窗口中完成登录', 'Finish signing in in the sign-in window')
+      ? inWindow
+        ? signingInEdition === 'cn'
+          ? t('请在登录窗口中完成国内站登录', 'Finish signing in to the China site')
+          : signingInEdition === 'global'
+            ? t('请在登录窗口中完成国际站登录', 'Finish signing in to the international site')
+            : t('请在登录窗口中完成登录', 'Finish signing in in the sign-in window')
+        : signingInEdition === 'cn'
+          ? t('请在浏览器中完成国内站登录', 'Finish signing in to the China site in your browser')
+          : signingInEdition === 'global'
+            ? t('请在浏览器中完成国际站登录', 'Finish signing in to the international site in your browser')
+            : t('请在浏览器中完成登录', 'Finish signing in in your browser')
       : attempt.phase === 'exchanging' ? t('正在验证账号…', 'Checking your account…') : t('正在配置模型…', 'Setting up models…')
   const opening = busy.has('sign-in') || busy.has('sign-in-cn') || busy.has('sign-in-global')
   return (
@@ -113,7 +132,9 @@ function SignedOut({ state, t, language, busy, run, notice }: {
       <div className="dshAnywhereCard dshAnywhereSignedOut">
         <div className="dshAnywhereSignedOutTitle">{title}</div>
         <div className="dshAnywhereSignedOutDescription">{waiting
-          ? t('窗口没有出现，或想用已登录的浏览器？可以在浏览器中打开。', 'No window, or prefer the browser you are signed in to? Open it there.')
+          ? inWindow
+            ? t('窗口没有出现，或想用已登录的浏览器？可以在浏览器中打开。', 'No window, or prefer the browser you are signed in to? Open it there.')
+            : t('浏览器没有自动打开？可以点击下方按钮手动打开。', 'Browser didn\'t open automatically? Use the button below to open it.')
           : zh
             ? <>用 {agentsLink} 账号登录，即可直接使用下面这些模型，不需要填写 API Key。</>
             : <>Sign in with your {agentsLink} account to use these models right away, with no API key to enter.</>}</div>
@@ -125,14 +146,14 @@ function SignedOut({ state, t, language, busy, run, notice }: {
               const label = edition === 'cn' ? t('登录国内站', 'Sign in (China)') : t('登录国际站', 'Sign in (International)')
               return (
                 <Button key={edition} variant="primary" className="dshAnywhereSignIn" disabled={opening}
-                  onClick={() => { void run(control, ANYWHERE_ACCOUNT_ROUTES.signIn, { edition }) }}>
+                  onClick={() => { void signIn(control, { edition }) }}>
                   {busy.has(control) ? t('正在打开…', 'Opening…') : label}
                 </Button>
               )
             })
           ) : (
             <Button variant="primary" className="dshAnywhereSignIn" disabled={opening}
-              onClick={() => { void run('sign-in', ANYWHERE_ACCOUNT_ROUTES.signIn) }}>
+              onClick={() => { void signIn('sign-in') }}>
               {busy.has('sign-in') ? t('正在打开…', 'Opening…') : t('登录', 'Sign in')}
             </Button>
           ))}
@@ -170,7 +191,13 @@ type PlacementKey = 'sidebar' | 'conversation'
 function PlacementRows({ placement, t }: { placement: AnywherePlacement; t: Copy }) {
   const view = useSyncExternalStore(placement.subscribe, placement.getSnapshot)
   const [pending, setPending] = useState<ReadonlyMap<PlacementKey, boolean>>(new Map())
-  if (view === undefined) return null
+  useEffect(() => {
+    if (view !== undefined) return
+    void placement.load().catch(() => {})
+    const timer = setInterval(() => { void placement.load().catch(() => {}) }, POLL_WAITING_MS)
+    return () => { clearInterval(timer) }
+  }, [placement, view])
+  if (view === undefined) return <p className="dshAnywhereSecondary" role="status">{t('正在读取…', 'Loading…')}</p>
   const set = async (key: PlacementKey, value: boolean): Promise<void> => {
     setPending(current => new Map(current).set(key, value))
     try {
@@ -235,12 +262,13 @@ function LocalCurrencyRow({ state, t, act }: {
   )
 }
 
-function SignedIn({ state, t, language, busy, run, act, modelSettings, placement }: {
+function SignedIn({ state, t, language, busy, run, signIn, act, modelSettings, placement }: {
   state: AnywhereAccountSnapshot
   t: Copy
   language: string
   busy: ReadonlySet<Control>
   run: (control: Control, path: string, body?: object) => Promise<RouteReply | undefined>
+  signIn: (control: Control, body?: object) => Promise<void>
   act: (path: string, body?: object) => Promise<RouteReply | undefined>
   modelSettings: ModelSettings
   placement: AnywherePlacement | undefined
@@ -305,7 +333,7 @@ function SignedIn({ state, t, language, busy, run, act, modelSettings, placement
                   onClick={() => { void run('cancel', ANYWHERE_ACCOUNT_ROUTES.cancel, { id: attempt.id }) }}>{t('取消', 'Cancel')}</Button>
               ) : (
                 <Button variant="primary" disabled={busy.has('sign-in') || pending}
-                  onClick={() => { void run('sign-in', ANYWHERE_ACCOUNT_ROUTES.signIn) }}>{t('重新登录', 'Sign in')}</Button>
+                  onClick={() => { void signIn('sign-in') }}>{t('重新登录', 'Sign in')}</Button>
               )}
             </span>
           </div>
@@ -456,6 +484,14 @@ export function AnywhereAccountSettings({ language, modelSettings, placement, wa
     }
   }, [act])
 
+  const signIn = useCallback(async (control: Control, body?: object): Promise<void> => {
+    const reply = await run(control, ANYWHERE_ACCOUNT_ROUTES.signIn, body)
+    const result = reply?.result as SignInReply | undefined
+    const authorizeUrl = result?.authorizeUrl ?? reply?.state?.attempt?.authorizeUrl
+    const opened = result?.opened === true || reply?.state?.attempt?.openedInWindow === true
+    if (authorizeUrl !== undefined && !opened) openInBrowser(authorizeUrl)
+  }, [run])
+
   const signedInEdition = state?.account !== undefined ? originEdition(state.origin) : undefined
 
   return (
@@ -473,8 +509,8 @@ export function AnywhereAccountSettings({ language, modelSettings, placement, wa
         {state === undefined && !unreachable && <p className="dshAnywhereSecondary" role="status">{t('正在读取…', 'Loading…')}</p>}
         {unreachable && <p className="dshAnywhereError" role="alert">{t('暂时读不到账户状态。', 'The account state is unavailable right now.')}</p>}
         {error !== undefined && <p className="dshAnywhereError" role="alert">{problemText(error, t)}</p>}
-        {state !== undefined && state.account === undefined && <SignedOut state={state} t={t} language={language} busy={busy} run={run} notice={state.notice} />}
-        {state?.account !== undefined && <SignedIn state={state} t={t} language={language} busy={busy} run={run} act={act} modelSettings={modelSettings} placement={placement} />}
+        {state !== undefined && state.account === undefined && <SignedOut state={state} t={t} language={language} busy={busy} run={run} signIn={signIn} notice={state.notice} />}
+        {state?.account !== undefined && <SignedIn state={state} t={t} language={language} busy={busy} run={run} signIn={signIn} act={act} modelSettings={modelSettings} placement={placement} />}
       </div>
     </div>
   )

@@ -1,6 +1,7 @@
 {
   "meta": {
     "title": "Tokens Anywhere",
-    "description": "Sign in to your Tokens Anywhere account to get its models set up and see your balance and usage."
+    "description": "Sign in to your Tokens Anywhere account to get its models set up and see your balance and usage.",
+    "detail": "docs/DETAIL.md"
   }
 }

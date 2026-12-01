@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="300" viewBox="0 0 960 450" role="img" aria-labelledby="title description">
+  <title id="title">登录即用，免配接入多款模型</title>
+  <desc id="description">选择国内站或国际站登录 Tokens Anywhere，在 DSH 中免填 API Key 自动配置对话模型，并随时查看余额与用量。</desc>
+  <rect width="960" height="450" rx="15" fill="#F5F6FC"/>
+  <g font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif">
+    <text x="48" y="65" font-size="32" font-weight="600" fill="#202B49">登录即用，免配接入多款模型</text>
+    <text x="48" y="99" font-size="17" fill="#7A859E">选择国内站或国际站登录，无需填写 API Key，自动配置对话模型</text>
+    <rect x="48" y="144" width="240" height="216" rx="18" fill="#E9ECF5"/>
+    <rect x="48" y="138" width="240" height="216" rx="18" fill="#FFFFFF" stroke="#DFE4EF" stroke-width="1.5"/>
+    <text x="72" y="172" font-size="15" font-weight="600" fill="#7A859E">Tokens Anywhere</text>
+    <g fill="#38425A" font-size="18">
+      <text x="112" y="218">国内站 · 国际站</text>
+      <text x="112" y="270">主流对话模型</text>
+      <text x="112" y="322">按用量计费</text>
+    </g>
+    <g fill="none" stroke="#6374AF" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+      <circle cx="85" cy="211" r="10"/><path d="M75 211h20M85 201c3 3 4.5 6.5 4.5 10s-1.5 7-4.5 10c-3-3-4.5-6.5-4.5-10s1.5-7 4.5-10z"/>
+      <path d="m85 253 10 5-10 5-10-5 10-5zm-10 10 10 5 10-5m-20 5 10 5 10-5"/>
+      <path d="M75 324h20M79 324v-8m6 8v-16m6 16v-12"/>
+    </g>
+    <g fill="none" stroke="#AAB5D1" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M306 247h184m-177-6-7 6 7 6m170-12 7 6-7 6"/>
+    </g>
+    <rect x="340" y="224" width="116" height="46" rx="23" fill="#4D6BFE"/>
+    <text x="398" y="253" text-anchor="middle" font-size="18" font-weight="600" fill="#FFFFFF">授权登录</text>
+    <rect x="508" y="144" width="404" height="216" rx="18" fill="#E9ECF5"/>
+    <rect x="508" y="138" width="404" height="216" rx="18" fill="#FFFFFF" stroke="#DFE4EF" stroke-width="1.5"/>
+    <text x="532" y="174" font-size="20" font-weight="600" fill="#202B49">DSH</text>
+    <rect x="532" y="194" width="356" height="88" rx="12" fill="#EEF1FF"/>
+    <g fill="none" stroke="#4D6BFE" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M563 209c.9 5.5 3.5 8.1 9 9-5.5.9-8.1 3.5-9 9-.9-5.5-3.5-8.1-9-9 5.5-.9 8.1-3.5 9-9z"/>
+      <path d="M575 225c.4 2.2 1.4 3.2 3.6 3.6-2.2.4-3.2 1.4-3.6 3.6-.4-2.2-1.4-3.2-3.6-3.6 2.2-.4 3.2-1.4 3.6-3.6z"/>
+    </g>
+    <text x="590" y="228" font-size="19" font-weight="600" fill="#38425A">自动配置对话模型</text>
+    <text x="550" y="260" font-size="16" fill="#7A859E">免填 API Key，思考等级默认开启</text>
+    <rect x="532" y="296" width="168" height="36" rx="10" fill="#F5F6FC"/>
+    <rect x="712" y="296" width="176" height="36" rx="10" fill="#F5F6FC"/>
+    <text x="616" y="320" text-anchor="middle" font-size="16" fill="#38425A">余额与用量</text>
+    <text x="800" y="320" text-anchor="middle" font-size="16" fill="#38425A">模型管理</text>
+    <circle cx="55" cy="398" r="4" fill="#4D6BFE"/>
+    <text x="70" y="404" font-size="16" fill="#7A859E">国内站与国际站分别独立计费，退出登录后自动清除本机 Key 与模型配置</text>
+  </g>
+</svg>
