@@ -480,7 +480,7 @@ process.stderr.write(report + "[flaky] disposing\\n", () => { process.exitCode =
 describe('Anywhere account IPC', () => {
   const CALLBACK = 'http://127.0.0.1:43123/oauth/callback'
 
-  function hostWithBridge(script: string, bridge: { login: (request: unknown) => void; secret: (action: 'seal' | 'open', value: string) => Promise<string>; reveal?: (file: string) => void }) {
+  function hostWithBridge(script: string, bridge: { login: (request: unknown) => void; reveal?: (file: string) => void }) {
     const runtime = projectWithHost(HTTP_HOST.replace("process.send({ type: 'ready'", `${script}; process.send({ type: 'ready'`))
     const host = new DesktopHostProcess(process.execPath, runtime, runtime, undefined, process.env, undefined,
       undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined,
@@ -493,34 +493,15 @@ describe('Anywhere account IPC', () => {
     const url = 'https://tokens-anywhere.com/oauth/authorize/?state=fixture'
     const login = vi.fn()
     const host = hostWithBridge(`process.send({ type: 'anywhere-login', action: 'open', url: '${url}', callback: '${CALLBACK}' }); process.send({ type: 'anywhere-login', action: 'close', focus: false })`,
-      { login, secret: async () => '' })
+      { login, reveal: () => {} })
     await host.start()
     expect(login.mock.calls).toEqual([[{ action: 'open', url, callback: CALLBACK }], [{ action: 'close', focus: false }]])
-  })
-
-  it('answers secret requests, including the refusal where secure storage is unavailable', async () => {
-    const secret = vi.fn(async (action: 'seal' | 'open', value: string) => {
-      if (value === 'refuse') throw new Error('Secure storage is unavailable')
-      return `${action}:${value}`
-    })
-    const host = hostWithBridge(`
-      const answers = []
-      process.on('message', (message) => {
-        if (message.type !== 'anywhere-secret-result') return
-        answers.push(message)
-        if (answers.length === 2) process.stderr.write('answers ' + JSON.stringify(answers) + '\\n')
-      })
-      process.send({ type: 'anywhere-secret', requestId: 1, action: 'seal', value: 'ta_rt_secret' })
-      process.send({ type: 'anywhere-secret', requestId: 2, action: 'open', value: 'refuse' })`, { login: () => {}, secret })
-    await host.start()
-    await vi.waitFor(() => { expect(secret).toHaveBeenCalledTimes(2) })
-    expect(secret.mock.calls).toEqual([['seal', 'ta_rt_secret'], ['open', 'refuse']])
   })
 
   it('asks the shell to show the account\'s local files', async () => {
     const reveal = vi.fn()
     const host = hostWithBridge("process.send({ type: 'anywhere-reveal', file: 'profile-config' }); process.send({ type: 'anywhere-reveal', file: 'credentials' })",
-      { login: () => {}, secret: async () => '', reveal })
+      { login: () => {}, reveal })
     await host.start()
     expect(reveal.mock.calls).toEqual([['profile-config'], ['credentials']])
   })
@@ -532,10 +513,7 @@ describe('Anywhere account IPC', () => {
     ["{ type: 'anywhere-login', action: 'open', url: 'https://tokens-anywhere.com/', callback: 'https://evil.example/oauth/callback' }", 'a callback off this computer'],
     ["{ type: 'anywhere-login', action: 'open', url: 'https://tokens-anywhere.com/', callback: 'http://127.0.0.1:43123/other' }", 'a callback on another path'],
     ["{ type: 'anywhere-login', action: 'close' }", 'a close without a focus decision'],
-    ["{ type: 'anywhere-secret', requestId: 1, action: 'run', value: 'x' }", 'an unknown secret action'],
-    ["{ type: 'anywhere-secret', requestId: 1, action: 'seal', value: '' }", 'an empty secret'],
-    ["{ type: 'anywhere-secret', requestId: 1, action: 'seal', value: 'x'.repeat(9000) }", 'an oversized secret'],
-    ["{ type: 'anywhere-secret', action: 'seal', value: 'x' }", 'no request id'],
+    ["{ type: 'anywhere-secret', requestId: 1, action: 'seal', value: 'ta_rt_secret' }", 'removed secret IPC event'],
     ["{ type: 'anywhere-reveal', file: '/etc/passwd' }", 'a path instead of a known file'],
   ])('refuses %s (%s)', async (event) => {
     const host = hostProcess(projectWithHost(`process.send(${event})`))

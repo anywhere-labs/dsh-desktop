@@ -1,13 +1,14 @@
 /**
  * `@agents-anywhere/dsh-tokens-anywhere`: the Anywhere account (dsh-desktop#1583) as a DSH plugin. Its Host face signs
  * in to Tokens Anywhere, keeps the account's key and models in the active Profile and serves the routes the page in
- * ./client drives. Where DSH Next loads it, Next lends it its built-in sign-in window and keychain (./host/shell.ts).
+ * ./client drives. Where DSH Next loads it, Next lends it its built-in sign-in window (./host/shell.ts).
  */
 import type { Context, Volatile } from '@deepseek-ai/cordis'
 import z from '@deepseek-ai/schemastery'
 import type {} from '@deepseek-ai/dsh-settings'
 import { installAnywhereAccount } from './host/account.ts'
 import { AnywhereSettings, installAnywherePlacement } from './host/settings.ts'
+import { installUninstallCleanup } from './host/uninstall.ts'
 
 export const name = 'tokens-anywhere'
 
@@ -42,6 +43,7 @@ export function apply(ctx: Context, config: Config): void {
     child.effect(() => child.settings.configure({ auto: false }, ctx.fiber), 'tokens-anywhere: own settings page')
   })
   const settings = new AnywhereSettings(ctx, config)
+  installUninstallCleanup(ctx)
   installAnywhereAccount(ctx, settings)
   installAnywherePlacement(ctx, settings)
 }

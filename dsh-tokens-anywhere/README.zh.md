@@ -6,11 +6,11 @@ DeepSeek Harness 的 Tokens Anywhere 插件。登录时可以选择国内站（`
 
 ## 在 DSH Next 中
 
-DSH Next 暂未加载这个插件。桌面端提供 `desktopTokensAnywhere` Host 服务时，插件用它完成桌面外壳这一半：内置登录窗口、用系统钥匙串加密刷新令牌，以及 Tokens Anywhere 的 `dsh://v1/tokens/login` 唤起链接。
+DSH Next 暂未加载这个插件。桌面端提供 `desktopTokensAnywhere` Host 服务时，插件用它完成桌面外壳这一半：内置登录窗口、在文件管理器中定位本地文件，以及 Tokens Anywhere 的 `dsh://v1/tokens/login` 唤起链接。
 
 ## 在其他环境中
 
-没有 DSH Next 时，点击登录会直接在浏览器中打开授权页（页面也保留手动打开链接），刷新令牌只保存在内存里。重启后模型照常可用，查看余额和用量需要重新登录。Gemini 模型的两种格式在这里同样可用。
+没有 DSH Next 时，点击登录会直接在浏览器中打开授权页（页面也保留手动打开链接）。与 DSH 官方账号和 OAuth 登录一致，刷新令牌保存在本地凭据文件（`.credentials.yaml`，权限 `0600`）中，重启后模型、余额和用量照常可用。Gemini 模型的两种格式在这里同样可用。
 
 ## 版本兼容
 
@@ -26,7 +26,7 @@ DSH 在安装和启动时都会检查这个范围，不满足时拒绝安装或�
 
 ## 设置
 
-账户的 Key 只给这台电脑用。在账户页面的“设置”里可以复制它，也可以轮换，轮换后旧 Key 立即失效。给需要自定义的用户：“打开配置文件”打开当前 Profile 的 `cordis.patch.yml`，模型就写在这里，和设置弹窗自己的按钮一样；在 DSH Next 中，“显示凭据文件”在文件管理器里显示存放 Key 的凭据文件（`.credentials.yaml`）。Key 和模型写不写，是插件自己的配置（`storeKey` 和 `writeModels`，默认都开启），也保存在这个文件里；模型要用保存的 Key，所以关掉保存 Key 时模型也会一并移除。
+账户的 Key 只给这台电脑用。在账户页面的“设置”里可以复制它，也可以轮换，轮换后旧 Key 立即失效。给需要自定义的用户：“打开配置文件”打开当前 Profile 的 `cordis.patch.yml`，模型就写在这里，和设置弹窗自己的按钮一样；在 DSH Next 中，“显示凭据文件”在文件管理器里显示存放 Key 的凭据文件（`.credentials.yaml`）。Key 和模型写不写，是插件自己的配置（`storeKey` 和 `writeModels`，默认都开启），也保存在这个文件里；模型要用保存的 Key，所以关掉保存 Key 时模型也会一并移除。卸载插件时会自动从当前 Profile 移除它的 `llm-pi-ai` 模型路由和本机凭据，升级插件时则会保留它们。
 
 ## 显示
 

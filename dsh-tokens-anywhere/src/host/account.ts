@@ -51,8 +51,13 @@ interface AccountRecord {
   readonly user: { readonly displayName: string; readonly email: string }
   /** The grant's key; its secret is the API key credential. */
   readonly key: { readonly id: string; readonly prefix: string }
-  /** The refresh token as the OS credential store sealed it; absent where the store is unavailable. */
+  /** The refresh token as the OS credential store sealed it; present when OS sealing succeeded. */
   readonly sealedRefreshToken?: string
+  /**
+   * The refresh token kept in DSH's 0600 credentials document when no OS credential store is available
+   * (official DSH, earlier Desktop shells, or headless hosts). Never stored alongside `sealedRefreshToken`.
+   */
+  readonly refreshToken?: string
   readonly connectedAt: string
   /**
    * The currency the Tokens Anywhere keeps money in, as it said when last asked; a site never changes it, so amounts
@@ -64,6 +69,11 @@ interface AccountRecord {
 function isAccountRecord(value: unknown): value is AccountRecord {
   const record = value as Partial<AccountRecord> | undefined
   return record?.version === 3 && typeof record.origin === 'string' && typeof record.key?.id === 'string'
+}
+
+/** Store the refresh token sealed when the OS store is available, else directly in DSH's 0600 credentials document. */
+function tokenStorage(refreshToken: string, sealed: string | undefined): Pick<AccountRecord, 'sealedRefreshToken' | 'refreshToken'> {
+  return sealed !== undefined ? { sealedRefreshToken: sealed } : { refreshToken }
 }
 
 interface Attempt {
@@ -253,8 +263,16 @@ export class AnywhereAccount {
   private async openStored(): Promise<AccountRecord | undefined> {
     const account = await this.account()
     if (account === undefined) return undefined
-    const sealed = account.sealedRefreshToken
-    const token = sealed === undefined ? undefined : await this.shell.open(sealed)
+    let token: string | undefined
+    if (account.sealedRefreshToken !== undefined) {
+      token = await this.shell.open(account.sealedRefreshToken)
+    } else if (typeof account.refreshToken === 'string' && account.refreshToken !== '') {
+      token = account.refreshToken
+      const sealed = await this.shell.seal(token)
+      if (sealed !== undefined) {
+        await this.updateAccount(({ refreshToken: _plain, ...rest }) => ({ ...rest, sealedRefreshToken: sealed }))
+      }
+    }
     if (token === undefined) this.sessionEnded = true
     else this.refreshToken = token
     return account
@@ -463,7 +481,7 @@ export class AnywhereAccount {
       const record: AccountRecord = {
         version: 3, origin, user: { displayName: user.displayName || user.loginName, email: user.email },
         key: { id: key.id, prefix: key.prefix },
-        ...(sealed === undefined ? {} : { sealedRefreshToken: sealed }),
+        ...tokenStorage(set.refreshToken, sealed),
         connectedAt: new Date().toISOString(),
         ...(currency === undefined ? {} : { currency }),
       }
@@ -472,7 +490,7 @@ export class AnywhereAccount {
       this.access = { token: set.accessToken, expiresAt: set.expiresAt }
       this.refreshToken = set.refreshToken
       this.sessionEnded = false
-      this.memoryOnly = sealed === undefined
+      this.memoryOnly = false
       this.balance = undefined
       this.balanceError = undefined
       this.localCurrency = undefined
@@ -510,9 +528,11 @@ export class AnywhereAccount {
         this.refreshToken = set.refreshToken
         this.access = { token: set.accessToken, expiresAt: set.expiresAt }
         const sealed = await this.shell.seal(set.refreshToken)
-        this.memoryOnly = sealed === undefined
-        // The old sealed token is spent either way; never leave it to be replayed.
-        await this.updateAccount(({ sealedRefreshToken: _spent, ...rest }) => ({ ...rest, ...(sealed === undefined ? {} : { sealedRefreshToken: sealed }) }))
+        this.memoryOnly = false
+        // The old token (sealed or plain) is spent either way; never leave it to be replayed.
+        await this.updateAccount(({ sealedRefreshToken: _spentSealed, refreshToken: _spentPlain, ...rest }) => ({
+          ...rest, ...tokenStorage(set.refreshToken, sealed),
+        }))
         return set.accessToken
       } catch (error) {
         if (error instanceof TokensGrantError) {

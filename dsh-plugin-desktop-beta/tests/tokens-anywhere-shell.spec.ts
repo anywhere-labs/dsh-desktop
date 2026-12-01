@@ -1,7 +1,9 @@
 import { EventEmitter } from 'node:events'
+import { Context } from '@deepseek-ai/cordis'
+import { credentialKey } from '@deepseek-ai/dsh-credentials'
 import { describe, expect, it, vi } from 'vitest'
 import { classifyAnywhereLoginRequest, deliverAnywhereCallback, isAnywhereLoginLink, isLocalSignIn } from '../src/anywhere-login.ts'
-import { TokensAnywhereShell } from '../src/host/tokens-anywhere-shell.ts'
+import { TokensAnywhereShell, installTokensAnywhereUninstallCleanup } from '../src/host/tokens-anywhere-shell.ts'
 
 describe('sign-in window rules', () => {
   const CALLBACK = 'http://127.0.0.1:43123/oauth/callback'
@@ -71,24 +73,17 @@ describe('desktopTokensAnywhere', () => {
     }
   }
 
-  it('asks the shell to seal and open secrets, and treats no answer as unavailable', async () => {
+  it('forwards sign-in window controls, local file reveal, and shell callbacks', () => {
     const link = connection()
     const closed = vi.fn()
     const requested = vi.fn()
     const shell = new TokensAnywhereShell(link as never)
     shell.onLoginClosed(closed)
     shell.onLinkOpened(requested)
-    const sealing = shell.seal('ta_rt_secret')
-    expect(link.sent[0]).toMatchObject({ type: 'anywhere-secret', action: 'seal', value: 'ta_rt_secret' })
-    link.events.emit('message', { type: 'anywhere-secret-result', requestId: link.sent[0]!.requestId, value: 'sealed' })
-    await expect(sealing).resolves.toBe('sealed')
-    const opening = shell.open('sealed')
-    link.events.emit('message', { type: 'anywhere-secret-result', requestId: link.sent[1]!.requestId, error: 'Secure storage is unavailable' })
-    await expect(opening).resolves.toBeUndefined()
     shell.openLogin('https://tokens.example/oauth/authorize/', 'http://127.0.0.1:43123/oauth/callback')
     shell.closeLogin(true)
     shell.revealFile('credentials')
-    expect(link.sent.slice(2)).toEqual([
+    expect(link.sent).toEqual([
       { type: 'anywhere-login', action: 'open', url: 'https://tokens.example/oauth/authorize/', callback: 'http://127.0.0.1:43123/oauth/callback' },
       { type: 'anywhere-login', action: 'close', focus: true },
       { type: 'anywhere-reveal', file: 'credentials' },
@@ -98,7 +93,8 @@ describe('desktopTokensAnywhere', () => {
     link.events.emit('message', { type: 'anywhere-login-requested' })
     expect(requested).toHaveBeenCalledOnce()
     shell.dispose()
-    await expect(shell.seal('later')).resolves.toBeUndefined()
+    shell.openLogin('https://tokens.example/after/', 'http://127.0.0.1:43123/oauth/callback')
+    expect(link.sent).toHaveLength(3)
   })
 
   it('keeps a link that came before the plugin listened for its first listener', async () => {
@@ -118,5 +114,104 @@ describe('desktopTokensAnywhere', () => {
     expect(first).toHaveBeenCalledOnce()
     expect(second).toHaveBeenCalledOnce()
     shell.dispose()
+  })
+})
+
+describe('desktopTokensAnywhere uninstall fallback cleanup', () => {
+  const PACKAGE = '@agents-anywhere/dsh-tokens-anywhere'
+  const flush = (ms = 50) => new Promise<void>(resolve => { setTimeout(resolve, ms) })
+
+  async function host() {
+    const root = new Context()
+    const providers: Record<string, { apiKeyEnv?: string; models: unknown[] }> = {
+      'tokens-anywhere-deepseek': { apiKeyEnv: 'TOKENS_ANYWHERE_API_KEY', models: [] },
+      'tokens-anywhere-acme': { apiKeyEnv: 'TOKENS_ANYWHERE_API_KEY', models: [] },
+      'custom-user-provider': { apiKeyEnv: 'USER_KEY', models: [] },
+    }
+    const refs = new Map<string, string>([['TOKENS_ANYWHERE_API_KEY', 'ta_secret']])
+    const records = new Map<string, unknown>([
+      [credentialKey('tokens-anywhere', 'account'), { kind: 'grant', payload: {} }],
+      [credentialKey('tokens-anywhere', 'models'), { kind: 'grant', payload: {} }],
+      [credentialKey('tokens-anywhere', 'model-overrides'), { kind: 'grant', payload: {} }],
+    ])
+    const mutate = vi.fn(async (_ns: string, ops: readonly { op: string; path: readonly string[] }[]) => {
+      for (const op of ops) {
+        if (op.op === 'unset' && op.path[0] === 'providers' && typeof op.path[1] === 'string') {
+          delete providers[op.path[1]]
+        }
+      }
+    })
+    root.provide('settings', {
+      describe: () => [{ ns: 'llm-pi-ai', value: { providers }, user: { providers }, revision: 1 }],
+      mutate,
+    } as never)
+    root.provide('credentials', {
+      unset: vi.fn(async (ref: string) => { refs.delete(ref) }),
+      deleteRecord: vi.fn(async (key: string) => { records.delete(key) }),
+    } as never)
+    await root.plugin((ctx: Context) => {
+      installTokensAnywhereUninstallCleanup(ctx, { updateGraceMs: 20 })
+    })
+    const emit = (name: string, payload: unknown) =>
+      (root as unknown as { parallel(event: string, data: unknown): Promise<void> }).parallel(name, payload)
+    return { root, providers, refs, records, mutate, emit }
+  }
+
+  it('cleans up model routes and local credentials when a disabled plugin is uninstalled via plugin-manager', async () => {
+    const { root, providers, refs, records, mutate, emit } = await host()
+    try {
+      await emit('plugin-manager/operation', {
+        id: 'rm-disabled', phase: 'settled', reason: 'remove', stage: 'remove', target: PACKAGE, application: 'applied',
+      })
+      await flush()
+      expect(mutate).toHaveBeenCalledOnce()
+      expect(Object.keys(providers)).toEqual(['custom-user-provider'])
+      expect(refs.has('TOKENS_ANYWHERE_API_KEY')).toBe(false)
+      expect(records.has(credentialKey('tokens-anywhere', 'account'))).toBe(false)
+      expect(records.has(credentialKey('tokens-anywhere', 'models'))).toBe(false)
+      expect(records.has(credentialKey('tokens-anywhere', 'model-overrides'))).toBe(true)
+    } finally {
+      await root.fiber.dispose()
+    }
+  })
+
+  it('cleans up model routes when uninstalled through dshmarket desktop/plugin-command', async () => {
+    const { root, providers, refs, emit } = await host()
+    try {
+      await emit('desktop/plugin-command', {
+        id: 'cmd-1', phase: 'settled', action: 'remove', target: PACKAGE, exitCode: 0,
+      })
+      await flush()
+      expect(Object.keys(providers)).toEqual(['custom-user-provider'])
+      expect(refs.has('TOKENS_ANYWHERE_API_KEY')).toBe(false)
+    } finally {
+      await root.fiber.dispose()
+    }
+  })
+
+  it('skips cleanup when removeBundle is part of an update or already handled by the plugin', async () => {
+    const { root, providers, mutate, emit } = await host()
+    try {
+      await emit('plugin-manager/operation', {
+        id: 'rm-upd', phase: 'settled', reason: 'remove', stage: 'remove', target: PACKAGE, application: 'applied',
+      })
+      await emit('plugin-manager/operation', {
+        id: 'inst-upd', phase: 'started', reason: 'install', stage: 'install', target: PACKAGE,
+      })
+      await flush()
+      expect(mutate).not.toHaveBeenCalled()
+      expect(Object.keys(providers).sort()).toEqual(['custom-user-provider', 'tokens-anywhere-acme', 'tokens-anywhere-deepseek'])
+
+      // Simulate the plugin itself already having handled op id 'rm-dup'.
+      const coord = (root as unknown as Record<symbol, { active: number; handledIds: Set<string> }>)[Symbol.for('dsh-tokens-anywhere.uninstall-cleanup')]!
+      coord.handledIds.add('rm-dup')
+      await emit('plugin-manager/operation', {
+        id: 'rm-dup', phase: 'settled', reason: 'remove', stage: 'remove', target: PACKAGE, application: 'applied',
+      })
+      await flush()
+      expect(mutate).not.toHaveBeenCalled()
+    } finally {
+      await root.fiber.dispose()
+    }
   })
 })

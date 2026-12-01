@@ -321,14 +321,6 @@ const runtime = new NextDesktopRuntime({
       anywhereLocal = isLocalSignIn(request.url)
       anywhereLogin.open(request.url)
     },
-    // The refresh token is sealed with the key the OS keeps for this app (Keychain, DPAPI, or the Linux secret
-    // service); the Host stores only the sealed form.
-    secret: async (action, value) => {
-      if (!secretStorageAvailable()) throw new Error('Secure storage is unavailable')
-      return action === 'seal'
-        ? safeStorage.encryptString(value).toString('base64')
-        : safeStorage.decryptString(Buffer.from(value, 'base64'))
-    },
     // Shown in the file manager, not opened: the credentials document holds every provider's key.
     reveal: (file) => {
       if (quitting || !app.isReady() || displayless) return
@@ -387,9 +379,6 @@ if (ownsInstance) {
   })
   // A development Electron must not claim the scheme for itself.
   if (app.isPackaged && process.platform !== 'darwin') app.setAsDefaultProtocolClient(DSH_URL_SCHEME)
-}
-function secretStorageAvailable(): boolean {
-  return safeStorage.isEncryptionAvailable() && (process.platform !== 'linux' || safeStorage.getSelectedStorageBackend() !== 'basic_text')
 }
 const native = new NativeDesktop({ root, language: () => windowsLanguage, state, window: () => mainWindow,
   show: openMain, run, warn: error => runtime.diagnostics.append(String(error), 'warn'),

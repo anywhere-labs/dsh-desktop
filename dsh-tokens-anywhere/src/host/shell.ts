@@ -12,10 +12,10 @@ export interface TokensAnywhereDesktop {
   openLogin(url: string, callback: string): void
   /** Close the sign-in window; `focus` brings the application forward. */
   closeLogin(focus: boolean): void
-  /** Seal a secret, or undefined where the OS credential store is unavailable. */
-  seal(value: string): Promise<string | undefined>
-  /** Open a sealed secret, or undefined where the store cannot (another device, a reset keychain). */
-  open(sealed: string): Promise<string | undefined>
+  /** Optional OS credential store sealing (for shells that provide one). */
+  seal?(value: string): Promise<string | undefined>
+  /** Optional OS credential store unsealing (for shells that provide one). */
+  open?(sealed: string): Promise<string | undefined>
   /** The user closed the sign-in window before the attempt ended. */
   onLoginClosed(listener: () => void): () => void
   /** Tokens Anywhere's link opened DSH; one that came before anybody listened goes to the first listener. */
@@ -81,13 +81,13 @@ export class AnywhereShell {
   /** Seal a secret, or undefined where nothing can. */
   async seal(value: string): Promise<string | undefined> {
     const desktop = this.disposed ? undefined : this.desktop
-    return desktop === undefined ? undefined : await desktop.seal(value).catch(() => undefined)
+    return desktop?.seal === undefined ? undefined : await desktop.seal(value).catch(() => undefined)
   }
 
   /** Open a sealed secret, giving a Desktop that is still loading a moment to arrive. */
   async open(sealed: string): Promise<string | undefined> {
     const desktop = this.disposed ? undefined : this.desktop ?? await this.arrival()
-    return desktop === undefined ? undefined : await desktop.open(sealed).catch(() => undefined)
+    return desktop?.open === undefined ? undefined : await desktop.open(sealed).catch(() => undefined)
   }
 
   private arrival(): Promise<TokensAnywhereDesktop | undefined> {
