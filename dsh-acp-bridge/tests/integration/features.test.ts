@@ -205,3 +205,33 @@ test('a late rejection inside the launcher does not end the ACP connection', { t
     await host.close()
   }
 })
+
+test('new sessions pick and expose the first usable preset when DSH configures no default', { timeout: 60_000 }, async () => {
+  const host = await startHost({ defaultPreset: null })
+  const client = await connect(host.acpHome)
+  try {
+    assert.equal(host.ctx.agentPresets.defaultId, undefined)
+
+    // Without picking a preset, the first usable one (list order) is exposed and used on the first prompt.
+    const first = await client.connection.agent.request(methods.agent.session.new, { cwd: host.workspace, mcpServers: [] })
+    const presetOption = first.configOptions?.find(option => option.id === 'agent_preset')
+    assert.equal(presetOption?.type, 'select')
+    assert.equal(presetOption.currentValue, 'minimal')
+    const reply = await client.connection.agent.request(methods.agent.session.prompt, { sessionId: first.sessionId, prompt: hello })
+    assert.equal(reply.stopReason, 'end_turn')
+    assert.equal(host.ctx.agents.get(first.sessionId as never)?.session.header.agentPreset, 'minimal')
+
+    // Clients can still switch to another preset before the first prompt.
+    const second = await client.connection.agent.request(methods.agent.session.new, { cwd: host.workspace, mcpServers: [] })
+    const updated = await client.connection.agent.request(methods.agent.session.setConfigOption, {
+      sessionId: second.sessionId, configId: 'agent_preset', value: 'standard',
+    })
+    assert.equal(updated.configOptions.find(option => option.id === 'agent_preset')?.currentValue, 'standard')
+    const secondReply = await client.connection.agent.request(methods.agent.session.prompt, { sessionId: second.sessionId, prompt: hello })
+    assert.equal(secondReply.stopReason, 'end_turn')
+    assert.equal(host.ctx.agents.get(second.sessionId as never)?.session.header.agentPreset, 'standard')
+  } finally {
+    await client.close()
+    await host.close()
+  }
+})

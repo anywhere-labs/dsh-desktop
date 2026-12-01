@@ -315,6 +315,8 @@ export interface HostOptions {
   homeName?: string
   /** A plugin home outside the test root, to share one between hosts; `homeName` is then ignored. */
   acpHome?: string
+  /** Default agent preset id, or `null` to configure no deployment default. */
+  defaultPreset?: string | null
 }
 
 export async function startHost(options: HostOptions = {}): Promise<Host> {
@@ -350,7 +352,8 @@ export async function startHost(options: HostOptions = {}): Promise<Host> {
     ctx.loader.builtins.include = Include
     const composition = join(root, 'agent.mjs')
     await writeFile(composition, 'export default function () {}\n')
-    await ctx.plugin(AgentPresets, { default: 'standard' }).await()
+    const defaultPreset = options.defaultPreset === undefined ? 'standard' : options.defaultPreset
+    await ctx.plugin(AgentPresets, defaultPreset === null ? {} : { default: defaultPreset }).await()
     for (const id of ['standard', 'minimal']) {
       await ctx.plugin(AgentPreset, { id, name: id === 'standard' ? '标准' : '极简', plugins: [{ name: pathToFileURL(composition).href }] }).await()
     }

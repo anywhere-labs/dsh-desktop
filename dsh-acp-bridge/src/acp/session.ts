@@ -1038,8 +1038,10 @@ export class AcpSession implements InteractionTarget {
     if (!this.created) {
       const workspace = await this.host.workspaces.create(this.cwd)
       open()
+      const preset = this.pending.preset ?? await this.host.initialPreset()
+      open()
       const created = await this.host.controller.create({ workspaceId: workspace.id, sessionId: this.id as SessionId,
-        ...(this.pending.preset ? { agentPreset: this.pending.preset } : {}) })
+        ...(preset ? { agentPreset: preset } : {}) })
       this.dshId = created.sessionId
       this.created = true
       open()
@@ -1233,8 +1235,8 @@ export class AcpSession implements InteractionTarget {
     const teams = this.host.agentTeams()
     if (this.state === 'pending') {
       const permission = this.pending.permission ?? this.host.defaultPermission()
-      const preset = this.pending.preset ?? this.host.defaultPreset()
-      const presets = preset ? await this.host.presetChoices().catch(() => []) : []
+      const presets = await this.host.presetChoices().catch(() => [])
+      const preset = this.pending.preset ?? this.host.defaultPreset() ?? presets[0]?.id
       return { catalog, model,
         ...(permission ? { permission: { choices, current: permission } } : {}),
         ...(preset && presets.length ? { preset: { choices: presets, current: preset } } : {}),

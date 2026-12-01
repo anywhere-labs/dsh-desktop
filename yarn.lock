@@ -112,7 +112,7 @@ __metadata:
     "@types/react": "npm:~19.3.2"
     "@types/ws": "npm:8.18.1"
     lightningcss: "npm:1.32.0"
-    meshcall: "npm:0.3.0"
+    meshcall: "npm:0.4.0"
     react: "npm:19.3.1"
     tsdown: "npm:0.22.14"
     tsx: "npm:4.21.0"
@@ -21901,9 +21901,23 @@ __metadata:
   languageName: node
   linkType: hard
 
+"meshcall-router-darwin-arm64@npm:0.4.0":
+  version: 0.4.0
+  resolution: "meshcall-router-darwin-arm64@npm:0.4.0"
+  conditions: os=darwin & cpu=arm64
+  languageName: node
+  linkType: hard
+
 "meshcall-router-darwin-x64@npm:0.3.0":
   version: 0.3.0
   resolution: "meshcall-router-darwin-x64@npm:0.3.0"
+  conditions: os=darwin & cpu=x64
+  languageName: node
+  linkType: hard
+
+"meshcall-router-darwin-x64@npm:0.4.0":
+  version: 0.4.0
+  resolution: "meshcall-router-darwin-x64@npm:0.4.0"
   conditions: os=darwin & cpu=x64
   languageName: node
   linkType: hard
@@ -21915,9 +21929,23 @@ __metadata:
   languageName: node
   linkType: hard
 
+"meshcall-router-freebsd-arm64@npm:0.4.0":
+  version: 0.4.0
+  resolution: "meshcall-router-freebsd-arm64@npm:0.4.0"
+  conditions: os=freebsd & cpu=arm64
+  languageName: node
+  linkType: hard
+
 "meshcall-router-freebsd-x64@npm:0.3.0":
   version: 0.3.0
   resolution: "meshcall-router-freebsd-x64@npm:0.3.0"
+  conditions: os=freebsd & cpu=x64
+  languageName: node
+  linkType: hard
+
+"meshcall-router-freebsd-x64@npm:0.4.0":
+  version: 0.4.0
+  resolution: "meshcall-router-freebsd-x64@npm:0.4.0"
   conditions: os=freebsd & cpu=x64
   languageName: node
   linkType: hard
@@ -21929,9 +21957,23 @@ __metadata:
   languageName: node
   linkType: hard
 
+"meshcall-router-linux-arm64@npm:0.4.0":
+  version: 0.4.0
+  resolution: "meshcall-router-linux-arm64@npm:0.4.0"
+  conditions: os=linux & cpu=arm64
+  languageName: node
+  linkType: hard
+
 "meshcall-router-linux-arm@npm:0.3.0":
   version: 0.3.0
   resolution: "meshcall-router-linux-arm@npm:0.3.0"
+  conditions: os=linux & cpu=arm
+  languageName: node
+  linkType: hard
+
+"meshcall-router-linux-arm@npm:0.4.0":
+  version: 0.4.0
+  resolution: "meshcall-router-linux-arm@npm:0.4.0"
   conditions: os=linux & cpu=arm
   languageName: node
   linkType: hard
@@ -21943,9 +21985,23 @@ __metadata:
   languageName: node
   linkType: hard
 
+"meshcall-router-linux-ia32@npm:0.4.0":
+  version: 0.4.0
+  resolution: "meshcall-router-linux-ia32@npm:0.4.0"
+  conditions: os=linux & cpu=ia32
+  languageName: node
+  linkType: hard
+
 "meshcall-router-linux-ppc64@npm:0.3.0":
   version: 0.3.0
   resolution: "meshcall-router-linux-ppc64@npm:0.3.0"
+  conditions: os=linux & cpu=ppc64
+  languageName: node
+  linkType: hard
+
+"meshcall-router-linux-ppc64@npm:0.4.0":
+  version: 0.4.0
+  resolution: "meshcall-router-linux-ppc64@npm:0.4.0"
   conditions: os=linux & cpu=ppc64
   languageName: node
   linkType: hard
@@ -21957,9 +22013,23 @@ __metadata:
   languageName: node
   linkType: hard
 
+"meshcall-router-linux-riscv64@npm:0.4.0":
+  version: 0.4.0
+  resolution: "meshcall-router-linux-riscv64@npm:0.4.0"
+  conditions: os=linux & cpu=riscv64
+  languageName: node
+  linkType: hard
+
 "meshcall-router-linux-s390x@npm:0.3.0":
   version: 0.3.0
   resolution: "meshcall-router-linux-s390x@npm:0.3.0"
+  conditions: os=linux & cpu=s390x
+  languageName: node
+  linkType: hard
+
+"meshcall-router-linux-s390x@npm:0.4.0":
+  version: 0.4.0
+  resolution: "meshcall-router-linux-s390x@npm:0.4.0"
   conditions: os=linux & cpu=s390x
   languageName: node
   linkType: hard
@@ -21971,9 +22041,23 @@ __metadata:
   languageName: node
   linkType: hard
 
+"meshcall-router-linux-x64@npm:0.4.0":
+  version: 0.4.0
+  resolution: "meshcall-router-linux-x64@npm:0.4.0"
+  conditions: os=linux & cpu=x64
+  languageName: node
+  linkType: hard
+
 "meshcall-router-win32-arm64@npm:0.3.0":
   version: 0.3.0
   resolution: "meshcall-router-win32-arm64@npm:0.3.0"
+  conditions: os=win32 & cpu=arm64
+  languageName: node
+  linkType: hard
+
+"meshcall-router-win32-arm64@npm:0.4.0":
+  version: 0.4.0
+  resolution: "meshcall-router-win32-arm64@npm:0.4.0"
   conditions: os=win32 & cpu=arm64
   languageName: node
   linkType: hard
@@ -21985,9 +22069,23 @@ __metadata:
   languageName: node
   linkType: hard
 
+"meshcall-router-win32-ia32@npm:0.4.0":
+  version: 0.4.0
+  resolution: "meshcall-router-win32-ia32@npm:0.4.0"
+  conditions: os=win32 & cpu=ia32
+  languageName: node
+  linkType: hard
+
 "meshcall-router-win32-x64@npm:0.3.0":
   version: 0.3.0
   resolution: "meshcall-router-win32-x64@npm:0.3.0"
+  conditions: os=win32 & cpu=x64
+  languageName: node
+  linkType: hard
+
+"meshcall-router-win32-x64@npm:0.4.0":
+  version: 0.4.0
+  resolution: "meshcall-router-win32-x64@npm:0.4.0"
   conditions: os=win32 & cpu=x64
   languageName: node
   linkType: hard
@@ -22051,6 +22149,68 @@ __metadata:
   bin:
     meshcall: dist/src/launcher.js
   checksum: 10c0/c744bfbcd579aa5365ff9da40c8696d872b64d90b659424909e42df50bc66ecf8cf6cf153053551f7ffa93f37eb6830fa2cb8da1caa2fc4dbab5b635834f4f41
+  languageName: node
+  linkType: hard
+
+"meshcall@npm:0.4.0":
+  version: 0.4.0
+  resolution: "meshcall@npm:0.4.0"
+  dependencies:
+    ajv: "npm:^8"
+    ajv-formats: "npm:^3"
+    meshcall-router-darwin-arm64: "npm:0.4.0"
+    meshcall-router-darwin-x64: "npm:0.4.0"
+    meshcall-router-freebsd-arm64: "npm:0.4.0"
+    meshcall-router-freebsd-x64: "npm:0.4.0"
+    meshcall-router-linux-arm: "npm:0.4.0"
+    meshcall-router-linux-arm64: "npm:0.4.0"
+    meshcall-router-linux-ia32: "npm:0.4.0"
+    meshcall-router-linux-ppc64: "npm:0.4.0"
+    meshcall-router-linux-riscv64: "npm:0.4.0"
+    meshcall-router-linux-s390x: "npm:0.4.0"
+    meshcall-router-linux-x64: "npm:0.4.0"
+    meshcall-router-win32-arm64: "npm:0.4.0"
+    meshcall-router-win32-ia32: "npm:0.4.0"
+    meshcall-router-win32-x64: "npm:0.4.0"
+    ws: "npm:^8.21.3"
+    zod: "npm:^4"
+  peerDependencies:
+    "@opentelemetry/api": ^1.4.0
+  dependenciesMeta:
+    meshcall-router-darwin-arm64:
+      optional: true
+    meshcall-router-darwin-x64:
+      optional: true
+    meshcall-router-freebsd-arm64:
+      optional: true
+    meshcall-router-freebsd-x64:
+      optional: true
+    meshcall-router-linux-arm:
+      optional: true
+    meshcall-router-linux-arm64:
+      optional: true
+    meshcall-router-linux-ia32:
+      optional: true
+    meshcall-router-linux-ppc64:
+      optional: true
+    meshcall-router-linux-riscv64:
+      optional: true
+    meshcall-router-linux-s390x:
+      optional: true
+    meshcall-router-linux-x64:
+      optional: true
+    meshcall-router-win32-arm64:
+      optional: true
+    meshcall-router-win32-ia32:
+      optional: true
+    meshcall-router-win32-x64:
+      optional: true
+  peerDependenciesMeta:
+    "@opentelemetry/api":
+      optional: true
+  bin:
+    meshcall: dist/src/launcher.js
+  checksum: 10c0/3e69feb14e6b57e0e1f9217f21baa83d1603ea8a995e8b830d65b0a1daff94af95076ce3cfc6b04fc173e92ee2757a7bcef9753f072809675f67a208c6b3ec1c
   languageName: node
   linkType: hard
 
