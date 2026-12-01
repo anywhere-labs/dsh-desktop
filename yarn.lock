@@ -3456,7 +3456,7 @@ __metadata:
 
 "@deepseek-ai/dsh-client-ui-plugin-manager@patch:@deepseek-ai/dsh-client-ui-plugin-manager@file%3Avendor/dsh-runtime/0.2.3-alpha.3/deepseek-ai-dsh-client-ui-plugin-manager-0.2.3-alpha.3.tgz#./patches/dsh-client-ui-plugin-manager@0.2.3-alpha.3.patch::locator=deepseek-harness-desktop%40workspace%3A.":
   version: 0.2.3-alpha.3
-  resolution: "@deepseek-ai/dsh-client-ui-plugin-manager@patch:@deepseek-ai/dsh-client-ui-plugin-manager@file%3Avendor/dsh-runtime/0.2.3-alpha.3/deepseek-ai-dsh-client-ui-plugin-manager-0.2.3-alpha.3.tgz%23vendor/dsh-runtime/0.2.3-alpha.3/deepseek-ai-dsh-client-ui-plugin-manager-0.2.3-alpha.3.tgz%3A%3Ahash=716624&locator=deepseek-harness-desktop%2540workspace%253A.#./patches/dsh-client-ui-plugin-manager@0.2.3-alpha.3.patch::version=0.2.3-alpha.3&hash=08a022&locator=deepseek-harness-desktop%40workspace%3A."
+  resolution: "@deepseek-ai/dsh-client-ui-plugin-manager@patch:@deepseek-ai/dsh-client-ui-plugin-manager@file%3Avendor/dsh-runtime/0.2.3-alpha.3/deepseek-ai-dsh-client-ui-plugin-manager-0.2.3-alpha.3.tgz%23vendor/dsh-runtime/0.2.3-alpha.3/deepseek-ai-dsh-client-ui-plugin-manager-0.2.3-alpha.3.tgz%3A%3Ahash=716624&locator=deepseek-harness-desktop%2540workspace%253A.#./patches/dsh-client-ui-plugin-manager@0.2.3-alpha.3.patch::version=0.2.3-alpha.3&hash=7610dc&locator=deepseek-harness-desktop%40workspace%3A."
   dependencies:
     "@deepseek-ai/dsh-timeout": "npm:0.2.3-alpha.3"
     "@deepseek-ai/dsh-typert-protocol": "npm:0.2.3-alpha.3"
@@ -3464,7 +3464,7 @@ __metadata:
     zod: "npm:4.6.6"
   peerDependencies:
     "@deepseek-ai/cordis": ~4.2.0-alpha.2
-  checksum: 10c0/097c115e520689b0bf729d6813984151e3f3ab90831fc993917c81f2b0f3a39af4ce5161e61677f8e95a8cce0c1b5fdfdf0adb764a5e794913a0f10071bb0e05
+  checksum: 10c0/5ad4e7f5700f94d424156e9c88794ef81f496fa32df9495ccc45fd47577f592aa59604cda014aa05ef0b3183be78d072d20c4a743453fccaba662011cc20c5d0
   languageName: node
   linkType: hard
 

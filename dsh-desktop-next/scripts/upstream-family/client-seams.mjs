@@ -3,7 +3,6 @@
  * Existing official views and their controllers remain the owners of onboarding and plugin management.
  */
 import assert from 'node:assert/strict'
-import { localizeInstalledDialog } from './localize-install.ts'
 import { execFileSync } from 'node:child_process'
 import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
@@ -258,9 +257,6 @@ patchPackage('dsh-client-ui-plugin-manager', ({ once, append }) => {
   once('PackageCard,{pkg,t,resolveText,busy:packageBusy(pkg)', 'PackageCard,{pkg,t,resolveText,installFrom:desktopGroupBundles.has(pkg.name)?props.installFrom:void 0,busy:packageBusy(pkg)')
   once('end:(0,react_jsx_runtime.jsx)(EnableSwitch,{pkg,title,t,busy,onSetEnabled})',
     'end:installFrom&&!pkg.installed&&pkg.availability===`missing`&&pkg.installTarget?(0,react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.Button,{variant:`outline`,size:`sm`,disabled:busy||!!pkg.error||!!pkg.readOnlyReason,onClick:()=>installFrom({...pkg.installTarget,title}),children:t(`installRun`)}):(0,react_jsx_runtime.jsx)(EnableSwitch,{pkg,title,t,busy,onSetEnabled})')
-  once('function SubjectCard(', `${localizeInstalledDialog.toString()}\nfunction SubjectCard(`)
-  once('title:confirmed?.title??subject.name??subject.spec', 'title:subject.displayTitle??confirmed?.title??subject.name??subject.spec')
-  once('install:state.install,t,Portal,onClose:props.closeInstall', 'install:localizeInstalledDialog(state.install,state.packages,resolveText),t,Portal,onClose:props.closeInstall')
   once('const SLOTS=[', 'const SLOTS=[`plugins.group`,`plugins.bundle.hidden`,`plugins.item.hidden`,')
   once('let ledger={items:[],', 'let ledger={items:[],groups:[],hiddenBundles:new Set,hiddenItems:new Set,')
   // A Desktop group names its member bundles, in page order, through the face its registration injects.
