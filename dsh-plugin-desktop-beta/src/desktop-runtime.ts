@@ -5,7 +5,7 @@ import { cleanupDisposableTree } from '../../dsh-plugin-desktop/src/disposable-t
 import { dirname, join } from 'node:path'
 import type { PlatformSession } from '@deepseek-ai/dsh-deepseek-account'
 import { DesktopBackendController } from './backend-controller.ts'
-import { DesktopHostExitError, DesktopHostFatalError, DesktopHostProcess, type DesktopPlatformLoginRequest, type DesktopQuitInspection } from './host-process.ts'
+import { DesktopHostExitError, DesktopHostFatalError, DesktopHostProcess, type DesktopAnywhereBridge, type DesktopPlatformLoginRequest, type DesktopQuitInspection } from './host-process.ts'
 import { isDesktopAppIcon } from './app-icon.ts'
 import { DesktopPreferenceStore, parsePreferences } from './desktop-preferences.ts'
 import { DEFAULT_FEATURES, NextProfiles } from './profiles.ts'
@@ -61,6 +61,8 @@ interface RuntimeOptions {
   /** The current Host's account grant for the embedded Platform page, or null once it has none. */
   onPlatformSession?(session: PlatformSession | null): void
   onPlatformLogin?(request: DesktopPlatformLoginRequest): void
+  /** The Anywhere account's sign-in window and secret sealing. */
+  anywhere?: DesktopAnywhereBridge
 }
 
 export class NextDesktopRuntime {
@@ -379,6 +381,16 @@ export class NextDesktopRuntime {
       lan: this.lan?.snapshot() ?? null, checkpoint }
   }
 
+  /** Tell the running Host that the user closed the Tokens Anywhere sign-in window. */
+  anywhereLoginClosed(): void {
+    this.hostProcess?.anywhereLoginClosed()
+  }
+
+  /** Tell the running Host that Tokens Anywhere's link opened DSH. */
+  anywhereLoginRequested(): void {
+    this.hostProcess?.anywhereLoginRequested()
+  }
+
   browserLinks(): DesktopBrowserLinks {
     if (!this.auth || this.closing || this.recoveryMode || this.backend.state.phase !== 'ready' || !this.preferences.browserAccess || this.safeMode) return { localUrl: null, lanUrls: [] }
     const localUrl = new URL(this.auth.url).href
@@ -574,7 +586,8 @@ export class NextDesktopRuntime {
       input => { if (input.event === 'spawn') this.memory.hostStarted(input.pid); if (input.event === 'exit') this.diagnostics.hostClosed(input.pid); this.diagnostics.record(input) },
       { memory: (usage, pid) => { this.memory.hostMemory(usage, pid) }, exited: (exit, pid) => { this.memory.hostExited(exit, pid) },
         ...(this.operationHistory === undefined ? {} : { operation: this.operationHistory.host() }) },
-      options.textures && { channel: options.textures.service.channel, receiver: options.textures.receiver })
+      options.textures && { channel: options.textures.service.channel, receiver: options.textures.receiver },
+      options.anywhere)
     this.hostProcess = host
     return {
       start: async (): Promise<void> => {
