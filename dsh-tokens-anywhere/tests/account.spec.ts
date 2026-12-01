@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import { request as httpRequest } from 'node:http'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { Context } from '@deepseek-ai/cordis'
+import { Context } from '@deepseek-ai/cordis'
 import { credentialKey } from '@deepseek-ai/dsh-credentials'
 import {
   ANYWHERE_API_KEY_REF, ANYWHERE_ROUTE_IDS, TOKENS_ANYWHERE_CN_ORIGIN, TOKENS_ANYWHERE_ORIGIN, anywhereFamilyName,
@@ -17,6 +17,7 @@ import {
   AnywhereAccount, LoopbackCallback, openProfileConfiguration, type CallbackResult, type CurrencyChoice, type LocalFiles,
 } from '../src/host/account.ts'
 import { AnywhereShell } from '../src/host/shell.ts'
+import { TOKENS_ANYWHERE_PACKAGE, installUninstallCleanup } from '../src/host/uninstall.ts'
 
 afterEach(() => { vi.unstubAllGlobals() })
 
@@ -1083,23 +1084,37 @@ describe('Anywhere account', () => {
     }
   })
 
-  it('keeps the refresh token in memory where the OS store is unavailable, and says so', async () => {
+  it('persists the refresh token in the DSH credentials document across restarts when no OS sealer is available', async () => {
     const server = fakeTokens()
     const fake = services()
     fake.shell.seal.mockResolvedValue(undefined)
-    const account = newAccount(fake)
+    const first = newAccount(fake)
     try {
-      await signIn(account, server)
+      await signIn(first, server)
       expect(fake.record).not.toHaveProperty('sealedRefreshToken')
-      expect(JSON.stringify(fake.record)).not.toContain('ta_rt_')
-      const snapshot = await account.snapshot()
-      expect(snapshot.account?.memoryOnly).toBe(true)
+      expect(fake.record).toMatchObject({ refreshToken: 'ta_rt_1' })
+      const snapshot = await first.snapshot()
+      expect(snapshot.account?.memoryOnly).toBeUndefined()
       await vi.waitFor(() => { expect(server.calls).toContain('GET /api/v1/balance') })
       server.access.clear()
-      await account.usage(new URLSearchParams())
+      await first.usage(new URLSearchParams())
       expect(server.refreshed).toBe(1)
+      expect(fake.record).toMatchObject({ refreshToken: 'ta_rt_2' })
     } finally {
-      account.dispose()
+      first.dispose()
+    }
+
+    // Restarting without an OS sealer restores the session from the credentials document without asking to sign in again.
+    const second = newAccount(fake)
+    try {
+      await second.start()
+      const snapshot = await second.snapshot()
+      expect(snapshot.account?.sessionEnded).toBeUndefined()
+      await second.usage(new URLSearchParams())
+      expect(server.refreshed).toBe(2)
+      expect(fake.record).toMatchObject({ refreshToken: 'ta_rt_3' })
+    } finally {
+      second.dispose()
     }
   })
 
@@ -1759,5 +1774,166 @@ describe('Placement store', () => {
     await placement.load()
     expect(placement.getSnapshot()).toEqual({ sidebar: true, conversation: false, writable: true })
     expect(notified).toHaveBeenCalledOnce()
+  })
+})
+
+describe('Uninstall cleanup', () => {
+  async function mountHost() {
+    const root = new Context()
+    const fake = services()
+    fake.providers[ANYWHERE_ROUTE_IDS.deepseek] = {
+      displayName: 'Tokens Anywhere · DeepSeek', api: 'openai-completions', baseURL: 'https://tokens-anywhere.cn/v1',
+      apiKeyEnv: ANYWHERE_API_KEY_REF, models: [{ id: 'deepseek-v4-pro', name: 'DeepSeek V4 Pro' }],
+    }
+    fake.providers['tokens-anywhere-acme'] = {
+      displayName: 'Tokens Anywhere · Acme', api: 'openai-completions', baseURL: 'https://tokens-anywhere.cn/v1',
+      apiKeyEnv: ANYWHERE_API_KEY_REF, models: [{ id: 'acme-1', name: 'Acme 1' }],
+    }
+    fake.providers['my-custom-provider'] = {
+      displayName: 'My Provider', api: 'openai-completions', baseURL: 'https://my.example/v1',
+      apiKeyEnv: 'MY_API_KEY', models: [{ id: 'my-model', name: 'My Model' }],
+    }
+    fake.refs.set(ANYWHERE_API_KEY_REF, 'ta_secret_key')
+    fake.records.set(credentialKey('tokens-anywhere', 'account'), { kind: 'grant', payload: { version: 3 } })
+    fake.records.set(credentialKey('tokens-anywhere', 'models'), { kind: 'grant', payload: { custom: false, written: 'abc' } })
+    fake.records.set(credentialKey('tokens-anywhere', 'model-overrides'), { kind: 'grant', payload: { hidden: ['gpt-6-sol'], names: {} } })
+    root.provide('settings', fake.settings as never)
+    root.provide('credentials', fake.credentials as never)
+    const fiber = root.plugin((ctx: Context) => {
+      installUninstallCleanup(ctx, { updateGraceMs: 20, watchTimeoutMs: 5_000 })
+    })
+    await fiber
+    const emitOp = (event: Record<string, unknown>) =>
+      (root as unknown as { parallel(name: string, payload: unknown): Promise<void> }).parallel('plugin-manager/operation', event)
+    const emitUpdate = (event: Record<string, unknown>) =>
+      (root as unknown as { emit(name: string, payload: unknown): void }).emit('plugin-manager/update-state', event)
+    return { root, fake, fiber, emitOp, emitUpdate }
+  }
+
+  const flush = (ms = 50) => new Promise<void>(resolve => { setTimeout(resolve, ms) })
+
+  it('removes Tokens Anywhere model routes and local credentials after removeBundle settles, keeping other providers', async () => {
+    const { root, fake, fiber, emitOp } = await mountHost()
+    try {
+      await emitOp({ id: 'op-1', phase: 'started', reason: 'remove', stage: 'remove', target: TOKENS_ANYWHERE_PACKAGE })
+      // Plugin is unloaded mid-removal before pnpm remove completes; routes must stay untouched until settled.
+      await fiber.dispose()
+      expect(Object.keys(fake.providers)).toContain(ANYWHERE_ROUTE_IDS.deepseek)
+
+      await emitOp({ id: 'op-1', phase: 'settled', reason: 'remove', stage: 'remove', target: TOKENS_ANYWHERE_PACKAGE, application: 'applied', changed: true })
+      await flush()
+
+      expect(Object.keys(fake.providers)).toEqual(['my-custom-provider'])
+      expect(fake.refs.has(ANYWHERE_API_KEY_REF)).toBe(false)
+      expect(fake.records.has(credentialKey('tokens-anywhere', 'account'))).toBe(false)
+      expect(fake.records.has(credentialKey('tokens-anywhere', 'models'))).toBe(false)
+      expect(fake.records.has(credentialKey('tokens-anywhere', 'model-overrides'))).toBe(true)
+    } finally {
+      await root.fiber.dispose()
+    }
+  })
+
+  it('skips cleanup when removeBundle is followed immediately by updateBundle install', async () => {
+    const { root, fake, fiber, emitOp, emitUpdate } = await mountHost()
+    try {
+      await emitOp({ id: 'op-upd', phase: 'started', reason: 'remove', stage: 'remove', target: TOKENS_ANYWHERE_PACKAGE })
+      await fiber.dispose()
+      await emitOp({ id: 'op-upd', phase: 'settled', reason: 'remove', stage: 'remove', target: TOKENS_ANYWHERE_PACKAGE, application: 'applied', changed: true })
+      // Registry or Git updateBundle immediately announces install after removeBundle resolves.
+      emitUpdate({ requestId: 'req-1', step: 'installing' })
+      await emitOp({ id: 'op-inst', phase: 'started', reason: 'install', stage: 'install', target: null })
+      await flush()
+
+      expect(Object.keys(fake.providers).sort()).toEqual(['my-custom-provider', 'tokens-anywhere-acme', ANYWHERE_ROUTE_IDS.deepseek])
+      expect(fake.refs.get(ANYWHERE_API_KEY_REF)).toBe('ta_secret_key')
+      expect(fake.records.has(credentialKey('tokens-anywhere', 'account'))).toBe(true)
+    } finally {
+      await root.fiber.dispose()
+    }
+  })
+
+  it('leaves model routes alone when removal fails or the plugin is merely disabled/disposed', async () => {
+    const { root, fake, fiber, emitOp } = await mountHost()
+    try {
+      await emitOp({ id: 'op-fail', phase: 'started', reason: 'remove', stage: 'remove', target: TOKENS_ANYWHERE_PACKAGE })
+      await emitOp({ id: 'op-fail', phase: 'settled', reason: 'remove', stage: 'remove', target: TOKENS_ANYWHERE_PACKAGE, application: 'failed', changed: false })
+      await fiber.dispose()
+      await flush()
+
+      expect(Object.keys(fake.providers).sort()).toEqual(['my-custom-provider', 'tokens-anywhere-acme', ANYWHERE_ROUTE_IDS.deepseek])
+      expect(fake.refs.get(ANYWHERE_API_KEY_REF)).toBe('ta_secret_key')
+    } finally {
+      await root.fiber.dispose()
+    }
+  })
+
+  it('skips cleanup if the plugin starts back up before the grace window expires', async () => {
+    const { root, fake, fiber, emitOp } = await mountHost()
+    try {
+      await emitOp({ id: 'op-re', phase: 'started', reason: 'remove', stage: 'remove', target: TOKENS_ANYWHERE_PACKAGE })
+      await fiber.dispose()
+      await emitOp({ id: 'op-re', phase: 'settled', reason: 'remove', stage: 'remove', target: TOKENS_ANYWHERE_PACKAGE, application: 'applied', changed: true })
+      await root.plugin((ctx: Context) => { installUninstallCleanup(ctx, { updateGraceMs: 20, watchTimeoutMs: 5_000 }) })
+      await flush()
+
+      expect(Object.keys(fake.providers).sort()).toEqual(['my-custom-provider', 'tokens-anywhere-acme', ANYWHERE_ROUTE_IDS.deepseek])
+      expect(fake.refs.get(ANYWHERE_API_KEY_REF)).toBe('ta_secret_key')
+    } finally {
+      await root.fiber.dispose()
+    }
+  })
+
+  it('resolves the root context on Cordis 4.1 hosts (ctx.root without Context.root)', async () => {
+    const fake = services()
+    fake.providers[ANYWHERE_ROUTE_IDS.deepseek] = {
+      displayName: 'Tokens Anywhere · DeepSeek', api: 'openai-completions', baseURL: 'https://tokens-anywhere.cn/v1',
+      apiKeyEnv: ANYWHERE_API_KEY_REF, models: [{ id: 'deepseek-v4-pro', name: 'DeepSeek V4 Pro' }],
+    }
+    fake.refs.set(ANYWHERE_API_KEY_REF, 'ta_secret_key')
+    const listeners = new Map<string, Set<(...args: unknown[]) => void>>()
+    const childEffects: Array<() => void> = []
+    const rootBus = {
+      on(name: string, listener: (...args: unknown[]) => void) {
+        let set = listeners.get(name)
+        if (set === undefined) { set = new Set(); listeners.set(name, set) }
+        set.add(listener)
+        return () => { set.delete(listener) }
+      },
+      effect(cb: () => () => void) {
+        return cb()
+      },
+      get(name: string) {
+        if (name === 'settings') return fake.settings
+        if (name === 'credentials') return fake.credentials
+        return undefined
+      },
+    }
+    const cordis41Child = new Proxy({
+      root: rootBus,
+      on: rootBus.on,
+      effect(cb: () => () => void) {
+        const dispose = cb()
+        childEffects.push(dispose)
+        return dispose
+      },
+    }, {
+      get(target, prop, receiver) {
+        if (typeof prop === 'symbol') return Reflect.get(target, prop, receiver)
+        if (Reflect.has(target, prop)) return Reflect.get(target, prop, receiver)
+        throw new Error(`cannot get property "${String(prop)}" without inject`)
+      },
+    })
+
+    installUninstallCleanup(cordis41Child as unknown as Context, { updateGraceMs: 20, watchTimeoutMs: 5_000 })
+    const emit = (name: string, payload: unknown) => {
+      for (const listener of [...(listeners.get(name) ?? [])]) listener(payload)
+    }
+    emit('plugin-manager/operation', { id: 'op-41', phase: 'started', reason: 'remove', stage: 'remove', target: TOKENS_ANYWHERE_PACKAGE })
+    for (const dispose of childEffects) dispose()
+    emit('plugin-manager/operation', { id: 'op-41', phase: 'settled', reason: 'remove', stage: 'remove', target: TOKENS_ANYWHERE_PACKAGE, application: 'applied', changed: true })
+    await flush()
+
+    expect(Object.keys(fake.providers)).toEqual([])
+    expect(fake.refs.has(ANYWHERE_API_KEY_REF)).toBe(false)
   })
 })

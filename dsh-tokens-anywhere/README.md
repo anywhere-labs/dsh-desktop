@@ -6,11 +6,11 @@ Tokens Anywhere for DeepSeek Harness. Choose the China site (`tokens-anywhere.cn
 
 ## In DSH Next
 
-DSH Next does not load this plugin yet. Where a Desktop serves the `desktopTokensAnywhere` Host service, the plugin uses it for the shell half: the built-in sign-in window, sealing the refresh token with the system keychain, and Tokens Anywhere's `dsh://v1/tokens/login` link.
+DSH Next does not load this plugin yet. Where a Desktop serves the `desktopTokensAnywhere` Host service, the plugin uses it for the shell half: the built-in sign-in window, revealing local files in the file manager, and Tokens Anywhere's `dsh://v1/tokens/login` link.
 
 ## Elsewhere
 
-Without DSH Next, signing in opens the authorize page directly in the browser (with a manual link as fallback), and the refresh token is kept in memory only. After a restart the models keep working, and showing the balance and usage needs another sign-in. Both of Gemini's formats work there too.
+Without DSH Next, signing in opens the authorize page directly in the browser (with a manual link as fallback). As with DSH's own account and OAuth providers, the refresh token is stored in DSH's local credentials document (`.credentials.yaml`, mode `0600`), so models, balance and usage keep working across restarts. Both of Gemini's formats work there too.
 
 ## Compatibility
 
@@ -26,7 +26,7 @@ The account page's Models tab lists the models by vendor: a whole vendor or a si
 
 ## Settings
 
-The account's key is for this computer only. The account page's Settings tab copies it, or rotates it, which stops the old key at once. For custom setups, Open configuration file opens the active Profile's `cordis.patch.yml`, where the models are written, as the Settings dialog's own button does; in DSH Next, Show credentials file shows the credentials file (`.credentials.yaml`), which holds the key, in the file manager. Whether the key and the models are written at all is the plugin's configuration (`storeKey` and `writeModels`, both on), saved in that same file; the models need the stored key, so turning the key off takes them with it.
+The account's key is for this computer only. The account page's Settings tab copies it, or rotates it, which stops the old key at once. For custom setups, Open configuration file opens the active Profile's `cordis.patch.yml`, where the models are written, as the Settings dialog's own button does; in DSH Next, Show credentials file shows the credentials file (`.credentials.yaml`), which holds the key, in the file manager. Whether the key and the models are written at all is the plugin's configuration (`storeKey` and `writeModels`, both on), saved in that same file; the models need the stored key, so turning the key off takes them with it. Uninstalling the plugin removes its `llm-pi-ai` model routes and local credentials from the active Profile, while updating the plugin keeps them.
 
 ## Display
 
