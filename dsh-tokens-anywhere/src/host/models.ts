@@ -11,8 +11,8 @@ import { createHash } from 'node:crypto'
 import { credentialKey, type CredentialProvider } from '@deepseek-ai/dsh-credentials'
 import type { SettingsForms, SettingsPathOp } from '@deepseek-ai/dsh-settings'
 import {
-  anywhereRoutes, commonThinkingLevel, defaultPricedModels, isAnywhereRoute, listedEndpointTypes, nonChatModelIds,
-  offeredAnywhereModels, planAnywhereModels, stableJson,
+  anywhereRoutes, commonThinkingLevel, defaultPricedModels, geminiHasBothFormats, isAnywhereRoute, listedEndpointTypes,
+  nonChatModelIds, offeredAnywhereModels, planAnywhereModels, stableJson,
   type AnywhereModelOverrides, type AnywhereModelView, type AnywhereOfferedModel, type AnywhereProblem, type PiAiRoute,
   type TokensListedModel, type TokensModelProfile, type TokensPricedModel,
 } from '../account.ts'
@@ -133,6 +133,8 @@ export class AnywhereModels {
     readonly writes: () => boolean = () => true,
     /** Whether the Gemini route speaks Google's Gemini API rather than Chat Completions. */
     private readonly geminiNative: () => boolean = () => false,
+    /** Display names of unknown providers from `GET /api/v1/providers`, for `origin`. */
+    private readonly providerNames: (origin: string) => Readonly<Record<string, string>> | undefined = () => undefined,
   ) {}
 
   /** Whether the list was read since the Host started. */
@@ -196,12 +198,12 @@ export class AnywhereModels {
   /** The routes Tokens Anywhere's list and the user's choices would write. */
   private async plannedRoutes(): Promise<Record<string, PiAiRoute> | undefined> {
     const models = await this.catalog()
-    return models === undefined || this.origin === undefined ? undefined : anywhereRoutes(models, this.origin)
+    return models === undefined || this.origin === undefined ? undefined : anywhereRoutes(models, this.origin, this.providerNames(this.origin))
   }
 
   /** What the page shows: the list if it was read, what the routes offer, and who manages them. */
   async view(): Promise<{
-    models?: AnywhereModelView[]; error?: AnywhereProblem; offered: AnywhereOfferedModel[]; custom: boolean; customEdited: boolean
+    models?: AnywhereModelView[]; error?: AnywhereProblem; offered: AnywhereOfferedModel[]; custom: boolean; customEdited: boolean; geminiSwitchable?: boolean
   }> {
     const { custom } = await this.record()
     const stored = this.storedRoutes()
@@ -213,6 +215,7 @@ export class AnywhereModels {
       offered: offeredAnywhereModels(stored),
       custom,
       customEdited: custom && planned !== undefined && fingerprint(stored) !== fingerprint(planned),
+      ...(this.inputs === undefined ? {} : { geminiSwitchable: geminiHasBothFormats(this.inputs) }),
     }
   }
 
@@ -271,8 +274,9 @@ export class AnywhereModels {
     if (this.inputs === undefined || this.origin === undefined) return undefined
     const geminiNative = this.geminiNative()
     const current = await this.overrides()
+    const namesByFamily = this.providerNames(this.origin)
     const listed = new Map(planAnywhereModels({ ...this.inputs, geminiNative }).map(model => [model.id, model]))
-    const planned = anywhereRoutes(planAnywhereModels({ ...this.inputs, overrides: current, geminiNative }), this.origin)
+    const planned = anywhereRoutes(planAnywhereModels({ ...this.inputs, overrides: current, geminiNative }), this.origin, namesByFamily)
     const hidden = new Set(current.hidden)
     const names: Record<string, string> = { ...current.names }
     for (const id of new Set([...Object.keys(planned), ...Object.keys(stored)])) {
@@ -289,7 +293,7 @@ export class AnywhereModels {
     }
     const next: AnywhereModelOverrides = { hidden: [...hidden].sort(), names, hiddenFamilies: current.hiddenFamilies ?? [] }
     // Only what the list can say: with these choices it writes the routes as they now are, each one's default level aside.
-    const rewritten = anywhereRoutes(planAnywhereModels({ ...this.inputs, overrides: next, geminiNative }), this.origin)
+    const rewritten = anywhereRoutes(planAnywhereModels({ ...this.inputs, overrides: next, geminiNative }), this.origin, namesByFamily)
     return stableJson(withoutLevels(rewritten)) === stableJson(withoutLevels(stored)) ? next : undefined
   }
 

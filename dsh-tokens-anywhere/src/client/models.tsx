@@ -13,9 +13,9 @@ import {
 import { ToggleRow } from './controls.tsx'
 import { formatTokenLimit, type Copy, type RouteReply } from './shared.ts'
 
-/** A family as the page names it: a vendor by DSH's name or its provider id, and models of no named provider as Other. */
-export function familyName(family: AnywhereModelFamily, t: Copy): string {
-  return family === 'other' ? t('其他', 'Other') : anywhereFamilyName(family)
+/** A family as the page names it: a vendor by DSH's name, Tokens Anywhere's provider name, or its id, and models of no named provider as Other. */
+export function familyName(family: AnywhereModelFamily, t: Copy, providerNames?: Readonly<Record<string, string>>): string {
+  return family === 'other' ? t('其他', 'Other') : anywhereFamilyName(family, providerNames)
 }
 
 /** Run an action on the Host; the page applies the state it answers with and shows its failure. */
@@ -216,7 +216,7 @@ function ModelCatalogList({ state, t, act }: { state: AnywhereAccountSnapshot; t
     <>
       {families.map((family) => {
         const members = models.filter(model => model.family === family)
-        const name = familyName(family, t)
+        const name = familyName(family, t, state.site?.providerNames)
         const callable = members.filter(model => model.route !== undefined).length
         const on = members.filter(model => model.enabled).length
         const count = on === callable

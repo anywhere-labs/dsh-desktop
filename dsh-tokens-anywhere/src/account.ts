@@ -67,31 +67,55 @@ export interface AnywherePlacementState {
   readonly writable: boolean
 }
 
-/** Tokens Anywhere: its sign-in and authorize pages, the console, its API and its gateway share this origin. */
+/** Tokens Anywhere international site: its sign-in and authorize pages, the console, its API and its gateway share this origin. */
 export const TOKENS_ANYWHERE_ORIGIN = 'https://tokens-anywhere.com'
+/** Tokens Anywhere China site: yuan billing and mainland China model lineup. */
+export const TOKENS_ANYWHERE_CN_ORIGIN = 'https://tokens.agents-anywhere.com'
+/** Agents Anywhere homepage. */
+export const AGENTS_ANYWHERE_ORIGIN = 'https://www.agents-anywhere.com'
+
+/** The two Tokens Anywhere editions offered before sign-in when no development override fixes a single origin. */
+export type AnywhereEdition = 'cn' | 'global'
+
+/** Production origin of each edition, in sign-in button order. */
+export const TOKENS_ANYWHERE_ORIGINS: Readonly<Record<AnywhereEdition, string>> = {
+  cn: TOKENS_ANYWHERE_CN_ORIGIN,
+  global: TOKENS_ANYWHERE_ORIGIN,
+}
+
+/** Editions offered at sign-in when no development override is set. */
+export const ANYWHERE_EDITIONS: readonly AnywhereEdition[] = ['cn', 'global']
 
 /**
- * Development override of TOKENS_ANYWHERE_ORIGIN, read by the Host at startup, such as a local web dev server
+ * Development override of Tokens Anywhere's origin, read by the Host at startup, such as a local web dev server
  * (`http://localhost:5173`, which proxies the API and needs `localhost` for its Secure cookies).
  */
 export const TOKENS_ANYWHERE_URL_VARIABLE = 'DSH_NEXT_TOKENS_ANYWHERE_URL'
 
 /**
- * The Tokens Anywhere origin to use: an override that is HTTPS, or HTTP on this computer, else production. Tokens and
- * the key travel to this origin, so nothing else is accepted.
+ * Normalized development override origin when `override` is HTTPS or HTTP on this computer; undefined otherwise.
+ * Tokens and the key travel to this origin, so nothing else is accepted.
  * @param override - the development variable's value, if set.
  */
-export function tokensAnywhereOrigin(override: string | undefined): string {
-  if (override === undefined || override.trim() === '') return TOKENS_ANYWHERE_ORIGIN
+export function tokensAnywhereOverride(override: string | undefined): string | undefined {
+  if (override === undefined || override.trim() === '') return undefined
   let url: URL
   try {
     url = new URL(override.trim())
   } catch {
-    return TOKENS_ANYWHERE_ORIGIN
+    return undefined
   }
-  if (url.username !== '' || url.password !== '') return TOKENS_ANYWHERE_ORIGIN
+  if (url.username !== '' || url.password !== '') return undefined
   const local = url.protocol === 'http:' && (url.hostname === 'localhost' || url.hostname === '127.0.0.1')
-  return url.protocol === 'https:' || local ? url.origin : TOKENS_ANYWHERE_ORIGIN
+  return url.protocol === 'https:' || local ? url.origin : undefined
+}
+
+/**
+ * The Tokens Anywhere origin to use: an override that is HTTPS, or HTTP on this computer, else the international site.
+ * @param override - the development variable's value, if set.
+ */
+export function tokensAnywhereOrigin(override: string | undefined): string {
+  return tokensAnywhereOverride(override) ?? TOKENS_ANYWHERE_ORIGIN
 }
 
 /**
@@ -201,16 +225,44 @@ const FAMILY_NAMES: Readonly<Record<KnownModelFamily, string>> = {
   deepseek: 'DeepSeek', claude: 'Claude', gpt: 'GPT', gemini: 'Gemini', minimax: 'MiniMax', glm: 'GLM', kimi: 'Kimi', grok: 'Grok',
 }
 
-/** A family's name on the page and on its route: DSH's for a known vendor, the provider's id capitalized for another. */
-export function anywhereFamilyName(family: AnywhereModelFamily): string {
-  return own(FAMILY_NAMES, family) ?? `${family.charAt(0).toUpperCase()}${family.slice(1)}`
+/** A family's name on the page and on its route: DSH's for a known vendor, Tokens Anywhere's provider name for another, else its id capitalized. */
+export function anywhereFamilyName(family: AnywhereModelFamily, providerNames?: Readonly<Record<string, string>>): string {
+  return own(FAMILY_NAMES, family)
+    ?? (providerNames === undefined ? undefined : own(providerNames, family))
+    ?? `${family.charAt(0).toUpperCase()}${family.slice(1)}`
 }
 
-/** Families that go through Anthropic Messages, so listed in Anthropic's form and thinking in its efforts. */
-const MESSAGES_FAMILIES: readonly AnywhereModelFamily[] = ['claude', 'minimax']
+/** Display names of unknown providers from `GET /api/v1/providers`, keyed by normalized family id. */
+export function providerDisplayNames(body: unknown): Record<string, string> {
+  const items = (body as { items?: unknown } | undefined)?.items
+  if (!Array.isArray(items)) return {}
+  const names: Record<string, string> = {}
+  for (const item of items as { id?: unknown; name?: unknown }[]) {
+    if (typeof item?.id !== 'string' || typeof item?.name !== 'string') continue
+    const family = anywhereProviderFamily(item.id)
+    const name = item.name.trim()
+    if (family !== undefined && !isKnownFamily(family) && name !== '') names[family] = name
+  }
+  return names
+}
 
 /** The protocol of a route, as `llm-pi-ai` names it. */
 export type AnywhereRouteApi = 'anthropic-messages' | 'google-generative-ai' | 'openai-completions'
+
+/** Preferred protocols for each known vendor, first choice first; a family falls back only when no model answers its preferred protocol. */
+function familyApiPreference(family: AnywhereModelFamily, geminiNative: boolean): readonly AnywhereRouteApi[] {
+  switch (family) {
+    case 'claude': return ['anthropic-messages']
+    case 'minimax': return ['anthropic-messages', 'openai-completions']
+    case 'gemini': return geminiNative ? ['google-generative-ai', 'openai-completions'] : ['openai-completions', 'google-generative-ai']
+    case 'deepseek':
+    case 'glm':
+    case 'kimi': return ['openai-completions', 'anthropic-messages']
+    case 'gpt':
+    case 'grok': return ['openai-completions']
+    default: return ['openai-completions', 'anthropic-messages', 'google-generative-ai']
+  }
+}
 
 /** One model Tokens Anywhere offers the key, as the page lists it. */
 export interface AnywhereModelView {
@@ -254,8 +306,10 @@ export interface AnywhereOfferedModel {
 
 /** What the page renders; it never carries a token or key. */
 export interface AnywhereAccountSnapshot {
-  /** The Tokens Anywhere the page links to for the console and top-up. */
+  /** The Tokens Anywhere the page links to for the console and top-up, or the edition currently signing in. */
   readonly origin: string
+  /** The editions offered before sign-in when no development override fixes a single origin. */
+  readonly editions?: readonly AnywhereEdition[]
   /** What that Tokens Anywhere says of itself, once read: its currency and the providers it serves. */
   readonly site?: AnywhereSite
   readonly attempt?: {
@@ -294,6 +348,8 @@ export interface AnywhereAccountSnapshot {
   readonly custom?: boolean
   /** Custom routes differ from what Tokens Anywhere's list would write, so leaving custom configuration loses something. */
   readonly customEdited?: boolean
+  /** Whether Gemini models are offered through both Chat Completions and Google's Gemini API, so the format switch can choose between them. */
+  readonly geminiSwitchable?: boolean
   /** Why the account signed itself out, until the next sign-in. */
   readonly notice?: AnywhereProblem
   readonly local: AnywhereLocalState
@@ -305,12 +361,14 @@ export interface AnywhereAccountSnapshot {
  */
 export type AnywhereCurrency = 'USD' | 'CNY'
 
-/** What a Tokens Anywhere says of itself (`GET /api/v1/status`, with its public price list). */
+/** What a Tokens Anywhere says of itself (`GET /api/v1/status`, with its public price list and `GET /api/v1/providers`). */
 export interface AnywhereSite {
   /** Its currency; US dollars where it does not say, as every site did before the China site. */
   readonly currency: AnywhereCurrency
   /** The providers it serves that it prices a conversation model of, in its own order; absent where it does not say. */
   readonly providers?: readonly string[]
+  /** Display names of providers this plugin does not know by name (`GET /api/v1/providers`), by normalized family id. */
+  readonly providerNames?: Readonly<Record<string, string>>
 }
 
 /**
@@ -459,6 +517,8 @@ export interface TokensPricedModel {
   readonly maxOutputTokens?: number | null
   /** Set for a video model, priced by the second of video instead of by the token. */
   readonly video?: unknown
+  /** Endpoints this group serves the model through; absent on releases before upstream-decided formats. */
+  readonly endpoints?: unknown
 }
 
 /** One model of `GET /v1/models` in OpenAI's form; since November 2026 it also names the endpoints that reach it. */
@@ -505,9 +565,18 @@ export function defaultPricedModels(pricing: unknown): TokensPricedModel[] | und
   return Array.isArray(group?.models) ? group.models as TokensPricedModel[] : undefined
 }
 
-/** The providers a price list has a conversation model of: a provider with only video models is not among them. */
+/**
+ * The providers a price list has a conversation model of: when the price list names each model's served endpoints, a
+ * model counts only if one of them holds a conversation; earlier releases without `endpoints` leave out video models.
+ */
 export function conversationProviders(priced: readonly TokensPricedModel[]): Set<string> {
-  return new Set(priced.flatMap(item => typeof item?.provider === 'string' && (item.video === undefined || item.video === null) ? [item.provider] : []))
+  return new Set(priced.flatMap((item) => {
+    if (typeof item?.provider !== 'string') return []
+    if (Array.isArray(item.endpoints)) {
+      return item.endpoints.some(endpoint => typeof endpoint === 'string' && CONVERSATION_ENDPOINTS.includes(endpoint)) ? [item.provider] : []
+    }
+    return item.video === undefined || item.video === null ? [item.provider] : []
+  }))
 }
 
 /** Display facts Tokens Anywhere keeps per model. */
@@ -531,18 +600,28 @@ const GEMINI_CORE_LEVELS: CatalogThinking = { ...GEMINI_LEVELS, minimal: null }
 /** GLM's reasoning efforts in pi-ai's catalog: 5.2 can turn thinking off, 5.3 adds a low effort instead. */
 const GLM_52_LEVELS: CatalogThinking = { off: 'none', minimal: null, low: null, medium: null, high: 'high', xhigh: null, max: 'max' }
 const GLM_53_LEVELS: CatalogThinking = { off: null, minimal: null, low: 'low', medium: null, high: 'high', xhigh: null, max: 'max' }
+/** GPT's reasoning efforts in pi-ai's catalog: models that accept `none` to turn thinking off, and models that always think. */
+const GPT_OPTIONAL_LEVELS: CatalogThinking = { off: 'none', minimal: null, low: 'low', medium: 'medium', high: 'high', xhigh: 'xhigh', max: 'max' }
+const GPT_ALWAYS_LEVELS: CatalogThinking = { ...GPT_OPTIONAL_LEVELS, off: null }
+/** Kimi K3's thinking in pi-ai's catalog: OpenAI-style reasoning effort, keeping reasoning content across turns. */
+const KIMI_K3_THINKING = {
+  levels: { off: null, minimal: null, low: 'low', medium: null, high: 'high', xhigh: null, max: 'max' } as CatalogThinking,
+  compat: { thinkingFormat: 'openai', supportsReasoningEffort: true, requiresReasoningContentOnAssistantMessages: true } as const,
+}
 
 /**
  * Thinking of the models Tokens Anywhere serves, copied from pi-ai's catalog for the same model ids (DSH 0.2.1-rc.5;
- * GLM, Kimi and MiniMax from pi-ai 1.4 in DSH 0.2.2-rc.3): the level map and the switches that change how a level is
- * sent. Our routes are not pi-ai catalog providers, so nothing would fill these in. A model missing here gets its
- * family's default below, which for GLM, Kimi and MiniMax is what the catalog gives their earlier models.
+ * GLM, Kimi and MiniMax from pi-ai 1.4 in DSH 0.2.2-rc.3; the November 2026 additions from pi-ai 1.7): the level map
+ * and the switches that change how a level is sent. Our routes are not pi-ai catalog providers, so nothing would fill
+ * these in. A model missing here gets its family's default below, which for GLM, Kimi and MiniMax is what the catalog
+ * gives their earlier models.
  */
 const KNOWN_THINKING: Readonly<Record<string, {
   levels: CatalogThinking; adaptive?: true; noTemperature?: true; compat?: Readonly<Record<string, string | boolean>>
 }>> = {
   'claude-fable-5': { levels: { off: null, xhigh: 'xhigh', max: 'max' }, adaptive: true },
   'claude-fable-5-1': { levels: { off: null, xhigh: 'xhigh', max: 'max' }, adaptive: true },
+  'claude-fable-5-2': { levels: { off: null, xhigh: 'xhigh', max: 'max' }, adaptive: true },
   'claude-haiku-4-5': { levels: {} },
   'claude-haiku-5-5': { levels: { off: null, minimal: null, low: 'low', medium: 'medium', high: 'high', xhigh: 'xhigh', max: 'max' }, adaptive: true, noTemperature: true },
   'claude-opus-4-6': { levels: { max: 'max' }, adaptive: true },
@@ -564,11 +643,16 @@ const KNOWN_THINKING: Readonly<Record<string, {
   'gemini-3.6-flash': { levels: GEMINI_LEVELS },
   'gemini-3.7-flash': { levels: GEMINI_CORE_LEVELS },
   'gemini-3.8-flash': { levels: GEMINI_CORE_LEVELS },
-  'gpt-5.6-sol': { levels: { off: 'none', minimal: null, low: 'low', medium: 'medium', high: 'high', xhigh: 'xhigh', max: 'max' } },
-  'gpt-5.6-terra': { levels: { off: 'none', minimal: null, low: 'low', medium: 'medium', high: 'high', xhigh: 'xhigh', max: 'max' } },
-  'gpt-6-astra': { levels: { off: null, minimal: null, low: 'low', medium: 'medium', high: 'high', xhigh: 'xhigh', max: 'max' } },
-  'gpt-6-sol': { levels: { off: 'none', minimal: null, low: 'low', medium: 'medium', high: 'high', xhigh: 'xhigh', max: 'max' } },
-  'gpt-6.1-sol': { levels: { off: null, minimal: null, low: 'low', medium: 'medium', high: 'high', xhigh: 'xhigh', max: 'max' } },
+  'gemini-4-hydrogen': { levels: { ...GEMINI_CORE_LEVELS, xhigh: 'xhigh' } },
+  'gpt-5.6-sol': { levels: GPT_OPTIONAL_LEVELS },
+  'gpt-5.6-terra': { levels: GPT_OPTIONAL_LEVELS },
+  'gpt-6-astra': { levels: GPT_ALWAYS_LEVELS },
+  'gpt-6-luna': { levels: GPT_OPTIONAL_LEVELS },
+  'gpt-6-sol': { levels: GPT_OPTIONAL_LEVELS },
+  'gpt-6.1-sol': { levels: GPT_ALWAYS_LEVELS },
+  'gpt-6.1-terra': { levels: GPT_OPTIONAL_LEVELS },
+  'gpt-6.2-astra': { levels: GPT_ALWAYS_LEVELS },
+  'gpt-6.2-sol': { levels: GPT_ALWAYS_LEVELS },
   // GLM 5.2 and later take a reasoning effort besides switching thinking on.
   'glm-5.2': { levels: GLM_52_LEVELS, compat: { supportsReasoningEffort: true } },
   'glm-5.2-highspeed': { levels: GLM_52_LEVELS, compat: { supportsReasoningEffort: true } },
@@ -578,10 +662,8 @@ const KNOWN_THINKING: Readonly<Record<string, {
   // The coding models always think.
   'kimi-k2.7-code': { levels: { off: null } },
   'kimi-k2.7-code-highspeed': { levels: { off: null } },
-  'kimi-k3': {
-    levels: { off: null, minimal: null, low: 'low', medium: null, high: 'high', xhigh: null, max: 'max' },
-    compat: { thinkingFormat: 'openai', supportsReasoningEffort: true, requiresReasoningContentOnAssistantMessages: true },
-  },
+  'kimi-k3': KIMI_K3_THINKING,
+  'kimi-k3.1-pro': KIMI_K3_THINKING,
   'MiniMax-M3.1-Flash': { levels: { off: null, minimal: null, low: 'low', medium: 'medium', high: 'high', xhigh: 'xhigh', max: 'max' }, adaptive: true },
 }
 
@@ -703,13 +785,27 @@ export function commonThinkingLevel(models: readonly Pick<PiAiRouteModel, 'reaso
   return DEFAULT_THINKING_ORDER.find(level => offered.length > 0 && offered.every(levels => levels.includes(level)))
 }
 
+/** Whether Gemini models are offered through both Chat Completions and Google's Gemini API, so the format switch can choose between them. */
+export function geminiHasBothFormats(input: {
+  readonly chat: readonly string[]
+  readonly gemini: readonly string[]
+  readonly priced: readonly TokensPricedModel[]
+  readonly owners?: Readonly<Record<string, string>>
+}): boolean {
+  const priced = new Map(input.priced.map(item => [item.model, item]))
+  const isGemini = (id: string) => anywhereModelFamily(priced.get(id)?.provider ?? own(input.owners ?? {}, id), id) === 'gemini'
+  return input.chat.some(isGemini) && input.gemini.some(isGemini)
+}
+
 /**
  * Everything Tokens Anywhere offers the key, with the user's switches and names: families, display names, sizes and
- * the thinking levels each model offers. A model reaches a route only through the protocol its family goes through:
- * Claude and MiniMax through Anthropic Messages, Gemini through Chat Completions or, with `geminiNative`, its own API,
- * the other known vendors and models of no named provider through Chat Completions. A vendor the account does not know
- * goes through the first protocol any of its models is listed for (Chat Completions, Anthropic Messages, Gemini's API)
- * and offers no thinking levels, as nothing says how it takes them.
+ * the thinking levels each model offers. Each family takes its preferred protocol when at least one of its models is
+ * offered through it, and falls back to another protocol its vendor speaks if the site's upstreams omit the first:
+ * Claude through Anthropic Messages; MiniMax through Anthropic Messages before Chat Completions; Gemini through Chat
+ * Completions (or Google's own API with `geminiNative`) before the other; DeepSeek, GLM and Kimi through Chat
+ * Completions before Anthropic Messages; GPT and Grok through Chat Completions; and any unknown vendor or `other`
+ * through the first of Chat Completions, Anthropic Messages and Gemini's API that reaches it. Unknown vendors offer no
+ * thinking levels, as nothing says how they take them.
  * @param input.chat - ids `GET /v1/models` lists in OpenAI form; input.anthropic - ids it lists in Anthropic form;
  * input.gemini - ids it lists to a Gemini client; input.owners - the providers the list names, for models the price
  * list does not have.
@@ -737,10 +833,7 @@ export function planAnywhereModels(input: {
   const apiOf = (family: AnywhereModelFamily): AnywhereRouteApi | undefined => {
     if (!apis.has(family)) {
       const members = ids.filter(id => families.get(id) === family)
-      apis.set(family, MESSAGES_FAMILIES.includes(family) ? 'anthropic-messages'
-        : family === 'gemini' ? (input.geminiNative === true ? 'google-generative-ai' : 'openai-completions')
-          : isKnownFamily(family) || family === 'other' ? 'openai-completions'
-            : (['openai-completions', 'anthropic-messages', 'google-generative-ai'] as const).find(api => members.some(id => lists[api].has(id))))
+      apis.set(family, familyApiPreference(family, input.geminiNative === true).find(api => members.some(id => lists[api].has(id))))
     }
     return apis.get(family)
   }
@@ -774,8 +867,13 @@ export function planAnywhereModels(input: {
  * carry. Each model carries its thinking levels and the switches that send them; a route's default level is the
  * strongest common one every model on it offers, so new sessions think.
  * @param origin - the Tokens Anywhere origin; Chat Completions lives under `/v1`, Gemini's API under `/v1beta`.
+ * @param providerNames - display names of unknown providers (`GET /api/v1/providers`), by normalized family id.
  */
-export function anywhereRoutes(models: readonly AnywhereModelView[], origin: string): Record<string, PiAiRoute> {
+export function anywhereRoutes(
+  models: readonly AnywhereModelView[],
+  origin: string,
+  providerNames?: Readonly<Record<string, string>>,
+): Record<string, PiAiRoute> {
   const base = origin.replace(/\/+$/, '')
   const baseURLs: Readonly<Record<AnywhereRouteApi, string>> = {
     'openai-completions': `${base}/v1`, 'anthropic-messages': base, 'google-generative-ai': `${base}/v1beta`,
@@ -792,9 +890,9 @@ export function anywhereRoutes(models: readonly AnywhereModelView[], origin: str
       const efforts = levels === undefined ? undefined : declaredThinking(levels, api)
       const compat: Record<string, string | boolean> = {
         ...(api === 'openai-completions' && isKnownFamily(model.family) ? CHAT_COMPAT[model.family] : undefined),
-        ...known?.compat,
-        ...(known?.adaptive ? { forceAdaptiveThinking: true } : {}),
-        ...(known?.noTemperature ? { supportsTemperature: false } : {}),
+        ...(api === 'openai-completions' ? known?.compat : undefined),
+        ...(api === 'anthropic-messages' && known?.adaptive ? { forceAdaptiveThinking: true } : undefined),
+        ...(known?.noTemperature ? { supportsTemperature: false } : undefined),
       }
       return {
         id: model.id, name: model.name,
@@ -807,7 +905,7 @@ export function anywhereRoutes(models: readonly AnywhereModelView[], origin: str
     })
     const common = commonThinkingLevel(entries)
     routes[id] = {
-      displayName: family === 'other' ? 'Tokens Anywhere' : `Tokens Anywhere · ${anywhereFamilyName(family)}`,
+      displayName: family === 'other' ? 'Tokens Anywhere' : `Tokens Anywhere · ${anywhereFamilyName(family, providerNames)}`,
       apiKeyEnv: ANYWHERE_API_KEY_REF, api, baseURL: baseURLs[api], ...(common === undefined ? {} : { reasoning: common }), models: entries,
     }
   }
