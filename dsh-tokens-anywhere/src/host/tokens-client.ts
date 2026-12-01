@@ -3,7 +3,10 @@
  * dsh-desktop#1583): the authorize URL, the token and revocation endpoints, and the console API an access token
  * reaches. Every request carries a code, a token or a key, so none follows a redirect and none is ever logged.
  */
-import { conversationProviders, defaultPricedModels, type AnywhereErrorCode, type AnywhereProblem, type AnywhereSite, type TokensUsageRow } from '../account.ts'
+import {
+  conversationProviders, defaultPricedModels, providerDisplayNames,
+  type AnywhereErrorCode, type AnywhereProblem, type AnywhereSite, type TokensUsageRow,
+} from '../account.ts'
 
 /** The public client Tokens Anywhere registers for DSH, with loopback redirect URIs. */
 export const TOKENS_CLIENT_ID = 'dsh'
@@ -137,16 +140,19 @@ export async function readYuanRate(origin: string, signal: AbortSignal): Promise
 }
 
 /**
- * What a Tokens Anywhere says of itself, from the public `GET /api/v1/status`: the currency it keeps money in and the
- * providers it serves. Of those, only the ones its public price list has a conversation model of count, so a provider
- * with only video models, or nothing priced yet, is not named; an unreadable price list leaves the status as it is.
- * Releases before the China site name neither, and kept every amount in US dollars.
+ * What a Tokens Anywhere says of itself, from the public `GET /api/v1/status`: the currency it keeps money in, the
+ * providers it serves, and the display names of providers this plugin does not know by name (`GET /api/v1/providers`).
+ * Of its served providers, only the ones its public price list has a conversation model of count, so a provider with
+ * only video models, embeddings, or nothing priced yet is not named; an unreadable price list leaves the status as it
+ * is, and an unavailable providers list leaves unknown providers to their id. Releases before the China site name none
+ * of these, and kept every amount in US dollars.
  * @param origin - Tokens Anywhere.
  */
 export async function readTokensSite(origin: string, signal: AbortSignal): Promise<AnywhereSite> {
-  const [{ status, body }, pricing] = await Promise.all([
+  const [{ status, body }, pricing, providersReply] = await Promise.all([
     send(`${origin}/api/v1/status`, { headers: { accept: 'application/json' } }, signal),
     send(`${origin}/api/v1/pricing`, { headers: { accept: 'application/json' } }, signal).catch(() => undefined),
+    send(`${origin}/api/v1/providers`, { headers: { accept: 'application/json' } }, signal).catch(() => undefined),
   ])
   if (status !== 200) throw new AnywhereError(status >= 500 ? 'server' : 'rejected', `HTTP ${status}`)
   const value = body as { currency?: unknown; providers?: unknown } | undefined
@@ -155,7 +161,12 @@ export async function readTokensSite(origin: string, signal: AbortSignal): Promi
   const providers = Array.isArray(value?.providers)
     ? value.providers.filter((item): item is string => typeof item === 'string' && (conversing === undefined || conversing.has(item)))
     : undefined
-  return { currency: value?.currency === 'CNY' ? 'CNY' : 'USD', ...(providers === undefined ? {} : { providers }) }
+  const providerNames = providersReply?.status === 200 ? providerDisplayNames(providersReply.body) : {}
+  return {
+    currency: value?.currency === 'CNY' ? 'CNY' : 'USD',
+    ...(providers === undefined ? {} : { providers }),
+    ...(Object.keys(providerNames).length === 0 ? {} : { providerNames }),
+  }
 }
 
 /** The signed-in user as `GET /api/v1/me` reports it. */

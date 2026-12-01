@@ -4,9 +4,10 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Context } from '@deepseek-ai/cordis'
 import { credentialKey } from '@deepseek-ai/dsh-credentials'
 import {
-  ANYWHERE_API_KEY_REF, ANYWHERE_ROUTE_IDS, TOKENS_ANYWHERE_ORIGIN, anywhereProviderFamily, anywhereRoutes, beijingDates,
-  commonThinkingLevel, conversationProviders, defaultPricedModels, isAnywhereRoute, nonChatModelIds, offeredAnywhereModels,
-  planAnywhereModels, stableJson, summarizeAnywhereUsage, tokensAnywhereOrigin,
+  ANYWHERE_API_KEY_REF, ANYWHERE_ROUTE_IDS, TOKENS_ANYWHERE_CN_ORIGIN, TOKENS_ANYWHERE_ORIGIN, anywhereFamilyName,
+  anywhereProviderFamily, anywhereRoutes, beijingDates, commonThinkingLevel, conversationProviders, defaultPricedModels,
+  geminiHasBothFormats, isAnywhereRoute, nonChatModelIds, offeredAnywhereModels, planAnywhereModels, providerDisplayNames,
+  stableJson, summarizeAnywhereUsage, tokensAnywhereOrigin, tokensAnywhereOverride,
   type PiAiRoute,
 } from '../src/account.ts'
 import {
@@ -210,6 +211,92 @@ describe('models', () => {
     expect(routes[ANYWHERE_ROUTE_IDS.grok]?.reasoning).toBeUndefined()
   })
 
+  it('configures the November 2026 models with pi-ai 1.7 thinking levels and compat switches', () => {
+    const models = planAnywhereModels({
+      chat: ['gpt-6-luna', 'gpt-6.1-terra', 'gpt-6.2-astra', 'gpt-6.2-sol', 'gemini-4-hydrogen', 'kimi-k3.1-pro'],
+      anthropic: ['claude-fable-5-2', 'MiniMax-M3'],
+      gemini: ['gemini-4-hydrogen'],
+      priced: [
+        { model: 'claude-fable-5-2', provider: 'anthropic' },
+        { model: 'gpt-6-luna', provider: 'openai' },
+        { model: 'gpt-6.1-terra', provider: 'openai' },
+        { model: 'gpt-6.2-astra', provider: 'openai' },
+        { model: 'gpt-6.2-sol', provider: 'openai' },
+        { model: 'gemini-4-hydrogen', provider: 'gemini' },
+        { model: 'kimi-k3.1-pro', provider: 'kimi' },
+        { model: 'MiniMax-M3', provider: 'minimax' },
+      ],
+      profiles: {},
+    })
+    expect(Object.fromEntries(models.map(model => [model.id, model.thinking]))).toEqual({
+      'claude-fable-5-2': ['low', 'medium', 'high', 'xhigh', 'max'],
+      'gpt-6-luna': ['off', 'low', 'medium', 'high', 'xhigh', 'max'],
+      'gpt-6.1-terra': ['off', 'low', 'medium', 'high', 'xhigh', 'max'],
+      'gpt-6.2-astra': ['low', 'medium', 'high', 'xhigh', 'max'],
+      'gpt-6.2-sol': ['low', 'medium', 'high', 'xhigh', 'max'],
+      'gemini-4-hydrogen': ['low', 'medium', 'high', 'xhigh'],
+      'kimi-k3.1-pro': ['low', 'high', 'max'],
+      'MiniMax-M3': ['off', 'low', 'medium', 'high'],
+    })
+    const routes = anywhereRoutes(models, 'https://tokens.example/')
+    const byId = new Map(Object.values(routes).flatMap(route => route.models).map(model => [model.id, model]))
+    expect(byId.get('claude-fable-5-2')?.compat).toEqual({ forceAdaptiveThinking: true })
+    expect(byId.get('gpt-6-luna')?.reasoningEfforts).toMatchObject({ off: 'none', xhigh: 'xhigh', max: 'max' })
+    expect(byId.get('gpt-6.2-astra')?.reasoningEfforts).toEqual({ low: 'low', medium: 'medium', high: 'high', xhigh: 'xhigh', max: 'max' })
+    expect(byId.get('gpt-6.2-sol')?.reasoningEfforts).toEqual({ low: 'low', medium: 'medium', high: 'high', xhigh: 'xhigh', max: 'max' })
+    expect(byId.get('gemini-4-hydrogen')?.reasoningEfforts).toEqual({ low: 'low', medium: 'medium', high: 'high', xhigh: 'xhigh' })
+    expect(byId.get('kimi-k3.1-pro')).toMatchObject({
+      reasoningEfforts: { low: 'low', high: 'high', max: 'max' },
+      compat: {
+        supportsStore: false, supportsDeveloperRole: false, supportsReasoningEffort: true,
+        maxTokensField: 'max_tokens', thinkingFormat: 'openai', requiresReasoningContentOnAssistantMessages: true,
+      },
+    })
+    // In Google's native Gemini protocol, xhigh is trimmed to the levels pi-ai's Gemini client accepts.
+    const nativeHydrogen = planAnywhereModels({
+      chat: ['gemini-4-hydrogen'], anthropic: [], gemini: ['gemini-4-hydrogen'],
+      priced: [{ model: 'gemini-4-hydrogen', provider: 'gemini' }], profiles: {}, geminiNative: true,
+    })
+    expect(nativeHydrogen[0]?.thinking).toEqual(['low', 'medium', 'high'])
+  })
+
+  it('falls back to another served format when upstreams omit a vendor\'s preferred endpoint, and strips wrong-protocol compat', () => {
+    // Gemini with only generate_content still works when geminiNative is off.
+    const geminiOnlyNative = planAnywhereModels({
+      chat: [], anthropic: [], gemini: ['gemini-4-argon'], priced: [{ model: 'gemini-4-argon', provider: 'gemini' }], profiles: {},
+    })
+    expect(geminiOnlyNative[0]).toMatchObject({ route: ANYWHERE_ROUTE_IDS.gemini, api: 'google-generative-ai', enabled: true })
+    expect(geminiHasBothFormats({ chat: [], gemini: ['gemini-4-argon'], priced: [] })).toBe(false)
+    // Gemini with only chat_completions still works when geminiNative is on.
+    const geminiOnlyChat = planAnywhereModels({
+      chat: ['gemini-4-argon'], anthropic: [], gemini: [], priced: [{ model: 'gemini-4-argon', provider: 'gemini' }], profiles: {}, geminiNative: true,
+    })
+    expect(geminiOnlyChat[0]).toMatchObject({ route: ANYWHERE_ROUTE_IDS.gemini, api: 'openai-completions', enabled: true })
+    expect(geminiHasBothFormats({ chat: ['gemini-4-argon'], gemini: ['gemini-4-argon'], priced: [] })).toBe(true)
+
+    // MiniMax falling back to Chat Completions omits Anthropic's forceAdaptiveThinking; Kimi falling back to Messages omits Chat Completions compat.
+    const fallbackModels = planAnywhereModels({
+      chat: ['MiniMax-M3.1-Flash'],
+      anthropic: ['kimi-k3.1-pro', 'deepseek-v4-pro'],
+      gemini: [],
+      priced: [
+        { model: 'MiniMax-M3.1-Flash', provider: 'minimax' },
+        { model: 'kimi-k3.1-pro', provider: 'kimi' },
+        { model: 'deepseek-v4-pro', provider: 'deepseek' },
+      ],
+      profiles: {},
+    })
+    expect(fallbackModels.map(model => [model.id, model.api])).toEqual([
+      ['deepseek-v4-pro', 'anthropic-messages'],
+      ['MiniMax-M3.1-Flash', 'openai-completions'],
+      ['kimi-k3.1-pro', 'anthropic-messages'],
+    ])
+    const routes = anywhereRoutes(fallbackModels, 'https://tokens.example/')
+    expect(routes[ANYWHERE_ROUTE_IDS.minimax]?.models[0]?.compat).toBeUndefined()
+    expect(routes[ANYWHERE_ROUTE_IDS.kimi]?.models[0]?.compat).toBeUndefined()
+    expect(routes[ANYWHERE_ROUTE_IDS.deepseek]?.models[0]?.compat).toBeUndefined()
+  })
+
   it('leaves models that hold no conversation out, by the endpoints Tokens Anywhere names or by their video price', () => {
     const left = nonChatModelIds([
       { id: 'MiniMax-M3', owned_by: 'minimax', endpoints: [{ type: 'chat_completions' }, { type: 'messages' }] },
@@ -230,6 +317,14 @@ describe('models', () => {
       { model: 'seedance-2-0', provider: 'seedance', video: { rates: [] } }, { model: 'MiniMax-M3', provider: 'minimax' },
       { model: 'MiniMax-Hailuo-02', provider: 'minimax', video: { rates: [] } },
     ])]).toEqual(['minimax'])
+    // When the price list includes `endpoints` per model, only providers with a conversation endpoint count.
+    expect([...conversationProviders([
+      { model: 'seedance-2-0', provider: 'seedance', endpoints: ['video_tasks'] },
+      { model: 'MiniMax-H3', provider: 'minimax', endpoints: ['minimax_video'] },
+      { model: 'text-embedding-4', provider: 'embedder', endpoints: ['embeddings'] },
+      { model: 'unrouted-model', provider: 'ghost', endpoints: [] },
+      { model: 'deepseek-flash', provider: 'deepseek', endpoints: ['chat_completions', 'messages'] },
+    ])]).toEqual(['deepseek'])
     expect(defaultPricedModels({ groups: [{ name: 'vip', models: [] }, { name: 'default', models: [{ model: 'a', provider: 'b' }] }] })).toEqual([{ model: 'a', provider: 'b' }])
     expect(defaultPricedModels(undefined)).toBeUndefined()
   })
@@ -252,6 +347,20 @@ describe('models', () => {
       models: [{ id: 'qwen-max', name: 'qwen-max', input: ['text'], reasoningEfforts: false }],
     })
     expect(routes['tokens-anywhere-ernie']).toMatchObject({ displayName: 'Tokens Anywhere · Ernie', api: 'anthropic-messages', baseURL: 'https://tokens.example' })
+    // Site provider names from `GET /api/v1/providers` name unknown providers without overriding DSH's names for known ones.
+    const providerNames = providerDisplayNames({
+      items: [
+        { id: 'anthropic', name: 'Anthropic' },
+        { id: 'openai', name: 'OpenAI' },
+        { id: 'z_ai', name: 'Z.ai' },
+        { id: 'qwen', name: 'Alibaba Qwen' },
+      ],
+    })
+    expect(providerNames).toEqual({ 'z-ai': 'Z.ai', qwen: 'Alibaba Qwen' })
+    expect(anywhereFamilyName('claude', providerNames)).toBe('Claude')
+    expect(anywhereFamilyName('gpt', providerNames)).toBe('GPT')
+    expect(anywhereFamilyName('z-ai', providerNames)).toBe('Z.ai')
+    expect(anywhereRoutes(models, 'https://tokens.example/', providerNames)['tokens-anywhere-qwen']?.displayName).toBe('Tokens Anywhere · Alibaba Qwen')
     // Anthropic's and OpenAI's models keep the families DSH has always named them by.
     expect(['anthropic', 'openai', 'deepseek', ' Moonshot_AI ', '', 'other'].map(anywhereProviderFamily)).toEqual(['claude', 'gpt', 'deepseek', 'moonshot-ai', undefined, undefined])
     // A route under the account's prefix is its own only where it reads the account's key; a known vendor's always is.
@@ -376,11 +485,15 @@ describe('usage', () => {
 it('sends tokens and the key only to HTTPS or to Tokens Anywhere on this computer', () => {
   expect(tokensAnywhereOrigin(undefined)).toBe(TOKENS_ANYWHERE_ORIGIN)
   expect(tokensAnywhereOrigin('  ')).toBe(TOKENS_ANYWHERE_ORIGIN)
+  expect(tokensAnywhereOverride(undefined)).toBeUndefined()
+  expect(tokensAnywhereOverride('  ')).toBeUndefined()
   expect(tokensAnywhereOrigin('http://localhost:5173')).toBe('http://localhost:5173')
+  expect(tokensAnywhereOverride('http://localhost:5173')).toBe('http://localhost:5173')
   expect(tokensAnywhereOrigin('http://127.0.0.1:5173/console/')).toBe('http://127.0.0.1:5173')
   expect(tokensAnywhereOrigin('https://staging.tokens.example/')).toBe('https://staging.tokens.example')
   for (const refused of ['http://tokens.example', 'http://192.168.1.2:5173', 'ftp://localhost', 'https://user:pass@tokens.example', 'not a url']) {
     expect(tokensAnywhereOrigin(refused)).toBe(TOKENS_ANYWHERE_ORIGIN)
+    expect(tokensAnywhereOverride(refused)).toBeUndefined()
   }
 })
 
@@ -546,7 +659,7 @@ const ORIGIN = 'http://tokens.test'
 const KEY = 'sk-secret-value-1'
 
 /** A Tokens Anywhere that checks what DSH sends the way the server does. */
-function fakeTokens() {
+function fakeTokens(expectedOrigin = ORIGIN) {
   const json = (value: unknown, status = 200) => new Response(JSON.stringify(value), { status, headers: { 'content-type': 'application/json' } })
   const server = {
     challenge: '', redirectUri: '', refreshed: 0, refreshError: undefined as string | undefined,
@@ -560,6 +673,8 @@ function fakeTokens() {
     legacyList: false,
     /** What `GET /api/v1/status` says of the site. */
     status: { currency: 'USD', providers: ['anthropic', 'openai', 'gemini', 'deepseek'] } as Record<string, unknown>,
+    /** What `GET /api/v1/providers` says of the site's providers; undefined answers 404, as releases before providers-as-data. */
+    providers: undefined as { id: string; name: string }[] | undefined,
     /** The account's display preferences; undefined answers 404, as a Tokens Anywhere without them would. */
     preferences: { localCurrency: true } as Record<string, unknown> | undefined,
     usageQueries: [] as URLSearchParams[], calls: [] as string[],
@@ -575,7 +690,7 @@ function fakeTokens() {
     const url = new URL(String(input))
     const path = url.pathname
     server.calls.push(`${init?.method ?? 'GET'} ${path}`)
-    expect(url.origin).toBe(ORIGIN)
+    expect(url.origin).toBe(expectedOrigin)
     const headers = new Headers(init?.headers)
     if (path === '/api/v1/oauth/token') {
       expect(headers.get('content-type')).toBe('application/x-www-form-urlencoded')
@@ -617,6 +732,7 @@ function fakeTokens() {
     }
     if (path === '/api/v1/pricing') return json({ groups: [{ name: 'default', models: priced }], profiles })
     if (path === '/api/v1/status') return json(server.status)
+    if (path === '/api/v1/providers') return server.providers === undefined ? json({ error: { code: 'not_found' } }, 404) : json({ items: server.providers })
     if (path === '/api/v1/exchange-rates') return json({ date: '2026-11-06', rates: { CNY: 7.1, JPY: 152 } })
     const bearer = headers.get('authorization')?.replace(/^Bearer /, '') ?? ''
     if (!server.access.has(bearer)) return json({ error: { code: 'unauthenticated' } }, 401)
@@ -726,8 +842,8 @@ describe('Anywhere account', () => {
     try {
       await signIn(account, server, 'code=the-code&iss=https%3A%2F%2Fevil.example')
       expect((await account.snapshot()).attempt).toMatchObject({ phase: 'failed', error: { code: 'rejected' } })
-      // Only the site's public status and price list are read, for the page.
-      expect(server.calls.filter(call => call !== 'GET /api/v1/status' && call !== 'GET /api/v1/pricing')).toEqual([])
+      // Only the site's public status, price list and providers are read, for the page.
+      expect(server.calls.filter(call => !['GET /api/v1/status', 'GET /api/v1/pricing', 'GET /api/v1/providers'].includes(call))).toEqual([])
       expect(fake.credentials.set).not.toHaveBeenCalled()
     } finally {
       account.dispose()
@@ -742,7 +858,7 @@ describe('Anywhere account', () => {
       await signIn(account, server, 'error=access_denied')
       expect((await account.snapshot()).attempt).toMatchObject({ phase: 'cancelled', error: { code: 'denied' } })
       expect(fake.shell.closeLogin).toHaveBeenCalledWith(false)
-      expect(server.calls.filter(call => call !== 'GET /api/v1/status' && call !== 'GET /api/v1/pricing')).toEqual([])
+      expect(server.calls.filter(call => !['GET /api/v1/status', 'GET /api/v1/pricing', 'GET /api/v1/providers'].includes(call))).toEqual([])
     } finally {
       account.dispose()
     }
@@ -996,6 +1112,7 @@ describe('Anywhere account', () => {
       expect(fake.providers['tokens-anywhere-gemini']).toMatchObject({ api: 'openai-completions', baseURL: `${ORIGIN}/v1`, apiKeyEnv: ANYWHERE_API_KEY_REF, reasoning: 'high' })
       const snapshot = await account.snapshot()
       expect(snapshot.local.geminiNative).toBe(false)
+      expect(snapshot.geminiSwitchable).toBe(true)
       expect(snapshot.models?.find(model => model.id === 'gemini-3.5-flash')).toMatchObject({ route: 'tokens-anywhere-gemini', enabled: true })
       expect(snapshot.offered).toContainEqual({ route: 'tokens-anywhere-gemini', id: 'gemini-3.5-flash', name: 'gemini-3.5-flash', thinking: ['minimal', 'low', 'medium', 'high'] })
 
@@ -1055,6 +1172,87 @@ describe('Anywhere account', () => {
       server.models = { ...server.models, chat: server.models.chat.filter(id => id !== 'qwen-max') }
       await account.sync()
       expect((await account.snapshot()).models?.map(model => model.family)).not.toContain('qwen')
+    } finally {
+      account.dispose()
+    }
+  })
+
+  it('uses provider display names from /api/v1/providers for unknown vendors and reports geminiSwitchable accurately', async () => {
+    const server = fakeTokens()
+    server.providers = [{ id: 'anthropic', name: 'Anthropic' }, { id: 'z_ai', name: 'Z.ai' }]
+    server.models = { chat: ['deepseek-v4-pro', 'z-model'], anthropic: ['claude-sonnet-5-5'], gemini: ['gemini-4-argon'] }
+    server.owners = { 'z-model': 'z_ai', 'gemini-4-argon': 'gemini' }
+    const fake = services()
+    const account = newAccount(fake)
+    try {
+      await signIn(account, server)
+      expect(fake.providers['tokens-anywhere-z-ai']).toMatchObject({ displayName: 'Tokens Anywhere · Z.ai', api: 'openai-completions' })
+      // Gemini is only offered through generate_content here: it falls back automatically and hides the format switch.
+      expect(fake.providers['tokens-anywhere-gemini']).toMatchObject({ api: 'google-generative-ai', baseURL: `${ORIGIN}/v1beta` })
+      const snapshot = await account.snapshot()
+      expect(snapshot.site?.providerNames).toEqual({ 'z-ai': 'Z.ai' })
+      expect(snapshot.geminiSwitchable).toBe(false)
+    } finally {
+      account.dispose()
+    }
+  })
+
+  it('offers both China and international editions when no override is fixed, and remembers the signed-in edition', async () => {
+    const server = fakeTokens(TOKENS_ANYWHERE_CN_ORIGIN)
+    server.status = { currency: 'CNY', providers: ['deepseek'] }
+    server.models = { chat: ['deepseek-v4-pro'], anthropic: [] }
+    const fake = services()
+    const account = new AnywhereAccount(fake.credentials as never, fake.settings as never, fake.shell as never, TOKENS_ANYWHERE_ORIGIN)
+    try {
+      await account.start()
+      const signedOut = await account.snapshot()
+      expect(signedOut.editions).toEqual(['cn', 'global'])
+      expect(signedOut.site).toBeUndefined()
+      expect(server.calls).toEqual([])
+
+      // Switching between editions while waiting opens the newly chosen site.
+      const globalAttempt = await account.begin('global')
+      expect(new URL(globalAttempt.authorizeUrl).origin).toBe(TOKENS_ANYWHERE_ORIGIN)
+      const cnAttempt = await account.begin('cn')
+      expect(cnAttempt.id).not.toBe(globalAttempt.id)
+      const cnUrl = new URL(cnAttempt.authorizeUrl)
+      expect(cnUrl.origin).toBe(TOKENS_ANYWHERE_CN_ORIGIN)
+
+      // Complete sign-in on the China site.
+      server.challenge = cnUrl.searchParams.get('code_challenge') ?? ''
+      server.redirectUri = cnUrl.searchParams.get('redirect_uri') ?? ''
+      const reply = await get(`${server.redirectUri}?code=the-code&iss=${encodeURIComponent(TOKENS_ANYWHERE_CN_ORIGIN)}&state=${cnUrl.searchParams.get('state')}`)
+      expect(reply).toMatchObject({ status: 302, location: `${TOKENS_ANYWHERE_CN_ORIGIN}/oauth/done/` })
+      const signedIn = await account.snapshot()
+      expect(signedIn.origin).toBe(TOKENS_ANYWHERE_CN_ORIGIN)
+      expect(signedIn.editions).toBeUndefined()
+      expect(signedIn.money).toEqual({ currency: 'CNY', localCurrency: false })
+      expect(fake.providers['tokens-anywhere-deepseek']).toMatchObject({ baseURL: `${TOKENS_ANYWHERE_CN_ORIGIN}/v1` })
+      account.dispose()
+
+      // After restart with an unreadable refresh token, signing in again without naming an edition uses the stored China origin.
+      fake.shell.open.mockResolvedValue(undefined)
+      const reopened = new AnywhereAccount(fake.credentials as never, fake.settings as never, fake.shell as never, TOKENS_ANYWHERE_ORIGIN)
+      try {
+        await reopened.start()
+        const retry = await reopened.begin()
+        expect(new URL(retry.authorizeUrl).origin).toBe(TOKENS_ANYWHERE_CN_ORIGIN)
+      } finally {
+        reopened.dispose()
+      }
+    } finally {
+      account.dispose()
+    }
+  })
+
+  it('keeps a single fixed origin when an override is configured, even if an edition is passed', async () => {
+    fakeTokens()
+    const fake = services()
+    const account = newAccount(fake)
+    try {
+      expect((await account.snapshot()).editions).toBeUndefined()
+      const attempt = await account.begin('cn')
+      expect(new URL(attempt.authorizeUrl).origin).toBe(ORIGIN)
     } finally {
       account.dispose()
     }

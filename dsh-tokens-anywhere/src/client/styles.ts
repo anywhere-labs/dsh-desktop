@@ -124,6 +124,11 @@ const CSS = `
   color: var(--dsw-alias-label-primary); font-size: 13px; text-decoration: none;
 }
 .dshAnywhereAccountInfo:hover { text-decoration: underline; }
+.dshAnywhereInlineLink {
+  color: inherit; text-decoration: underline; text-underline-offset: 3px;
+  text-decoration-color: color-mix(in srgb, currentColor 45%, transparent);
+}
+.dshAnywhereInlineLink:hover { color: var(--dsw-alias-label-primary); text-decoration-color: currentColor; }
 .dshAnywhereBalanceCard { display: flex; flex-direction: column; gap: 8px; }
 .dshAnywhereRow { box-sizing: border-box; min-height: 40px; padding: 6px 0; }
 .dshAnywhereRowText { text-align: right; }

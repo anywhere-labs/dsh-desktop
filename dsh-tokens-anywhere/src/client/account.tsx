@@ -10,8 +10,9 @@ import {
   Button, IconRightUpOutlineRegular, IconUserOutlineRegular, SegmentedTabs, Tag, type SegmentedTab,
 } from '@deepseek-ai/dsh-client-ui-primitives'
 import {
-  ANYWHERE_ACCOUNT_ROUTES, anywhereProviderFamily, compareFamilies,
-  type AnywhereAccountSnapshot, type AnywhereModelFamily, type AnywhereProblem, type AnywhereSite,
+  AGENTS_ANYWHERE_ORIGIN, ANYWHERE_ACCOUNT_ROUTES, TOKENS_ANYWHERE_CN_ORIGIN, TOKENS_ANYWHERE_ORIGIN,
+  anywhereProviderFamily, compareFamilies,
+  type AnywhereAccountSnapshot, type AnywhereEdition, type AnywhereModelFamily, type AnywhereProblem, type AnywhereSite,
 } from '../account.ts'
 import { ToggleRow } from './controls.tsx'
 import { AnywhereKeyRows, AnywhereLocalFileRows } from './local.tsx'
@@ -24,12 +25,20 @@ const POLL_WAITING_MS = 1500
 const POLL_IDLE_MS = 15_000
 
 /** Which control an action belongs to; only that control shows it is busy. */
-type Control = 'sign-in' | 'cancel' | 'sign-out'
+type Control = 'sign-in' | 'sign-in-cn' | 'sign-in-global' | 'cancel' | 'sign-out'
 
 const PENDING_PHASES: readonly string[] = ['waiting-browser', 'exchanging', 'configuring']
 
 /** Vendors the signed-out page names before it says "and more". */
 const NAMED_VENDORS = 4
+
+function editionLabel(edition: AnywhereEdition, t: Copy): string {
+  return edition === 'cn' ? t('国内站', 'China') : t('国际站', 'International')
+}
+
+function originEdition(origin: string): AnywhereEdition | undefined {
+  return origin === TOKENS_ANYWHERE_CN_ORIGIN ? 'cn' : origin === TOKENS_ANYWHERE_ORIGIN ? 'global' : undefined
+}
 
 /**
  * The families a site serves, in the page's order: each provider it names a conversation model of, under DSH's name
@@ -40,10 +49,17 @@ function servedFamilies(site: AnywhereSite | undefined): AnywhereModelFamily[] |
   return [...new Set(site.providers.flatMap(provider => anywhereProviderFamily(provider) ?? []))].sort(compareFamilies)
 }
 
-/** What the signed-out page promises, naming only the vendors and the currency of the site it signs in to. */
-function introRows(site: AnywhereSite | undefined, t: Copy): [string, string][] {
+/** What the signed-out page promises, naming the site's vendors and currency when a single origin is fixed, or both editions otherwise. */
+function introRows(site: AnywhereSite | undefined, editions: readonly AnywhereEdition[] | undefined, t: Copy): [string, string][] {
+  if (editions !== undefined && editions.length > 1) {
+    return [
+      [t('模型', 'Models'), t('自动配置所选站点的对话模型，思考等级默认开启', 'Chat models from the site you choose are set up for you, with thinking on by default')],
+      [t('计费', 'Billing'), t('国内站和国际站分别独立计费，按用量扣费，两站账号与余额互不相通', 'China and international sites are billed separately by usage; accounts and balances are not shared')],
+      [t('本机', 'This computer'), t('退出登录后，本机的 Key 和模型配置都会移除', 'Signing out removes the key and the models from this computer')],
+    ]
+  }
   const families = servedFamilies(site) ?? []
-  const names = families.slice(0, NAMED_VENDORS).map(family => familyName(family, t))
+  const names = families.slice(0, NAMED_VENDORS).map(family => familyName(family, t, site?.providerNames))
   const more = families.length > NAMED_VENDORS
   const english = more ? `${names.join(', ')} and more` : names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)!}`
   const models = names.length === 0
@@ -66,9 +82,10 @@ function ExternalLink({ href, className, children }: { href: string; className?:
   return <a href={href} className={className} target="_blank" rel="noreferrer">{children}</a>
 }
 
-function SignedOut({ state, t, busy, run, notice }: {
+function SignedOut({ state, t, language, busy, run, notice }: {
   state: AnywhereAccountSnapshot
   t: Copy
+  language: string
   busy: ReadonlySet<Control>
   run: (control: Control, path: string, body?: object) => Promise<RouteReply | undefined>
   notice: AnywhereProblem | undefined
@@ -77,24 +94,48 @@ function SignedOut({ state, t, busy, run, notice }: {
   const pending = attempt !== undefined && PENDING_PHASES.includes(attempt.phase)
   const waiting = attempt?.phase === 'waiting-browser'
   const failure = attempt !== undefined && attempt.error !== undefined && attempt.error.code !== 'cancelled' && !pending ? attempt.error : notice
-  const title = !pending ? t('登录 Tokens Anywhere', 'Sign in to Tokens Anywhere')
-    : waiting ? t('请在登录窗口中完成登录', 'Finish signing in in the sign-in window')
+  const signingInEdition = state.editions !== undefined ? originEdition(state.origin) : undefined
+  const zh = language.startsWith('zh')
+  const tokensHref = `${state.editions !== undefined ? TOKENS_ANYWHERE_CN_ORIGIN : state.origin}/`
+  const tokensLink = <ExternalLink className="dshAnywhereInlineLink" href={tokensHref}>Tokens Anywhere</ExternalLink>
+  const agentsLink = <ExternalLink className="dshAnywhereInlineLink" href={AGENTS_ANYWHERE_ORIGIN}>Agents Anywhere</ExternalLink>
+  const title = !pending ? (zh ? <>登录 {tokensLink}</> : <>Sign in to {tokensLink}</>)
+    : waiting
+      ? signingInEdition === 'cn'
+        ? t('请在登录窗口中完成国内站登录', 'Finish signing in to the China site')
+        : signingInEdition === 'global'
+          ? t('请在登录窗口中完成国际站登录', 'Finish signing in to the international site')
+          : t('请在登录窗口中完成登录', 'Finish signing in in the sign-in window')
       : attempt.phase === 'exchanging' ? t('正在验证账号…', 'Checking your account…') : t('正在配置模型…', 'Setting up models…')
+  const opening = busy.has('sign-in') || busy.has('sign-in-cn') || busy.has('sign-in-global')
   return (
     <>
       <div className="dshAnywhereCard dshAnywhereSignedOut">
         <div className="dshAnywhereSignedOutTitle">{title}</div>
         <div className="dshAnywhereSignedOutDescription">{waiting
           ? t('窗口没有出现，或想用已登录的浏览器？可以在浏览器中打开。', 'No window, or prefer the browser you are signed in to? Open it there.')
-          : t('用 Agents Anywhere 账号登录，即可直接使用下面这些模型，不需要填写 API Key。', 'Sign in with your Agents Anywhere account to use these models right away, with no API key to enter.')}</div>
+          : zh
+            ? <>用 {agentsLink} 账号登录，即可直接使用下面这些模型，不需要填写 API Key。</>
+            : <>Sign in with your {agentsLink} account to use these models right away, with no API key to enter.</>}</div>
         {failure !== undefined && <div className="dshAnywhereError" role="alert">{problemText(failure, t)}</div>}
         <div className="dshAnywhereActions">
-          {!pending && (
-            <Button variant="primary" className="dshAnywhereSignIn" disabled={busy.has('sign-in')}
+          {!pending && (state.editions !== undefined && state.editions.length > 0 ? (
+            state.editions.map((edition) => {
+              const control: Control = edition === 'cn' ? 'sign-in-cn' : 'sign-in-global'
+              const label = edition === 'cn' ? t('登录国内站', 'Sign in (China)') : t('登录国际站', 'Sign in (International)')
+              return (
+                <Button key={edition} variant="primary" className="dshAnywhereSignIn" disabled={opening}
+                  onClick={() => { void run(control, ANYWHERE_ACCOUNT_ROUTES.signIn, { edition }) }}>
+                  {busy.has(control) ? t('正在打开…', 'Opening…') : label}
+                </Button>
+              )
+            })
+          ) : (
+            <Button variant="primary" className="dshAnywhereSignIn" disabled={opening}
               onClick={() => { void run('sign-in', ANYWHERE_ACCOUNT_ROUTES.signIn) }}>
               {busy.has('sign-in') ? t('正在打开…', 'Opening…') : t('登录', 'Sign in')}
             </Button>
-          )}
+          ))}
           {waiting && attempt.authorizeUrl !== undefined && (
             <ExternalLink className="dshAnywhereLinkButton" href={attempt.authorizeUrl}>{t('在浏览器中打开', 'Open in browser')}</ExternalLink>
           )}
@@ -107,7 +148,7 @@ function SignedOut({ state, t, busy, run, notice }: {
         </div>
       </div>
       <div className="dshAnywhereBalanceCard">
-        {introRows(state.site, t).map(([label, text], index) => (
+        {introRows(state.site, state.editions, t).map(([label, text], index) => (
           <div key={label}>
             {index > 0 && <div className="dshAnywhereDivider" />}
             <div className="dshAnywhereRow">
@@ -214,9 +255,11 @@ function SignedIn({ state, t, language, busy, run, act, modelSettings, placement
   const pending = attempt !== undefined && PENDING_PHASES.includes(attempt.phase)
   const held = state.balance !== undefined && Number(state.balance.held) > 0
   const money = moneyFormat(state.money, language)
-  // Gemini's switch only where the site serves Gemini; a site that does not say is judged by its list.
+  // Gemini's switch only where Gemini offers both formats; before the list loads, fall back to whether the site serves Gemini.
   const served = servedFamilies(state.site)
-  const gemini = served !== undefined ? served.includes('gemini') : state.models?.some(model => model.family === 'gemini') === true
+  const gemini = state.geminiSwitchable !== undefined
+    ? state.geminiSwitchable
+    : served !== undefined ? served.includes('gemini') : state.models?.some(model => model.family === 'gemini') === true
   // Only the international site keeps dollars, which local currency can show in yuan.
   const dollars = state.money?.currency !== 'CNY'
   const part = (value: AccountTab, label: string): SegmentedTab<AccountTab> =>
@@ -413,6 +456,8 @@ export function AnywhereAccountSettings({ language, modelSettings, placement, wa
     }
   }, [act])
 
+  const signedInEdition = state?.account !== undefined ? originEdition(state.origin) : undefined
+
   return (
     <div className="dshAnywherePage" data-tokens-anywhere="" data-frame={frame}>
       {frame !== 'view' && (
@@ -421,13 +466,14 @@ export function AnywhereAccountSettings({ language, modelSettings, placement, wa
         <header className="dshAnywhereHeader" data-window-drag={frame === 'page' ? '' : undefined}>
           {frame === 'page' ? <h1>Tokens Anywhere</h1> : <h2>Tokens Anywhere</h2>}
           <Tag className="dshAnywhereStatusTag" tone="info">Beta</Tag>
+          {signedInEdition !== undefined && <Tag className="dshAnywhereStatusTag" tone="neutral">{editionLabel(signedInEdition, t)}</Tag>}
         </header>
       )}
       <div className="dshAnywhereSection">
         {state === undefined && !unreachable && <p className="dshAnywhereSecondary" role="status">{t('正在读取…', 'Loading…')}</p>}
         {unreachable && <p className="dshAnywhereError" role="alert">{t('暂时读不到账户状态。', 'The account state is unavailable right now.')}</p>}
         {error !== undefined && <p className="dshAnywhereError" role="alert">{problemText(error, t)}</p>}
-        {state !== undefined && state.account === undefined && <SignedOut state={state} t={t} busy={busy} run={run} notice={state.notice} />}
+        {state !== undefined && state.account === undefined && <SignedOut state={state} t={t} language={language} busy={busy} run={run} notice={state.notice} />}
         {state?.account !== undefined && <SignedIn state={state} t={t} language={language} busy={busy} run={run} act={act} modelSettings={modelSettings} placement={placement} />}
       </div>
     </div>

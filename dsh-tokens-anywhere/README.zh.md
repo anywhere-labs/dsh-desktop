@@ -2,7 +2,7 @@
 
 [English](README.md) | 中文
 
-DeepSeek Harness 的 Tokens Anywhere 插件。用 Agents Anywhere 账号登录 Tokens Anywhere 后，站点提供的对话模型会按模型供应商自动配置成 `llm-pi-ai` 模型路由，每个供应商一条，不需要填写 API Key。供应商跟随 Tokens Anywhere 给出的供应商；不能对话的模型，比如视频模型和嵌入模型，不会配置。它的页面还能查看余额，以及按天、按模型统计的用量。金额按站点的币种显示，和 Tokens Anywhere 的计费一致：国际站是美元，国内站是人民币。在国际站上，中文界面下开着“显示当地货币”时，页面改按当天汇率以人民币显示，取整方式和 Tokens Anywhere 控制台一样。
+DeepSeek Harness 的 Tokens Anywhere 插件。登录时可以选择国内站（`tokens.agents-anywhere.com`）或国际站（`tokens-anywhere.com`），用 Agents Anywhere 账号登录后，所选站点提供的对话模型会按模型供应商自动配置成 `llm-pi-ai` 模型路由，每个供应商一条，不需要填写 API Key。供应商跟随 Tokens Anywhere 给出的供应商；不能对话的模型，比如视频模型和嵌入模型，不会配置。它的页面还能查看余额，以及按天、按模型统计的用量。金额按站点的币种显示，和 Tokens Anywhere 的计费一致：国际站是美元，国内站是人民币。在国际站上，中文界面下开着“显示当地货币”时，页面改按当天汇率以人民币显示，取整方式和 Tokens Anywhere 控制台一样。
 
 ## 在 DSH Next 中
 
@@ -20,9 +20,9 @@ DSH 在安装和启动时都会检查这个范围，不满足时拒绝安装或�
 
 ## 模型
 
-模型列表每次都从 Tokens Anywhere 读取：登录时、启动时、每 6 小时一次，以及点“刷新”时。读取只发一次 `/v1/models?protocol=any` 请求，它给出每个模型的供应商和能调用它的接口；没有任何对话接口的模型不会配置，公开价格表里按视频秒数计价的模型也不会。不列接口的旧版 Tokens Anywhere 则按每种格式各读一次。Tokens Anywhere 给出的每个供应商各成一组。DeepSeek、Claude（Anthropic）、GPT（OpenAI）、Gemini、MiniMax、GLM、Kimi 和 Grok 按插件为它们准备的接口和思考设置调用。插件还不认识的供应商以供应商 id 命名，有自己的一条路由（`tokens-anywhere-<供应商>`），按 Chat Completions、Anthropic Messages、Gemini 原生接口的顺序选第一个能调用它的模型的接口，不提供思考等级。没有给出供应商的模型共用 `tokens-anywhere` 这条路由，列在“其他”里。登录前，页面只列出站点提供、且公开价格表里有对话模型的供应商。
+模型列表每次都从 Tokens Anywhere 读取：登录时、启动时、每 6 小时一次，以及点“刷新”时。读取只发一次 `/v1/models?protocol=any` 请求，它给出每个模型的供应商和能调用它的接口；没有任何对话接口的模型不会配置，公开价格表里按视频秒数计价的模型也不会。不列接口的旧版 Tokens Anywhere 则按每种格式各读一次。Tokens Anywhere 给出的每个供应商各成一组。DeepSeek、Claude（Anthropic）、GPT（OpenAI）、Gemini、MiniMax、GLM、Kimi 和 Grok 按插件为它们准备的首选接口和思考设置调用；站点上游未开放首选接口时，自动退回该供应商开放的其他对话接口。插件还不认识的供应商优先从 `GET /api/v1/providers` 取显示名（旧版退回供应商 id），有自己的一条路由（`tokens-anywhere-<供应商>`），按 Chat Completions、Anthropic Messages、Gemini 原生接口的顺序选第一个能调用它的模型的接口，不提供思考等级。没有给出供应商的模型共用 `tokens-anywhere` 这条路由，列在“其他”里。登录前，页面只列出站点提供、且公开价格表里有对话模型的供应商（按模型开放的接口判断，旧版按是否视频计价判断）。
 
-账户页面的“模型”按供应商列出模型：可以关掉整个供应商或单个模型，让它们不出现在模型选择器里，也可以给模型重命名。站点提供 Gemini 模型时，这里还有“用谷歌格式配置 Gemini 模型”开关：Gemini 模型默认通过 OpenAI Chat Completions 调用，打开后改用谷歌自己的 Gemini 接口。它是插件自己的配置（`geminiNative`，默认关闭）。更多修改，比如路由里的模型和重试策略，在 DSH 自己的模型设置（设置 → 模型）里进行，“自定义配置”一行可以直接前往；在那里保存后，这一页随即显示结果。在那里给模型改名或删除模型，会同步成这一页自己的名称和开关；做了其他修改，路由就改由用户管理：Tokens Anywhere 的模型列表不再改动它们，这一页也不再显示上面的开关，直到点“恢复自动配置”换回 Tokens Anywhere 的路由，之前的修改随之丢弃。
+账户页面的“模型”按供应商列出模型：可以关掉整个供应商或单个模型，让它们不出现在模型选择器里，也可以给模型重命名。Gemini 同时开放了 Chat Completions 和谷歌原生接口时，这里还有“用谷歌格式配置 Gemini 模型”开关：Gemini 模型默认通过 OpenAI Chat Completions 调用，打开后改用谷歌自己的 Gemini 接口（仅开放其中一种时自动使用它）。它是插件自己的配置（`geminiNative`，默认关闭）。更多修改，比如路由里的模型和重试策略，在 DSH 自己的模型设置（设置 → 模型）里进行，“自定义配置”一行可以直接前往；在那里保存后，这一页随即显示结果。在那里给模型改名或删除模型，会同步成这一页自己的名称和开关；做了其他修改，路由就改由用户管理：Tokens Anywhere 的模型列表不再改动它们，这一页也不再显示上面的开关，直到点“恢复自动配置”换回 Tokens Anywhere 的路由，之前的修改随之丢弃。
 
 ## 设置
 
