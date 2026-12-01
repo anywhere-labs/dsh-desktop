@@ -71,6 +71,7 @@ interface Attempt {
   readonly origin: string
   phase: AnywhereSignInPhase
   authorizeUrl?: string
+  openedInWindow?: boolean
   error?: AnywhereProblem
   readonly controller: AbortController
   callback?: LoopbackCallback
@@ -327,6 +328,7 @@ export class AnywhereAccount {
       ...(attempt === undefined ? {} : { attempt: {
         id: attempt.id, phase: attempt.phase,
         ...(attempt.authorizeUrl === undefined ? {} : { authorizeUrl: attempt.authorizeUrl }),
+        ...(attempt.openedInWindow ? { openedInWindow: true } : {}),
         ...(attempt.error === undefined ? {} : { error: attempt.error }),
       } }),
       ...(account === undefined ? {} : { account: {
@@ -354,7 +356,7 @@ export class AnywhereAccount {
   }
 
   /** Start a sign-in, or return the one waiting for the browser for the same origin. */
-  begin(edition?: AnywhereEdition): Promise<{ id: string; authorizeUrl: string }> {
+  begin(edition?: AnywhereEdition): Promise<{ id: string; authorizeUrl: string; opened: boolean }> {
     return this.serial(() => this.startAttempt(edition))
   }
 
@@ -365,13 +367,14 @@ export class AnywhereAccount {
     return existing?.origin ?? this.origin
   }
 
-  private async startAttempt(edition?: AnywhereEdition): Promise<{ id: string; authorizeUrl: string }> {
+  private async startAttempt(edition?: AnywhereEdition): Promise<{ id: string; authorizeUrl: string; opened: boolean }> {
     const origin = await this.resolveSignInOrigin(edition)
     const current = this.attempt
     if (current?.phase === 'waiting-browser' && current.origin === origin && current.authorizeUrl !== undefined && current.callback !== undefined) {
       // Asking again for the same site shows the window again, as the official sign-in does.
-      this.shell.openLogin(current.authorizeUrl, current.callback.redirectUri)
-      return { id: current.id, authorizeUrl: current.authorizeUrl }
+      const opened = this.shell.openLogin(current.authorizeUrl, current.callback.redirectUri) === true
+      current.openedInWindow = opened
+      return { id: current.id, authorizeUrl: current.authorizeUrl, opened }
     }
     if (current !== undefined && (current.phase === 'exchanging' || current.phase === 'configuring')) throw new AnywhereError('busy')
     this.endAttempt('cancelled')
@@ -387,8 +390,9 @@ export class AnywhereAccount {
     attempt.timer.unref()
     this.attempt = attempt
     this.notice = undefined
-    this.shell.openLogin(attempt.authorizeUrl, callback.redirectUri)
-    return { id: attempt.id, authorizeUrl: attempt.authorizeUrl }
+    const opened = this.shell.openLogin(attempt.authorizeUrl, callback.redirectUri) === true
+    attempt.openedInWindow = opened
+    return { id: attempt.id, authorizeUrl: attempt.authorizeUrl, opened }
   }
 
   /** Tokens Anywhere's link opened DSH: sign in from scratch, unless there is a working account already. */

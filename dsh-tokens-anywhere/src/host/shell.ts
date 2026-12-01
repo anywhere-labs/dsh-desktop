@@ -58,8 +58,11 @@ export class AnywhereShell {
     }
   }
 
-  openLogin(url: string, callback: string): void {
-    if (!this.disposed) this.desktop?.openLogin(url, callback)
+  /** Show an attempt's authorize page in the Desktop window; returns false without one, so the page opens the browser. */
+  openLogin(url: string, callback: string): boolean {
+    if (this.disposed || this.desktop === undefined) return false
+    this.desktop.openLogin(url, callback)
+    return true
   }
 
   closeLogin(focus: boolean): void {

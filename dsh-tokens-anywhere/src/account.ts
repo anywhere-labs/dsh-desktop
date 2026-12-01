@@ -70,7 +70,7 @@ export interface AnywherePlacementState {
 /** Tokens Anywhere international site: its sign-in and authorize pages, the console, its API and its gateway share this origin. */
 export const TOKENS_ANYWHERE_ORIGIN = 'https://tokens-anywhere.com'
 /** Tokens Anywhere China site: yuan billing and mainland China model lineup. */
-export const TOKENS_ANYWHERE_CN_ORIGIN = 'https://tokens.agents-anywhere.com'
+export const TOKENS_ANYWHERE_CN_ORIGIN = 'https://tokens-anywhere.cn'
 /** Agents Anywhere homepage. */
 export const AGENTS_ANYWHERE_ORIGIN = 'https://www.agents-anywhere.com'
 
@@ -316,6 +316,8 @@ export interface AnywhereAccountSnapshot {
     readonly id: string
     readonly phase: AnywhereSignInPhase
     readonly authorizeUrl?: string
+    /** Whether the Desktop shell opened a built-in sign-in window for this attempt. */
+    readonly openedInWindow?: boolean
     readonly error?: AnywhereProblem
   }
   readonly account?: {

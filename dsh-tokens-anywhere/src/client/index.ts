@@ -6,6 +6,7 @@
 import { createElement } from 'react'
 import type { Context } from '@deepseek-ai/cordis'
 import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots'
+import type {} from '@deepseek-ai/dsh-client-connection/client'
 import type {} from '@deepseek-ai/dsh-client-locale/client'
 import type {} from '@deepseek-ai/dsh-client-ui-layout/client'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
@@ -16,9 +17,15 @@ import type { ModelSettings } from './models.tsx'
 import type { AnywherePlacement, WatchRoutes } from './shared.ts'
 import { installAnywhereAccountStyles } from './styles.ts'
 
+const PACKAGE_NAME = '@agents-anywhere/dsh-tokens-anywhere'
+const PLACEMENT_RETRY_MS = [300, 600, 1200, 2000] as const
+
 declare module '@deepseek-ai/dsh-client-ui-slots' {
   interface LocaleNamespaceMap {
     'tokens-anywhere': 'title' | 'language'
+  }
+  interface SlotMap {
+    'plugins.bundle.config': { kind: 'keyed'; scope: 'root'; owner: { view: 'page' } }
   }
 }
 
@@ -65,15 +72,47 @@ export function apply(ctx: Context): void {
     }), 'tokens-anywhere: routes edited in Settings → Models')
   })
   const placement = anywherePlacement()
+  // The Plugins detail page renders the account panel directly under the bundle's overview, without drilling into a row.
+  ctx.slots.inject('plugins.bundle.config', () => ctx.slots.register({
+    name: 'plugins.bundle.config', key: PACKAGE_NAME, locale: 'tokens-anywhere',
+    inject: () => ({ modelSettings, placement, watchRoutes }),
+  }, AnywhereAccount))
   // The settings shell draws a section's navigation glyph from the `settings.section.icon` slot, keyed by the section id.
   ctx.slots.inject('settings.section.icon', () => ctx.slots.register({ name: 'settings.section.icon', id: 'tokens-anywhere' }, AnywhereAccountGlyph))
   ctx.slots.inject('settings.section', () => ctx.slots.register({
     name: 'settings.section', id: 'tokens-anywhere', order: 90, locale: 'tokens-anywhere', label: () => t('title'),
     inject: () => ({ modelSettings, placement, watchRoutes }),
   }, AnywhereAccount))
-  // The left sidebar entry and the Conversation View follow the configuration, read once from the Host.
+  // The left sidebar entry and the Conversation View follow the configuration; retry briefly while the Host route mounts.
   registerAnywhereEntries(ctx, { label: () => t('title'), placement, modelSettings, watchRoutes })
-  void placement.load().catch(() => {})
+  ctx.effect(() => {
+    let stopped = false
+    let timer: ReturnType<typeof setTimeout> | undefined
+    let attempt = 0
+    const refresh = (): void => {
+      clearTimeout(timer)
+      timer = undefined
+      void placement.load().then(
+        () => { attempt = 0 },
+        () => {
+          if (stopped) return
+          const delay = PLACEMENT_RETRY_MS[Math.min(attempt, PLACEMENT_RETRY_MS.length - 1)]!
+          attempt += 1
+          timer = setTimeout(refresh, delay)
+        },
+      )
+    }
+    refresh()
+    const offReset = ctx.on('connection/reset', () => {
+      attempt = 0
+      refresh()
+    })
+    return () => {
+      stopped = true
+      clearTimeout(timer)
+      offReset()
+    }
+  }, 'tokens-anywhere: load placement')
 }
 
 function AnywhereAccount({ t, modelSettings, placement, watchRoutes }: PropsLocale<'tokens-anywhere'> & {

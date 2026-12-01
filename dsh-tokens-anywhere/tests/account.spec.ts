@@ -11,7 +11,7 @@ import {
   type PiAiRoute,
 } from '../src/account.ts'
 import {
-  formatAmount, formatCount, formatMoney, formatTokenLimit, formatYuanOf, moneyFormat, usageTicks,
+  anywherePlacement, formatAmount, formatCount, formatMoney, formatTokenLimit, formatYuanOf, moneyFormat, usageTicks,
 } from '../src/client/shared.ts'
 import {
   AnywhereAccount, LoopbackCallback, openProfileConfiguration, type CallbackResult, type CurrencyChoice, type LocalFiles,
@@ -445,7 +445,8 @@ describe('usage', () => {
     expect(formatAmount('0.000250', 'USD', 'en-US')).toBe('$0.00025')
     expect(formatAmount('1234.000000', 'USD', 'en-US')).toBe('$1,234.00')
     expect(formatAmount('20.000000', 'CNY', 'zh-CN')).toBe('¥20.00')
-    expect(formatAmount('0.001200', 'CNY', 'zh-CN')).toBe('¥0.0012')
+    expect(formatAmount('12.345600', 'CNY', 'zh-CN')).toBe('¥12.35')
+    expect(formatAmount('0.001200', 'CNY', 'zh-CN')).toBe('¥0.00')
     expect(formatYuanOf('10.000000', 7.1, 'zh-CN')).toBe('¥71')
     expect(formatYuanOf('1.000000', 7.12345, 'zh-CN')).toBe('¥7.12')
     expect(formatYuanOf('200.000000', 7.1, 'zh-CN')).toBe('¥1,420')
@@ -563,11 +564,11 @@ describe('Desktop sign-in window and keychain', () => {
     const requested = vi.fn()
     const shell = new AnywhereShell(closed, requested)
     await expect(shell.seal('ta_rt_secret')).resolves.toBeUndefined()
-    shell.openLogin('https://tokens.example/', 'http://127.0.0.1:43123/oauth/callback')
+    expect(shell.openLogin('https://tokens.example/', 'http://127.0.0.1:43123/oauth/callback')).toBe(false)
     const service = desktop()
     const release = shell.attach(service)
     await expect(shell.seal('ta_rt_secret')).resolves.toBe('sealed:ta_rt_secret')
-    shell.openLogin('https://tokens.example/oauth/authorize/', 'http://127.0.0.1:43123/oauth/callback')
+    expect(shell.openLogin('https://tokens.example/oauth/authorize/', 'http://127.0.0.1:43123/oauth/callback')).toBe(true)
     shell.closeLogin(true)
     expect(service.openLogin).toHaveBeenCalledExactlyOnceWith('https://tokens.example/oauth/authorize/', 'http://127.0.0.1:43123/oauth/callback')
     expect(service.closeLogin).toHaveBeenCalledExactlyOnceWith(true)
@@ -578,6 +579,7 @@ describe('Desktop sign-in window and keychain', () => {
     release()
     expect(service.closed.size + service.links.size).toBe(0)
     await expect(shell.seal('later')).resolves.toBeUndefined()
+    expect(shell.openLogin('https://tokens.example/after/', 'http://127.0.0.1:43123/oauth/callback')).toBe(false)
     shell.dispose()
   })
 
@@ -642,7 +644,7 @@ function services() {
     }),
   }
   const shell = {
-    openLogin: vi.fn(), closeLogin: vi.fn(),
+    openLogin: vi.fn(() => true), closeLogin: vi.fn(),
     seal: vi.fn(async (value: string): Promise<string | undefined> => `sealed:${value}`),
     open: vi.fn(async (value: string): Promise<string | undefined> => value.replace(/^sealed:/, '')),
     dispose: vi.fn(),
@@ -1258,6 +1260,24 @@ describe('Anywhere account', () => {
     }
   })
 
+  it('reports whether the Desktop shell opened a sign-in window so the page opens the browser otherwise', async () => {
+    fakeTokens()
+    const fake = services()
+    const account = newAccount(fake)
+    try {
+      const inWindow = await account.begin()
+      expect(inWindow.opened).toBe(true)
+      expect((await account.snapshot()).attempt?.openedInWindow).toBe(true)
+
+      fake.shell.openLogin.mockReturnValue(false)
+      const inBrowser = await account.begin()
+      expect(inBrowser.opened).toBe(false)
+      expect((await account.snapshot()).attempt?.openedInWindow).toBeUndefined()
+    } finally {
+      account.dispose()
+    }
+  })
+
   it('reads an earlier release\'s model lists once per format', async () => {
     const server = fakeTokens()
     server.legacyList = true
@@ -1716,5 +1736,28 @@ describe('Open configuration file', () => {
     await expect(openProfileConfiguration({ get: () => undefined } as unknown as Context)).rejects.toMatchObject({ code: 'failed' })
     const refused = { openSettingsDocument: vi.fn(async (_signal: AbortSignal) => { throw new Error('no text editor') }) }
     await expect(openProfileConfiguration({ get: () => refused } as unknown as Context)).rejects.toMatchObject({ code: 'failed' })
+  })
+})
+
+describe('Placement store', () => {
+  it('rejects while the Host route is not mounted yet, then publishes once it answers', async () => {
+    let calls = 0
+    vi.stubGlobal('fetch', vi.fn(async () => {
+      calls += 1
+      return calls === 1
+        ? new Response(JSON.stringify({ error: 'Not Found' }), { status: 404, headers: { 'content-type': 'application/json' } })
+        : new Response(JSON.stringify({ result: { sidebar: true, conversation: false, writable: true } }), { status: 200, headers: { 'content-type': 'application/json' } })
+    }))
+    const placement = anywherePlacement()
+    const notified = vi.fn()
+    placement.subscribe(notified)
+
+    await expect(placement.load()).rejects.toThrow('placement-unavailable')
+    expect(placement.getSnapshot()).toBeUndefined()
+    expect(notified).not.toHaveBeenCalled()
+
+    await placement.load()
+    expect(placement.getSnapshot()).toEqual({ sidebar: true, conversation: false, writable: true })
+    expect(notified).toHaveBeenCalledOnce()
   })
 })
