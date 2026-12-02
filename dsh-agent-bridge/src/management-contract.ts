@@ -8,6 +8,11 @@ export interface ConnectionDetails {
   client?: { name: string; title?: string; version: string }
   sessions: { id: string; cwd: string; title?: string }[]
 }
+export interface AapConnectionSummary {
+  wsConnections: number
+  activeWatchers: number
+  trackedSessions: number
+}
 export interface ConnectionState {
   instanceId: string
   revision: number
@@ -15,6 +20,15 @@ export interface ConnectionState {
   connections: number
   sessions: number
   clients: ConnectionDetails[]
+  aap?: AapConnectionSummary
+}
+export interface AapManagementInfo {
+  protocolVersion: string
+  services: readonly string[]
+  stdioCommand: string
+  localHttpEnabled: boolean
+  wsUrl?: string
+  httpUrl?: string
 }
 export interface StartupSettings {
   enabled: boolean
@@ -46,4 +60,5 @@ export interface ManagementState {
   profiles: ProfileCheck[]
   checks: { label: string; ok: boolean; detail: string }[]
   lastStart?: { at: string; ok: boolean; message: string }
+  aap?: AapManagementInfo
 }

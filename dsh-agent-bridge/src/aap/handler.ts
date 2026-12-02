@@ -77,6 +77,7 @@ function listableSession(summary: SessionSummary, archived: readonly string[]): 
 export interface DshAapHandlerOptions {
   runtimeVersion?: string
   bridgeVersion?: string
+  onActivityChanged?: () => void
 }
 
 interface PendingInteractionEntry {
@@ -156,6 +157,28 @@ export class DshAapHandler implements AapHandler {
   private readonly controlAbort = new AbortController()
   private controlStarted = false
   private closed = false
+  private activeWatchers = 0
+
+  /** Live counts for diagnostics and the management panel. */
+  stats(): { activeWatchers: number, trackedSessions: number } {
+    return { activeWatchers: this.activeWatchers, trackedSessions: this.tracks.size }
+  }
+
+  private trackWatcher<T>(source: AsyncIterable<T>): AsyncIterable<T> {
+    const self = this
+    return {
+      async *[Symbol.asyncIterator](): AsyncGenerator<T> {
+        self.activeWatchers++
+        self.options.onActivityChanged?.()
+        try {
+          yield* source
+        } finally {
+          self.activeWatchers = Math.max(0, self.activeWatchers - 1)
+          self.options.onActivityChanged?.()
+        }
+      },
+    }
+  }
 
   constructor(
     private readonly host: DshHost,
@@ -209,7 +232,7 @@ export class DshAapHandler implements AapHandler {
 
   watchAgents(_params: Record<string, never>, ctx: CallOptions): AsyncIterable<AgentsWatchEvent> {
     this.syncAgentDescriptor()
-    return this.engine.watchAgents(ctx.signal)
+    return this.trackWatcher(this.engine.watchAgents(ctx.signal))
   }
 
   async authenticate(
@@ -308,7 +331,7 @@ export class DshAapHandler implements AapHandler {
   watchSessions(params: { agent?: string, cwd?: string }, ctx: CallOptions): AsyncIterable<SessionsWatchEvent> {
     this.ensureControlLoop()
     const self = this
-    return {
+    return this.trackWatcher({
       async *[Symbol.asyncIterator](): AsyncGenerator<SessionsWatchEvent> {
         if (params.agent && params.agent !== DSH_AGENT_ID) {
           yield { type: 'sessions_snapshot', sessions: [] }
@@ -336,7 +359,7 @@ export class DshAapHandler implements AapHandler {
           }
         }
       },
-    }
+    })
   }
 
   async getSession(params: { session_id: ID }, ctx: CallOptions): Promise<{ session: Session }> {
@@ -520,7 +543,7 @@ export class DshAapHandler implements AapHandler {
   watchSession(params: { session_id: ID, max_turns?: number }, ctx: CallOptions): AsyncIterable<WatchEvent> {
     const self = this
     const maxTurns = params.max_turns ?? DEFAULT_MAX_TURNS
-    return {
+    return this.trackWatcher({
       async *[Symbol.asyncIterator](): AsyncGenerator<WatchEvent> {
         const track = await self.ensureTrackReady(params.session_id, ctx.signal, maxTurns)
         if (self.engine.getTurns(params.session_id).length < maxTurns && track.hasMoreHistory) {
@@ -541,7 +564,7 @@ export class DshAapHandler implements AapHandler {
           }
         }
       },
-    }
+    })
   }
 
   // ── Turn Input, Controls, Selections, Commands, Interactions ────────────
@@ -939,7 +962,7 @@ export class DshAapHandler implements AapHandler {
   watchSlot(params: { session_id: ID, slot_id: ID, max_turns?: number }, ctx: CallOptions): AsyncIterable<SlotWatchEvent> {
     const self = this
     const maxTurns = params.max_turns ?? DEFAULT_MAX_TURNS
-    return {
+    return this.trackWatcher({
       async *[Symbol.asyncIterator](): AsyncGenerator<SlotWatchEvent> {
         await self.ensureTrackReady(params.session_id, ctx.signal)
         const subTrack = await self.ensureSubagentTrackReady(params.session_id, params.slot_id, maxTurns)
@@ -960,7 +983,7 @@ export class DshAapHandler implements AapHandler {
           }
         }
       },
-    }
+    })
   }
 
   // ── Internals ───────────────────────────────────────────────────────────
@@ -1181,6 +1204,7 @@ export class DshAapHandler implements AapHandler {
         onSessionDeleted: id => this.removeSession(id),
       })
       this.tracks.set(sessionId, track)
+      this.options.onActivityChanged?.()
     }
     await track.ensureReady(minTurns)
     const hadWaiting = this.hub.redeliverIfWaiting(sessionId)
@@ -1671,6 +1695,7 @@ export class DshAapHandler implements AapHandler {
     if (track) {
       track.close()
       this.tracks.delete(sessionId)
+      this.options.onActivityChanged?.()
     }
     if (this.engine.hasSession(sessionId)) {
       this.engine.deleteSession(sessionId)

@@ -132,9 +132,10 @@ export class InteractionHub {
       }
     }
     if (this.reconnecting || !this.stream.waiting(agentId, Object.keys(KINDS))) return deliveredLocally
-    // Only reconnect when DSH has a waiting request not already tracked in `this.pending`.
+    // Only reconnect when DSH has a waiting request not already tracked in `this.pending`;
+    // reconnecting while we are the sole stream holding an entry would abort it on DSH Gateway.
     const hasTracked = [...this.pending.values()].some(entry => !entry.settled && entry.agentId === agentId)
-    if (hasTracked && deliveredLocally) return true
+    if (hasTracked) return true
     this.reconnecting = true
     queueMicrotask(() => {
       this.reconnecting = false

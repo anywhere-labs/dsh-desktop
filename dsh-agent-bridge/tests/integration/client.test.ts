@@ -136,7 +136,7 @@ test('only running instances of contract version 1 are offered, and a DSH that e
   }
 })
 
-test('the client entry needs only Node.js, meshcall and @anywhere-labs/aap, and the launcher is built on it', async () => {
+test('the client entry needs only Node.js, meshcall, ws and @anywhere-labs/aap, and the launcher is built on it', async () => {
   const lib = fileURLToPath(new URL('../../lib/', import.meta.url))
   const bare = new Set<string>()
   const seen = new Set<string>()
@@ -152,7 +152,7 @@ test('the client entry needs only Node.js, meshcall and @anywhere-labs/aap, and 
   }
   await visit(join(lib, 'client.js'))
   assert.deepEqual(
-    [...bare].filter(specifier => specifier !== 'meshcall' && specifier !== '@anywhere-labs/aap' && !specifier.startsWith('@anywhere-labs/aap/') && !specifier.startsWith('node:')),
+    [...bare].filter(specifier => specifier !== 'meshcall' && specifier !== 'ws' && specifier !== '@anywhere-labs/aap' && !specifier.startsWith('@anywhere-labs/aap/') && !specifier.startsWith('node:')),
     [],
   )
   assert.ok(bare.has('meshcall'))

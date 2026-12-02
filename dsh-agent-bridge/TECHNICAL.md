@@ -7,22 +7,20 @@ For development and integration testing. For usage, see the [README](README.md).
 ## Path
 
 ```text
-ACP client (application, script or automation tool)
-  │ stdio, one JSON-RPC message per line
+ACP / AAP clients (applications, scripts or automation tools)
+  ├ stdio (`dsh-acp` for ACP JSON-RPC; `dsh-acp --protocol aap` for AAP v0.1 NDJSON)
+  ├ Local MeshCall RPC (`@agents-anywhere/dsh-agent-bridge/client` over Unix socket / named pipe)
+  └ Optional local loopback WebSocket (`/v0.1/ws`) & HTTP+SSE (`/v0.1/<method>`) on `127.0.0.1`
   ▼
-lib/stdio.js (run by the launcher)
-  │ MeshCall duplex call over a Unix socket or a Windows named pipe, with a token
-  ▼
-The plugin inside the DSH process
-  ├ AcpRpcService.connect: one call per ACP connection, messages passed through unchanged
-  ├ AcpConnection: the Agent side of ACP v1 (@agentclientprotocol/sdk 1.4.0)
-  │   └ AcpSession: one per session; creates, prompts, cancels and switches models through sessionController, and follows its events
-  └ InteractionHub: receives approvals and questions from DSH's $events interaction stream (a single one) and hands them to the clients attached to that session
+The plugin inside the DSH process (`AcpBridge`)
+  ├ Shared host layer (`src/host/`): `DshHost`, `InteractionHub` (single `$events` stream), options/catalog helpers
+  ├ ACP adapter (`src/acp/`): `AcpRpcService.connect` -> `AcpConnection` -> `AcpSession` (ACP v1, @agentclientprotocol/sdk 1.4.0)
+  └ Native AAP v0.1 handler (`src/aap/`): `DshAapHandler` (`aap.v1.Agents`, `aap.v1.Sessions`) -> `DshSessionTrack` & lazy `DshSubagentTrack`
 ```
 
-The plugin creates no Agent of its own. Everything goes through the Session Controller that the DSH Web client uses, so DSH keeps managing the sessions: DSH Desktop, the Agents Anywhere plugin and several ACP connections can use one session at the same time.
+The plugin creates no Agent of its own. Both ACP and native AAP v0.1 go directly through the Session Controller that the DSH Web client uses, so DSH keeps managing the sessions: DSH Desktop, the Agents Anywhere plugin, ACP connections and AAP clients can share the same session concurrently.
 
-Programs can skip the launcher: the public client in `lib/client.js` opens the same call (see [Client API](#client-api)), and the launcher itself is built on it.
+Programs can skip the launcher: the public client in `lib/client.js` opens both ACP calls and native AAP v0.1 clients (see [Client API](#client-api)), and the launcher itself (`lib/stdio.js`) is built on it for both `--protocol acp` and `--protocol aap`.
 
 ## Local RPC
 
@@ -31,10 +29,11 @@ The plugin listens directly inside the DSH process (MeshCall direct mode, no Rou
 | Method | Shape | Description |
 | --- | --- | --- |
 | `hello` | Unary | No token required. Takes `{nonce}` (16–256 characters) and returns `{proof}`: an HMAC-SHA256 (base64url) of `agents-anywhere-dsh-acp/1 endpoint <nonce>` keyed with the token. Clients use it to confirm that the endpoint is the process that wrote the record |
-| `info` | Unary | Returns `{protocol: "agents-anywhere-dsh-acp", version: 1, acpProtocolVersion, bridgeVersion, runtimeVersion?, pid, connections, followed, interactions: {approvals, questions}}`: the plugin and DSH versions, the ACP protocol version, the DSH process, the number of ACP connections, the number of followed sessions, and whether approvals and questions are connected |
+| `info` | Unary | Returns `{protocol: "agents-anywhere-dsh-acp", version: 1, acpProtocolVersion, bridgeVersion, runtimeVersion?, pid, connections, followed, interactions: {approvals, questions}, aap?: {protocolVersion, services, wsUrl?, httpUrl?}}`: the plugin and DSH versions, the ACP protocol version, the DSH process, the number of ACP connections, the number of followed sessions, whether approvals and questions are connected, and advertised native AAP v0.1 transport metadata |
 | `connect` | Duplex | The request is `{}`; input and output items are ACP JSON-RPC messages, never rewritten; when either side ends, this ACP connection ends |
 
-- `info` and `connect` require the call metadata `aa-acp-token` to match the token in the endpoint record, compared through fixed-length digests in constant time.
+- Alongside `aa.dsh.acp.v1.Acp`, the same `MeshCallServer` co-hosts the native AAP v0.1 targeted services `aap.v1.Agents` and `aap.v1.Sessions` (targeted by `record.instanceId`).
+- A single `ServerInterceptor` enforces that every MeshCall RPC method except `aa.dsh.acp.v1.Acp/hello` carries the call metadata `aa-acp-token` matching the token in the endpoint record, compared through fixed-length digests in constant time.
 - Frames keep MeshCall's default limit of 64 MiB; the client pings every 15 seconds and the server disconnects only after 45 seconds without data.
 
 ### Contract and compatibility
@@ -48,12 +47,14 @@ Contract version 1 is made of the endpoint records (`version: 1`), the service `
 
 ### Client API
 
-`@agents-anywhere/dsh-agent-bridge/client` needs only Node.js and meshcall, not DSH. The launcher is built on it.
+`@agents-anywhere/dsh-agent-bridge/client` needs only Node.js, `meshcall`, `ws` and `@anywhere-labs/aap`, not DSH. The launcher is built on it.
 
 | Export | Description |
 | --- | --- |
 | `connectDsh(options?)` | Tries the running instances from the newest, has each prove that it holds its record's token before the token is sent, and returns a `DshConnection`. Options: `home` (the records' directory), `instance` (an instance ID or a prefix of it), `timeoutMs` for `hello` and `info` (5000 by default), `peerId` and `logger` |
-| `DshConnection` | `record` and `info` of the instance reached; `fetchInfo()` for current figures; `openAcpStream()` opens one ACP connection as a stream for the ACP SDK's `client(...).connect()`; `openAcpCall()` opens one as the raw duplex call (`send`, `closeSend`, `cancel` and async iteration); `close()` ends every ACP connection opened through it |
+| `DshConnection` | `record` and `info` of the instance reached; `fetchInfo()` for current figures; `openAcpStream()` opens one ACP connection as a stream for the ACP SDK's `client(...).connect()`; `openAcpCall()` opens one as the raw duplex call (`send`, `closeSend`, `cancel` and async iteration); `openAapClient()` opens a native AAP v0.1 `AapClient` over the shared MeshCall connection (non-owning close); `openAapWebSocket()` / `openAapHttpSse()` open authenticated AAP clients over the opt-in loopback WebSocket or HTTP+SSE endpoints when enabled; `close()` ends the underlying RPC connection |
+| `connectAapWebSocket(url, options?)` | Connects an `AapClient` to a local AAP WebSocket endpoint, sending `Authorization: Bearer <token>` when `options.token` is provided |
+| `connectAapHttpSse(baseUrl, options?)` | Connects an `AapClient` to a local AAP Streamable HTTP+SSE endpoint, sending `Authorization: Bearer <token>` when `options.token` is provided |
 | `listInstances(options?)` | The records of the running instances of contract version 1, newest first |
 | `acpStream(call)` | A raw call as an ACP SDK stream |
 | `DshAcpError` | `code` is `no-instance` (no running DSH, or none matching `instance`) or `unreachable` (every instance failed); `failures` lists each instance tried, as `unproven` or `error` |
@@ -79,7 +80,7 @@ await dsh.close()
 
 | Path (relative to `~/.agents-anywhere/dsh-acp`) | Content |
 | --- | --- |
-| `endpoints/<instance ID>.json` | `{version: 1, protocol: "meshcall", service, instanceId, pid, startedAt, endpoint, token, bridgeVersion, runtimeVersion?, launcher?}`, mode 0600, written by atomic replacement. `launcher` is the `{runtime, electron, script}` this instance's launcher runs, used when another instance hands the launcher over |
+| `endpoints/<instance ID>.json` | `{version: 1, protocol: "meshcall", service, instanceId, pid, startedAt, endpoint, token, bridgeVersion, runtimeVersion?, launcher?, aap?: {protocolVersion, services, wsUrl?, httpUrl?}}`, mode 0600, written by atomic replacement. `launcher` is the `{runtime, electron, script}` this instance's launcher runs, used when another instance hands the launcher over; `aap` advertises the co-hosted AAP v0.1 services and, when local HTTP/WS is enabled, the loopback `wsUrl` and `httpUrl` |
 | `sockets/<first 16 ID characters>.sock` | Unix socket, directory 0700, socket 0600. When the path exceeds 100 bytes (the `sockaddr_un` limit), the plugin instead creates a fresh 0700 directory in the system temporary directory with `mkdtemp` (its name starts with `aa-dsh-acp-`) and removes it, directory included, on unload |
 | `bin/dsh-acp`, `bin/dsh-acp.cmd` | The launcher, which runs this package's `lib/stdio.js` with the DSH process's `process.execPath`. When DSH runs on Electron and itself runs with `ELECTRON_RUN_AS_NODE=1` (proof that this Electron allows Node mode), the launcher sets the same variable; any other Electron host uses `node` from `PATH` instead, so the launcher never starts a second application. `--version` prints one line, the plugin version, without reaching DSH, so clients can read the version as they do from ACP agents |
 | `bin/dsh-acp.json` | The launch description `{version: 1, command, args, env}`: the program the launcher runs, its arguments (`lib/stdio.js`, and `--home` with the ACP directory) and the environment variables to add, `DSH_HOME` among them. Programs that start processes without a shell (on Windows, for example, those that cannot run a `.cmd`) start the bridge from it directly, with their own arguments after `args`. Written, kept, handed over and removed with the launcher; within version 1 it only gains fields |
@@ -88,7 +89,7 @@ await dsh.close()
 - Every DSH process that loads the plugin writes one record and removes its own record and socket when the plugin unloads. A starting plugin removes records whose process has exited, and clients never pick such a record.
 - What becomes of the launcher: it stays when DSH stops, so that a client can start DSH again, and is withdrawn when the plugin unloads while DSH runs on (disabled, removed, uninstalled or reloaded). The scopes around the plugin tell the two apart: when DSH stops they unload first, so an enclosing fiber has lost its ID, and the root fiber has left its running state. Withdrawing leaves alone a launcher another instance has rewritten since; otherwise it hands the launcher to the newest other running instance whose plugin files and program still exist (rewriting it from that instance's `launcher` record field), or, without one, removes it with the empty directories the plugin made (`bin`, `endpoints`, `sockets` and the home itself).
 - Clients try the records from the newest to the oldest start time: they first call `hello` with a random nonce and verify the proof, skip the record when verification fails (a reused PID, or a socket or pipe name taken by another program), and only after a successful verification send the token with `info` and `connect`. The launcher's `--instance` and the client's `instance` select an instance by ID prefix.
-- meshcall 0.4.0 can report a call that failed while it was still being opened as an unhandled promise rejection, although the caller awaits the same failure (DSH Desktop patches it, see anywhere-labs/deepseek-harness-desktop#1574). The launcher writes such a rejection to standard error and keeps forwarding instead of exiting; a long-running program that uses the client should handle `unhandledRejection` the same way.
+- `meshcall` 0.5.0 fixes the upstream unhandled-rejection issue (#1574); the launcher retains its `unhandledRejection` safety net on stderr as defense in depth.
 - The Windows named pipe is `\\.\pipe\agents-anywhere-dsh-acp-<first 16 ID characters>`; the same proof and token tell the two sides apart.
 - Before it runs anything, the launcher checks that this package's `lib/stdio.js` and the runtime (when it is an absolute path) still exist. When the plugin was uninstalled, or DSH was uninstalled or moved, it prints why and exits with 1 instead of leaving Node.js to report a module error. An AppImage's program exists only while that AppImage runs (mounted under `/tmp/.mount_*`); the launcher then asks for DSH to be opened first. The Windows `.cmd` switches to code page 65001 before cmd reads its Chinese messages.
 
@@ -103,6 +104,29 @@ When `lib/stdio.js` finds no running instance (`no-instance`) and none of `--ins
 - DSH Desktop (Next and Beta) started with `--next-background` starts its Host as usual but shows only its tray icon and opens no window; without a usable tray it opens the window anyway. A running instance that receives a second start with this argument leaves its windows alone. The argument is not carried into later restarts. Earlier releases ignore it and open their window.
 - The launcher then connects every 0.5 seconds and keeps waiting through `DshAcpError` (no instance yet, or one it cannot reach yet), for up to `--start-timeout` seconds (90 by default; DSH Desktop's Host startup limit defaults to 60 seconds). Reaching the limit means the plugin did not load: the current DSH Profile has not enabled it, or DSH stopped at first-run setup, recovery or an update.
 - While another DSH runs, the launcher starts nothing and waits up to the same limit for the plugin, checking every 2 seconds whether a DSH still runs. Once none does, such as an app that was still quitting when the launcher looked, it starts the application as above instead of waiting out the limit. A launcher process (the runtime running a `.js` script, its path quoted or not) does not count as a running application.
+
+## Native AAP v0.1 mapping and transports
+
+`DshAapHandler` (`src/aap/handler.ts`) implements the full AAP v0.1 `AapHandler` contract directly against DSH's `SessionController`, `InteractionHub`, `AttachmentStore`, `FileUploads` and subagent services, backed by `AapSessionEngine` from `@anywhere-labs/aap`.
+
+### Transports and security boundaries
+
+| Transport | Entry point | Security model |
+| --- | --- | --- |
+| MeshCall (default) | `aap.v1.Agents` & `aap.v1.Sessions` on the plugin's `MeshCallServer` via `connectDsh().openAapClient()` | Owner-only Unix socket / named pipe + `hello` HMAC proof before token release + constant-time `aa-acp-token` metadata verification |
+| stdio NDJSON (default launcher) | `dsh-acp --protocol aap` (`lib/stdio.js`) | Proxies 6-frame AAP NDJSON over stdin/stdout to the authenticated local MeshCall connection; stdin EOF or `{t:"cancel"}` only cancels local streams and never interrupts DSH turns |
+| Local WebSocket (opt-in) | `ws://127.0.0.1:<port>/v0.1/ws` via `aapLocalHttp: true` (or `DSH_AGENT_BRIDGE_AAP_HTTP=1`) | Disabled by default; binds strictly to `127.0.0.1`, validates loopback `Host` header + bound port (anti-DNS-rebinding), rejects any browser `Origin` header (anti-CSWSH), and requires `Authorization: Bearer <token>` or `X-AA-Token` (constant-time `sameToken`) |
+| Local Streamable HTTP+SSE (opt-in) | `http://127.0.0.1:<port>/v0.1/<method>` on the same loopback server | Same loopback `127.0.0.1`, `Host`, `Origin` and bearer token guards; SSE streams emit periodic `: ping` comment heartbeats |
+
+### Invariants and DSH mapping
+
+1. **Unidirectional client requests & stateful interactions (#1, #3)**: `InteractionHub` exposes an observer interface so DSH approvals, `ask_user_question` forms and `plan_review` requests project into `Snapshot.interactions` and broadcast via `interactions_upsert`. Concurrent `sessions.interact` calls (or DSH Desktop answers) settle atomically; subsequent attempts return `interaction_closed`.
+2. **Full-snapshot first frame & idempotent whole-item upsert (#2)**: `watch_agents`, `watch_sessions`, `watch` and `watch_slot` emit a complete snapshot first, followed by coalesced whole-item `*_upsert` events (`32 ms` streaming coalesce window).
+3. **`epoch` continuity, `stable_id` backfill & bounded pagination (#4)**: streaming turns and items keep stable `id` and `seq` within an `epoch`, backfilling persistent DSH UUIDs into `stable_id`; `get_snapshot` and `get_timeline` strictly enforce `turns.length <= max_turns` and reject stale `epoch` values with `epoch_mismatch`.
+4. **Immediate send acknowledgement, idempotency & queue control (#5)**: `sessions.send` deduplicates concurrent and sequential retries by `client_msg_id`, broadcasts a single unified `UserItem` (absorbing DSH `user/message` echoes by `source.rpcId`), and resolves real DSH queue IDs from `agent.inbox` for `cancel_queued` and `promote_queued` (`steer` / `interrupt_and_send`).
+5. **Polymorphic Slots & subagent interaction bubbling (#6)**: Todo lists project to `slot_id: "todos"` (`kind: "checklist"`), `exit_plan_mode` plans project to `slot_id: "plan"` (`kind: "document"`, `text/markdown`, linked to `plan_review` interactions), and direct subagents appear as lazy `kind: "timeline"` slots whose `controller.follow` stream opens only on `get_slot` / `watch_slot` / `get_timeline({ slot_id })`. Subagents support independent `interrupt({ slot_id })`, continuable `send({ slot_id })` (returning `unsupported_capability` for `one-shot`/`external` slots), and bubble any child approvals into parent `Snapshot.interactions` with `slot_id` and `SlotSummary.status = "waiting_interaction"`.
+6. **Watch lifecycle decoupled from turn execution (#7)**: aborting `watch` / `watch_slot` or disconnecting stdio/WebSocket/SSE/MeshCall only releases the observer; running turns continue until completion or explicit `sessions.interrupt`.
+7. **Host filesystem path references (#8)**: images and files in `ContentPart` (`file_ref`, `attachment`) carry host filesystem paths (`AttachmentStore.imageHostPath` / `fileHostPath` and `FileUploads` receipts) with zero Base64 payload inflation on snapshot or watch frames.
 
 ## ACP mapping
 
@@ -244,7 +268,8 @@ corepack yarn workspace @agents-anywhere/dsh-agent-bridge check
 - MCP servers the client declares (with a local stdio server from the tests): mounted with a new session's first message, visible to that session only, and their process ended on close; declarations with errors refused as invalid params before a session is created or copied; a server that does not start failing the prompt with its name; two clients sharing one declaration, and a different server under the same name refused; mounting on `session/load` and unmounting on disconnect;
 - token checks, endpoint proof, the temporary directory for overlong paths, the launcher, `--version` without DSH, and a launcher that keeps forwarding after a late unhandled rejection;
 - starting DSH Desktop: the start on each platform, the Windows start through Explorer with the window hidden and the direct start whenever Explorer cannot start it, windows never hidden for Next/Beta, the Windows process list with non-ASCII paths, the Node-mode variables left behind, a failing `open` and a missing executable, and connecting when the plugin publishes its record only after the launcher has looked once; the launcher's messages when the plugin or DSH is gone (running the generated script in a shell; the Windows script is checked as text); the launcher kept when DSH stops and removed when only the plugin unloads, and taken over by the other of two DSH sharing one home; the launch description written, kept, handed over and removed with the launcher, and reaching DSH when started as it describes;
-- the public client, loaded from the built package: the ACP SDK over its stream and a raw call, refusing an endpoint that cannot prove itself before sending it the token, offering only running instances of contract version 1, failing at once when DSH exits, and needing nothing beyond Node.js and meshcall; and the pinned contract values;
+- the public client, loaded from the built package: the ACP SDK over its stream and a raw call, native AAP v0.1 over `openAapClient()` / `openAapWebSocket()` / `openAapHttpSse()`, refusing an endpoint that cannot prove itself before sending it the token, offering only running instances of contract version 1, failing at once when DSH exits, and needing nothing beyond Node.js, `meshcall`, `ws` and `@anywhere-labs/aap`; and the pinned contract values;
+- native AAP v0.1 core, interactions, Slots and 4-transport conformance: unit and real in-process DSH Host integration suites covering MeshCall (including cross-process Node client and unauthenticated token rejection), stdio NDJSON (`lib/stdio.js --protocol aap`), loopback WebSocket and loopback HTTP+SSE (including `Host` DNS-rebinding rejection, `Origin` CSWSH rejection and missing/wrong Bearer token rejection), verifying all 8 AAP v0.1 invariants end to end;
 - no remaining follows, and an undisturbed DSH, after a client is killed while creating a session, opening a session or running a turn, after `session/close`, and after repeated loads.
 
 To link-install into a local DSH for manual testing:
@@ -267,7 +292,7 @@ Neither the automated checks nor these manual runs covered: replies from a real 
 
 ## Management and startup preferences
 
-The Web client registers the control panel on its plugin detail page through `plugins.bundle.config`, keyed by `@agents-anywhere/dsh-agent-bridge`. It does not register a separate Settings category. The panel exposes the machine-wide default application, pinned-editor arguments, automatic startup toggle and timeout; retained CLI settings are scoped by application. The panel has no styles of its own: its section heads, fact lists, and status lines are the plugin detail page's (as in Source and Versions), and its form and controls are the shared official components. The build compiles `PluginManagerPage.module.css` and the settings form's `fields.module.css` from the installed official packages and keeps only the detail-page classes the panel uses; it fails when a newer release drops one of them. The `./client` export keeps the existing Node API in its `node` condition; its `default` points to the browser module factory `lib/panel.js`, as DSH's client module loader requires. The browser uses the owner-only Connection Fetch route `/api/agents-anywhere/acp` (GET snapshot; POST save/repair). Unloading the plugin removes the route and client contributions. Snapshots omit endpoint tokens and message bodies.
+The Web client registers the control panel on its plugin detail page through `plugins.bundle.config`, keyed by `@agents-anywhere/dsh-agent-bridge`. It does not register a separate Settings category. The panel exposes the machine-wide default application, pinned-editor arguments, automatic startup toggle and timeout; retained CLI settings are scoped by application. The panel has no styles of its own: its section heads, fact lists, and status lines are the plugin detail page's (as in Source and Versions), and its form and controls are the shared official components. The build compiles `PluginManagerPage.module.css` and the settings form's `fields.module.css` from the installed official packages and keeps only the detail-page classes the panel uses; it fails when a newer release drops one of them. The `./client` export keeps the existing Node API in its `node` condition; its `default` points to the browser module factory `lib/panel.js`, as DSH's client module loader requires. The browser uses the owner-only Connection Fetch route `/api/agents-anywhere/acp` (GET snapshot; POST save/repair). Unloading the plugin removes the route and client contributions. Snapshots include additive `aap` transport metadata (`protocolVersion`, `services`, `stdioCommand`, `localHttpEnabled`, and `wsUrl`/`httpUrl` when enabled) plus live AAP watcher/session/WebSocket counts in `ConnectionState.aap`, and omit endpoint tokens and message bodies.
 
 Connection status uses the owner-only `/api/agents-anywhere/acp/connections` route; `?watch=1` returns an NDJSON stream. Connect, initialize, disconnect, session attachment, closure, follow-stream termination and title changes push fresh snapshots. Session totals deduplicate IDs and include ACP sessions before their first prompt. The panel shows the totals; the snapshot, and with it the copied diagnostics, also names each client and its sessions. Client names and versions are self-reported in ACP initialize, never inferred when missing. Empty-line heartbeats run every 20 seconds without polling inventory; after 45 seconds without data the client aborts, marks its last snapshot stale and reconnects, retrying after 2 seconds. Slow readers retain at most one queued snapshot and the latest pending state. Panel disposal or plugin unload releases readers, subscriptions and timers. Manual refresh reads only connection metadata, preserves settings drafts and cannot overwrite a newer push received while it was in flight.
 

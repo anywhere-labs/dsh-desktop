@@ -9,6 +9,7 @@
  * protocol messages only; diagnostics go to stderr.
  */
 
+import { createNdjsonFramePeer, MultiplexedFrameServer, type AapClient, type AapHandler } from '@anywhere-labs/aap'
 import { join } from 'node:path'
 import { realpath } from 'node:fs/promises'
 import { withStartupLock } from './startup-lock.js'
@@ -23,19 +24,21 @@ import { desktopLaunch, startDesktop, waitForDsh, waitWhileRunning, type Desktop
 import { connectDsh, DshAcpError, listInstances, type AcpMessage, type DshConnection } from './client.js'
 import { defaultHome } from './paths.js'
 
-interface Options { app?: string, home: string, instance?: string, check: boolean, list: boolean, start: boolean, startTimeout: number }
+type ProtocolMode = 'acp' | 'aap'
+interface Options { app?: string, home: string, instance?: string, protocol: ProtocolMode, check: boolean, list: boolean, start: boolean, startTimeout: number }
 
 const PLUGIN = '@agents-anywhere/dsh-agent-bridge'
 const DEFAULT_START_TIMEOUT = 90
 
 const USAGE = `用法：dsh-agent-bridge [选项]
 
-通过 stdio 将 ACP 应用、脚本和自动化工具连接到 DeepSeek Harness。
+通过 stdio 将 ACP 或 AAP v0.1 应用、脚本和自动化工具连接到 DeepSeek Harness。
 DSH 需要已启用插件 ${PLUGIN}。DSH Desktop 没有运行时，
 根据面板的默认应用设置启动，等插件就绪后再连接。官方应用在 Windows 上
 隐藏窗口启动，在 macOS 上会显示窗口。
 
 选项：
+  --protocol <acp|aap>   选择 stdio 协议：acp（默认）或 aap（AAP v0.1 NDJSON）
   --app <应用>           固定应用：next、beta、official 或面板中的应用 ID
   --instance <id>        连接指定的 DSH 实例（实例 ID 或其前缀）
   --list                 列出可以连接的 DSH 实例
@@ -58,7 +61,7 @@ function fail(message: string): never {
 }
 
 function parseArgs(argv: readonly string[]): Options {
-  const options: Options = { home: defaultHome(), check: false, list: false, start: true, startTimeout: DEFAULT_START_TIMEOUT }
+  const options: Options = { home: defaultHome(), protocol: 'acp', check: false, list: false, start: true, startTimeout: DEFAULT_START_TIMEOUT }
   for (let index = 0; index < argv.length; index++) {
     const argument = argv[index]!
     const value = () => {
@@ -69,6 +72,11 @@ function parseArgs(argv: readonly string[]): Options {
     if (argument === '-h' || argument === '--help') { process.stdout.write(USAGE); process.exit(0) }
     // One line, the version alone: ACP clients read the last line of `--version` as the agent's version.
     else if (argument === '--version') { process.stdout.write(`${version()}\n`); process.exit(0) }
+    else if (argument === '--protocol') {
+      const mode = value().toLowerCase()
+      if (mode !== 'acp' && mode !== 'aap') fail(`未知协议 ${mode}，仅支持 acp 或 aap`)
+      options.protocol = mode
+    }
     else if (argument === '--check') options.check = true
     else if (argument === '--list') options.list = true
     else if (argument === '--no-start') options.start = false
@@ -254,6 +262,62 @@ async function forward(connection: DshConnection): Promise<number> {
   }
 }
 
+/** Adapt an `AapClient` into an `AapHandler` so stdio NDJSON frames proxy cleanly to DSH over MeshCall. */
+function clientAsAapHandler(client: AapClient): AapHandler {
+  return {
+    getAgents: (_params, ctx) => client.getAgents(ctx),
+    watchAgents: (_params, ctx) => client.watchAgents(ctx),
+    authenticate: (params, ctx) => client.authenticate(params, ctx),
+    inspectContext: (params, ctx) => client.inspectContext(params, ctx),
+    getSessions: (params, ctx) => client.getSessions(params, ctx),
+    watchSessions: (params, ctx) => client.watchSessions(params, ctx),
+    getSession: (params, ctx) => client.getSession(params.session_id, ctx),
+    createSession: (params, ctx) => client.createSession(params, ctx),
+    renameSession: (params, ctx) => client.renameSession(params.session_id, params.title, ctx),
+    deleteSession: (params, ctx) => client.deleteSession(params.session_id, ctx),
+    forkSession: (params, ctx) => client.forkSession(params, ctx),
+    rewindSession: (params, ctx) => client.rewindSession(params, ctx),
+    runSessionAction: (params, ctx) => client.runSessionAction(params, ctx),
+    getSnapshot: (params, ctx) => client.getSnapshot(params, ctx),
+    getTimeline: (params, ctx) => client.getTimeline(params, ctx),
+    watchSession: (params, ctx) => client.watchSession(params, ctx),
+    send: (params, ctx) => client.send(params, ctx),
+    cancelQueued: (params, ctx) => client.cancelQueued(params.session_id, params.queue_id, ctx),
+    promoteQueued: (params, ctx) => client.promoteQueued(params, ctx),
+    interrupt: (params, ctx) => client.interrupt(params.session_id, params.slot_id, ctx),
+    setSelections: (params, ctx) => client.setSelections(params.session_id, params.values, ctx),
+    runCommand: (params, ctx) => client.runCommand(params, ctx),
+    interact: (params, ctx) => client.interact(params, ctx),
+    getSlot: (params, ctx) => client.getSlot(params, ctx),
+    watchSlot: (params, ctx) => client.watchSlot(params, ctx),
+  }
+}
+
+/**
+ * Forward AAP v0.1 NDJSON frames on stdin/stdout to the running DSH over MeshCall.
+ * Closing stdin or cancelling a stream only detaches local watchers and never interrupts running DSH turns.
+ */
+async function forwardAap(connection: DshConnection, onCleanup: (fn: () => Promise<void>) => void): Promise<number> {
+  if (!connection.info.aap) {
+    process.stderr.write(`dsh-agent-bridge: 当前连接的 DSH 插件（${connection.info.bridgeVersion}）不支持 AAP 协议。\n`)
+    return 1
+  }
+  const aapClient = connection.openAapClient()
+  const peer = createNdjsonFramePeer(process.stdin, process.stdout)
+  let resolveClosed!: () => void
+  const closed = new Promise<void>(resolve => { resolveClosed = resolve })
+  peer.onClose(resolveClosed)
+  const server = new MultiplexedFrameServer(peer, clientAsAapHandler(aapClient))
+  onCleanup(async () => {
+    await server.close().catch(() => undefined)
+    await aapClient.close().catch(() => undefined)
+  })
+  await closed
+  await server.close().catch(() => undefined)
+  await aapClient.close().catch(() => undefined)
+  return 0
+}
+
 async function main(): Promise<void> {
   const options = parseArgs(process.argv.slice(2))
   if (options.list) { await list(options); return }
@@ -263,10 +327,18 @@ async function main(): Promise<void> {
     await connection.close()
     return
   }
-  const stop = () => { void connection.close().finally(() => process.exit(0)) }
+  let cleanup: (() => Promise<void>) | undefined
+  const stop = () => {
+    void (async () => {
+      await cleanup?.().catch(() => undefined)
+      await connection.close().catch(() => undefined)
+    })().finally(() => process.exit(0))
+  }
   process.once('SIGINT', stop)
   process.once('SIGTERM', stop)
-  const code = await forward(connection)
+  const code = options.protocol === 'aap'
+    ? await forwardAap(connection, fn => { cleanup = fn })
+    : await forward(connection)
   await connection.close().catch(() => undefined)
   process.exit(code)
 }
