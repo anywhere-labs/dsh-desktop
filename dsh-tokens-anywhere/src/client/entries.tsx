@@ -26,13 +26,12 @@ interface AccountFace {
   placement: AnywherePlacement
 }
 
-/** The account glyph, sized by its owner: the settings navigation and the left sidebar both draw it. */
+/** The Tokens Anywhere `>_` glyph, sized by its owner: the settings navigation and the left sidebar both draw it. */
 export function AnywhereAccountGlyph({ size }: { size: number; active: boolean }) {
   return (
     <svg width={size} height={size} viewBox="0 0 16 16" fill="none" aria-hidden="true">
-      <circle cx="8" cy="8" r="6.375" stroke="currentColor" strokeWidth="1.25" />
-      <circle cx="8" cy="6.5" r="2.125" stroke="currentColor" strokeWidth="1.25" />
-      <path d="M4.25 12.75c.75-1.5 2.15-2.25 3.75-2.25s3 .75 3.75 2.25" stroke="currentColor" strokeWidth="1.25" strokeLinecap="round" />
+      <path d="M3.4 4.1L7.0 7.45L3.4 10.8" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round" />
+      <rect x="6.0" y="11.6" width="7.2" height="1.65" rx="0.8" fill="currentColor" />
     </svg>
   )
 }

@@ -32,3 +32,9 @@ it('supports the DSH release it is built against', () => {
   expect(built).toHaveLength(1)
   expect(built.filter(version => holds(version, manifest.engines.dsh))).toEqual(built)
 })
+
+it('keeps React out of peerDependencies, matching official DSH client plugins', () => {
+  expect(manifest.peerDependencies.react).toBeUndefined()
+  expect(manifest.peerDependencies['react-dom']).toBeUndefined()
+  expect(manifest.devDependencies.react).toBeDefined()
+})
