@@ -1,5 +1,14 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none">
-  <circle cx="8" cy="8" r="6.375" stroke="#2a78d6" stroke-width="1.25"/>
-  <circle cx="8" cy="6.5" r="2.125" stroke="#2a78d6" stroke-width="1.25"/>
-  <path d="M4.25 12.75c.75-1.5 2.15-2.25 3.75-2.25s3 .75 3.75 2.25" stroke="#2a78d6" stroke-width="1.25" stroke-linecap="round"/>
+<svg width="36" height="36" viewBox="0 0 36 36" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <path d="M9.5 9.6L16.7 16.3L9.5 23.0" stroke="url(#tokens-anywhere-chevron)" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round" />
+  <rect x="14.5" y="25.3" width="14.3" height="3.5" rx="1.4" fill="url(#tokens-anywhere-bar)" />
+  <defs>
+    <linearGradient id="tokens-anywhere-chevron" x1="8" y1="8" x2="19" y2="25" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#7AC2FF" />
+      <stop offset="1" stop-color="#4A65E8" />
+    </linearGradient>
+    <linearGradient id="tokens-anywhere-bar" x1="14.5" y1="27" x2="28.8" y2="27" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#5CE2EE" />
+      <stop offset="1" stop-color="#2BB5D6" />
+    </linearGradient>
+  </defs>
 </svg>
