@@ -3,14 +3,16 @@
  * stream throttling, queue mirror and synchronization into AapSessionEngine.
  */
 
-import { AapError, type AapSessionEngine, type Session, type TimelineItem } from '@anywhere-labs/aap'
+import {
+  AapError, type AapSessionEngine, type CommandInvocation, type ContentPart, type Session, type TimelineItem,
+} from '@anywhere-labs/aap'
 import type { SessionFollowFrame, SessionHistoryRecord, SessionWireEvent } from '@deepseek-ai/dsh-api-session-controller'
 import type { SessionId } from '@deepseek-ai/dsh-session'
 import type { DshHost } from '../host/dsh-host.js'
 import type { Log } from '../host/log.js'
 import { record, type Fields } from '../host/types.js'
 import {
-  DshTimelineProjector, dshInboxToQueued, dshTodosToChecklist, isoInstant, type TimelineMutation,
+  DshTimelineProjector, dshInboxToQueued, dshTodosToChecklist, isoInstant, turnIdOf, type TimelineMutation,
 } from './timeline.js'
 
 const STREAM_FLUSH_MS = 32
@@ -67,6 +69,7 @@ export class DshSessionTrack {
     this.projector = new DshTimelineProjector(sessionId, {
       presentCall: (name, args) => this.host.presentCall(this.host.live(this.sessionId), name, args),
       presentResult: (name, args, result) => this.host.presentResult(this.host.live(this.sessionId), name, args, result),
+      resolveAttachmentPath: (kind, att) => this.host.resolveAttachmentPath(kind, att),
     })
   }
 
@@ -87,6 +90,42 @@ export class DshSessionTrack {
 
   hasTurn(turnId: string): boolean {
     return this.projector.hasTurn(turnId)
+  }
+
+  activeTurnId(): string | undefined {
+    const active = this.projector.getActiveTurnNumber()
+    if (active !== undefined) return turnIdOf(active)
+    const last = this.projector.getLastTurnNumber()
+    return last > 0 ? turnIdOf(last) : undefined
+  }
+
+  /** Project a user message entering execution immediately so SendResult and UserItem share one identity. */
+  recordOptimisticUserMessage(
+    clientMsgId: string,
+    parts: ContentPart[],
+    command: CommandInvocation | undefined,
+    isSteer: boolean,
+  ): { turnId: string, itemId: string } {
+    const found = this.projector.findUserItemByClientMsgId(clientMsgId)
+    if (found) return found
+    const turnNum = isSteer
+      ? (this.projector.getActiveTurnNumber() ?? Math.max(this.projector.getLastTurnNumber(), 1))
+      : this.projector.getLastTurnNumber() + 1
+    const res = this.projector.registerOptimisticUserItem(
+      turnNum,
+      clientMsgId,
+      parts,
+      command,
+      new Date().toISOString(),
+      isSteer,
+    )
+    for (const turn of res.mutation.turnsUpserted) {
+      this.engine.upsertTurn(this.sessionId, turn)
+    }
+    for (const entry of res.mutation.itemsUpserted) {
+      this.engine.upsertItem(this.sessionId, entry.turnId, entry.item)
+    }
+    return { turnId: res.turnId, itemId: res.itemId }
   }
 
   /** Lazily paginate backwards through DSH's durable log until we have enough older turns or history ends. */
@@ -201,7 +240,10 @@ export class DshSessionTrack {
     }
 
     this.inbox = parseInbox(record(snapshot.projections.values).inbox)
-    this.engine.setQueued(this.sessionId, dshInboxToQueued(this.sessionId, this.inbox))
+    this.engine.setQueued(
+      this.sessionId,
+      dshInboxToQueued(this.sessionId, this.inbox, (kind, att) => this.host.resolveAttachmentPath(kind, att)),
+    )
 
     const todos = dshTodosToChecklist(snapshot.projections.values.todos)
     if (todos.length > 0) this.callbacks.onTodosUpdated?.(this.sessionId, todos)
@@ -342,7 +384,10 @@ export class DshSessionTrack {
     const start = typeof data.start === 'number' ? data.start : 0
     const count = typeof data.removedCount === 'number' ? data.removedCount : 0
     this.inbox[target].splice(start, count, ...inserted)
-    this.engine.setQueued(this.sessionId, dshInboxToQueued(this.sessionId, this.inbox))
+    this.engine.setQueued(
+      this.sessionId,
+      dshInboxToQueued(this.sessionId, this.inbox, (kind, att) => this.host.resolveAttachmentPath(kind, att)),
+    )
   }
 
   private scheduleStreamItem(turnId: string, item: TimelineItem): void {

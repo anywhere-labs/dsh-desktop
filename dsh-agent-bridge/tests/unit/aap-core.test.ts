@@ -172,7 +172,7 @@ test('DshTimelineProjector maps attachments as path references without base64 an
   const parts = dshBlocksToAapParts('sess-1', [
     { type: 'text', text: '看截图' },
     { type: 'image', attachment: { attachmentId: 'att-42', mediaType: 'image/png', name: 'shot.png', size: 1024 } },
-  ], att => `/var/dsh/attachments/${String(att.attachmentId)}.png`)
+  ], (_kind, att) => `/var/dsh/attachments/${String(att.attachmentId)}.png`)
 
   assert.deepEqual(parts, [
     { type: 'text', text: '看截图' },
