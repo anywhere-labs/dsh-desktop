@@ -274,7 +274,15 @@ export class DesktopPlatformView {
       ])
       const failures = results.filter(result => result.status === 'rejected')
       if (failures.length > 0) throw new AggregateError(failures.map((result): unknown => result.reason), 'Platform storage cleanup failed')
-    }).then(() => null, (error: unknown) => ({ error }))
+    }).then(() => null, (error: unknown) => ({ error })).then(result => {
+      // The map retains only in-flight cleanups and settled failures awaiting
+      // their next closeAndWait report. A retained success would keep a
+      // discarded anonymous session alive forever (#1772); a retained failure
+      // must survive until closeAndWait surfaces it, so cleanup errors are
+      // never swallowed by a settle-and-forget entry.
+      if (result === null && this.storageCleanup.get(browserSession) === cleanup) this.storageCleanup.delete(browserSession)
+      return result
+    })
     this.storageCleanup.set(browserSession, cleanup)
     return cleanup
   }
