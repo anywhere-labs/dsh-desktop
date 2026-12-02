@@ -12,7 +12,8 @@ import type { DshHost } from '../host/dsh-host.js'
 import type { Log } from '../host/log.js'
 import { record, type Fields } from '../host/types.js'
 import {
-  DshTimelineProjector, dshInboxToQueued, dshTodosToChecklist, isoInstant, turnIdOf, type TimelineMutation,
+  DshTimelineProjector, dshInboxToQueued, dshTodosToChecklist, isoInstant, parseSubagentCatalogProjection, turnIdOf,
+  type PlanDocumentUpdate, type SubagentCatalogItem, type TimelineMutation,
 } from './timeline.js'
 
 const STREAM_FLUSH_MS = 32
@@ -41,6 +42,8 @@ function oldestSeqOf(records: readonly SessionHistoryRecord[]): number | undefin
 export interface SessionTrackCallbacks {
   refreshSessionMeta(sessionId: string): Promise<void>
   onTodosUpdated?(sessionId: string, entries: ReturnType<typeof dshTodosToChecklist>): void
+  onPlanUpdated?(sessionId: string, plan: PlanDocumentUpdate): void
+  onSubagentsDiscovered?(sessionId: string, entries: readonly SubagentCatalogItem[]): void
   onSessionDeleted?(sessionId: string): void
 }
 
@@ -248,6 +251,12 @@ export class DshSessionTrack {
     const todos = dshTodosToChecklist(snapshot.projections.values.todos)
     if (todos.length > 0) this.callbacks.onTodosUpdated?.(this.sessionId, todos)
 
+    const latestPlan = this.projector.getLatestPlan()
+    if (latestPlan) this.callbacks.onPlanUpdated?.(this.sessionId, latestPlan)
+
+    const catalogSubagents = parseSubagentCatalogProjection(record(snapshot.projections.values).subagentCatalog)
+    if (catalogSubagents.length > 0) this.callbacks.onSubagentsDiscovered?.(this.sessionId, catalogSubagents)
+
     const title = typeof snapshot.projections.values.title === 'string' && snapshot.projections.values.title
       ? snapshot.projections.values.title
       : undefined
@@ -355,6 +364,14 @@ export class DshSessionTrack {
 
     if (mutation.todosChanged !== undefined) {
       this.callbacks.onTodosUpdated?.(this.sessionId, mutation.todosChanged)
+    }
+
+    if (mutation.planChanged !== undefined) {
+      this.callbacks.onPlanUpdated?.(this.sessionId, mutation.planChanged)
+    }
+
+    if (mutation.subagentCatalogAdded !== undefined) {
+      this.callbacks.onSubagentsDiscovered?.(this.sessionId, [mutation.subagentCatalogAdded])
     }
 
     if (mutation.inboxChanged) {
