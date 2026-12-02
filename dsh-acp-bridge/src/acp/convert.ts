@@ -9,13 +9,9 @@ import type {
 import type { PromptContentPart } from '@deepseek-ai/dsh-api-session-controller'
 import type { ToolCallView, ToolResultView } from '@deepseek-ai/dsh-tools'
 import { fileURLToPath } from 'node:url'
+import { imageMediaType, record, type Fields, type ImageMediaType, type Json, type QuestionAnswer } from '../host/types.js'
 
-export type Json = null | boolean | number | string | Json[] | { [key: string]: Json }
-export type Fields = Record<string, unknown>
-
-export function record(value: unknown): Fields {
-  return value !== null && typeof value === 'object' && !Array.isArray(value) ? value as Fields : {}
-}
+export { imageMediaType, record, type Fields, type ImageMediaType, type Json, type QuestionAnswer }
 
 /** Largest text a single tool card or chunk carries; the rest is summarized. */
 export const MAX_TEXT = 200_000
@@ -30,16 +26,6 @@ export function clip(text: string, max = MAX_TEXT): string {
 /** A prompt the bridge refuses before anything reaches DSH. */
 export class PromptError extends Error {
   constructor(message: string) { super(message); this.name = 'PromptError' }
-}
-
-const IMAGE_TYPES = new Map([
-  ['image/png', 'image/png'], ['image/jpeg', 'image/jpeg'], ['image/jpg', 'image/jpeg'],
-  ['image/webp', 'image/webp'], ['image/gif', 'image/gif'],
-] as const)
-type ImageMediaType = Extract<PromptContentPart, { type: 'image' }>['mediaType']
-
-export function imageMediaType(mimeType: string | null | undefined): ImageMediaType | undefined {
-  return IMAGE_TYPES.get((mimeType ?? '').toLowerCase() as never)
 }
 
 const BASE64_CHARS = /^[A-Za-z0-9+/]*={0,2}$/u
@@ -361,8 +347,6 @@ interface Question {
   /** Approval questions accept only their offered actions. */
   fixed: boolean,
 }
-export interface QuestionAnswer { answers: { id: string, selected: string[], custom?: string }[] }
-
 export interface QuestionForm {
   message: string
   schema: { type: 'object', properties: Record<string, Fields>, required: string[] }

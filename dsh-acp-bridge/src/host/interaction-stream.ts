@@ -16,7 +16,7 @@ import type {} from '@deepseek-ai/dsh-user-approval'
 import type { PeerScope } from '@deepseek-ai/dsh-typert-protocol'
 import { randomUUID } from 'node:crypto'
 import { setTimeout as delay } from 'node:timers/promises'
-import { record } from './convert.js'
+import { record } from './types.js'
 import type { Log } from './log.js'
 
 export type InteractionOutcome = { kind: 'next' } | { kind: 'result', value: unknown }

@@ -358,7 +358,7 @@ test('an approval answered in DSH first is withdrawn from the client', { timeout
   const host = await startHost()
   const client = await connect(host.acpHome)
   // DSH Desktop: another owner client of the same interaction stream, answering a moment later.
-  const { InteractionStream } = await import('../../src/acp/interaction-stream.js')
+  const { InteractionStream } = await import('../../src/host/interaction-stream.js')
   const desktop: InstanceType<typeof InteractionStream> = new InteractionStream(host.ctx, async frame => {
     if (frame.type !== 'waterfall') return
     if (frame.event !== 'approval/request') { await desktop.reply(frame.eventId as string, { kind: 'next' }); return }

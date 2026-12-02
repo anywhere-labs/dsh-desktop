@@ -1,9 +1,8 @@
 /**
- * The DSH services the ACP layer uses, behind one facade. Optional services are
- * read when needed, so the plugin keeps working while DSH mounts or reloads them.
+ * The DSH services protocol layers (ACP and AAP) use, behind one facade. Optional
+ * services are read when needed, so the plugin keeps working while DSH mounts or reloads them.
  */
 
-import type { AvailableCommand, ContentBlock as AcpContent } from '@agentclientprotocol/sdk'
 import type { Context } from '@deepseek-ai/cordis'
 import type { Agent, ModelSelection } from '@deepseek-ai/dsh-agent'
 import type { ModelCatalog } from '@deepseek-ai/dsh-api-session-controller'
@@ -19,16 +18,16 @@ import type {} from '@deepseek-ai/dsh-permission-presets'
 import type {} from '@deepseek-ai/dsh-session-title'
 import type {} from '@deepseek-ai/dsh-skill'
 import type {} from '@deepseek-ai/dsh-workspace'
-import { imageMediaType, record } from './convert.js'
+import type { Log } from './log.js'
 import { McpMounts } from './mcp.js'
 import type { Choice } from './options.js'
-import type { Log } from './log.js'
+import { imageMediaType, record, type HostCommand, type HostImage } from './types.js'
 
-/** `initialize` gives up on a model lookup after this, so a slow provider does not hold up the connection. */
+/** Connection setup gives up on a model lookup after this, so a slow provider does not hold up the connection. */
 const MODEL_INFO_MS = 5_000
 
 /** DSH's plan mode service, read structurally: older compositions have none. */
-interface PlanService {
+export interface PlanService {
   get(agent: Agent): { active: boolean, pending?: boolean }
   set(agent: Agent, active: boolean): unknown
 }
@@ -41,7 +40,7 @@ export interface TeamService {
   setEnabled(agent: Agent, enabled: boolean, signal?: AbortSignal): Promise<void>
 }
 
-/** A DSH failure the ACP client should see with its message. */
+/** A DSH failure the protocol client should see with its message. */
 export class HostError extends Error {
   constructor(message: string, readonly invalid = false) { super(message); this.name = 'HostError' }
 }
@@ -56,7 +55,7 @@ export function hostMessage(error: unknown): string {
 export class DshHost {
   private catalogTask: Promise<ModelCatalog> | undefined
   private catalogAt = 0
-  /** MCP servers ACP clients declared, mounted per Agent and shared by every connection. */
+  /** MCP servers clients declared, mounted per Agent and shared by every connection. */
   readonly mcp = new McpMounts()
 
   constructor(readonly ctx: Context, readonly log: Log) {
@@ -100,7 +99,7 @@ export class DshHost {
   }
 
   /**
-   * Whether ACP clients are told they may send images, decided as the official
+   * Whether clients are told they may send images, decided as the official
    * dsh-acp does: DSH stores images, and the model new sessions start with
    * declares image input. Whatever DSH cannot tell counts as no.
    */
@@ -212,37 +211,46 @@ export class DshHost {
     try { return this.ctx.get('tools')?.get(name, agent)?.presentResult?.(args, result as ToolResult) } catch { return undefined }
   }
 
-  /** Registered commands, then user-invocable skills, as the ACP slash menu. */
-  async commands(agent: Agent, cwd: string): Promise<AvailableCommand[]> {
-    const list: AvailableCommand[] = []
+  /** Registered commands, then user-invocable skills, for slash menus across protocols. */
+  async commands(agent: Agent | undefined, cwd: string): Promise<HostCommand[]> {
+    const list: HostCommand[] = []
     const seen = new Set<string>()
     try {
-      for (const command of this.ctx.get('commands')?.list(agent) ?? []) {
+      for (const command of (agent ? this.ctx.get('commands')?.list(agent) : undefined) ?? []) {
         if (seen.has(command.name)) continue
         seen.add(command.name)
-        list.push({ name: command.name, description: command.description, ...(command.input ? { input: { hint: command.input.hint } } : {}) })
+        list.push({
+          name: command.name,
+          description: command.description,
+          source: 'command',
+          ...(command.input?.hint ? { inputHint: command.input.hint } : {}),
+        })
       }
     } catch (error) { this.log.warn('acp-bridge: command catalog unavailable', error) }
     try {
-      for (const skill of await this.ctx.get('skills')?.list({ scope: agent, cwd }) ?? []) {
+      for (const skill of await this.ctx.get('skills')?.list({ ...(agent ? { scope: agent } : {}), cwd }) ?? []) {
         if (!skill.invocation.userInvocable || seen.has(skill.name)) continue
         seen.add(skill.name)
-        list.push({ name: skill.name, description: skill.description || `使用技能 ${skill.name}` })
+        list.push({
+          name: skill.name,
+          description: skill.description || `使用技能 ${skill.name}`,
+          source: 'skill',
+        })
       }
     } catch (error) { this.log.warn('acp-bridge: skill catalog unavailable', error) }
     return list
   }
 
-  /** One stored image as ACP content; a missing image becomes a short note. */
-  async image(sessionId: string, block: unknown): Promise<AcpContent> {
+  /** One stored image loaded from DSH attachments; undefined when missing or unreadable. */
+  async imageData(sessionId: string, block: unknown): Promise<HostImage | undefined> {
     const attachment = record(record(block).attachment)
     if (typeof attachment.attachmentId === 'string' && typeof attachment.mediaType === 'string') {
       try {
         const value = await this.controller.attachment({ sessionId: sessionId as SessionId, attachment: attachment as never })
-        return { type: 'image', data: value.data, mimeType: attachment.mediaType }
+        return { data: value.data, mediaType: attachment.mediaType }
       } catch (error) { this.log.debug('acp-bridge: image unavailable', error) }
     }
-    return { type: 'text', text: '[图片无法读取]' }
+    return undefined
   }
 
   /** Context occupancy for usage updates: DSH's token meter when composed, else the step's own usage. */

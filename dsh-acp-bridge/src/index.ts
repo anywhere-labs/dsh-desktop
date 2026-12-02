@@ -8,7 +8,7 @@ import type {} from '@deepseek-ai/dsh-api-session-controller'
 import type {} from '@deepseek-ai/dsh-workspace'
 import z from '@deepseek-ai/schemastery'
 import { AcpBridge } from './bridge.js'
-import { fromCordis } from './acp/log.js'
+import { fromCordis } from './host/log.js'
 import { installManagement } from './management.js'
 import { defaultHome } from './paths.js'
 

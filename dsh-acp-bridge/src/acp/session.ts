@@ -5,7 +5,7 @@
  * use the same session at the same time.
  */
 
-import { RequestError, type ContentBlock as AcpContent, type PromptResponse, type SessionConfigOption, type SessionUpdate, type ToolCallContent, type Usage } from '@agentclientprotocol/sdk'
+import { RequestError, type AvailableCommand, type ContentBlock as AcpContent, type PromptResponse, type SessionConfigOption, type SessionUpdate, type ToolCallContent, type Usage } from '@agentclientprotocol/sdk'
 import type { Agent } from '@deepseek-ai/dsh-agent'
 import type {
   ModelCatalog, ModelSelection, PromptContentPart, SessionAssistantStreamFrame, SessionFollowFrame, SessionPromptRequest,
@@ -19,10 +19,10 @@ import {
   toolCallUpdate, toolResultUpdate, turnBoundary, turnEnd, parseArguments, type ChoiceQuestion, type Fields, type PromptInput, type QuestionAnswer,
   type QuestionForm,
 } from './convert.js'
-import { HostError, hostMessage, type DshHost } from './host.js'
-import type { ApprovalDecision, ApprovalRequest, InteractionHub, InteractionTarget, QuestionDecision, QuestionRequest } from './interactions.js'
-import type { Log } from './log.js'
-import { mcpModules, type McpDeclaration } from './mcp.js'
+import { HostError, hostMessage, type DshHost } from '../host/dsh-host.js'
+import type { ApprovalDecision, ApprovalRequest, InteractionHub, InteractionTarget, QuestionDecision, QuestionRequest } from '../host/interactions.js'
+import type { Log } from '../host/log.js'
+import { mcpModules, type McpDeclaration } from '../host/mcp.js'
 import { carriedEffort, catalogEntry, configOptions, DEFAULT_EFFORT, findModel, OPTION, switchValue, type ConfigState } from './options.js'
 
 /** The ACP side a session talks to: the connection, or a test double. */
@@ -463,7 +463,7 @@ export class AcpSession implements InteractionTarget {
     for (const raw of blocks) {
       const block = record(raw)
       if (block.type === 'text' && typeof block.text === 'string') text += block.text
-      else if (block.type === 'image') { flush(); updates.push({ sessionUpdate: kind, content: await this.host.image(this.dshId, block) }) }
+      else if (block.type === 'image') { flush(); updates.push({ sessionUpdate: kind, content: await this.acpImage(block) }) }
       else if (block.type === 'file') text += `[文件 ${String(record(block.attachment).name ?? '')}]`
     }
     flush()
@@ -489,7 +489,7 @@ export class AcpSession implements InteractionTarget {
         } else if (block.type === 'text' && typeof block.text === 'string' && block.text && !streamed?.text) {
           updates.push({ sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: block.text } })
         } else if (block.type === 'image') {
-          updates.push({ sessionUpdate: 'agent_message_chunk', content: await this.host.image(this.dshId, block) })
+          updates.push({ sessionUpdate: 'agent_message_chunk', content: await this.acpImage(block) })
         }
       }
       if (mode === 'live') {
@@ -537,7 +537,7 @@ export class AcpSession implements InteractionTarget {
       : undefined
     this.enqueue(async () => {
       const images: ToolCallContent[] = []
-      for (const block of content) if (record(block).type === 'image') images.push({ type: 'content', content: await this.host.image(this.dshId, block) })
+      for (const block of content) if (record(block).type === 'image') images.push({ type: 'content', content: await this.acpImage(block) })
       const update = toolResultUpdate(callId, failed, content, view, images)
       // Attached after the call started: open the card with the result rather than update one this client never got.
       return [call?.shown ? update : { ...update, sessionUpdate: 'tool_call' as const, title: call?.title ?? '工具调用' } as SessionUpdate]
@@ -1360,11 +1360,20 @@ export class AcpSession implements InteractionTarget {
     this.send({ sessionUpdate: 'config_option_update', configOptions: options })
   }
 
+  private async acpImage(block: unknown): Promise<AcpContent> {
+    const value = await this.host.imageData(this.dshId, block)
+    return value ? { type: 'image', data: value.data, mimeType: value.mediaType } : { type: 'text', text: '[图片无法读取]' }
+  }
+
   refreshCommands(): void {
     if (this.state !== 'attached') return
     void (async () => {
       const agent = this.host.live(this.dshId) ?? await this.host.agent(this.dshId)
-      const list = await this.host.commands(agent, this.cwd)
+      const list: AvailableCommand[] = (await this.host.commands(agent, this.cwd)).map(command => ({
+        name: command.name,
+        description: command.description,
+        ...(command.inputHint ? { input: { hint: command.inputHint } } : {}),
+      }))
       const json = JSON.stringify(list)
       if (json === this.lastCommands || this.state !== 'attached') return
       this.lastCommands = json

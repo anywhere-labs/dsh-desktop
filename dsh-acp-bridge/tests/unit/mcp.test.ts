@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import * as McpClient from '@deepseek-ai/dsh-mcp-client'
-import { McpConfigError, resolveDeclarations } from '../../src/acp/mcp.js'
+import { McpConfigError, resolveDeclarations } from '../../src/host/mcp.js'
 
 const stdio = (name: string, extra: object = {}) => ({ name, command: '/usr/bin/files-mcp', args: ['--root', '.'], env: [], ...extra })
 const config = (servers: unknown[]) => resolveDeclarations(McpClient, servers, '/work').map(item => ({ name: item.name, config: item.config as unknown as Record<string, unknown> }))

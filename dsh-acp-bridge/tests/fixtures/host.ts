@@ -55,7 +55,7 @@ import { MeshCallClient } from 'meshcall'
 import { readRecords, type EndpointRecord } from '../../src/endpoint.js'
 import { launcherScript } from '../../src/launcher.js'
 import { launcherPath } from '../../src/paths.js'
-import { interactionPeer } from '../../src/acp/interaction-stream.js'
+import { interactionPeer } from '../../src/host/interaction-stream.js'
 import type * as BridgePlugin from '../../src/index.js'
 import { RPC_SERVICE, TOKEN_METADATA } from '../../src/paths.js'
 
