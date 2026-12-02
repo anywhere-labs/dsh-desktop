@@ -75,6 +75,7 @@
   },
   "dependencies": {
     "@agentclientprotocol/sdk": "1.4.0",
+    "@anywhere-labs/aap": "0.1.0",
     "meshcall": "0.5.0",
     "zod": "^4.1.0"
   },

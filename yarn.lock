@@ -28,6 +28,7 @@ __metadata:
   resolution: "@agents-anywhere/dsh-agent-bridge@workspace:dsh-agent-bridge"
   dependencies:
     "@agentclientprotocol/sdk": "npm:1.4.0"
+    "@anywhere-labs/aap": "npm:0.1.0"
     "@deepseek-ai/cordis": "npm:4.2.0-alpha.2"
     "@deepseek-ai/cordis-plugin-group": "npm:1.2.0-alpha.2"
     "@deepseek-ai/cordis-plugin-include": "npm:1.2.0-alpha.2"
@@ -200,6 +201,21 @@ __metadata:
   bin:
     anthropic-ai-sdk: bin/cli
   checksum: 10c0/d4eba38c978ef5ecf9cce4e47b5dd927a78e1b20c6725a7cb61a77cf6e9dfa4543767165c7a8499f9c949466093e8e3d8c8416bdb0c0d78de81d54a8b2b93f6d
+  languageName: node
+  linkType: hard
+
+"@anywhere-labs/aap@file:vendor/aap/anywhere-labs-aap-0.1.0.tgz::locator=deepseek-harness-desktop%40workspace%3A.":
+  version: 0.1.0
+  resolution: "@anywhere-labs/aap@file:vendor/aap/anywhere-labs-aap-0.1.0.tgz#vendor/aap/anywhere-labs-aap-0.1.0.tgz::hash=cc1821&locator=deepseek-harness-desktop%40workspace%3A."
+  dependencies:
+    ws: "npm:^8.18.0"
+    zod: "npm:^4.0.0"
+  peerDependencies:
+    meshcall: ">=0.5.0"
+  peerDependenciesMeta:
+    meshcall:
+      optional: true
+  checksum: 10c0/fb455eaf78363153f6303637191a8f00d69d8585ceb3ffc24c4dc3dbad33b1975add842ec83c528e155e8a9002c11475185a8bae4ef96a7f9d001f3b0e2f7e5f
   languageName: node
   linkType: hard
 
@@ -26733,7 +26749,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"zod@npm:^4, zod@npm:^4.1.0":
+"zod@npm:^4, zod@npm:^4.0.0, zod@npm:^4.1.0":
   version: 4.6.7
   resolution: "zod@npm:4.6.7"
   checksum: 10c0/4ce2eb14034317b7254e347ca37b5ad591cf8333147030cf05b9b5d31692d45073f7f2747aa50cf8c6b29012194d2b22978cecc89969cf34a0d18e89d0ee7d7b

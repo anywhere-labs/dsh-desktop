@@ -1,0 +1,1003 @@
+/**
+ * Native Anywhere Agent Protocol (AAP v0.1) handler backed directly by DSH's
+ * Session Controller, projection streams, catalogs and registries.
+ */
+
+import {
+  AAP_PROTOCOL_VERSION,
+  AapError,
+  AapSessionEngine,
+  type AapHandler,
+  type AgentDescriptor,
+  type AgentsWatchEvent,
+  type AuthenticateResult,
+  type CallOptions,
+  type CommandInvocation,
+  type ContentPart,
+  type CreateSessionRequest,
+  type CreateSessionResponse,
+  type ID,
+  type InspectContextRequest,
+  type InspectContextResponse,
+  type RunSessionActionResponse,
+  type Selection,
+  type SelectionValue,
+  type SendResult,
+  type Session,
+  type SessionsWatchEvent,
+  type SlotSnapshot,
+  type SlotWatchEvent,
+  type Snapshot,
+  type TimelineSlice,
+  type WatchEvent,
+} from '@anywhere-labs/aap'
+import type { ModelCatalog, ModelSelection, PromptContentPart, SessionSummary } from '@deepseek-ai/dsh-api-session-controller'
+import type { SessionId } from '@deepseek-ai/dsh-session'
+import { randomUUID } from 'node:crypto'
+import { realpath } from 'node:fs/promises'
+import { isAbsolute, resolve } from 'node:path'
+import type { DshHost } from '../host/dsh-host.js'
+import type { InteractionHub } from '../host/interactions.js'
+import type { Log } from '../host/log.js'
+import { carriedEffort, catalogEntry, DEFAULT_EFFORT, findModel, OPTION, switchValue } from '../host/options.js'
+import { record } from '../host/types.js'
+import { buildAgentCapabilities, buildSessionCapabilities, DSH_AGENT_ID, DSH_AGENT_TITLE } from './capabilities.js'
+import { buildCommands, buildSelections, resolveDraftState, type AapSelectionState } from './selections.js'
+import { DshSessionTrack } from './session-track.js'
+import { isoInstant } from './timeline.js'
+
+const DEFAULT_MAX_TURNS = 50
+const NEVER_ABORTED = new AbortController().signal
+
+function callSignal(signal?: AbortSignal): AbortSignal {
+  return signal ?? NEVER_ABORTED
+}
+
+async function canonicalPath(path: string): Promise<string> {
+  try { return await realpath(path) } catch { return resolve(path) }
+}
+
+function listableSession(summary: SessionSummary, archived: readonly string[]): boolean {
+  return summary.origin !== 'subagent'
+    && summary.parentSessionId === undefined
+    && !summary.blank
+    && !archived.includes(summary.sessionId)
+}
+
+export interface DshAapHandlerOptions {
+  runtimeVersion?: string
+  bridgeVersion?: string
+}
+
+export class DshAapHandler implements AapHandler {
+  readonly engine = new AapSessionEngine()
+  private readonly tracks = new Map<string, DshSessionTrack>()
+  private readonly createDedup = new Map<string, Promise<CreateSessionResponse>>()
+  private readonly controlAbort = new AbortController()
+  private controlStarted = false
+  private closed = false
+
+  constructor(
+    private readonly host: DshHost,
+    private readonly hub: InteractionHub,
+    private readonly log: Log,
+    private readonly options: DshAapHandlerOptions = {},
+  ) {
+    this.syncAgentDescriptor()
+    this.host.ctx.on('llm/adapters-updated', () => {
+      void this.refreshAgentDescriptor()
+    }, { global: true })
+  }
+
+  /** Close all background session tracks and control watchers when the plugin unloads. */
+  close(): void {
+    if (this.closed) return
+    this.closed = true
+    this.controlAbort.abort()
+    for (const track of this.tracks.values()) track.close()
+    this.tracks.clear()
+    this.createDedup.clear()
+  }
+
+  // ── Agents ──────────────────────────────────────────────────────────────
+
+  async getAgents(_params: Record<string, never>, _ctx: CallOptions): Promise<{ agents: AgentDescriptor[] }> {
+    await this.refreshAgentDescriptor()
+    return { agents: this.engine.getAgents() }
+  }
+
+  watchAgents(_params: Record<string, never>, ctx: CallOptions): AsyncIterable<AgentsWatchEvent> {
+    this.syncAgentDescriptor()
+    return this.engine.watchAgents(ctx.signal)
+  }
+
+  async authenticate(
+    params: { agent?: string, method_id: string, input?: Record<string, string> },
+    _ctx: CallOptions,
+  ): Promise<AuthenticateResult> {
+    this.assertAgent(params.agent)
+    if (params.method_id === 'dsh-settings') {
+      return {
+        status: 'pending_external',
+        instructions: '请在 DeepSeek Harness 设置 → 模型中配置或登录模型提供商凭据。',
+      }
+    }
+    throw new AapError('not_found', `Unknown authentication method '${params.method_id}'`)
+  }
+
+  async inspectContext(params: InspectContextRequest, ctx: CallOptions): Promise<InspectContextResponse> {
+    this.assertAgent(params.agent)
+    const cwd = params.cwd ? resolve(params.cwd) : undefined
+    const [catalog, presetChoices, defaultPreset, hostCommands] = await Promise.all([
+      this.host.catalog(),
+      this.host.presetChoices(),
+      this.host.initialPreset(),
+      this.host.commands(undefined, cwd ?? process.cwd()),
+    ])
+    const permissionChoices = this.host.permissionChoices()
+    const defaultPermission = this.host.defaultPermission() ?? permissionChoices[0]?.id
+
+    const baseState: AapSelectionState = {
+      catalog,
+      model: this.host.defaultModel() ?? catalog?.default,
+      ...(permissionChoices.length && defaultPermission
+        ? { permission: { choices: permissionChoices, current: defaultPermission } }
+        : {}),
+      ...(presetChoices.length && defaultPreset
+        ? { preset: { choices: presetChoices, current: defaultPreset, locked: false } }
+        : {}),
+      ...(this.host.agentTeams() ? { team: { active: false } } : {}),
+    }
+
+    const resolved = resolveDraftState(baseState, params.draft_selections)
+    const modelAcceptsImage = await this.modelAcceptsImage(resolved.model ?? catalog?.default, ctx.signal)
+    const capabilities = buildSessionCapabilities({
+      status: 'idle',
+      canRename: this.host.canRename,
+      hasAttachments: this.hasImageAttachments(),
+      modelAcceptsImage,
+      hasFileUpload: Boolean(this.host.ctx.get('fileUploads')),
+    })
+
+    return {
+      agent: this.agentRef(),
+      ...(cwd ? { cwd } : {}),
+      capabilities,
+      selections: buildSelections(resolved),
+      commands: buildCommands(hostCommands),
+    }
+  }
+
+  // ── Sessions lifecycle & list ───────────────────────────────────────────
+
+  async getSessions(
+    params: { agent?: string, cwd?: string, cursor?: string, limit?: number },
+    ctx: CallOptions,
+  ): Promise<{ sessions: Session[], next_cursor?: string }> {
+    if (params.agent && params.agent !== DSH_AGENT_ID) return { sessions: [] }
+    const filterCwd = params.cwd ? await canonicalPath(params.cwd) : undefined
+    const offset = params.cursor ? Number.parseInt(params.cursor, 10) : 0
+    if (params.cursor && (!Number.isInteger(offset) || offset < 0)) {
+      throw new AapError('invalid_argument', `Invalid cursor '${params.cursor}'`)
+    }
+    const limit = params.limit ?? 50
+    if (!Number.isInteger(limit) || limit <= 0) {
+      throw new AapError('invalid_argument', `limit must be a positive integer`)
+    }
+
+    await this.syncSessionListFromDsh(ctx.signal)
+    const all = this.engine.listSessions({ agent: DSH_AGENT_ID })
+    const filtered: Session[] = []
+    for (const session of all) {
+      if (filterCwd) {
+        if (!session.cwd) continue
+        if (await canonicalPath(session.cwd) !== filterCwd) continue
+      }
+      filtered.push(session)
+    }
+
+    const slice = filtered.slice(offset, offset + limit)
+    const nextCursor = offset + limit < filtered.length ? String(offset + limit) : undefined
+    return {
+      sessions: slice,
+      ...(nextCursor ? { next_cursor: nextCursor } : {}),
+    }
+  }
+
+  watchSessions(params: { agent?: string, cwd?: string }, ctx: CallOptions): AsyncIterable<SessionsWatchEvent> {
+    this.ensureControlLoop()
+    const self = this
+    return {
+      async *[Symbol.asyncIterator](): AsyncGenerator<SessionsWatchEvent> {
+        if (params.agent && params.agent !== DSH_AGENT_ID) {
+          yield { type: 'sessions_snapshot', sessions: [] }
+          return
+        }
+        await self.syncSessionListFromDsh(ctx.signal)
+        const filterCwd = params.cwd ? await canonicalPath(params.cwd) : undefined
+        for await (const event of self.engine.watchSessions({ agent: DSH_AGENT_ID }, ctx.signal)) {
+          if (!filterCwd) {
+            yield event
+            continue
+          }
+          if (event.type === 'sessions_snapshot') {
+            const matched: Session[] = []
+            for (const s of event.sessions) {
+              if (s.cwd && await canonicalPath(s.cwd) === filterCwd) matched.push(s)
+            }
+            yield { type: 'sessions_snapshot', sessions: matched }
+          } else if (event.type === 'session_upsert') {
+            if (event.session.cwd && await canonicalPath(event.session.cwd) === filterCwd) {
+              yield event
+            }
+          } else {
+            yield event
+          }
+        }
+      },
+    }
+  }
+
+  async getSession(params: { session_id: ID }, ctx: CallOptions): Promise<{ session: Session }> {
+    await this.ensureSessionRegistered(params.session_id, ctx.signal)
+    return { session: this.engine.getSession(params.session_id) }
+  }
+
+  async createSession(params: CreateSessionRequest, ctx: CallOptions): Promise<CreateSessionResponse> {
+    this.assertAgent(params.agent)
+    const requestId = params.client_request_id
+    if (requestId) {
+      const existing = this.createDedup.get(requestId)
+      if (existing) return existing
+    }
+    const task = this.doCreateSession(params, ctx)
+    if (requestId) {
+      this.createDedup.set(requestId, task)
+      task.catch(() => {
+        if (this.createDedup.get(requestId) === task) this.createDedup.delete(requestId)
+      })
+    }
+    return task
+  }
+
+  async renameSession(params: { session_id: ID, title: string }, ctx: CallOptions): Promise<{ session: Session }> {
+    const title = params.title.trim()
+    if (!title) throw new AapError('invalid_argument', 'Session title must not be empty')
+    if (!this.host.canRename) {
+      throw new AapError('unsupported_capability', 'DSH session title service is unavailable')
+    }
+    await this.ensureSessionRegistered(params.session_id, ctx.signal)
+    const accepted = await this.host.rename(params.session_id, title)
+    const updated = this.engine.updateSession(params.session_id, current => ({
+      ...current,
+      title: accepted,
+      updated_at: new Date().toISOString(),
+    }))
+    return { session: updated }
+  }
+
+  async deleteSession(params: { session_id: ID }, ctx: CallOptions): Promise<{ ok: true }> {
+    await this.ensureSessionRegistered(params.session_id, ctx.signal)
+    const live = this.host.live(params.session_id)
+    if (live?.status === 'running') {
+      throw new AapError('busy', 'Cannot delete a session while a turn is running', { retryable: true })
+    }
+    if (!this.host.workspaces.archivedSessionIds.includes(params.session_id as SessionId)) {
+      try {
+        await this.host.workspaces.archiveSession(params.session_id as SessionId)
+      } catch (error) {
+        const message = String(record(error).message ?? error)
+        if (message.includes('running')) {
+          throw new AapError('busy', message, { retryable: true })
+        }
+        throw new AapError('internal', `Failed to archive DSH session: ${message}`)
+      }
+    }
+    this.removeSession(params.session_id)
+    return { ok: true }
+  }
+
+  async forkSession(
+    params: { session_id: ID, upto_turn_id?: ID, title?: string },
+    ctx: CallOptions,
+  ): Promise<{ session: Session }> {
+    const track = await this.ensureTrackReady(params.session_id, ctx.signal)
+    let atSeq: number | undefined
+    if (params.upto_turn_id) {
+      atSeq = track.getTurnEndSeq(params.upto_turn_id)
+      if (atSeq === undefined) {
+        // Attempt loading older history if the turn hasn't been hydrated yet.
+        await track.ensureHistoryBefore(undefined, 1000)
+        atSeq = track.getTurnEndSeq(params.upto_turn_id)
+      }
+      if (atSeq === undefined) {
+        throw new AapError('not_found', `Turn '${params.upto_turn_id}' not found or not yet completed`)
+      }
+    }
+    let forkedId: string
+    try {
+      const forked = await this.host.controller.fork({
+        sessionId: params.session_id as SessionId,
+        ...(atSeq !== undefined ? { atSeq } : {}),
+      })
+      forkedId = forked.sessionId
+    } catch (error) {
+      const code = record(error).code
+      if (code === 'session/not-found' || code === 'gateway/not-found') {
+        throw new AapError('not_found', `Session '${params.session_id}' not found`)
+      }
+      throw new AapError('internal', `Failed to fork DSH session: ${String(record(error).message ?? error)}`)
+    }
+
+    if (params.title?.trim() && this.host.canRename) {
+      await this.host.rename(forkedId, params.title.trim()).catch(() => undefined)
+    }
+
+    await this.ensureTrackReady(forkedId, ctx.signal)
+    const updated = this.engine.updateSession(forkedId, current => ({
+      ...current,
+      forked_from: {
+        session_id: params.session_id,
+        ...(params.upto_turn_id ? { turn_id: params.upto_turn_id } : {}),
+      },
+    }))
+    return { session: updated }
+  }
+
+  async rewindSession(
+    _params: { session_id: ID, after_turn_id: ID | null, mode?: 'conversation' | 'files' | 'both' },
+    _ctx: CallOptions,
+  ): Promise<{ epoch: string }> {
+    throw new AapError('unsupported_capability', 'DSH does not support session rewind')
+  }
+
+  async runSessionAction(
+    params: { session_id: ID, action_id: string, input?: string },
+    ctx: CallOptions,
+  ): Promise<RunSessionActionResponse> {
+    await this.ensureSessionRegistered(params.session_id, ctx.signal)
+    throw new AapError('not_found', `Unknown session action '${params.action_id}'`)
+  }
+
+  // ── Snapshot, Timeline & Live Watch ─────────────────────────────────────
+
+  async getSnapshot(params: { session_id: ID, max_turns?: number }, ctx: CallOptions): Promise<Snapshot> {
+    const maxTurns = params.max_turns ?? DEFAULT_MAX_TURNS
+    if (!Number.isInteger(maxTurns) || maxTurns <= 0) {
+      throw new AapError('invalid_argument', 'max_turns must be a positive integer')
+    }
+    const track = await this.ensureTrackReady(params.session_id, ctx.signal, maxTurns)
+    if (this.engine.getTurns(params.session_id).length < maxTurns && track.hasMoreHistory) {
+      await track.ensureHistoryBefore(undefined, maxTurns)
+    }
+    const snap = this.engine.getSnapshot(params.session_id, maxTurns)
+    return {
+      ...snap,
+      has_more: snap.has_more || track.hasMoreHistory,
+    }
+  }
+
+  async getTimeline(
+    params: { session_id: ID, slot_id?: ID, epoch?: string, before_turn_seq?: number, max_turns: number },
+    ctx: CallOptions,
+  ): Promise<TimelineSlice> {
+    if (!Number.isInteger(params.max_turns) || params.max_turns <= 0) {
+      throw new AapError('invalid_argument', 'max_turns must be a positive integer')
+    }
+    const track = await this.ensureTrackReady(params.session_id, ctx.signal)
+    if (params.slot_id) {
+      return this.engine.getTimeline(params)
+    }
+    const currentEpoch = this.engine.getEpoch(params.session_id)
+    if (params.epoch !== undefined && params.epoch !== currentEpoch) {
+      throw new AapError('epoch_mismatch', `Expected epoch '${currentEpoch}', got '${params.epoch}'`)
+    }
+    await track.ensureHistoryBefore(params.before_turn_seq, params.max_turns)
+    const slice = this.engine.getTimeline(params)
+    return {
+      ...slice,
+      has_more: slice.has_more || track.hasMoreHistory,
+    }
+  }
+
+  watchSession(params: { session_id: ID, max_turns?: number }, ctx: CallOptions): AsyncIterable<WatchEvent> {
+    const self = this
+    const maxTurns = params.max_turns ?? DEFAULT_MAX_TURNS
+    return {
+      async *[Symbol.asyncIterator](): AsyncGenerator<WatchEvent> {
+        const track = await self.ensureTrackReady(params.session_id, ctx.signal, maxTurns)
+        if (self.engine.getTurns(params.session_id).length < maxTurns && track.hasMoreHistory) {
+          await track.ensureHistoryBefore(undefined, maxTurns)
+        }
+        // Per AAP Invariant #7, aborting watchSession only releases the observer and never cancels the running DSH turn.
+        for await (const event of self.engine.watchSession(params.session_id, maxTurns, ctx.signal)) {
+          if (event.type === 'snapshot') {
+            yield {
+              type: 'snapshot',
+              snapshot: {
+                ...event.snapshot,
+                has_more: event.snapshot.has_more || track.hasMoreHistory,
+              },
+            }
+          } else {
+            yield event
+          }
+        }
+      },
+    }
+  }
+
+  // ── Turn Input, Controls, Selections, Commands, Interactions (expanded in T544) ──
+
+  async send(
+    params: {
+      session_id: ID
+      slot_id?: ID
+      client_msg_id: string
+      parts: ContentPart[]
+      command?: CommandInvocation
+      delivery?: 'auto' | 'steer' | 'queue'
+    },
+    ctx: CallOptions,
+  ): Promise<SendResult> {
+    if (params.slot_id) {
+      throw new AapError('unsupported_capability', 'Direct slot send is not yet supported')
+    }
+    if (!params.client_msg_id) {
+      throw new AapError('invalid_argument', 'client_msg_id is required')
+    }
+    await this.ensureTrackReady(params.session_id, ctx.signal)
+    return this.engine.deduplicateSend(params.session_id, params.client_msg_id, async () => {
+      const content = this.convertBasicPartsToDsh(params.parts, params.command)
+      if (content.length === 0) {
+        throw new AapError('invalid_argument', 'Message content must not be empty')
+      }
+      const live = this.host.live(params.session_id)
+      const running = live?.status === 'running'
+      const delivery = params.delivery ?? 'auto'
+      const mode: 'queue' | 'steer' = delivery === 'steer' ? 'steer' : 'queue'
+      if (delivery === 'steer' && !running) {
+        throw new AapError('unsupported_capability', 'Cannot steer when no turn is running')
+      }
+
+      const accepted = await this.host.controller.prompt({
+        requestId: params.client_msg_id as never,
+        sessionId: params.session_id as SessionId,
+        mode,
+        content,
+      }, callSignal(ctx.signal))
+
+      const nextTurnNumber = this.engine.getTurns(params.session_id).length + 1
+      if (mode === 'steer') {
+        const activeTurn = this.engine.getTurns(params.session_id).at(-1)
+        const turnId = activeTurn?.id ?? `turn:${nextTurnNumber}`
+        return { outcome: 'steered', turn_id: turnId, item_id: `user:${params.client_msg_id}` }
+      }
+      if (running || delivery === 'queue') {
+        const queueId = typeof record(accepted).messageId === 'string' && record(accepted).messageId
+          ? String(record(accepted).messageId)
+          : params.client_msg_id
+        return { outcome: 'queued', queue_id: queueId }
+      }
+      this.engine.setSessionStatus(params.session_id, 'running')
+      return { outcome: 'started', turn_id: `turn:${nextTurnNumber}`, item_id: `user:${params.client_msg_id}` }
+    })
+  }
+
+  async cancelQueued(params: { session_id: ID, queue_id: ID }, ctx: CallOptions): Promise<{ ok: true }> {
+    await this.ensureTrackReady(params.session_id, ctx.signal)
+    await this.host.controller.updateQueue({
+      sessionId: params.session_id as SessionId,
+      itemId: params.queue_id as never,
+      action: { kind: 'remove' },
+    })
+    return { ok: true }
+  }
+
+  async promoteQueued(
+    params: { session_id: ID, queue_id: ID, mode: 'steer' | 'interrupt_and_send' },
+    ctx: CallOptions,
+  ): Promise<SendResult> {
+    await this.ensureTrackReady(params.session_id, ctx.signal)
+    if (params.mode === 'steer') {
+      await this.host.controller.updateQueue({
+        sessionId: params.session_id as SessionId,
+        itemId: params.queue_id as never,
+        action: { kind: 'steer' },
+      })
+      const activeTurn = this.engine.getTurns(params.session_id).at(-1)
+      return { outcome: 'steered', turn_id: activeTurn?.id ?? 'turn:1', item_id: `user:${params.queue_id}` }
+    }
+    const queued = this.engine.getQueued(params.session_id).find(q => q.id === params.queue_id)
+    if (!queued) throw new AapError('not_found', `Queued message '${params.queue_id}' not found`)
+    await this.host.controller.updateQueue({
+      sessionId: params.session_id as SessionId,
+      itemId: params.queue_id as never,
+      action: { kind: 'remove' },
+    })
+    await this.host.controller.cancel({ sessionId: params.session_id as SessionId })
+    await this.host.idle(params.session_id, 5_000)
+    return this.send({
+      session_id: params.session_id,
+      client_msg_id: queued.client_msg_id ? `${queued.client_msg_id}:promoted` : `promoted:${randomUUID()}`,
+      parts: queued.parts,
+      ...(queued.command ? { command: queued.command } : {}),
+      delivery: 'auto',
+    }, ctx)
+  }
+
+  async interrupt(params: { session_id: ID, slot_id?: ID }, ctx: CallOptions): Promise<{ ok: true }> {
+    await this.ensureTrackReady(params.session_id, ctx.signal)
+    const targetId = params.slot_id ?? params.session_id
+    await this.host.controller.cancel({ sessionId: targetId as SessionId })
+    return { ok: true }
+  }
+
+  async setSelections(
+    params: { session_id: ID, values: Record<string, SelectionValue> },
+    ctx: CallOptions,
+  ): Promise<{ selections: Selection[] }> {
+    await this.ensureTrackReady(params.session_id, ctx.signal)
+    const agent = await this.host.agent(params.session_id)
+    const catalog = await this.host.catalog()
+    let currentModel: ModelSelection | undefined = await this.currentSessionModel(params.session_id, catalog)
+
+    if (OPTION.model in params.values) {
+      const raw = params.values[OPTION.model]
+      const found = typeof raw === 'string' ? findModel(catalog, raw) : undefined
+      if (!found) throw new AapError('invalid_argument', 'Unknown model selection')
+      const effort = carriedEffort(found.entry, currentModel?.reasoningEffort)
+      currentModel = { provider: found.provider, model: found.entry.id, ...(effort ? { reasoningEffort: effort } : {}) }
+      await this.host.controller.selectModel({ sessionId: params.session_id as SessionId, ...currentModel })
+    }
+
+    if (OPTION.effort in params.values) {
+      const raw = params.values[OPTION.effort]
+      const efforts = catalogEntry(catalog, currentModel)?.reasoning?.efforts ?? []
+      if (!currentModel || typeof raw !== 'string' || (raw !== DEFAULT_EFFORT && !efforts.some(e => e.id === raw))) {
+        throw new AapError('invalid_argument', 'Unsupported reasoning effort for current model')
+      }
+      currentModel = {
+        provider: currentModel.provider,
+        model: currentModel.model,
+        ...(raw === DEFAULT_EFFORT ? {} : { reasoningEffort: raw }),
+      }
+      await this.host.controller.selectModel({ sessionId: params.session_id as SessionId, ...currentModel })
+    }
+
+    if (OPTION.permission in params.values) {
+      const raw = params.values[OPTION.permission]
+      const permissions = this.host.ctx.get('permissionPresets')
+      if (typeof raw !== 'string' || !permissions || !this.host.permissionChoices().some(c => c.id === raw)) {
+        throw new AapError('invalid_argument', 'Unknown permission preset')
+      }
+      permissions.set(agent.session, raw)
+    }
+
+    if (OPTION.plan in params.values) {
+      const active = switchValue(params.values[OPTION.plan])
+      const plan = this.host.planMode(agent)
+      if (active === undefined || !plan) {
+        throw new AapError('invalid_argument', 'Plan mode is unavailable or invalid value')
+      }
+      plan.set(agent, active)
+    }
+
+    if (OPTION.team in params.values) {
+      const active = switchValue(params.values[OPTION.team])
+      const team = this.host.agentTeams()
+      if (active === undefined || !team) {
+        throw new AapError('invalid_argument', 'Agent team mode is unavailable or invalid value')
+      }
+      await team.setEnabled(agent, active, ctx.signal)
+    }
+
+    await this.refreshSessionMeta(params.session_id)
+    return { selections: this.engine.getSession(params.session_id).selections }
+  }
+
+  async runCommand(
+    params: { session_id: ID, command_id: string, args?: string },
+    ctx: CallOptions,
+  ): Promise<{ notice?: string }> {
+    await this.ensureTrackReady(params.session_id, ctx.signal)
+    const agent = await this.host.agent(params.session_id)
+    const registry = this.host.ctx.get('commands')
+    const found = registry?.list(agent).find(c => c.name === params.command_id)
+    if (!found) throw new AapError('not_found', `Command '${params.command_id}' not found`)
+    const line = params.args?.trim() ? `/${found.name} ${params.args.trim()}` : `/${found.name}`
+    const result = await registry!.execute(agent, line, [], callSignal(ctx.signal))
+    const notice = typeof record(result).message === 'string' ? String(record(result).message) : undefined
+    return notice ? { notice } : {}
+  }
+
+  async interact(
+    params: { session_id: ID, interaction_id: ID, action_id: string, input?: unknown },
+    ctx: CallOptions,
+  ): Promise<{ resolved: boolean }> {
+    await this.ensureTrackReady(params.session_id, ctx.signal)
+    // Full InteractionHub wiring is completed in T544; enforce closed/not-found semantics here.
+    const existing = this.engine.getInteraction(params.session_id, params.interaction_id)
+    if (!existing) {
+      // Delegate to closeInteraction so already-closed IDs consistently throw `interaction_closed`.
+      this.engine.closeInteraction(params.session_id, params.interaction_id)
+    }
+    throw new AapError('unsupported_capability', 'Interaction handling is not wired for this interaction yet')
+  }
+
+  // ── Slots (expanded in T545) ────────────────────────────────────────────
+
+  async getSlot(params: { session_id: ID, slot_id: ID, max_turns?: number }, ctx: CallOptions): Promise<SlotSnapshot> {
+    await this.ensureTrackReady(params.session_id, ctx.signal)
+    return this.engine.getSlotSnapshot(params.session_id, params.slot_id, params.max_turns)
+  }
+
+  watchSlot(params: { session_id: ID, slot_id: ID, max_turns?: number }, ctx: CallOptions): AsyncIterable<SlotWatchEvent> {
+    const self = this
+    return {
+      async *[Symbol.asyncIterator](): AsyncGenerator<SlotWatchEvent> {
+        await self.ensureTrackReady(params.session_id, ctx.signal)
+        yield* self.engine.watchSlot(params.session_id, params.slot_id, params.max_turns, ctx.signal)
+      },
+    }
+  }
+
+  // ── Internals ───────────────────────────────────────────────────────────
+
+  private assertAgent(agent: string | undefined): void {
+    if (agent !== undefined && agent !== DSH_AGENT_ID) {
+      throw new AapError('not_found', `Agent '${agent}' not found`)
+    }
+  }
+
+  private agentRef() {
+    return {
+      id: DSH_AGENT_ID,
+      title: DSH_AGENT_TITLE,
+      ...(this.options.runtimeVersion ? { version: this.options.runtimeVersion } : {}),
+    }
+  }
+
+  private syncAgentDescriptor(hasModel = true): void {
+    const descriptor: AgentDescriptor = {
+      id: DSH_AGENT_ID,
+      title: DSH_AGENT_TITLE,
+      ...(this.options.runtimeVersion ? { version: this.options.runtimeVersion } : {}),
+      protocol_version: AAP_PROTOCOL_VERSION,
+      status: hasModel ? 'ready' : 'unauthenticated',
+      auth: {
+        status: hasModel ? 'authenticated' : 'unauthenticated',
+        methods: hasModel ? [] : [{
+          id: 'dsh-settings',
+          kind: 'external_cli',
+          label: '在 DeepSeek Harness 中配置模型凭据',
+          command_hint: '打开 DeepSeek Harness → 设置 → 模型 配置提供商凭据',
+        }],
+      },
+      capabilities: buildAgentCapabilities(hasModel),
+      ext: {
+        ...(this.options.bridgeVersion ? { 'dsh/bridge_version': this.options.bridgeVersion } : {}),
+        'dsh/interactions_approvals': this.hub.available.approvals,
+        'dsh/interactions_questions': this.hub.available.questions,
+      },
+    }
+    this.engine.upsertAgent(descriptor)
+  }
+
+  private async refreshAgentDescriptor(): Promise<void> {
+    const catalog = await this.host.catalog()
+    const hasModel = Boolean(this.host.defaultModel() || catalog?.groups.some(g => g.models.length > 0))
+    this.syncAgentDescriptor(hasModel)
+  }
+
+  private hasImageAttachments(): boolean {
+    const types = this.host.ctx.get('attachments')?.imageLimits?.mediaTypes ?? []
+    return types.length > 0
+  }
+
+  private async modelAcceptsImage(route: { provider: string, model: string } | undefined, signal?: AbortSignal): Promise<boolean> {
+    if (!route || !this.hasImageAttachments()) return false
+    const info = await this.host.imageInput(route, signal ?? AbortSignal.timeout(5_000))
+    return info?.accepted === true
+  }
+
+  private async doCreateSession(params: CreateSessionRequest, ctx: CallOptions): Promise<CreateSessionResponse> {
+    const cwd = params.cwd ? resolve(params.cwd) : process.cwd()
+    if (!isAbsolute(cwd)) {
+      throw new AapError('invalid_argument', 'cwd must be an absolute path')
+    }
+    const workspace = await this.host.workspaces.create(cwd)
+    const presetDraft = typeof params.selections?.[OPTION.preset] === 'string'
+      ? params.selections[OPTION.preset] as string
+      : undefined
+    const preset = presetDraft ?? await this.host.initialPreset()
+    const created = await this.host.controller.create({
+      workspaceId: workspace.id,
+      ...(preset ? { agentPreset: preset } : {}),
+    })
+    const sessionId = created.sessionId
+
+    if (params.title?.trim() && this.host.canRename) {
+      await this.host.rename(sessionId, params.title.trim()).catch(() => undefined)
+    }
+
+    await this.ensureTrackReady(sessionId, ctx.signal)
+
+    if (params.selections) {
+      const rest: Record<string, SelectionValue> = {}
+      for (const [k, v] of Object.entries(params.selections)) {
+        if (k !== OPTION.preset) rest[k] = v
+      }
+      if (Object.keys(rest).length > 0) {
+        await this.setSelections({ session_id: sessionId, values: rest }, ctx)
+      }
+    }
+
+    let sendResult: SendResult | undefined
+    if (params.initial_send) {
+      sendResult = await this.send({
+        session_id: sessionId,
+        client_msg_id: params.initial_send.client_msg_id,
+        parts: params.initial_send.parts,
+        ...(params.initial_send.command ? { command: params.initial_send.command } : {}),
+        delivery: 'auto',
+      }, ctx)
+    }
+
+    return {
+      session: this.engine.getSession(sessionId),
+      ...(sendResult ? { send_result: sendResult } : {}),
+    }
+  }
+
+  private async syncSessionListFromDsh(signal?: AbortSignal): Promise<void> {
+    const [{ items }, catalog] = await Promise.all([
+      this.host.controller.list({}, callSignal(signal)),
+      this.host.catalog(),
+    ])
+    const archived = this.host.workspaces.archivedSessionIds
+    const liveIds = new Set<string>()
+    for (const item of items) {
+      if (!listableSession(item, archived)) continue
+      liveIds.add(item.sessionId)
+      await this.upsertSessionFromSummary(item, catalog, signal)
+    }
+    for (const existing of this.engine.listSessions({ agent: DSH_AGENT_ID })) {
+      if (!liveIds.has(existing.id) && archived.includes(existing.id as SessionId)) {
+        this.removeSession(existing.id)
+      }
+    }
+  }
+
+  private async upsertSessionFromSummary(
+    summary: SessionSummary,
+    catalog: ModelCatalog | undefined,
+    signal?: AbortSignal,
+  ): Promise<Session> {
+    const id = summary.sessionId
+    const now = isoInstant(summary.updatedAt)
+    const hints = record(summary.projections)
+    const title = typeof hints.title === 'string' && hints.title ? hints.title : '新对话'
+    const status: Session['status'] = summary.running ? 'running' : 'idle'
+
+    if (this.engine.hasSession(id)) {
+      return this.engine.updateSession(id, current => ({
+        ...current,
+        title: title !== '新对话' ? title : current.title,
+        ...(summary.cwd ? { cwd: summary.cwd } : {}),
+        status: current.pending_interaction_count && current.pending_interaction_count > 0 ? 'waiting_interaction' : status,
+        updated_at: now,
+      }))
+    }
+
+    const model = this.host.defaultModel() ?? catalog?.default
+    const modelAcceptsImage = await this.modelAcceptsImage(model, signal)
+    const permissionChoices = this.host.permissionChoices()
+    const defaultPermission = this.host.defaultPermission() ?? permissionChoices[0]?.id
+    const selections = buildSelections({
+      catalog,
+      model,
+      ...(permissionChoices.length && defaultPermission
+        ? { permission: { choices: permissionChoices, current: defaultPermission } }
+        : {}),
+    })
+
+    const session: Session = {
+      id,
+      agent: this.agentRef(),
+      native_session_id: id,
+      title,
+      ...(summary.cwd ? { cwd: summary.cwd } : {}),
+      status,
+      turn_count: 0,
+      pending_interaction_count: 0,
+      created_at: now,
+      updated_at: now,
+      capabilities: buildSessionCapabilities({
+        status,
+        canRename: this.host.canRename,
+        hasAttachments: this.hasImageAttachments(),
+        modelAcceptsImage,
+        hasFileUpload: Boolean(this.host.ctx.get('fileUploads')),
+      }),
+      selections,
+      commands: [],
+      actions: [],
+    }
+    return this.engine.registerSession(session, { epoch: 'epoch_1', load: { state: 'loading' } })
+  }
+
+  private async ensureSessionRegistered(sessionId: string, signal?: AbortSignal): Promise<void> {
+    if (this.engine.hasSession(sessionId)) return
+    const { items } = await this.host.controller.list({}, callSignal(signal))
+    const archived = this.host.workspaces.archivedSessionIds
+    const found = items.find(item => item.sessionId === sessionId && listableSession(item, archived))
+    if (!found) throw new AapError('not_found', `Session '${sessionId}' not found`)
+    const catalog = await this.host.catalog()
+    await this.upsertSessionFromSummary(found, catalog, signal)
+  }
+
+  private async ensureTrackReady(sessionId: string, signal?: AbortSignal, minTurns?: number): Promise<DshSessionTrack> {
+    if (!this.engine.hasSession(sessionId)) {
+      // Allow opening a freshly created session even if it is still marked blank in DSH's list.
+      const { items } = await this.host.controller.list({}, callSignal(signal))
+      const archived = this.host.workspaces.archivedSessionIds
+      const found = items.find(item => item.sessionId === sessionId && item.origin !== 'subagent' && !archived.includes(item.sessionId))
+      if (!found) {
+        throw new AapError('not_found', `Session '${sessionId}' not found`)
+      }
+      const catalog = await this.host.catalog()
+      await this.upsertSessionFromSummary(found, catalog, signal)
+    }
+
+    let track = this.tracks.get(sessionId)
+    if (!track) {
+      track = new DshSessionTrack(sessionId, this.host, this.engine, this.log, {
+        refreshSessionMeta: id => this.refreshSessionMeta(id),
+        onSessionDeleted: id => this.removeSession(id),
+      })
+      this.tracks.set(sessionId, track)
+    }
+    await track.ensureReady(minTurns)
+    await this.refreshSessionMeta(sessionId)
+    return track
+  }
+
+  private async currentSessionModel(sessionId: string, catalog: ModelCatalog | undefined): Promise<ModelSelection | undefined> {
+    try {
+      const proj = await this.host.controller.projections(
+        { sessionId: sessionId as SessionId },
+        NEVER_ABORTED,
+      )
+      const next = record(record(proj?.values.modelSelection).next)
+      if (typeof next.provider === 'string' && typeof next.model === 'string') {
+        return {
+          provider: next.provider,
+          model: next.model,
+          ...(typeof next.reasoningEffort === 'string' ? { reasoningEffort: next.reasoningEffort } : {}),
+        }
+      }
+    } catch (error) {
+      this.log.debug('agent-bridge/aap: session projections unavailable for model lookup', error)
+    }
+    return this.host.defaultModel() ?? catalog?.default
+  }
+
+  private async refreshSessionMeta(sessionId: string): Promise<void> {
+    if (!this.engine.hasSession(sessionId)) return
+    const current = this.engine.getSession(sessionId)
+    const live = this.host.live(sessionId)
+    const [catalog, presetChoices, hostCommands] = await Promise.all([
+      this.host.catalog(),
+      this.host.presetChoices(),
+      this.host.commands(live, current.cwd ?? process.cwd()),
+    ])
+    const model = await this.currentSessionModel(sessionId, catalog)
+    const permissionChoices = this.host.permissionChoices()
+    const currentPermission = this.host.currentPermission(live) ?? this.host.defaultPermission() ?? permissionChoices[0]?.id
+    const planService = live ? this.host.planMode(live) : undefined
+    const teamService = this.host.agentTeams()
+    const defaultPreset = this.host.defaultPreset() ?? presetChoices[0]?.id
+    const hasTurns = this.engine.getTurns(sessionId).length > 0
+
+    const selectionState: AapSelectionState = {
+      catalog,
+      model,
+      ...(permissionChoices.length && currentPermission
+        ? { permission: { choices: permissionChoices, current: currentPermission } }
+        : {}),
+      ...(presetChoices.length && defaultPreset
+        ? { preset: { choices: presetChoices, current: defaultPreset, locked: hasTurns } }
+        : {}),
+      ...(planService && live ? { plan: { active: planService.get(live).active } } : {}),
+      ...(teamService && live ? { team: { active: teamService.isEnabled(live) } } : {}),
+    }
+
+    const modelAcceptsImage = await this.modelAcceptsImage(model)
+    const capabilities = buildSessionCapabilities({
+      status: current.status,
+      canRename: this.host.canRename,
+      hasAttachments: this.hasImageAttachments(),
+      modelAcceptsImage,
+      hasFileUpload: Boolean(this.host.ctx.get('fileUploads')),
+    })
+
+    this.engine.updateSession(sessionId, latest => ({
+      ...latest,
+      capabilities,
+      selections: buildSelections(selectionState),
+      commands: buildCommands(hostCommands),
+    }))
+  }
+
+  private removeSession(sessionId: string): void {
+    const track = this.tracks.get(sessionId)
+    if (track) {
+      track.close()
+      this.tracks.delete(sessionId)
+    }
+    if (this.engine.hasSession(sessionId)) {
+      this.engine.deleteSession(sessionId)
+    }
+  }
+
+  private ensureControlLoop(): void {
+    if (this.controlStarted || this.closed) return
+    this.controlStarted = true
+    void (async () => {
+      try {
+        const stream = this.host.controller.control(this.controlAbort.signal)
+        for await (const frame of stream) {
+          if (this.controlAbort.signal.aborted) break
+          if (frame.type === 'projection') {
+            const sessionId = frame.sessionId
+            if (!this.engine.hasSession(sessionId)) {
+              await this.syncSessionListFromDsh(this.controlAbort.signal).catch(() => undefined)
+              continue
+            }
+            for (const change of frame.changes) {
+              if (change.key === 'title' && typeof change.val === 'string' && change.val) {
+                const title = change.val
+                this.engine.updateSession(sessionId, current => ({
+                  ...current,
+                  title,
+                  updated_at: new Date().toISOString(),
+                }))
+              }
+            }
+          }
+        }
+      } catch (error) {
+        if (!this.controlAbort.signal.aborted) {
+          this.log.debug('agent-bridge/aap: session control stream ended', error)
+          this.controlStarted = false
+        }
+      }
+    })()
+  }
+
+  private convertBasicPartsToDsh(parts: readonly ContentPart[], command?: CommandInvocation): PromptContentPart[] {
+    const textChunks: string[] = []
+    if (command) {
+      textChunks.push(command.args?.trim() ? `/${command.name} ${command.args.trim()}` : `/${command.name}`)
+    }
+    for (const part of parts) {
+      if (part.type === 'text') {
+        if (part.text) textChunks.push(part.text)
+      } else if (part.type === 'file_ref') {
+        const range = part.start_line
+          ? part.end_line && part.end_line !== part.start_line
+            ? `:${part.start_line}-${part.end_line}`
+            : `:${part.start_line}`
+          : ''
+        textChunks.push(`[${part.label ?? part.path}${range}](${part.path})`)
+      } else if (part.type === 'snippet') {
+        const lang = part.language ?? ''
+        const header = part.source_path ? `<!-- ${part.source_path} -->\n` : ''
+        textChunks.push(`${header}\`\`\`${lang}\n${part.text}\n\`\`\``)
+      }
+    }
+    const text = textChunks.join('\n').trim()
+    return text ? [{ type: 'text', text }] : []
+  }
+}
