@@ -33,6 +33,7 @@
     "@vscode/ripgrep@npm:1.18.0": "patch:@vscode/ripgrep@npm%3A1.18.0#./patches/vscode-ripgrep@1.18.0.patch",
     "@vscode/ripgrep@npm:^1.18.0": "patch:@vscode/ripgrep@npm%3A1.18.0#./patches/vscode-ripgrep@1.18.0.patch",
     "meshcall@npm:0.3.0": "patch:meshcall@npm%3A0.3.0#./patches/meshcall@0.3.0.patch",
+    "@anywhere-labs/aap@npm:0.1.0": "file:vendor/aap/anywhere-labs-aap-0.1.0.tgz",
     "@deepseek-ai/dsh-brand@npm:0.2.1-rc.3": "file:vendor/dsh-runtime/0.2.1-rc.3/deepseek-ai-dsh-brand-0.2.1-rc.3.tgz",
     "@deepseek-ai/dsh-brand@npm:^0.2.1-rc.3": "file:vendor/dsh-runtime/0.2.1-rc.3/deepseek-ai-dsh-brand-0.2.1-rc.3.tgz",
     "@deepseek-ai/dsh-timeout@npm:0.2.1-rc.3": "file:vendor/dsh-runtime/0.2.1-rc.3/deepseek-ai-dsh-timeout-0.2.1-rc.3.tgz",
