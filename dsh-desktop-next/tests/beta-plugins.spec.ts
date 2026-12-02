@@ -30,10 +30,10 @@ const nodes = (value: unknown): Node[] => Array.isArray(value) ? value.flatMap(n
   : value && typeof value === 'object' && 'type' in value && 'props' in value
     ? [value as Node, ...nodes((value as Node).props.children)] : []
 const named = (tree: unknown, name: string): Node[] => nodes(tree).filter(node => typeof node.type === 'function' && node.type.name === name)
-const BASE_BUNDLES = ['dsh-community-market', 'dshmarket', '@agents-anywhere/dsh-bridge-next']
+const BASE_BUNDLES = ['dsh-community-market', 'dshmarket', '@agents-anywhere/dsh-bridge-next', '@agents-anywhere/dsh-tokens-anywhere']
 
 /** Register the Plugins overview against a Host whose official manager lists these bundles. */
-function overview(packages: { name: string; enabled: boolean }[]) {
+function overview(packages: Record<string, any>[]) {
   vi.stubGlobal('window', { addEventListener: vi.fn(), removeEventListener: vi.fn() })
   const configs = new Map<string, (props: any) => Node>()
   const hidden: string[] = []
@@ -64,8 +64,10 @@ function overview(packages: { name: string; enabled: boolean }[]) {
     },
   }
   registerPluginControls(ctx as Context)
-  const props = { context: ctx, t: (key: string) => key === 'language' ? 'zh' : key, onOpenBundle: vi.fn(), onOpenItem: vi.fn() }
-  return { configs, hidden, groups, locale, tree: () => { hooks.cursor = 0; return View!(props) } }
+  const onOpenBundle = vi.fn()
+  const onSetBundleEnabled = vi.fn()
+  const props = { context: ctx, t: (key: string) => key === 'language' ? 'zh' : key, onOpenBundle, onOpenItem: vi.fn(), onSetBundleEnabled, busyBundles: [] as string[] }
+  return { configs, hidden, groups, locale, onOpenBundle, onSetBundleEnabled, tree: () => { hooks.cursor = 0; return View!(props) } }
 }
 
 it('lists OAR subagents followed by on-demand IM and sidechat in Beta plugins', () => {
@@ -81,9 +83,39 @@ it('lists OAR subagents followed by on-demand IM and sidechat in Beta plugins', 
   expect(options.label()).toBe('Beta plugins')
 })
 
-it('keeps Remote Control and Computer Use (Next) as the only cards above the official groups', () => {
-  const page = overview([...BASE_BUNDLES, OFFICIAL_OAR_SUBAGENTS.bundle].map(name => ({ name, enabled: false })))
-  expect(named(page.tree(), 'PluginCard').map(node => node.props.title)).toEqual(['远程控制', 'Computer Use（Next）'])
+it('keeps Remote Control, Tokens Anywhere and Computer Use (Next) as the only cards above the official groups', () => {
+  const page = overview([
+    ...BASE_BUNDLES.map(name => name === '@agents-anywhere/dsh-tokens-anywhere'
+      ? { name, enabled: false, installed: false, availability: 'missing', installTarget: { spec: `${name}@latest`, version: 'latest' } }
+      : { name, enabled: false }),
+    { name: OFFICIAL_OAR_SUBAGENTS.bundle, enabled: false },
+  ])
+  const cards = named(page.tree(), 'PluginCard')
+  expect(cards.map(node => node.props.title)).toEqual(['远程控制', 'Tokens Anywhere', 'Computer Use（Next）'])
+  const tokensCard = cards[1]!
+  expect(tokensCard.props.tags?.props.children).toBe('未安装')
+  tokensCard.props.onOpen()
+  expect(page.onOpenBundle).toHaveBeenCalledWith('@agents-anywhere/dsh-tokens-anywhere')
+  const settings = named(tokensCard, 'TokensAnywhereSettings')[0]!
+  const rendered = (settings.type as (props: any) => Node)(settings.props)
+  const toggle = nodes(rendered).find(node => node.type === 'input' && node.props.label === '启用 Tokens Anywhere')!
+  expect(toggle.props.checked).toBe(false)
+  expect(toggle.props.disabled).toBe(false)
+  toggle.props.onChange(true)
+  expect(page.onSetBundleEnabled).toHaveBeenCalledWith('@agents-anywhere/dsh-tokens-anywhere', true)
+})
+
+it('drops the not-installed tag once Tokens Anywhere is installed in the profile', () => {
+  const page = overview([
+    { name: '@agents-anywhere/dsh-tokens-anywhere', enabled: true, installed: true, availability: 'profile' },
+  ])
+  const tokensCard = named(page.tree(), 'PluginCard').find(node => node.props.title === 'Tokens Anywhere')!
+  expect(tokensCard.props.tags).toBeUndefined()
+  const settings = named(tokensCard, 'TokensAnywhereSettings')[0]!
+  const rendered = (settings.type as (props: any) => Node)(settings.props)
+  const toggle = nodes(rendered).find(node => node.type === 'input' && node.props.label === '启用 Tokens Anywhere')!
+  expect(toggle.props.checked).toBe(true)
+  expect(toggle.props.disabled).toBe(false)
 })
 
 it('says on the Beta plugins page that the official plugins are optional and may be incomplete', () => {

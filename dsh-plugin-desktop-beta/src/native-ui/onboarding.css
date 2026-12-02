@@ -198,6 +198,18 @@ body:has(.next-onboarding) .dshNativeFrame {
 .next-onboarding-recovery li::marker { color: var(--muted-foreground); font-size: 12px; }
 .next-onboarding-recovery strong { font-size: 14px; font-weight: 500; }
 .next-onboarding-recovery p { color: var(--muted-foreground); font-size: 12px; line-height: 1.85; margin-top: 6px; }
+.next-onboarding-inline-link { display: inline-flex; align-items: baseline; gap: 4px; color: var(--foreground); text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--border); transition: text-decoration-color 180ms, opacity 180ms; }
+.next-onboarding-inline-link:hover { text-decoration-color: var(--foreground); }
+.next-onboarding-inline-link svg { width: 13px; height: 13px; flex-shrink: 0; align-self: center; color: var(--muted-foreground); }
+.next-onboarding-tokens-head { display: flex; align-items: center; flex-wrap: wrap; gap: 10px 12px; margin: 0 0 18px; }
+.next-onboarding-tokens-head > svg { width: 32px; height: 32px; flex-shrink: 0; }
+.next-onboarding-tokens-head h2 { margin: 0; font-size: 20px; font-weight: 500; line-height: 1.25; }
+.next-onboarding-tokens-head span { padding: 2px 9px; border: 1px solid var(--border); border-radius: 999px; background: var(--muted); color: var(--muted-foreground); font-size: 11px; line-height: 1.6; }
+.next-onboarding-tokens-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.next-onboarding-tokens-list li { display: flex; align-items: flex-start; gap: 12px; padding: 13px 15px; border: 1px solid var(--border); border-radius: 14px; background: var(--muted); }
+.next-onboarding-tokens-list li > svg { width: 16px; height: 16px; margin-top: 2px; flex-shrink: 0; color: var(--foreground); stroke-width: 1.6; opacity: .82; }
+.next-onboarding-tokens-list strong { display: block; font-size: 14px; font-weight: 500; line-height: 1.35; }
+.next-onboarding-tokens-list p { color: var(--muted-foreground); font-size: 12px; line-height: 1.75; margin: 4px 0 0; }
 .next-onboarding-error { flex-shrink: 0; margin: 24px auto 0; max-width: 1200px; }
 .next-onboarding-progress { display: flex; align-items: center; justify-content: space-between; padding: 22px var(--onboarding-navigation-inset); flex-shrink: 0; color: var(--muted-foreground); font-size: 11px; -webkit-app-region: drag; }
 .next-onboarding-progress ol { display: flex; gap: 7px; }

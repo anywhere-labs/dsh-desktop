@@ -180,6 +180,7 @@ let displaylessFailed = false
 let announcedBrowserLink: string | undefined
 let onboardingSurfaceActive = false
 let onboardingComputerUse = false
+let onboardingTokensAnywhere = false
 let relaunch: string[] | undefined
 let installingUpdate = false
 /** Set by quits that must not ask: their own dialog already asked, or the official confirmation already approved them. */
@@ -510,7 +511,7 @@ function state(withLogs = false): DesktopState {
       usingDefaultDirectory, error: String(error), diagnosticsFile, notice: recoveryNotice }
   }
   return { ...runtime.state(), logs: withLogs ? runtime.diagnostics.snapshot() : '', recovery, dataDirectory: { source: dataSource, environmentHome: environmentHome === undefined ? null : resolve(environmentHome) },
-    onboarding, ...(onboarding ? { onboardingComputerUse } : {}), platform: process.platform, version,
+    onboarding, ...(onboarding ? { onboardingComputerUse, onboardingTokensAnywhere } : {}), platform: process.platform, version,
     ...(['darwin', 'win32', 'linux'].includes(process.platform) ? { updates: updates.snapshot() } : {}),
     trayAvailable: native.available, notificationsAvailable: Notification.isSupported() }
 }
@@ -1031,10 +1032,11 @@ async function performCommand(input: Record<string, unknown>, type: string, sour
     if (type === 'onboarding-complete' || type === 'onboarding-skip') {
       if (!onboarding || runtime.safeMode || runtime.recoveryMode || input.profile !== runtime.selected) throw new Error('Onboarding is unavailable for this Profile')
       if (type === 'onboarding-complete' && ((input.browserAccess !== undefined && typeof input.browserAccess !== 'boolean')
-        || (input.networkExposure !== undefined && input.networkExposure !== 'loopback' && input.networkExposure !== 'lan'))) throw new Error('Invalid setup choices')
+        || (input.networkExposure !== undefined && input.networkExposure !== 'loopback' && input.networkExposure !== 'lan')
+        || (input.tokensAnywhere !== undefined && typeof input.tokensAnywhere !== 'boolean'))) throw new Error('Invalid setup choices')
       // The Host has not loaded this Profile yet. Commit choices before starting it.
       runtime.profiles.finishOnboarding(runtime.selected, type === 'onboarding-complete'
-        ? { features: input.features, computerUse: input.computerUse } : undefined)
+        ? { features: input.features, computerUse: input.computerUse, ...(typeof input.tokensAnywhere === 'boolean' ? { tokensAnywhere: input.tokensAnywhere } : {}) } : undefined)
       if (type === 'onboarding-complete' && typeof input.browserAccess === 'boolean') {
         runtime.writePreferences({
           ...runtime.preferences,
@@ -1786,7 +1788,10 @@ async function main(): Promise<void> {
     try {
       runtime.profiles.ensure(runtime.selected)
       onboarding = process.argv.includes(ONBOARDING_ARGUMENT) || runtime.profiles.onboardingRequired(runtime.selected)
-      if (onboarding) onboardingComputerUse = runtime.profiles.computerUseEnabled(runtime.selected)
+      if (onboarding) {
+        onboardingComputerUse = runtime.profiles.computerUseEnabled(runtime.selected)
+        onboardingTokensAnywhere = runtime.profiles.tokensAnywhereEnabled(runtime.selected)
+      }
     } catch (error) {
       onboarding = false
       runtime.recoveryMode = true

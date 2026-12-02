@@ -179,6 +179,14 @@ try {
     assert.deepEqual(bundle.installTarget, { spec: `${bundle.name}@${upstreamVersion}`, version: upstreamVersion })
     assert.ok(bundle.meta?.title?.zh && !bundle.error, JSON.stringify(bundle))
   }
+  const tokensAnywhere = availableBundles.find(row => row.name === '@agents-anywhere/dsh-tokens-anywhere')
+  assert.ok(tokensAnywhere && !tokensAnywhere.official && !tokensAnywhere.installed && !tokensAnywhere.enabled && tokensAnywhere.availability === 'missing',
+    JSON.stringify(tokensAnywhere))
+  assert.equal(tokensAnywhere.error, undefined, JSON.stringify(tokensAnywhere))
+  assert.equal(tokensAnywhere.meta?.title?.zh, 'Tokens Anywhere', JSON.stringify(tokensAnywhere))
+  assert.ok(tokensAnywhere.meta?.icon?.startsWith('data:image/svg+xml;base64,'), JSON.stringify(tokensAnywhere))
+  assert.ok(tokensAnywhere.installTarget?.spec.startsWith('link:') && tokensAnywhere.installTarget.spec.endsWith('dsh-tokens-anywhere'),
+    JSON.stringify(tokensAnywhere))
   const connectorsTab = availableBundles.find(row => row.name === '@deepseek-ai/dsh-client-ui-connectors')
   assert.ok(connectorsTab?.optional && !connectorsTab.error, 'The official Connectors tab must be available')
   for (const name of CONNECTOR_BUNDLES) {
