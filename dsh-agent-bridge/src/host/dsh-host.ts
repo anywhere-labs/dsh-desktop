@@ -253,6 +253,19 @@ export class DshHost {
     return undefined
   }
 
+  /** Locate a stored DSH image or file attachment on the host filesystem, when file-backed. */
+  resolveAttachmentPath(kind: 'image' | 'file', attachment: Record<string, unknown>): string | undefined {
+    const store = this.ctx.get('attachments')
+    if (!store) return undefined
+    try {
+      return kind === 'image'
+        ? store.imageHostPath(attachment as never)
+        : store.fileHostPath(attachment as never)
+    } catch {
+      return undefined
+    }
+  }
+
   /** Context occupancy for usage updates: DSH's token meter when composed, else the step's own usage. */
   usage(sessionId: string, usage: unknown): { used: number, size: number } | undefined {
     const session = this.ctx.get('sessions')?.get(sessionId as SessionId)

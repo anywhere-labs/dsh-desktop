@@ -4,7 +4,8 @@
  */
 
 import type {
-  ChecklistEntry, ContentPart, DomainError, QueuedMessage, TimelineItem, ToolItem, ToolKind, Turn, UsageSummary,
+  ChecklistEntry, CommandInvocation, ContentPart, DomainError, QueuedMessage, TimelineItem, ToolItem, ToolKind, Turn,
+  UsageSummary,
 } from '@anywhere-labs/aap'
 import type { SessionAssistantStreamFrame, SessionHistoryRecord, SessionWireEvent } from '@deepseek-ai/dsh-api-session-controller'
 import type { ToolCallView, ToolResultView } from '@deepseek-ai/dsh-tools'
@@ -12,6 +13,12 @@ import { blockText, clip, expandStreamRecords, parseArguments, planEntries } fro
 import { record, type Fields } from '../host/types.js'
 
 const ITEM_SEQ_STRIDE = 1000
+
+export type ResolveAttachmentPath = (kind: 'image' | 'file', attachment: Fields) => string | undefined
+
+export function userItemIdOf(clientMsgId: string): string {
+  return `user:cmsg:${clientMsgId}`
+}
 
 export function isoInstant(ms: unknown, fallback = new Date().toISOString()): string {
   if (typeof ms === 'number' && Number.isFinite(ms)) return new Date(ms).toISOString()
@@ -34,7 +41,7 @@ export interface TimelineProjectorHooks {
   presentCall?: (name: string, args: unknown) => ToolCallView | undefined
   presentResult?: (name: string, args: unknown, result: { content: unknown, isError: boolean, meta?: unknown }) => ToolResultView | undefined
   /** Resolve a DSH attachment block into a host filesystem path (never inline base64). */
-  resolveAttachmentPath?: (attachment: Fields) => string | undefined
+  resolveAttachmentPath?: ResolveAttachmentPath
 }
 
 function replaced(event: SessionWireEvent): boolean {
@@ -116,7 +123,7 @@ function dshDomainError(reason: unknown): DomainError | undefined {
 export function dshBlocksToAapParts(
   sessionId: string,
   blocks: readonly unknown[],
-  resolveAttachmentPath?: (attachment: Fields) => string | undefined,
+  resolveAttachmentPath?: ResolveAttachmentPath,
 ): ContentPart[] {
   const parts: ContentPart[] = []
   let text = ''
@@ -133,7 +140,7 @@ export function dshBlocksToAapParts(
     } else if (block.type === 'image' || block.type === 'file') {
       flush()
       const attachment = record(block.attachment)
-      const resolved = resolveAttachmentPath?.(attachment)
+      const resolved = resolveAttachmentPath?.(block.type, attachment)
       const directPath = typeof attachment.path === 'string' && attachment.path
         ? attachment.path
         : typeof attachment.filePath === 'string' && attachment.filePath
@@ -151,11 +158,13 @@ export function dshBlocksToAapParts(
           ? attachment.mimeType
           : undefined
       const name = typeof attachment.name === 'string' && attachment.name ? attachment.name : undefined
-      const sizeBytes = typeof attachment.size === 'number' && Number.isInteger(attachment.size) && attachment.size >= 0
-        ? attachment.size
-        : typeof attachment.byteLength === 'number' && Number.isInteger(attachment.byteLength) && attachment.byteLength >= 0
-          ? attachment.byteLength
-          : undefined
+      const sizeBytes = typeof attachment.bytes === 'number' && Number.isInteger(attachment.bytes) && attachment.bytes >= 0
+        ? attachment.bytes
+        : typeof attachment.size === 'number' && Number.isInteger(attachment.size) && attachment.size >= 0
+          ? attachment.size
+          : typeof attachment.byteLength === 'number' && Number.isInteger(attachment.byteLength) && attachment.byteLength >= 0
+            ? attachment.byteLength
+            : undefined
       parts.push({
         type: 'attachment',
         path,
@@ -172,7 +181,7 @@ export function dshBlocksToAapParts(
 export function dshInboxToQueued(
   sessionId: string,
   inbox: unknown,
-  resolveAttachmentPath?: (attachment: Fields) => string | undefined,
+  resolveAttachmentPath?: ResolveAttachmentPath,
 ): QueuedMessage[] {
   const value = record(inbox)
   const list = [...(Array.isArray(value['next-step']) ? value['next-step'] : []), ...(Array.isArray(value['next-turn']) ? value['next-turn'] : [])]
@@ -243,8 +252,11 @@ export class DshTimelineProjector {
   private readonly turnSeqRange = new Map<number, { startSeq: number, endSeq?: number }>()
   private readonly itemsByTurn = new Map<number, Map<string, TimelineItem>>()
   private readonly toolCalls = new Map<string, ToolCallMemo>()
+  private readonly userItemsByClientMsgId = new Map<string, { turnNum: number, item: Extract<TimelineItem, { type: 'user' }> }>()
+  private readonly pendingCommands = new Map<string, CommandInvocation>()
   private activeTurnNumber: number | undefined
   private activeAttempt: ActiveAttemptState | undefined
+  private lastEventSeq = 0
   private totalInputTokens = 0
   private totalOutputTokens = 0
 
@@ -255,6 +267,76 @@ export class DshTimelineProjector {
 
   getTurnCount(): number {
     return this.turns.size
+  }
+
+  getLastTurnNumber(): number {
+    let max = 0
+    for (const num of this.turns.keys()) {
+      if (num > max) max = num
+    }
+    return max
+  }
+
+  getActiveTurnNumber(): number | undefined {
+    return this.activeTurnNumber
+  }
+
+  findUserItemByClientMsgId(clientMsgId: string): { turnId: string, itemId: string } | undefined {
+    const found = this.userItemsByClientMsgId.get(clientMsgId)
+    if (!found) return undefined
+    return { turnId: turnIdOf(found.turnNum), itemId: found.item.id }
+  }
+
+  /** Remember a command invocation for a queued message so it survives until DSH dequeues it. */
+  rememberPendingCommand(clientMsgId: string, command: CommandInvocation): void {
+    this.pendingCommands.set(clientMsgId, command)
+  }
+
+  /**
+   * Optimistically project a user message entering execution (Invariant #5).
+   * Preserves deterministic `user:cmsg:${clientMsgId}` id and stable `seq` so DSH's
+   * subsequent `user/message` echo merges into the exact same item without duplicating
+   * or violating monotonic `item.seq`.
+   */
+  registerOptimisticUserItem(
+    turnNum: number,
+    clientMsgId: string,
+    parts: ContentPart[],
+    command: CommandInvocation | undefined,
+    time: string,
+    isSteer: boolean,
+  ): { turnId: string, itemId: string, mutation: TimelineMutation } {
+    const existing = this.userItemsByClientMsgId.get(clientMsgId)
+    if (existing) {
+      return {
+        turnId: turnIdOf(existing.turnNum),
+        itemId: existing.item.id,
+        mutation: this.emptyMutation(),
+      }
+    }
+    const mutation = this.emptyMutation()
+    this.activeTurnNumber = turnNum
+    this.ensureTurn(turnNum, this.lastEventSeq + 1, time, mutation, true)
+    const existingItems = this.itemsByTurn.get(turnNum)
+    let itemSeq = 0
+    if (isSteer) {
+      let maxSeq = -1
+      for (const it of existingItems?.values() ?? []) {
+        if (it.seq > maxSeq) maxSeq = it.seq
+      }
+      itemSeq = Math.max(maxSeq + 1, this.lastEventSeq * ITEM_SEQ_STRIDE + 900)
+    }
+    const item: Extract<TimelineItem, { type: 'user' }> = {
+      id: userItemIdOf(clientMsgId),
+      seq: itemSeq,
+      type: 'user',
+      client_msg_id: clientMsgId,
+      ...(command ? { command } : {}),
+      parts,
+    }
+    this.userItemsByClientMsgId.set(clientMsgId, { turnNum, item })
+    this.putItem(turnNum, item, mutation, true)
+    return { turnId: turnIdOf(turnNum), itemId: item.id, mutation }
   }
 
   getTurnsSorted(): Turn[] {
@@ -340,6 +422,7 @@ export class DshTimelineProjector {
     const mutation = this.emptyMutation()
     const data = record(event.data)
     const seq = Number(event.seq)
+    if (Number.isFinite(seq) && seq > this.lastEventSeq) this.lastEventSeq = seq
     const time = isoInstant(event.time)
 
     switch (event.type) {
@@ -382,19 +465,38 @@ export class DshTimelineProjector {
         if (source.kind !== 'user' || replaced(event)) break
         const turnNum = this.resolveTurnNumber(data.turn, seq, time, mutation, trackMutations)
         const blocks = Array.isArray(data.content) ? data.content : []
-        const clientMsgId = typeof source.rpcId === 'string' && source.rpcId
-          ? source.rpcId
-          : typeof data.id === 'string' && data.id
-            ? data.id
-            : undefined
+        const clientMsgId = typeof source.rpcId === 'string' && source.rpcId ? source.rpcId : undefined
         const stableId = typeof data.id === 'string' && data.id ? data.id : undefined
-        const item: TimelineItem = {
-          id: `user:${seq}`,
+        const projectedParts = dshBlocksToAapParts(this.sessionId, blocks, this.hooks.resolveAttachmentPath)
+        const prior = clientMsgId ? this.userItemsByClientMsgId.get(clientMsgId) : undefined
+        const rememberedCommand = clientMsgId ? this.pendingCommands.get(clientMsgId) : undefined
+        if (clientMsgId) this.pendingCommands.delete(clientMsgId)
+
+        if (prior && prior.turnNum === turnNum) {
+          const merged: Extract<TimelineItem, { type: 'user' }> = {
+            ...prior.item,
+            ...(stableId ? { stable_id: stableId } : {}),
+            ...(rememberedCommand && !prior.item.command ? { command: rememberedCommand } : {}),
+            parts: projectedParts.length > 0 ? projectedParts : prior.item.parts,
+          }
+          this.userItemsByClientMsgId.set(clientMsgId!, { turnNum, item: merged })
+          this.putItem(turnNum, merged, mutation, trackMutations)
+          break
+        }
+
+        const itemId = clientMsgId && !prior ? userItemIdOf(clientMsgId) : `user:${seq}`
+        const existingInTurn = this.itemsByTurn.get(turnNum)?.get(itemId)
+        const item: Extract<TimelineItem, { type: 'user' }> = {
+          id: itemId,
           ...(stableId ? { stable_id: stableId } : {}),
-          seq: seq * ITEM_SEQ_STRIDE,
+          seq: existingInTurn ? existingInTurn.seq : seq * ITEM_SEQ_STRIDE,
           type: 'user',
           ...(clientMsgId ? { client_msg_id: clientMsgId } : {}),
-          parts: dshBlocksToAapParts(this.sessionId, blocks, this.hooks.resolveAttachmentPath),
+          ...(rememberedCommand ? { command: rememberedCommand } : {}),
+          parts: projectedParts,
+        }
+        if (clientMsgId && !prior) {
+          this.userItemsByClientMsgId.set(clientMsgId, { turnNum, item })
         }
         this.putItem(turnNum, item, mutation, trackMutations)
         break
