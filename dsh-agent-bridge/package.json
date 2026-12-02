@@ -1,7 +1,7 @@
 {
   "name": "@agents-anywhere/dsh-agent-bridge",
   "version": "1.0.0",
-  "description": "Agent protocol bridge (ACP) for a running DeepSeek Harness: applications, scripts and automation tools use DSH sessions through stdio or a local RPC client API",
+  "description": "Agent protocol bridge (ACP & AAP v0.1) for a running DeepSeek Harness: applications, scripts and automation tools use DSH sessions over MeshCall, stdio, or optional local WebSocket/HTTP+SSE transports",
   "icon": "./icon.svg",
   "repository": {
     "type": "git",
@@ -77,6 +77,7 @@
     "@agentclientprotocol/sdk": "1.4.0",
     "@anywhere-labs/aap": "0.1.0",
     "meshcall": "0.5.0",
+    "ws": "^8.18.0",
     "zod": "^4.1.0"
   },
   "devDependencies": {

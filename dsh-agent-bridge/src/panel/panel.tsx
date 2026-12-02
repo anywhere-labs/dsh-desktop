@@ -175,10 +175,10 @@ export function Panel({ language }: { language: string }) {
         <CopyButton text={state.launcher} label={t('复制连接命令', 'Copy command')} copiedLabel={t('已复制', 'Copied')} />
       </div>
       <dl className={detail.facts}>
-        <Fact label={t('ACP 服务', 'ACP service')}>
+        <Fact label={t('ACP / AAP 服务', 'ACP / AAP service')}>
           <StateText ok={connections.ready} text={connections.ready ? t('已就绪', 'Ready') : t('未就绪', 'Not ready')} />
         </Fact>
-        <Fact label={t('连接命令', 'Command')}><code>{state.launcher}</code></Fact>
+        <Fact label={t('ACP 连接命令', 'ACP command')}><code>{state.launcher}</code></Fact>
       </dl>
       {liveStatus !== 'live' && <p className={detail.status} role="status">{liveStatus === 'connecting'
         ? t('正在连接实时更新…', 'Connecting to live updates…')
@@ -186,6 +186,31 @@ export function Panel({ language }: { language: string }) {
       {refreshError && <p className={detail.reason} role="alert">{refreshError}</p>}
 
     </section>
+    {state.aap && <section className={detail.detailSection} aria-label={t('AAP 传输', 'AAP transports')}>
+      <div className={detail.sectionHead}>
+        <h4 className={detail.sectionTitle}>{t(`AAP v${state.aap.protocolVersion} 传输`, `AAP v${state.aap.protocolVersion} transports`)}</h4>
+        {connections.aap && <span className={detail.sectionCount}>
+          {count(connections.aap.activeWatchers, '订阅', 'watcher')} · {count(connections.aap.trackedSessions, '会话', 'session')}
+          {connections.aap.wsConnections > 0 ? ` · ${count(connections.aap.wsConnections, 'WS 连接', 'WS connection')}` : ''}
+        </span>}
+        <span className={detail.versionSpacer} />
+        <CopyButton text={state.aap.stdioCommand} label={t('复制 AAP 命令', 'Copy AAP command')} copiedLabel={t('已复制', 'Copied')} />
+      </div>
+      <dl className={detail.facts}>
+        <Fact label={t('MeshCall 服务', 'MeshCall services')}><code>{state.aap.services.join(', ')}</code></Fact>
+        <Fact label={t('AAP stdio 命令', 'AAP stdio command')}><code>{state.aap.stdioCommand}</code></Fact>
+        <Fact label={t('本机 WebSocket', 'Local WebSocket')}>
+          {state.aap.wsUrl
+            ? <code>{state.aap.wsUrl}</code>
+            : t('默认关闭（可在插件配置中开启）', 'Disabled by default (enable in plugin config)')}
+        </Fact>
+        <Fact label={t('本机 HTTP+SSE', 'Local HTTP+SSE')}>
+          {state.aap.httpUrl
+            ? <code>{state.aap.httpUrl}</code>
+            : t('默认关闭（仅限 127.0.0.1 + 令牌鉴权）', 'Disabled by default (127.0.0.1 + bearer token only)')}
+        </Fact>
+      </dl>
+    </section>}
     <section className={detail.detailSection} aria-label={t('首选项', 'Preferences')}>
       <div className={detail.sectionHead}><h4 className={detail.sectionTitle}>{t('首选项', 'Preferences')}</h4></div>
       <div className={field.field}>
@@ -246,7 +271,7 @@ export function Panel({ language }: { language: string }) {
           onClick={() => { void act('check') }}>{busy.has('check') ? t('检查中…', 'Checking…') : t('重新检查', 'Check again')}</Button>
       </div>
       {Boolean(error) && <p className={detail.reason} role="alert">{managementErrorText(error, language)}</p>}
-      {!connections.ready && <p className={detail.reason}>{t('ACP 服务尚未就绪。', 'The ACP service is not ready.')}</p>}
+      {!connections.ready && <p className={detail.reason}>{t('ACP / AAP 服务尚未就绪。', 'The ACP / AAP service is not ready.')}</p>}
       {failedChecks.map(check => <p key={check.label} className={detail.reason}>{checkLabel(check.label)}{zh ? '：' : ': '}{check.detail}</p>)}
       {settingsDamaged && <p className={detail.reason}>{t('请在启动配置中点击「保存」。', 'Click Save in Startup to save the configuration again.')}</p>}
       {failedChecks.some(check => check.label === 'Launcher') && <div className={detail.detailActions}>

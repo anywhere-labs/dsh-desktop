@@ -23,6 +23,10 @@ export const TOKEN_METADATA = 'aa-acp-token'
 export interface AapEndpointInfo {
   protocolVersion: string
   services: readonly string[]
+  /** Loopback WebSocket endpoint URL when local AAP HTTP/WS transport is enabled. */
+  wsUrl?: string
+  /** Loopback HTTP+SSE base URL when local AAP HTTP/WS transport is enabled. */
+  httpUrl?: string
 }
 
 /** What `info` reports. Later releases of this contract version may add fields. */
@@ -56,7 +60,14 @@ export function parseAapInfo(value: unknown): AapEndpointInfo | undefined {
   if (!Array.isArray(aap.services) || !aap.services.every((s): s is string => typeof s === 'string' && s.length > 0)) {
     return undefined
   }
-  return { protocolVersion: aap.protocolVersion, services: [...aap.services] }
+  const wsUrl = typeof aap.wsUrl === 'string' && aap.wsUrl ? aap.wsUrl : undefined
+  const httpUrl = typeof aap.httpUrl === 'string' && aap.httpUrl ? aap.httpUrl : undefined
+  return {
+    protocolVersion: aap.protocolVersion,
+    services: [...aap.services],
+    ...(wsUrl ? { wsUrl } : {}),
+    ...(httpUrl ? { httpUrl } : {}),
+  }
 }
 
 function count(value: unknown): value is number {

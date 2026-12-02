@@ -320,6 +320,10 @@ export interface HostOptions {
   acpHome?: string
   /** Default agent preset id, or `null` to configure no deployment default. */
   defaultPreset?: string | null
+  /** Enable local loopback AAP WebSocket & HTTP+SSE transports (default: false). */
+  aapLocalHttp?: boolean
+  /** Loopback port for local AAP WebSocket & HTTP+SSE transports (`0` = random). */
+  aapLocalPort?: number
 }
 
 export async function startHost(options: HostOptions = {}): Promise<Host> {
@@ -418,7 +422,11 @@ export async function startHost(options: HostOptions = {}): Promise<Host> {
     // The built package, as DSH loads it; typed from the source so type checks run before the build.
     const plugin = await import(new URL('../../lib/index.js', import.meta.url).href) as typeof BridgePlugin
     const existing = new Set((await readRecords(acpHome)).map(item => item.record.instanceId))
-    const bridge = ctx.plugin(plugin, { home: acpHome })
+    const bridge = ctx.plugin(plugin, {
+      home: acpHome,
+      ...(options.aapLocalHttp !== undefined ? { aapLocalHttp: options.aapLocalHttp } : {}),
+      ...(options.aapLocalPort !== undefined ? { aapLocalPort: options.aapLocalPort } : {}),
+    })
     await bridge.await()
     await ready(acpHome, existing)
     let disposed: Promise<void> | undefined

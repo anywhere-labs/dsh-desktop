@@ -22,6 +22,21 @@ test('version 1 records and info accept later additions and refuse other version
   assert.equal(parseRecord(JSON.stringify({ ...record, addedLater: { any: 'value' } }))?.instanceId, 'abc', 'unknown record fields are ignored')
   const withAap = parseRecord(JSON.stringify({ ...record, aap: { protocolVersion: '0.1', services: ['aap.v1.Agents', 'aap.v1.Sessions'] } }))
   assert.deepEqual(withAap?.aap, { protocolVersion: '0.1', services: ['aap.v1.Agents', 'aap.v1.Sessions'] })
+  const withLocalUrls = parseRecord(JSON.stringify({
+    ...record,
+    aap: {
+      protocolVersion: '0.1',
+      services: ['aap.v1.Agents', 'aap.v1.Sessions'],
+      wsUrl: 'ws://127.0.0.1:43210/v0.1/ws',
+      httpUrl: 'http://127.0.0.1:43210/v0.1',
+    },
+  }))
+  assert.deepEqual(withLocalUrls?.aap, {
+    protocolVersion: '0.1',
+    services: ['aap.v1.Agents', 'aap.v1.Sessions'],
+    wsUrl: 'ws://127.0.0.1:43210/v0.1/ws',
+    httpUrl: 'http://127.0.0.1:43210/v0.1',
+  })
   assert.equal(parseRecord(JSON.stringify({ ...record, aap: { protocolVersion: 123 } }))?.aap, undefined, 'malformed optional aap metadata is ignored without dropping record')
   assert.equal(parseRecord(JSON.stringify({ ...record, version: 2, service: 'aa.dsh.acp.v2.Acp' })), undefined, 'a record of the next version is skipped')
   assert.equal(parseRecord(JSON.stringify({ ...record, version: 2 })), undefined)

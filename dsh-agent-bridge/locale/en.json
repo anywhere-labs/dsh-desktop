@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "Agent Bridge",
-    "description": "Connect applications, scripts and automation tools to DSH through standard agent protocols (currently ACP), sharing its sessions, models and tools. Supports a stdio launcher and a public local RPC client API.",
+    "description": "Connect applications, scripts and automation tools to DSH through standard agent protocols (ACP and native AAP v0.1), sharing its sessions, models and tools. Supports MeshCall, stdio launcher and optional local WebSocket / HTTP+SSE transports.",
     "detail": "docs/DETAIL.md"
   }
 }

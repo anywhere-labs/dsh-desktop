@@ -13,13 +13,17 @@
  */
 
 import type { AnyMessage, Stream } from '@agentclientprotocol/sdk'
-import type { AapClient } from '@anywhere-labs/aap'
+import {
+  AapClient, AapError, createWebSocketFramePeer, MultiplexedFrameClient,
+  type AapTransportClient, type CallOptions as AapCallOptions, type RpcErrorShape,
+} from '@anywhere-labs/aap'
 import { connectMeshCall } from '@anywhere-labs/aap/meshcall'
 import {
   MeshCallClient, type CallOptions as MeshCallOptions, type ClientInterceptor, type DuplexCallOptions, type MeshCallRpc,
   type RpcDuplex, type RpcLogger, type RpcStream,
 } from 'meshcall'
 import { randomBytes } from 'node:crypto'
+import { WebSocket } from 'ws'
 import { CONTRACT_VERSION, parseInfo, PROTOCOL, RPC_SERVICE, TOKEN_METADATA, type AapEndpointInfo, type BridgeInfo } from './contract.js'
 import { processAlive, readRecords, validProof, type EndpointRecord } from './endpoint.js'
 import { defaultHome, type LocalEndpoint } from './paths.js'
@@ -102,6 +106,16 @@ export interface DshConnection {
    * Closing the returned AapClient does not close the shared DshConnection; call `DshConnection.close()` when done.
    */
   openAapClient(): AapClient
+  /**
+   * Open an authenticated AAP v0.1 client over the instance's loopback WebSocket endpoint.
+   * Throws if local AAP HTTP/WebSocket transports are disabled on this DSH instance.
+   */
+  openAapWebSocket(options?: { signal?: AbortSignal }): Promise<AapClient>
+  /**
+   * Open an authenticated AAP v0.1 client over the instance's loopback Streamable HTTP+SSE endpoint.
+   * Throws if local AAP HTTP/WebSocket transports are disabled on this DSH instance.
+   */
+  openAapHttpSse(): AapClient
   /** Close the RPC connection; every ACP connection opened through it ends. */
   close(): Promise<void>
 }
@@ -177,6 +191,176 @@ class SharedMeshCallRpc implements MeshCallRpc {
   }
 }
 
+/**
+ * Connect an AAP v0.1 client to a local WebSocket endpoint with optional bearer token auth.
+ */
+export async function connectAapWebSocket(
+  url: string,
+  options: { token?: string, signal?: AbortSignal } = {},
+): Promise<AapClient> {
+  if (options.signal?.aborted) {
+    throw new AapError('cancelled', 'WebSocket connection aborted before open')
+  }
+  const headers = options.token ? { Authorization: `Bearer ${options.token}` } : undefined
+  const ws = new WebSocket(url, headers ? { headers } : undefined)
+  await new Promise<void>((resolve, reject) => {
+    const cleanup = () => {
+      ws.off('open', onOpen)
+      ws.off('error', onError)
+      ws.off('unexpected-response', onUnexpectedResponse)
+      options.signal?.removeEventListener('abort', onAbort)
+    }
+    const onOpen = () => { cleanup(); resolve() }
+    const onError = (error: Error) => { cleanup(); reject(error) }
+    const onUnexpectedResponse = (_req: unknown, res: { statusCode?: number, statusMessage?: string }) => {
+      cleanup()
+      ws.terminate()
+      const status = res.statusCode ?? 0
+      if (status === 401 || status === 403) {
+        reject(new AapError('unauthenticated', `WebSocket upgrade rejected with HTTP ${status}`))
+      } else {
+        reject(new AapError('internal', `WebSocket upgrade rejected with HTTP ${status} ${res.statusMessage ?? ''}`.trim()))
+      }
+    }
+    const onAbort = () => {
+      cleanup()
+      ws.terminate()
+      reject(new AapError('cancelled', 'WebSocket connection aborted by caller'))
+    }
+    ws.once('open', onOpen)
+    ws.once('error', onError)
+    ws.once('unexpected-response', onUnexpectedResponse)
+    options.signal?.addEventListener('abort', onAbort, { once: true })
+  })
+  const peer = createWebSocketFramePeer(ws)
+  return new AapClient(new MultiplexedFrameClient(peer))
+}
+
+/**
+ * Connect an AAP v0.1 client to a local Streamable HTTP+SSE endpoint with optional bearer token auth.
+ */
+export function connectAapHttpSse(baseUrl: string, options: { token?: string } = {}): AapClient {
+  const normalizedBase = baseUrl.replace(/\/+$/u, '')
+  const activeControllers = new Set<AbortController>()
+  const authHeaders: Record<string, string> = options.token
+    ? { Authorization: `Bearer ${options.token}` }
+    : {}
+
+  const parseErrorResponse = async (res: Response): Promise<AapError> => {
+    try {
+      const body = await res.json() as { ok?: boolean, error?: RpcErrorShape }
+      if (body?.error && typeof body.error.code === 'string' && typeof body.error.message === 'string') {
+        return AapError.fromShape(body.error)
+      }
+    } catch { /* non-JSON error body */ }
+    if (res.status === 401 || res.status === 403) {
+      return new AapError('unauthenticated', `HTTP ${res.status} ${res.statusText}`.trim())
+    }
+    return new AapError('internal', `HTTP ${res.status} ${res.statusText}`.trim())
+  }
+
+  const transport: AapTransportClient = {
+    async unary<TRes>(method: string, params: Record<string, unknown>, callOptions?: AapCallOptions): Promise<TRes> {
+      const ac = new AbortController()
+      activeControllers.add(ac)
+      const onCallerAbort = () => ac.abort()
+      callOptions?.signal?.addEventListener('abort', onCallerAbort, { once: true })
+      try {
+        const res = await fetch(`${normalizedBase}/${encodeURIComponent(method)}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', ...authHeaders },
+          body: JSON.stringify(params),
+          signal: ac.signal,
+        })
+        if (!res.ok) throw await parseErrorResponse(res)
+        const body = await res.json() as { ok: true, result: TRes } | { ok: false, error: RpcErrorShape }
+        if (!body.ok) throw AapError.fromShape(body.error)
+        return body.result
+      } catch (error) {
+        if (callOptions?.signal?.aborted) {
+          throw new AapError('cancelled', 'HTTP request cancelled by caller')
+        }
+        throw AapError.fromUnknown(error)
+      } finally {
+        activeControllers.delete(ac)
+        callOptions?.signal?.removeEventListener('abort', onCallerAbort)
+      }
+    },
+
+    stream<TEv>(method: string, params: Record<string, unknown>, callOptions?: AapCallOptions): AsyncIterable<TEv> {
+      return {
+        async *[Symbol.asyncIterator](): AsyncGenerator<TEv> {
+          const ac = new AbortController()
+          activeControllers.add(ac)
+          const onCallerAbort = () => ac.abort()
+          if (callOptions?.signal) {
+            if (callOptions.signal.aborted) {
+              activeControllers.delete(ac)
+              return
+            }
+            callOptions.signal.addEventListener('abort', onCallerAbort, { once: true })
+          }
+          try {
+            const res = await fetch(`${normalizedBase}/${encodeURIComponent(method)}`, {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+                Accept: 'text/event-stream',
+                ...authHeaders,
+              },
+              body: JSON.stringify(params),
+              signal: ac.signal,
+            })
+            if (!res.ok) throw await parseErrorResponse(res)
+            if (!res.body) return
+            const reader = res.body.getReader()
+            const decoder = new TextDecoder()
+            let buf = ''
+            try {
+              while (true) {
+                const { value, done } = await reader.read()
+                if (done) break
+                buf += decoder.decode(value, { stream: true })
+                let sepIdx: number
+                while ((sepIdx = buf.indexOf('\n\n')) !== -1) {
+                  const rawBlock = buf.slice(0, sepIdx)
+                  buf = buf.slice(sepIdx + 2)
+                  let eventType = 'message'
+                  const dataLines: string[] = []
+                  for (const line of rawBlock.split('\n')) {
+                    if (line.startsWith(':')) continue
+                    if (line.startsWith('event:')) eventType = line.slice(6).trim()
+                    else if (line.startsWith('data:')) dataLines.push(line.slice(5).trimStart())
+                  }
+                  if (dataLines.length === 0) continue
+                  const payload = JSON.parse(dataLines.join('\n')) as unknown
+                  if (eventType === 'error') throw AapError.fromShape(payload as RpcErrorShape)
+                  yield payload as TEv
+                }
+              }
+            } finally {
+              await reader.cancel().catch(() => undefined)
+            }
+          } catch (error) {
+            if (ac.signal.aborted || callOptions?.signal?.aborted) return
+            throw AapError.fromUnknown(error)
+          } finally {
+            activeControllers.delete(ac)
+            callOptions?.signal?.removeEventListener('abort', onCallerAbort)
+          }
+        },
+      }
+    },
+
+    async close(): Promise<void> {
+      for (const ac of activeControllers) ac.abort()
+      activeControllers.clear()
+    },
+  }
+
+  return new AapClient(transport)
+}
+
 class Connection implements DshConnection {
   constructor(readonly record: EndpointRecord, readonly info: BridgeInfo, private readonly client: MeshCallClient, private readonly timeoutMs: number) {}
 
@@ -194,6 +378,22 @@ class Connection implements DshConnection {
 
   openAapClient(): AapClient {
     return connectMeshCall(new SharedMeshCallRpc(this.client), { instance: this.record.instanceId })
+  }
+
+  openAapWebSocket(options?: { signal?: AbortSignal }): Promise<AapClient> {
+    const wsUrl = this.record.aap?.wsUrl ?? this.info.aap?.wsUrl
+    if (!wsUrl) {
+      throw new Error('Local AAP WebSocket transport is not enabled on this DSH instance (set aapLocalHttp: true in plugin config).')
+    }
+    return connectAapWebSocket(wsUrl, { token: this.record.token, ...(options?.signal ? { signal: options.signal } : {}) })
+  }
+
+  openAapHttpSse(): AapClient {
+    const httpUrl = this.record.aap?.httpUrl ?? this.info.aap?.httpUrl
+    if (!httpUrl) {
+      throw new Error('Local AAP HTTP+SSE transport is not enabled on this DSH instance (set aapLocalHttp: true in plugin config).')
+    }
+    return connectAapHttpSse(httpUrl, { token: this.record.token })
   }
 
   async close(): Promise<void> {

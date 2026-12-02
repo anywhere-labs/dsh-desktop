@@ -1,6 +1,7 @@
 /**
- * DSH plugin entry: serves ACP for this DeepSeek Harness on a local RPC
- * endpoint. ACP clients reach it through the bundled stdio launcher.
+ * DSH plugin entry: serves ACP and native AAP v0.1 for this DeepSeek Harness on
+ * a local RPC endpoint (and optional loopback WebSocket / HTTP+SSE endpoints).
+ * Clients reach it through the bundled stdio launcher or the local client API.
  */
 
 import type { Context } from '@deepseek-ai/cordis'
@@ -19,11 +20,29 @@ export const inject = ['sessionController', 'workspaceRegistry']
 export interface Config {
   /** Where endpoint records and the launcher are written; defaults to `~/.agents-anywhere/dsh-acp`. */
   home?: string
+  /** Whether to expose loopback-only local AAP WebSocket & HTTP+SSE endpoints on 127.0.0.1 (default: false). */
+  aapLocalHttp?: boolean
+  /** Loopback port for local AAP WebSocket & HTTP+SSE endpoints (`0` = automatic ephemeral port). */
+  aapLocalPort?: number
 }
 
 export const Config: z<Config> = z.object({
-  home: z.string().description('ACP 端点记录和启动脚本所在目录，留空使用 ~/.agents-anywhere/dsh-acp'),
+  home: z.string().description('ACP/AAP 端点记录和启动脚本所在目录，留空使用 ~/.agents-anywhere/dsh-acp'),
+  aapLocalHttp: z.boolean().default(false).description('开启本机 AAP WebSocket 与 HTTP+SSE 传输（默认关闭；开启后仅监听 127.0.0.1 并校验本机令牌与 Host/Origin 头）'),
+  aapLocalPort: z.number().min(0).max(65535).step(1).default(0).description('本机 AAP WebSocket / HTTP+SSE 监听端口（0 为随机端口）'),
 })
+
+function envLocalHttpEnabled(): boolean {
+  const value = process.env.DSH_AGENT_BRIDGE_AAP_HTTP?.trim().toLowerCase()
+  return value === '1' || value === 'true'
+}
+
+function envLocalHttpPort(): number | undefined {
+  const raw = process.env.DSH_AGENT_BRIDGE_AAP_PORT?.trim()
+  if (!raw) return undefined
+  const parsed = Number(raw)
+  return Number.isInteger(parsed) && parsed >= 0 && parsed <= 65535 ? parsed : undefined
+}
 
 /**
  * Whether the plugin unloads on its own while DSH runs on: disabled, removed, uninstalled or reloaded.
@@ -53,7 +72,11 @@ function rootOf(ctx: Context): Context {
 export function apply(ctx: Context, config: Config): void {
   const log = fromCordis(ctx.logger)
   const home = config.home || defaultHome()
-  const bridge = new AcpBridge(ctx, { home }, log)
+  const aapLocalHttp = Boolean(config.aapLocalHttp) || envLocalHttpEnabled()
+  const aapLocalPort = config.aapLocalPort && config.aapLocalPort > 0
+    ? config.aapLocalPort
+    : (envLocalHttpPort() ?? config.aapLocalPort ?? 0)
+  const bridge = new AcpBridge(ctx, { home, aapLocalHttp, aapLocalPort }, log)
   const active = rootOf(ctx).fiber.state
   const started = bridge.start().catch(error => log.error('agent-bridge: ACP endpoint failed to start', error))
   installManagement(ctx, bridge, home, started)

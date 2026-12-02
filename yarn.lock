@@ -118,6 +118,7 @@ __metadata:
     tsdown: "npm:0.22.14"
     tsx: "npm:4.21.0"
     typescript: "npm:5.9.3"
+    ws: "npm:^8.18.0"
     zod: "npm:^4.1.0"
   peerDependencies:
     "@deepseek-ai/cordis": ~4.0.4 || ~4.1.0 || ~4.2.0-alpha.1

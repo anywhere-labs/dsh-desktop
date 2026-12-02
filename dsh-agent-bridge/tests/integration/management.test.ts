@@ -24,6 +24,12 @@ test('management reads live status, persists settings, repairs the launcher, and
     const state = await response.json() as ManagementState
     assert.equal(state.ready, true)
     assert.equal(state.connections, 0)
+    assert.equal(state.aap?.protocolVersion, '0.1')
+    assert.deepEqual(state.aap?.services, ['aap.v1.Agents', 'aap.v1.Sessions'])
+    assert.equal(state.aap?.localHttpEnabled, false)
+    assert.equal(state.aap?.wsUrl, undefined)
+    assert.equal(state.aap?.httpUrl, undefined)
+    assert.ok(state.aap?.stdioCommand.endsWith(' --protocol aap'))
     const [record] = await readRecords(host.acpHome)
     assert.ok(record)
     assert.equal(JSON.stringify(state).includes(record.record.token), false)
