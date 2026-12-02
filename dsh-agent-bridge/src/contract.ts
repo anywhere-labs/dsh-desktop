@@ -19,6 +19,12 @@ export const RPC_SERVICE = 'aa.dsh.acp.v1.Acp'
 /** Call metadata carrying the endpoint token from the endpoint record. */
 export const TOKEN_METADATA = 'aa-acp-token'
 
+/** Optional AAP metadata advertised in Contract v1 endpoint records and `info` responses. */
+export interface AapEndpointInfo {
+  protocolVersion: string
+  services: readonly string[]
+}
+
 /** What `info` reports. Later releases of this contract version may add fields. */
 export type BridgeInfo = {
   protocol: typeof PROTOCOL
@@ -36,10 +42,21 @@ export type BridgeInfo = {
   followed: number
   /** Whether DSH delivers approvals and questions to the bridge yet. */
   interactions: { approvals: boolean, questions: boolean }
+  /** Native AAP v0.1 services co-hosted on the same MeshCall endpoint. */
+  aap?: AapEndpointInfo
 }
 
 function object(value: unknown): Record<string, unknown> | undefined {
   return value !== null && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : undefined
+}
+
+export function parseAapInfo(value: unknown): AapEndpointInfo | undefined {
+  const aap = object(value)
+  if (!aap || typeof aap.protocolVersion !== 'string' || !aap.protocolVersion) return undefined
+  if (!Array.isArray(aap.services) || !aap.services.every((s): s is string => typeof s === 'string' && s.length > 0)) {
+    return undefined
+  }
+  return { protocolVersion: aap.protocolVersion, services: [...aap.services] }
 }
 
 function count(value: unknown): value is number {

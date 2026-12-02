@@ -8,7 +8,7 @@ import { parseApplication } from './applications.js'
 import { createHmac, randomUUID, timingSafeEqual } from 'node:crypto'
 import { chmod, mkdir, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { CONTRACT_VERSION, PROTOCOL, RPC_SERVICE } from './contract.js'
+import { CONTRACT_VERSION, parseAapInfo, PROTOCOL, RPC_SERVICE, type AapEndpointInfo } from './contract.js'
 import type { LauncherTarget } from './launcher.js'
 import { endpointsDirectory, type LocalEndpoint } from './paths.js'
 
@@ -29,6 +29,8 @@ export interface EndpointRecord {
   application?: import('./applications.js').Application
   profileDirectory?: string
   launcher?: LauncherTarget
+  /** Native AAP v0.1 services co-hosted on the same MeshCall endpoint. */
+  aap?: AapEndpointInfo
 }
 
 export interface StoredRecord { path: string, record: EndpointRecord }
@@ -64,6 +66,7 @@ export function parseRecord(text: string): EndpointRecord | undefined {
   // Optional fields that do not parse are left out; the record itself stays usable.
   const launcher = launcherTarget(value.launcher)
   const application = parseApplication(value.application)
+  const aap = parseAapInfo(value.aap)
   return {
     version: CONTRACT_VERSION, protocol: 'meshcall', service: RPC_SERVICE, instanceId: value.instanceId, pid: value.pid,
     startedAt: value.startedAt, endpoint: local, token: value.token, bridgeVersion: value.bridgeVersion,
@@ -71,6 +74,7 @@ export function parseRecord(text: string): EndpointRecord | undefined {
     ...(launcher ? { launcher } : {}),
     ...(application ? { application } : {}),
     ...(typeof value.profileDirectory === 'string' ? { profileDirectory: value.profileDirectory } : {}),
+    ...(aap ? { aap } : {}),
   }
 }
 

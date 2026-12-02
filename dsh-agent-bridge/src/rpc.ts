@@ -29,7 +29,7 @@ const infoResponse = z.looseObject({
   interactions: z.looseObject({ approvals: z.boolean(), questions: z.boolean() }),
 })
 
-function sameToken(given: string | undefined, expected: string): boolean {
+export function sameToken(given: string | undefined, expected: string): boolean {
   if (!given) return false
   const digest = (value: string) => createHash('sha256').update(value).digest()
   return timingSafeEqual(digest(given), digest(expected))
