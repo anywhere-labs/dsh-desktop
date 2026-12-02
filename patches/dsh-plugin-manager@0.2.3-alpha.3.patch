@@ -1,8 +1,53 @@
 diff --git a/lib/index.js b/lib/index.js
-index 3672e9d..a4d781a 100644
+index 3672e9d..d9ad7d4 100644
 --- a/lib/index.js
 +++ b/lib/index.js
-@@ -2482,7 +2482,7 @@ let PluginManager = (() => {
+@@ -44,6 +44,7 @@ function filesOf(bundle, preferred, options) {
+ 		}
+ 		return localFiles(dir, String(bundle.version));
+ 	}
++	if (bundle.installTarget?.spec.startsWith("link:")) return localFiles(bundle.installTarget.spec.slice("link:".length), String(bundle.installTarget.version));
+ 	const version = bundle.installTarget?.version;
+ 	if (version === void 0 || semver.valid(version) !== version) return void 0;
+ 	const sources = npmFileSourceOrder(options.npmFileSources, preferred);
+@@ -2471,21 +2472,47 @@ let PluginManager = (() => {
+ 			const selected = bundleSelection(manifest);
+ 			const recorded = manifest.dependencies ?? {};
+ 			const dependencies = Object.keys(recorded);
++			function desktopOnDemandInstallTarget(entry, installAnchor) {
++	if (typeof entry.workspaceDir === "string") {
++		try {
++			const anchor = realpathSync(installAnchor);
++			if (!anchor.includes(".asar")) {
++				const candidate = resolve(dirname(anchor), entry.workspaceDir);
++				const manifestFile = join(candidate, "package.json");
++				if (existsSync(manifestFile)) {
++					const manifest = JSON.parse(readFileSync(manifestFile, "utf8"));
++					const directory = realpathSync(candidate);
++					const main = typeof manifest.main === "string" ? resolve(directory, manifest.main) : void 0;
++					if (manifest.name === entry.packageName && typeof manifest.version === "string"
++						&& manifest.dsh?.bundle !== void 0
++						&& main !== void 0 && existsSync(main) && statSync(main).isFile()
++						&& bundlePatchPaths(directory, manifest.dsh.bundle).every((patch) => existsSync(patch) && statSync(patch).isFile())) {
++						return { spec: `link:${directory}`, version: manifest.version };
++					}
++				}
++			}
++		} catch {}
++	}
++	return { spec: entry.spec, version: typeof entry.version === "string" && entry.version !== "" ? entry.version : "latest" };
++}
+ 			const catalog = new Map(OFFICIAL_ON_DEMAND_CATALOG.map((entry) => [entry.packageName, entry]));
++			const desktopCatalog = new Map((Array.isArray(installation.dsh?.onDemandBundles) ? installation.dsh.onDemandBundles : []).filter((entry) => entry && typeof entry.packageName === "string" && typeof entry.spec === "string" && !catalog.has(entry.packageName)).map((entry) => [entry.packageName, entry]));
+ 			const names = [...new Set([
+ 				...selected,
+ 				...dependencies,
+ 				...Object.keys(installation.dependencies ?? {}),
+-				...catalog.keys()
++				...catalog.keys(),
++				...desktopCatalog.keys()
+ 			])].filter((name) => only?.has(name) ?? true);
+ 			const bundles = [];
  			const runtimeVersion = getDshRuntimeVersion();
  			for (const name of names) {
  				const installed = dependencies.includes(name);
@@ -11,7 +56,45 @@ index 3672e9d..a4d781a 100644
  				const enabled = selected.includes(name);
  				const shipped = Object.hasOwn(installation.dependencies ?? {}, name);
  				const offered = catalog.get(name);
-@@ -3531,7 +3531,11 @@ let PluginManager = (() => {
++				const desktopOffered = desktopCatalog.get(name);
+ 				const official = optional || offered !== void 0;
+ 				let target = {};
+ 				let targetError;
+@@ -2494,7 +2521,32 @@ let PluginManager = (() => {
+ 				} catch (error) {
+ 					targetError = managementError(error);
+ 				}
+-				const catalogMeta = offered === void 0 ? {} : { meta: offered.meta };
++				const catalogMeta = offered === void 0 ? (desktopOffered?.meta === void 0 ? {} : { meta: desktopOffered.meta }) : { meta: offered.meta };
++				if (desktopOffered !== void 0 && !installed && !shipped) {
++					let platformError;
++					try {
++						assertBundlePlatform(desktopOffered.platforms, process.platform);
++					} catch (error) {
++						platformError = managementError(error);
++					}
++					const error = platformError ?? (enabled ? { code: "not-bundle" } : void 0);
++					bundles.push({
++						name,
++						official: false,
++						availability: "missing",
++						...catalogMeta,
++						installTarget: desktopOnDemandInstallTarget(desktopOffered, this.profile.installAnchor),
++						enabled,
++						installed,
++						optional,
++						...platformError?.code === "unsupported-platform" ? { listedByDefault: false } : {},
++						removable: enabled,
++						rows: [],
++						overrides: [],
++						...error === void 0 ? {} : { error }
++					});
++					continue;
++				}
+ 				if (offered !== void 0 && !installed && !shipped) {
+ 					let platformError;
+ 					try {
+@@ -3531,7 +3583,11 @@ let PluginManager = (() => {
  			if (!enabled && previous.includes(name)) {
  				if (this.protectsManager(name)) throw new ManagementFailure("management-required");
  			}

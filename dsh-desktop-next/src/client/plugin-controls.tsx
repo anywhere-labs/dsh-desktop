@@ -27,6 +27,7 @@ import { registerImSettings } from './im-settings.tsx'
 import { registerLaunchPresets } from './launch-presets.tsx'
 
 const REMOTE = '@agents-anywhere/dsh-bridge-next'
+const TOKENS_ANYWHERE = '@agents-anywhere/dsh-tokens-anywhere'
 const COMPUTER_ITEM = 'desktop-next-computer-use'
 
 type Translate = (cn: string, en: string) => string
@@ -86,7 +87,7 @@ export function registerPluginControls(ctx: Context): void {
       const dispose = inner.slots.register({ name: 'plugins.overview', id: 'desktop-next', order: 0,
         locale: 'desktop-next', inject: () => ({ context: inner }),
       }, PluginControls)
-      const hidden = [COMMUNITY, MARKET, REMOTE]
+      const hidden = [COMMUNITY, MARKET, REMOTE, TOKENS_ANYWHERE]
         .map(key => inner.slots.register({ name: 'plugins.bundle.hidden', key }, () => null))
       // The members leave the official lists for this group's section and More page, which draw the official cards.
       const group = BETA_PLUGIN_BUNDLES.length === 0 ? () => {} : inner.slots.register({ name: 'plugins.group', id: BETA_PLUGINS_GROUP,
@@ -117,7 +118,7 @@ function BetaPluginsNotice({ t }: PropsLocale<'desktop-next'> & PropsRuntime<'pl
   </p>
 }
 
-function PluginControls({ context, t: translate, onOpenBundle, onOpenItem }: PropsLocale<'desktop-next'> & PropsRuntime<'plugins.overview'> & { context: Context }) {
+function PluginControls({ context, t: translate, onOpenBundle, onOpenItem, onSetBundleEnabled, busyBundles }: PropsLocale<'desktop-next'> & PropsRuntime<'plugins.overview'> & { context: Context }) {
   const zh = translate('language') === 'zh'
   const t = (cn: string, en: string): string => zh ? cn : en
   const desktopCopy = zh ? desktopZh : desktopEn
@@ -158,6 +159,7 @@ function PluginControls({ context, t: translate, onOpenBundle, onOpenItem }: Pro
   const community = bundles.find(row => row.name === COMMUNITY)
   const market = bundles.find(row => row.name === MARKET)
   const remoteRow = bundles.find(row => row.name === REMOTE)
+  const tokensRow = bundles.find(row => row.name === TOKENS_ANYWHERE)
   useEffect(() => {
     if (community?.enabled && !market?.enabled) {
       cache.preferredMarket = COMMUNITY
@@ -225,6 +227,15 @@ function PluginControls({ context, t: translate, onOpenBundle, onOpenItem }: Pro
         icon={<PluginArtworkDefault size={36} />} onOpen={() => { onOpenBundle(REMOTE) }}>
         <RemoteControlSettings context={context} t={t} row={remoteRow} loading={loading}
           onChanged={() => { refresh(value => value + 1) }} />
+      </PluginCard>
+      <PluginCard title="Tokens Anywhere" description={tokensAnywhereDescription(t)}
+        tags={tokensRow?.availability === 'missing'
+          ? <Tag>{tokensRow.installed ? t('缺少文件', 'Missing files') : t('未安装', 'Not installed')}</Tag>
+          : undefined}
+        icon={<TokensAnywherePluginArtwork size={36} />} onOpen={() => { onOpenBundle(TOKENS_ANYWHERE) }}>
+        <TokensAnywhereSettings t={t} row={tokensRow} loading={loading}
+          busy={busyBundles?.includes(TOKENS_ANYWHERE) ?? false}
+          onSetEnabled={enabled => { onSetBundleEnabled?.(TOKENS_ANYWHERE, enabled) }} />
       </PluginCard>
       <PluginCard title={t('Computer Use（Next）', 'Computer Use (Next)')} description={computerDescription(t)}
         icon={<ComputerUsePluginArtwork size={36} />} onOpen={() => { onOpenItem(COMPUTER_ITEM) }}>
@@ -515,10 +526,32 @@ const remoteDescription = (t: Translate): string => t(
   'Connect from your phone or another device with Agents Anywhere. After enabling, pair it from Remote Control in the sidebar.',
 )
 
+const tokensAnywhereDescription = (t: Translate): string => t(
+  '登录 Tokens Anywhere 账户，自动配置模型，查看余额和用量。',
+  'Sign in to your Tokens Anywhere account to get its models set up and see your balance and usage.',
+)
+
 const computerDescription = (t: Translate): string => t(
   '让 AI 查看屏幕、操作鼠标和键盘，支持 macOS、Windows 和 Linux。截图理解需要支持图片输入的模型。',
   'Let AI view the screen and control the mouse and keyboard on macOS, Windows and Linux. Understanding screenshots requires a model with image input.',
 )
+
+function TokensAnywherePluginArtwork({ size }: { size: number }) {
+  return <svg width={size} height={size} viewBox="0 0 36 36" fill="none" aria-hidden="true">
+    <path d="M9.5 9.6L16.7 16.3L9.5 23.0" stroke="url(#tokens-anywhere-overview-chevron)" strokeWidth="4.5" strokeLinecap="round" strokeLinejoin="round" />
+    <rect x="14.5" y="25.3" width="14.3" height="3.5" rx="1.4" fill="url(#tokens-anywhere-overview-bar)" />
+    <defs>
+      <linearGradient id="tokens-anywhere-overview-chevron" x1="8" y1="8" x2="19" y2="25" gradientUnits="userSpaceOnUse">
+        <stop stopColor="#7AC2FF" />
+        <stop offset="1" stopColor="#4A65E8" />
+      </linearGradient>
+      <linearGradient id="tokens-anywhere-overview-bar" x1="14.5" y1="27" x2="28.8" y2="27" gradientUnits="userSpaceOnUse">
+        <stop stopColor="#5CE2EE" />
+        <stop offset="1" stopColor="#2BB5D6" />
+      </linearGradient>
+    </defs>
+  </svg>
+}
 
 function ComputerUseItem({ context, t, view }: PropsLocale<'desktop-next'> & PropsRuntime<'plugins.item'> & { context: Context }) {
   const zh = t('language') === 'zh'
@@ -531,18 +564,38 @@ function ComputerUseActions({ context, t, subject }: PropsLocale<'desktop-next'>
   return <ComputerUseSettings context={context} zh={t('language') === 'zh'} mode="actions" />
 }
 
-function PluginCard({ title, description, icon, onOpen, children }: {
-  title: string; description: string; icon: ReactNode; onOpen(): void; children: ReactNode
+function PluginCard({ title, description, icon, tags, onOpen, children }: {
+  title: string; description: string; icon: ReactNode; tags?: ReactNode; onOpen(): void; children: ReactNode
 }) {
   return <div className="dshNextPluginCard" data-next-plugin-card>
     <span className="dshNextPluginIcon" aria-hidden="true">{icon}</span>
     <div className="dshNextPluginCardMain">
       <div className="dshNextPluginCardTitle">
         <button type="button" className="dshNextPluginCardOpen" aria-label={`${title} — ${description}`} onClick={onOpen}>{title}</button>
+        {tags}
       </div>
       <span className="dshNextPluginCardDescription">{description}</span>
     </div>
     <div className="dshNextPluginCardActions">{children}</div>
+  </div>
+}
+
+function TokensAnywhereSettings({ t, row, loading, busy, onSetEnabled }: {
+  t: Translate
+  row: BundleInfo | undefined
+  loading: boolean
+  busy: boolean
+  onSetEnabled(enabled: boolean): void
+}) {
+  const blocked = row === undefined || row.readOnlyReason !== undefined || (!row.enabled && row.error !== undefined
+    && (row.error.code === 'unsupported-platform' || !(row.availability === 'missing' && row.installTarget !== undefined)))
+  return <div className="dshNextPluginDetail" data-next-tokens-anywhere>
+    <div className="dshNextPluginActions">
+      {busy ? <StateDot state="ongoing" /> : null}
+      <Switch label={t('启用 Tokens Anywhere', 'Enable Tokens Anywhere')} checked={row?.enabled ?? false}
+        disabled={loading || busy || blocked}
+        onChange={enabled => { onSetEnabled(enabled) }} />
+    </div>
   </div>
 }
 

@@ -281,7 +281,6 @@ function SignedIn({ state, t, language, busy, run, signIn, act, modelSettings, p
   const account = state.account!
   const attempt = state.attempt
   const pending = attempt !== undefined && PENDING_PHASES.includes(attempt.phase)
-  const held = state.balance !== undefined && Number(state.balance.held) > 0
   const money = moneyFormat(state.money, language)
   // Gemini's switch only where Gemini offers both formats; before the list loads, fall back to whether the site serves Gemini.
   const served = servedFamilies(state.site)
@@ -344,9 +343,6 @@ function SignedIn({ state, t, language, busy, run, signIn, act, modelSettings, p
               {state.balance !== undefined ? (
                 <span className="dshAnywhereAmountColumn">
                   <span className="dshAnywhereAmount">{formatMoney(state.balance.available, money)}</span>
-                  {held && state.balance !== undefined && (
-                    <span className="dshAnywhereSecondary">{t(`另有 ${formatMoney(state.balance.held, money)} 正在使用中`, `plus ${formatMoney(state.balance.held, money)} held by running requests`)}</span>
-                  )}
                 </span>
               ) : (
                 <span className="dshAnywhereSecondary">{state.balanceError === undefined ? t('正在读取…', 'Reading…') : problemText(state.balanceError, t)}</span>

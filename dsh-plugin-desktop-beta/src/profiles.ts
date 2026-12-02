@@ -25,12 +25,13 @@ const NEXT_BUNDLE_PATCH = fileURLToPath(new URL('../cordis.patch.yml', import.me
 /** How long removing on-demand bundles of another DSH release may hold up a Host start; pnpm runs offline. */
 const ON_DEMAND_REMOVAL_TIMEOUT_MS = 30_000
 export const AA_PACKAGE = '@agents-anywhere/dsh-bridge-next'
+export const TOKENS_ANYWHERE_PACKAGE = '@agents-anywhere/dsh-tokens-anywhere'
 export const COMMUNITY_MARKET_PACKAGE = 'dsh-community-market'
 export const DSH_MARKET_PACKAGE = 'dshmarket'
 export const OFFICIAL_MARKET_PACKAGE = '@deepseek-ai/dsh-experimental-plugin-market-bundle'
 /** Legacy shell shape, now projected from the standard Profile bundle selection. */
 export interface Features { remoteControl: boolean; market: boolean; dshMarket?: boolean; officialMarket?: boolean }
-export interface OnboardingChoices { features: Features; computerUse: boolean }
+export interface OnboardingChoices { features: Features; computerUse: boolean; tokensAnywhere?: boolean }
 export const DEFAULT_FEATURES: Readonly<Features> = { remoteControl: false, market: false }
 
 interface ProfileManifest {
@@ -41,7 +42,7 @@ interface ProfileManifest {
      * rc.2 optional bundle, 2 retired that bundle once upstream removed it.
      */
     desktopNextScheduleBundle?: number
-    desktopNextOnboarding?: { version: number; outcome: 'completed' | 'skipped'; accountPending?: boolean }
+    desktopNextOnboarding?: { version: number; outcome: 'completed' | 'skipped'; accountPending?: boolean; tokensAnywherePending?: boolean }
     profile: { bundles: string[] }
   }
   [key: string]: unknown
@@ -196,26 +197,47 @@ export class NextProfiles {
   computerUseEnabled(name: string): boolean {
     return computerUsePatch(readPrivateFile(join(this.directory(name), 'cordis.patch.yml')) ?? '[]\n').enabled
   }
+  /** Read whether the on-demand Tokens Anywhere bundle is installed and selected in this Profile. */
+  tokensAnywhereEnabled(name: string): boolean {
+    const manifest = this.manifest(name)
+    const dependencies = isRecord(manifest.dependencies) ? manifest.dependencies : {}
+    return Object.hasOwn(dependencies, TOKENS_ANYWHERE_PACKAGE)
+      && manifest.dsh.profile.bundles.includes(TOKENS_ANYWHERE_PACKAGE)
+  }
   /** Save choices before completion. Skip preserves both bundles and the user's patch verbatim. */
   finishOnboarding(name: string, value?: unknown): void {
     const manifest = this.manifest(name)
     const patchPath = join(this.directory(name), 'cordis.patch.yml')
     let originalPatch: string | undefined
     let nextPatch: string | undefined
+    let tokensAnywherePending = false
     if (value !== undefined) {
       if (!value || typeof value !== 'object' || Array.isArray(value)
-        || Object.keys(value).some(key => !['features', 'computerUse'].includes(key))) throw new Error('Invalid onboarding choices')
+        || Object.keys(value).some(key => !['features', 'computerUse', 'tokensAnywhere'].includes(key))) throw new Error('Invalid onboarding choices')
       const choices = value as Record<string, unknown>
       const features = parseFeatures(choices.features)
       if (features.market && features.dshMarket) throw new Error('Select only one plugin market')
       if (typeof choices.computerUse !== 'boolean') throw new Error('Invalid Computer Use choice')
+      if (choices.tokensAnywhere !== undefined && typeof choices.tokensAnywhere !== 'boolean') throw new Error('Invalid Tokens Anywhere choice')
       originalPatch = readPrivateFile(patchPath)
       nextPatch = computerUsePatch(originalPatch ?? '[]\n', choices.computerUse).text
       if (features.officialMarket) nextPatch = pluginMarketPatch(nextPatch, true).text
       applyFeatures(manifest, features)
+      const dependencies = isRecord(manifest.dependencies) ? manifest.dependencies : {}
+      const tokensInstalled = Object.hasOwn(dependencies, TOKENS_ANYWHERE_PACKAGE)
+      if (choices.tokensAnywhere === true) {
+        if (tokensInstalled) {
+          if (!manifest.dsh.profile.bundles.includes(TOKENS_ANYWHERE_PACKAGE)) manifest.dsh.profile.bundles.push(TOKENS_ANYWHERE_PACKAGE)
+        } else {
+          tokensAnywherePending = true
+        }
+      } else if (choices.tokensAnywhere === false) {
+        manifest.dsh.profile.bundles = manifest.dsh.profile.bundles.filter(bundle => bundle !== TOKENS_ANYWHERE_PACKAGE)
+      }
     }
     manifest.dsh.desktopNextOnboarding = { version: 1, outcome: value === undefined ? 'skipped' : 'completed',
-      ...(value === undefined ? {} : { accountPending: true }) }
+      ...(value === undefined ? {} : { accountPending: true }),
+      ...(tokensAnywherePending ? { tokensAnywherePending: true } : {}) }
     const patchChanged = nextPatch !== undefined && nextPatch !== originalPatch
     if (patchChanged && nextPatch !== undefined) atomicText(patchPath, nextPatch)
     try {
@@ -478,4 +500,21 @@ export function readNextProfilePatches(projectDir: string, home: string, overlay
     }
   }
   return patches
+}
+
+/**
+ * Consume the one-shot onboarding flag requesting automatic on-demand installation of Tokens Anywhere.
+ * Clears the flag atomically before returning `true` so a failed or offline install never loops on restart.
+ */
+export function consumePendingTokensAnywhereInstall(profileDir: string): boolean {
+  const file = join(profileDir, 'package.json')
+  const raw = readPrivateFile(file)
+  if (raw === undefined) return false
+  let parsed: unknown
+  try { parsed = JSON.parse(raw) } catch { return false }
+  if (!isRecord(parsed) || !isRecord(parsed.dsh) || !isRecord(parsed.dsh.desktopNextOnboarding)) return false
+  if (parsed.dsh.desktopNextOnboarding.tokensAnywherePending !== true) return false
+  delete parsed.dsh.desktopNextOnboarding.tokensAnywherePending
+  atomicJson(file, parsed)
+  return true
 }
