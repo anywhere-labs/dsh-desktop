@@ -6,7 +6,7 @@
  */
 
 import type { Context } from '@deepseek-ai/cordis'
-import { record, type QuestionAnswer } from './convert.js'
+import { record, type QuestionAnswer } from './types.js'
 import { InteractionStream, type InteractionOutcome } from './interaction-stream.js'
 import type { Log } from './log.js'
 
