@@ -27,8 +27,8 @@ test('runs the product gate for source, workflow, license and empty changes', ()
   assert.equal(classify([]), 'full')
 })
 
-test('checks the standalone ACP workspace for plugin code and packaged previews', () => {
-  assert.equal(classify(['README.md', 'dsh-acp-bridge/src/panel/panel.tsx']), 'acp')
-  assert.equal(classify(['dsh-acp-bridge/docs/preview.zh.svg']), 'acp')
-  assert.equal(classify(['dsh-acp-bridge/src/index.ts', 'yarn.lock']), 'full')
+test('checks the standalone Agent Bridge workspace for plugin code and packaged previews', () => {
+  assert.equal(classify(['README.md', 'dsh-agent-bridge/src/panel/panel.tsx']), 'agent-bridge')
+  assert.equal(classify(['dsh-agent-bridge/docs/preview.zh.svg']), 'agent-bridge')
+  assert.equal(classify(['dsh-agent-bridge/src/index.ts', 'yarn.lock']), 'full')
 })

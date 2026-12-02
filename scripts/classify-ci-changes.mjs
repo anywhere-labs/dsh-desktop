@@ -12,7 +12,7 @@ const documentationFile = /(?:\.mdx?|\.i18n\.ya?ml)$/u
 
 const productPaths = changedPaths.filter((path) => {
   // The plugin detail page loads its localized preview from this directory.
-  if (path.startsWith('dsh-acp-bridge/docs/') && !documentationFile.test(path)) return true
+  if (path.startsWith('dsh-agent-bridge/docs/') && !documentationFile.test(path)) return true
   if (productCriticalDocument.test(path)) return true
   return !documentationPath.test(path)
     && !nestedDocumentationPath.test(path)
@@ -21,5 +21,5 @@ const productPaths = changedPaths.filter((path) => {
 
 let scope = 'full'
 if (changedPaths.length && !productPaths.length) scope = 'docs'
-else if (productPaths.length && productPaths.every(path => path.startsWith('dsh-acp-bridge/'))) scope = 'acp'
+else if (productPaths.length && productPaths.every(path => path.startsWith('dsh-agent-bridge/'))) scope = 'agent-bridge'
 console.log(scope)
