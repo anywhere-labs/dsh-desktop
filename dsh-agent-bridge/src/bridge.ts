@@ -4,8 +4,12 @@
  */
 
 import { PROTOCOL_VERSION, type Stream } from '@agentclientprotocol/sdk'
+import { AAP_PROTOCOL_VERSION } from '@anywhere-labs/aap'
+import { AAP_MESHCALL_AGENTS_SERVICE, AAP_MESHCALL_SESSIONS_SERVICE, createAapMeshServices } from '@anywhere-labs/aap/meshcall'
 import type { Context } from '@deepseek-ai/cordis'
-import { MeshCallServer, type LogContext, type LogLevel, type RpcLogger } from 'meshcall'
+import {
+  MeshCallServer, PermissionDeniedError, type LogContext, type LogLevel, type RpcLogger, type ServerInterceptor,
+} from 'meshcall'
 import { randomBytes, randomUUID } from 'node:crypto'
 import { chmod, lstat, mkdir, mkdtemp, rm } from 'node:fs/promises'
 import { createRequire } from 'node:module'
@@ -13,16 +17,17 @@ import { tmpdir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 import { resolveDshHome } from '@deepseek-ai/dsh-home-paths'
 import { fileURLToPath } from 'node:url'
+import { DshAapHandler } from './aap/handler.js'
 import { AcpConnection } from './acp/connection.js'
 import { DshHost } from './host/dsh-host.js'
 import { InteractionHub } from './host/interactions.js'
 import type { Log } from './host/log.js'
-import { CONTRACT_VERSION, PROTOCOL, type BridgeInfo } from './contract.js'
+import { CONTRACT_VERSION, PROTOCOL, TOKEN_METADATA, type AapEndpointInfo, type BridgeInfo } from './contract.js'
 import { processAlive, readRecords, writeRecord, type EndpointRecord } from './endpoint.js'
 import { applications, identifyApplication, registerApplication, unregisterApplication, type Application } from './applications.js'
 import { withdrawLauncher, writeLauncher, type LauncherTarget } from './launcher.js'
 import { endpointName, homeSocket, pipeEndpoint, RPC_SERVICE, type LocalEndpoint } from './paths.js'
-import { AcpRpcService, type AcpServer } from './rpc.js'
+import { AcpRpcService, sameToken, type AcpServer } from './rpc.js'
 import type { ConnectionState } from './management-contract.js'
 
 function packageVersion(specifier: string): string | undefined {
@@ -73,9 +78,15 @@ export interface BridgeOptions {
   home: string
 }
 
+const AAP_ENDPOINT_INFO: AapEndpointInfo = {
+  protocolVersion: AAP_PROTOCOL_VERSION,
+  services: [AAP_MESHCALL_AGENTS_SERVICE, AAP_MESHCALL_SESSIONS_SERVICE],
+}
+
 export class AcpBridge implements AcpServer {
   private readonly host: DshHost
   private readonly hub: InteractionHub
+  readonly aap: DshAapHandler
   private readonly connections = new Set<AcpConnection>()
   private revision = 0
   private readonly statusInstanceId = randomUUID()
@@ -92,6 +103,10 @@ export class AcpBridge implements AcpServer {
   constructor(ctx: Context, private readonly options: BridgeOptions, private readonly log: Log) {
     this.host = new DshHost(ctx, log)
     this.hub = new InteractionHub(ctx, log)
+    this.aap = new DshAapHandler(this.host, this.hub, log, {
+      ...(RUNTIME_VERSION ? { runtimeVersion: RUNTIME_VERSION } : {}),
+      bridgeVersion: BRIDGE_VERSION,
+    })
     ctx.on('commands/change', () => { for (const connection of this.connections) connection.refreshCommands() }, { global: true })
   }
 
@@ -100,6 +115,7 @@ export class AcpBridge implements AcpServer {
       protocol: PROTOCOL, version: CONTRACT_VERSION, acpProtocolVersion: PROTOCOL_VERSION,
       bridgeVersion: BRIDGE_VERSION, ...(RUNTIME_VERSION ? { runtimeVersion: RUNTIME_VERSION } : {}),
       pid: process.pid, connections: this.connections.size, followed: this.hub.size, interactions: this.hub.available,
+      aap: AAP_ENDPOINT_INFO,
     }
   }
 
@@ -167,8 +183,18 @@ export class AcpBridge implements AcpServer {
         endpoint = { unixPath: join(await mkdtemp(join(tmpdir(), TEMPORARY_PREFIX)), `${endpointName(instanceId)}.sock`) }
       }
     }
+    const tokenInterceptor: ServerInterceptor = async (context, _request, next) => {
+      if (!(context.service === RPC_SERVICE && context.method === 'hello')) {
+        if (!sameToken(context.metadata[TOKEN_METADATA], token)) {
+          throw new PermissionDeniedError('A valid endpoint token is required; read it from the endpoint record.')
+        }
+      }
+      return next()
+    }
     const server = new MeshCallServer({
-      services: [new AcpRpcService(this, token)], ...endpoint, instanceId,
+      services: [new AcpRpcService(this, token), ...createAapMeshServices(this.aap)],
+      interceptors: [tokenInterceptor],
+      ...endpoint, instanceId,
       accessLog: false, logger: new BridgeRpcLogger(this.log),
     })
     await server.start()
@@ -188,6 +214,7 @@ export class AcpBridge implements AcpServer {
       version: CONTRACT_VERSION, protocol: 'meshcall', service: RPC_SERVICE, instanceId, pid: process.pid,
       startedAt: new Date().toISOString(), endpoint, token, bridgeVersion: BRIDGE_VERSION, profileDirectory: process.cwd(),
       ...(RUNTIME_VERSION ? { runtimeVersion: RUNTIME_VERSION } : {}), launcher, ...(application ? { application } : {}),
+      aap: AAP_ENDPOINT_INFO,
     }
     this.published = { path: await writeRecord(home, record), endpoint }
     const path = await writeLauncher(home, launcher)
@@ -259,6 +286,7 @@ export class AcpBridge implements AcpServer {
     this.published = undefined
     if (published) await rm(published.path, { force: true }).catch(() => undefined)
     await Promise.allSettled([...this.connections].map(connection => connection.close()))
+    this.aap.close()
     await this.server?.close().catch(error => this.log.debug('agent-bridge: RPC server close failed', error))
     if (published && 'unixPath' in published.endpoint) await this.removeSocket(published.endpoint.unixPath)
     await this.hub.close()

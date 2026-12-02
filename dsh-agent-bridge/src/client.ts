@@ -13,14 +13,19 @@
  */
 
 import type { AnyMessage, Stream } from '@agentclientprotocol/sdk'
-import { MeshCallClient, type RpcLogger } from 'meshcall'
+import type { AapClient } from '@anywhere-labs/aap'
+import { connectMeshCall } from '@anywhere-labs/aap/meshcall'
+import {
+  MeshCallClient, type CallOptions as MeshCallOptions, type ClientInterceptor, type DuplexCallOptions, type MeshCallRpc,
+  type RpcDuplex, type RpcLogger, type RpcStream,
+} from 'meshcall'
 import { randomBytes } from 'node:crypto'
-import { CONTRACT_VERSION, parseInfo, PROTOCOL, RPC_SERVICE, TOKEN_METADATA, type BridgeInfo } from './contract.js'
+import { CONTRACT_VERSION, parseInfo, PROTOCOL, RPC_SERVICE, TOKEN_METADATA, type AapEndpointInfo, type BridgeInfo } from './contract.js'
 import { processAlive, readRecords, validProof, type EndpointRecord } from './endpoint.js'
 import { defaultHome, type LocalEndpoint } from './paths.js'
 
 export { CONTRACT_VERSION, defaultHome, PROTOCOL, RPC_SERVICE, TOKEN_METADATA }
-export type { BridgeInfo, EndpointRecord, LocalEndpoint }
+export type { AapClient, AapEndpointInfo, BridgeInfo, EndpointRecord, LocalEndpoint }
 
 /** One ACP JSON-RPC message as the RPC carries it: a JSON object, never rewritten. */
 export type AcpMessage = Record<string, unknown>
@@ -92,6 +97,11 @@ export interface DshConnection {
   openAcpStream(): Stream
   /** Open one ACP connection as the raw duplex call. */
   openAcpCall(): AcpCall
+  /**
+   * Open an AAP v0.1 client over this connection's MeshCall transport (token injected automatically).
+   * Closing the returned AapClient does not close the shared DshConnection; call `DshConnection.close()` when done.
+   */
+  openAapClient(): AapClient
   /** Close the RPC connection; every ACP connection opened through it ends. */
   close(): Promise<void>
 }
@@ -126,21 +136,64 @@ export function acpStream(call: AcpCall): Stream {
   }
 }
 
+/** Non-owning MeshCallRpc view over a shared MeshCallClient so `AapClient.close()` does not close the underlying connection. */
+class SharedMeshCallRpc implements MeshCallRpc {
+  constructor(private readonly rpc: MeshCallRpc) {}
+
+  unary<Request, Response>(service: string, method: string, request: Request, options?: MeshCallOptions): Promise<Response> {
+    return this.rpc.unary<Request, Response>(service, method, request, options)
+  }
+
+  serverStream<Request, Item>(service: string, method: string, request: Request, options?: MeshCallOptions): RpcStream<Item> {
+    return this.rpc.serverStream<Request, Item>(service, method, request, options)
+  }
+
+  clientStream<Request, Item, Response>(
+    service: string,
+    method: string,
+    request: Request,
+    items: AsyncIterable<Item>,
+    options?: MeshCallOptions,
+  ): Promise<Response> {
+    return this.rpc.clientStream<Request, Item, Response>(service, method, request, items, options)
+  }
+
+  duplex<Request, InputItem, OutputItem>(
+    service: string,
+    method: string,
+    request: Request,
+    options?: DuplexCallOptions,
+  ): RpcDuplex<InputItem, OutputItem> {
+    if (!this.rpc.duplex) throw new Error('Underlying MeshCall client does not support duplex calls.')
+    return this.rpc.duplex<Request, InputItem, OutputItem>(service, method, request, options)
+  }
+
+  withOptions(options: MeshCallOptions): this {
+    return new SharedMeshCallRpc(this.rpc.withOptions(options)) as this
+  }
+
+  async close(): Promise<void> {
+    // Intentionally a no-op: DshConnection.close() owns the underlying MeshCallClient.
+  }
+}
+
 class Connection implements DshConnection {
   constructor(readonly record: EndpointRecord, readonly info: BridgeInfo, private readonly client: MeshCallClient, private readonly timeoutMs: number) {}
 
-  private get metadata() { return { [TOKEN_METADATA]: this.record.token } }
-
   async fetchInfo(): Promise<BridgeInfo> {
-    return requireInfo(this.record, await this.client.unary<object, unknown>(RPC_SERVICE, 'info', {}, { metadata: this.metadata, timeoutMs: this.timeoutMs }))
+    return requireInfo(this.record, await this.client.unary<object, unknown>(RPC_SERVICE, 'info', {}, { timeoutMs: this.timeoutMs }))
   }
 
   openAcpCall(): AcpCall {
-    return this.client.duplex<object, AcpMessage, AcpMessage>(RPC_SERVICE, 'connect', {}, { metadata: this.metadata })
+    return this.client.duplex<object, AcpMessage, AcpMessage>(RPC_SERVICE, 'connect', {}, {})
   }
 
   openAcpStream(): Stream {
     return acpStream(this.openAcpCall())
+  }
+
+  openAapClient(): AapClient {
+    return connectMeshCall(new SharedMeshCallRpc(this.client), { instance: this.record.instanceId })
   }
 
   async close(): Promise<void> {
@@ -172,9 +225,21 @@ export async function connectDsh(options: ConnectOptions = {}): Promise<DshConne
   const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS
   const failures: InstanceFailure[] = []
   for (const record of records) {
+    // Only attach the endpoint token AFTER `hello` proof verification succeeds.
+    let authorized = false
+    const tokenInterceptor: ClientInterceptor = (info, next) => {
+      if (authorized && !(info.service === RPC_SERVICE && info.method === 'hello')) {
+        info.options = {
+          ...info.options,
+          metadata: { [TOKEN_METADATA]: record.token, ...info.options.metadata },
+        }
+      }
+      return next(info)
+    }
     // An endpoint belongs to one DSH process: once it is gone, connect again rather than wait for it.
     const client = new MeshCallClient(record.endpoint, options.peerId, {
-      retry: false, reconnect: { enabled: false }, ...(options.logger ? { logger: options.logger } : {}),
+      retry: false, reconnect: { enabled: false }, interceptors: [tokenInterceptor],
+      ...(options.logger ? { logger: options.logger } : {}),
     })
     try {
       const nonce = randomBytes(24).toString('base64url')
@@ -184,8 +249,8 @@ export async function connectDsh(options: ConnectOptions = {}): Promise<DshConne
         await client.close().catch(() => undefined)
         continue
       }
-      const info = requireInfo(record, await client.unary<object, unknown>(RPC_SERVICE, 'info', {},
-        { metadata: { [TOKEN_METADATA]: record.token }, timeoutMs }))
+      authorized = true
+      const info = requireInfo(record, await client.unary<object, unknown>(RPC_SERVICE, 'info', {}, { timeoutMs }))
       return new Connection(record, info, client, timeoutMs)
     } catch (error) {
       failures.push({ instanceId: record.instanceId, reason: 'error', error })

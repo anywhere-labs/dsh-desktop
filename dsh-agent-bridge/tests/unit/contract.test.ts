@@ -20,6 +20,9 @@ test('version 1 records and info accept later additions and refuse other version
   const record = { version: 1, protocol: 'meshcall', service: RPC_SERVICE, instanceId: 'abc', pid: 42, startedAt: '2026-11-18T00:00:00.000Z',
     endpoint: { unixPath: '/h/s.sock' }, token: 't'.repeat(43), bridgeVersion: '1.0.0' }
   assert.equal(parseRecord(JSON.stringify({ ...record, addedLater: { any: 'value' } }))?.instanceId, 'abc', 'unknown record fields are ignored')
+  const withAap = parseRecord(JSON.stringify({ ...record, aap: { protocolVersion: '0.1', services: ['aap.v1.Agents', 'aap.v1.Sessions'] } }))
+  assert.deepEqual(withAap?.aap, { protocolVersion: '0.1', services: ['aap.v1.Agents', 'aap.v1.Sessions'] })
+  assert.equal(parseRecord(JSON.stringify({ ...record, aap: { protocolVersion: 123 } }))?.aap, undefined, 'malformed optional aap metadata is ignored without dropping record')
   assert.equal(parseRecord(JSON.stringify({ ...record, version: 2, service: 'aa.dsh.acp.v2.Acp' })), undefined, 'a record of the next version is skipped')
   assert.equal(parseRecord(JSON.stringify({ ...record, version: 2 })), undefined)
 
