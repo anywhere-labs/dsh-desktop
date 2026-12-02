@@ -42,6 +42,8 @@ export interface TimelineProjectorHooks {
   presentResult?: (name: string, args: unknown, result: { content: unknown, isError: boolean, meta?: unknown }) => ToolResultView | undefined
   /** Resolve a DSH attachment block into a host filesystem path (never inline base64). */
   resolveAttachmentPath?: ResolveAttachmentPath
+  /** Include parent-authored `agent-message` inputs (used when projecting subagent timelines). */
+  includeAgentMessages?: boolean
 }
 
 function replaced(event: SessionWireEvent): boolean {
@@ -230,11 +232,62 @@ interface ToolCallMemo {
   item: ToolItem
 }
 
+export type SubagentMode = 'one-shot' | 'continuable' | 'external' | 'unknown'
+
+export interface SubagentCatalogItem {
+  id: string
+  mode: SubagentMode
+  label?: string
+  name?: string
+  createdAt: string
+}
+
+export interface PlanDocumentUpdate {
+  title: string
+  content: string
+  status: 'ready' | 'completed'
+  turnId?: string
+  itemId?: string
+}
+
+export function firstMarkdownHeading(markdown: string): string | undefined {
+  for (const line of markdown.split('\n')) {
+    const match = /^#{1,6}\s+(.+?)\s*$/u.exec(line)
+    if (match?.[1]) return match[1]
+  }
+  return undefined
+}
+
+function normalizeSubagentMode(raw: unknown): SubagentMode {
+  if (raw === 'one-shot' || raw === 'continuable' || raw === 'external' || raw === 'unknown') return raw
+  return 'unknown'
+}
+
+export function parseSubagentCatalogProjection(raw: unknown): SubagentCatalogItem[] {
+  if (!Array.isArray(raw)) return []
+  const items: SubagentCatalogItem[] = []
+  for (const entry of raw) {
+    const obj = record(entry)
+    const id = typeof obj.id === 'string' && obj.id ? obj.id : undefined
+    if (!id) continue
+    items.push({
+      id,
+      mode: normalizeSubagentMode(obj.mode),
+      ...(typeof obj.label === 'string' && obj.label ? { label: obj.label } : {}),
+      ...(typeof obj.name === 'string' && obj.name ? { name: obj.name } : {}),
+      createdAt: isoInstant(obj.createdAt),
+    })
+  }
+  return items
+}
+
 export interface TimelineMutation {
   turnsUpserted: Turn[]
   itemsUpserted: { turnId: string, item: TimelineItem }[]
   titleChanged?: string
   todosChanged?: ChecklistEntry[]
+  planChanged?: PlanDocumentUpdate
+  subagentCatalogAdded?: SubagentCatalogItem
   inboxChanged?: boolean
   configChanged?: boolean
   usageDelta?: UsageSummary
@@ -256,6 +309,7 @@ export class DshTimelineProjector {
   private readonly pendingCommands = new Map<string, CommandInvocation>()
   private activeTurnNumber: number | undefined
   private activeAttempt: ActiveAttemptState | undefined
+  private latestPlan: PlanDocumentUpdate | undefined
   private lastEventSeq = 0
   private totalInputTokens = 0
   private totalOutputTokens = 0
@@ -267,6 +321,10 @@ export class DshTimelineProjector {
 
   getTurnCount(): number {
     return this.turns.size
+  }
+
+  getLatestPlan(): PlanDocumentUpdate | undefined {
+    return this.latestPlan
   }
 
   getLastTurnNumber(): number {
@@ -462,7 +520,8 @@ export class DshTimelineProjector {
 
       case 'user/message': {
         const source = record(data.source)
-        if (source.kind !== 'user' || replaced(event)) break
+        const allowedSource = source.kind === 'user' || (this.hooks.includeAgentMessages === true && source.kind === 'agent-message')
+        if (!allowedSource || replaced(event)) break
         const turnNum = this.resolveTurnNumber(data.turn, seq, time, mutation, trackMutations)
         const blocks = Array.isArray(data.content) ? data.content : []
         const clientMsgId = typeof source.rpcId === 'string' && source.rpcId ? source.rpcId : undefined
@@ -570,6 +629,20 @@ export class DshTimelineProjector {
         }
         this.toolCalls.set(data.callId, { turnNumber: turnNum, name, args, item })
         this.putItem(turnNum, item, mutation, trackMutations)
+        if (name === 'exit_plan_mode') {
+          const planText = record(args).plan
+          if (typeof planText === 'string' && planText.trim()) {
+            const planUpdate: PlanDocumentUpdate = {
+              title: firstMarkdownHeading(planText) ?? '执行计划',
+              content: planText,
+              status: 'ready',
+              turnId: turnIdOf(turnNum),
+              itemId: item.id,
+            }
+            this.latestPlan = planUpdate
+            if (trackMutations) mutation.planChanged = planUpdate
+          }
+        }
         break
       }
 
@@ -612,6 +685,29 @@ export class DshTimelineProjector {
         }
         this.toolCalls.delete(callId)
         this.putItem(turnNum, item, mutation, trackMutations)
+        if (memo?.name === 'exit_plan_mode' && this.latestPlan) {
+          const approved = !failed && (record(data.meta).approved === true || rawText.includes('Plan approved'))
+          const planUpdate: PlanDocumentUpdate = {
+            ...this.latestPlan,
+            status: approved ? 'completed' : 'ready',
+          }
+          this.latestPlan = planUpdate
+          if (trackMutations) mutation.planChanged = planUpdate
+        }
+        break
+      }
+
+      case 'subagent/catalog': {
+        const childId = typeof data.childId === 'string' && data.childId ? data.childId : undefined
+        if (childId && trackMutations) {
+          mutation.subagentCatalogAdded = {
+            id: childId,
+            mode: normalizeSubagentMode(data.mode),
+            ...(typeof data.label === 'string' && data.label ? { label: data.label } : {}),
+            ...(typeof data.name === 'string' && data.name ? { name: data.name } : {}),
+            createdAt: isoInstant(data.childCreatedAt, time),
+          }
+        }
         break
       }
 

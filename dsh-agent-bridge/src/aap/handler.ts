@@ -7,11 +7,13 @@ import {
   AAP_PROTOCOL_VERSION,
   AapError,
   AapSessionEngine,
+  cap,
   type AapHandler,
   type AgentDescriptor,
   type AgentsWatchEvent,
   type AuthenticateResult,
   type CallOptions,
+  type ChecklistEntry,
   type CommandInvocation,
   type ContentPart,
   type CreateSessionRequest,
@@ -26,6 +28,7 @@ import {
   type Session,
   type SessionsWatchEvent,
   type SlotSnapshot,
+  type SlotSummary,
   type SlotWatchEvent,
   type Snapshot,
   type TimelineSlice,
@@ -33,6 +36,7 @@ import {
 } from '@anywhere-labs/aap'
 import type { ModelCatalog, ModelSelection, SessionSummary } from '@deepseek-ai/dsh-api-session-controller'
 import type { SessionId } from '@deepseek-ai/dsh-session'
+import type { SubagentRunEndInfo, SubagentRunInfo } from '@deepseek-ai/dsh-subagent'
 import { randomUUID } from 'node:crypto'
 import { realpath } from 'node:fs/promises'
 import { isAbsolute, resolve } from 'node:path'
@@ -47,7 +51,10 @@ import { buildAgentCapabilities, buildSessionCapabilities, DSH_AGENT_ID, DSH_AGE
 import { approvalToInteraction, questionToInteraction } from './interactions.js'
 import { buildCommands, buildSelections, resolveDraftState, type AapSelectionState } from './selections.js'
 import { DshSessionTrack } from './session-track.js'
-import { isoInstant } from './timeline.js'
+import { DshSubagentTrack, type LocalSubagentMode } from './subagent-track.js'
+import {
+  firstMarkdownHeading, isoInstant, type PlanDocumentUpdate, type SubagentCatalogItem, type SubagentMode,
+} from './timeline.js'
 
 const DEFAULT_MAX_TURNS = 50
 const NEVER_ABORTED = new AbortController().signal
@@ -76,6 +83,24 @@ interface PendingInteractionEntry {
   readonly sessionId: string
   readonly event: PendingInteractionEvent
   resolve(actionId: string, input: unknown): InteractionOutcome
+}
+
+interface SubagentSlotMeta {
+  readonly parentSessionId: string
+  readonly childSessionId: string
+  mode: SubagentMode
+  title: string
+  status: SlotSummary['status']
+  track?: DshSubagentTrack
+}
+
+const TODO_SLOT_ID = 'todos'
+const PLAN_SLOT_ID = 'plan'
+
+function subagentStopReasonToStatus(stopReason: string): SlotSummary['status'] {
+  if (stopReason === 'completed' || stopReason === 'max-tokens') return 'completed'
+  if (stopReason === 'aborted') return 'cancelled'
+  return 'failed'
 }
 
 const KNOWN_SELECTION_IDS = new Set<string>(Object.values(OPTION))
@@ -121,10 +146,13 @@ function mapDshQueueError(error: unknown, queueId: string): AapError {
 export class DshAapHandler implements AapHandler {
   readonly engine = new AapSessionEngine()
   private readonly tracks = new Map<string, DshSessionTrack>()
+  private readonly subagentSlots = new Map<string, SubagentSlotMeta>()
+  private readonly sessionSubagentIds = new Map<string, Set<string>>()
   private readonly createDedup = new Map<string, Promise<CreateSessionResponse>>()
   private readonly sendInFlight = new Map<string, Promise<SendResult>>()
   private readonly pendingInteractions = new Map<string, PendingInteractionEntry>()
   private readonly interactionObserver: InteractionObserver
+  private readonly disposers: (() => void)[] = []
   private readonly controlAbort = new AbortController()
   private controlStarted = false
   private closed = false
@@ -142,18 +170,30 @@ export class DshAapHandler implements AapHandler {
     }
     this.hub.addObserver(this.interactionObserver)
     this.syncAgentDescriptor()
-    this.host.ctx.on('llm/adapters-updated', () => {
-      void this.refreshAgentDescriptor()
-    }, { global: true })
+    this.disposers.push(
+      this.host.ctx.on('llm/adapters-updated', () => {
+        if (!this.closed) void this.refreshAgentDescriptor()
+      }, { global: true }),
+      this.host.ctx.on('subagent/start', (info: SubagentRunInfo) => {
+        if (!this.closed) this.handleSubagentStart(info)
+      }, { global: true }),
+      this.host.ctx.on('subagent/end', (info: SubagentRunEndInfo) => {
+        if (!this.closed) this.handleSubagentEnd(info)
+      }, { global: true }),
+    )
   }
 
   /** Close all background session tracks and control watchers when the plugin unloads. */
   close(): void {
     if (this.closed) return
     this.closed = true
+    for (const dispose of this.disposers.splice(0)) dispose()
     this.hub.removeObserver(this.interactionObserver)
     this.pendingInteractions.clear()
     this.controlAbort.abort()
+    for (const meta of this.subagentSlots.values()) meta.track?.close()
+    this.subagentSlots.clear()
+    this.sessionSubagentIds.clear()
     for (const track of this.tracks.values()) track.close()
     this.tracks.clear()
     this.createDedup.clear()
@@ -447,6 +487,22 @@ export class DshAapHandler implements AapHandler {
     }
     const track = await this.ensureTrackReady(params.session_id, ctx.signal)
     if (params.slot_id) {
+      const subTrack = await this.ensureSubagentTrackReady(params.session_id, params.slot_id, params.max_turns)
+      if (subTrack) {
+        const currentSlice = this.engine.getTimeline({
+          session_id: params.session_id,
+          slot_id: params.slot_id,
+          ...(params.epoch !== undefined ? { epoch: params.epoch } : {}),
+          max_turns: 1,
+        })
+        void currentSlice
+        await subTrack.ensureHistoryBefore(params.before_turn_seq, params.max_turns)
+        const slice = this.engine.getTimeline(params)
+        return {
+          ...slice,
+          has_more: slice.has_more || subTrack.hasMoreHistory,
+        }
+      }
       return this.engine.getTimeline(params)
     }
     const currentEpoch = this.engine.getEpoch(params.session_id)
@@ -501,15 +557,15 @@ export class DshAapHandler implements AapHandler {
     },
     ctx: CallOptions,
   ): Promise<SendResult> {
-    if (params.slot_id) {
-      throw new AapError('unsupported_capability', 'Direct slot send is not yet supported')
-    }
     if (!params.client_msg_id) {
       throw new AapError('invalid_argument', 'client_msg_id is required')
     }
     const delivery = params.delivery ?? 'auto'
     if (delivery !== 'auto' && delivery !== 'steer' && delivery !== 'queue') {
       throw new AapError('invalid_argument', `Invalid delivery mode '${String(delivery)}'`)
+    }
+    if (params.slot_id) {
+      return this.sendToSlot({ ...params, slot_id: params.slot_id, delivery }, ctx)
     }
 
     const track = await this.ensureTrackReady(params.session_id, ctx.signal)
@@ -657,9 +713,27 @@ export class DshAapHandler implements AapHandler {
 
   async interrupt(params: { session_id: ID, slot_id?: ID }, ctx: CallOptions): Promise<{ ok: true }> {
     await this.ensureTrackReady(params.session_id, ctx.signal)
-    const targetId = params.slot_id ?? params.session_id
+    if (params.slot_id) {
+      const meta = this.subagentSlots.get(params.slot_id)
+      if (!meta || meta.parentSessionId !== params.session_id) {
+        if (params.slot_id === TODO_SLOT_ID || params.slot_id === PLAN_SLOT_ID) {
+          throw new AapError('unsupported_capability', `Slot '${params.slot_id}' does not support interrupt`)
+        }
+        throw new AapError('not_found', `Slot '${params.slot_id}' not found in session '${params.session_id}'`)
+      }
+      const subagents = this.host.ctx.get('subagents')
+      if (!subagents) {
+        throw new AapError('unsupported_capability', 'DSH subagent runtime is unavailable')
+      }
+      try {
+        subagents.interruptByUser(params.slot_id as SessionId)
+      } catch (error) {
+        throw new AapError('internal', hostMessage(error))
+      }
+      return { ok: true }
+    }
     try {
-      await this.host.controller.cancel({ sessionId: targetId as SessionId })
+      await this.host.controller.cancel({ sessionId: params.session_id as SessionId })
     } catch (error) {
       const code = record(error).code
       if (code === 'session/not-found') return { ok: true }
@@ -843,19 +917,48 @@ export class DshAapHandler implements AapHandler {
     return { resolved: true }
   }
 
-  // ── Slots (expanded in T545) ────────────────────────────────────────────
+  // ── Slots (Subagent timeline, Todo checklist, Plan document) ───────────
 
   async getSlot(params: { session_id: ID, slot_id: ID, max_turns?: number }, ctx: CallOptions): Promise<SlotSnapshot> {
+    const maxTurns = params.max_turns ?? DEFAULT_MAX_TURNS
+    if (!Number.isInteger(maxTurns) || maxTurns <= 0) {
+      throw new AapError('invalid_argument', 'max_turns must be a positive integer')
+    }
     await this.ensureTrackReady(params.session_id, ctx.signal)
-    return this.engine.getSlotSnapshot(params.session_id, params.slot_id, params.max_turns)
+    const subTrack = await this.ensureSubagentTrackReady(params.session_id, params.slot_id, maxTurns)
+    if (subTrack && this.engine.getTurns(params.session_id, params.slot_id).length < maxTurns && subTrack.hasMoreHistory) {
+      await subTrack.ensureHistoryBefore(undefined, maxTurns)
+    }
+    const snap = this.engine.getSlotSnapshot(params.session_id, params.slot_id, maxTurns)
+    if (snap.kind === 'timeline' && subTrack) {
+      return { ...snap, has_more: snap.has_more || subTrack.hasMoreHistory }
+    }
+    return snap
   }
 
   watchSlot(params: { session_id: ID, slot_id: ID, max_turns?: number }, ctx: CallOptions): AsyncIterable<SlotWatchEvent> {
     const self = this
+    const maxTurns = params.max_turns ?? DEFAULT_MAX_TURNS
     return {
       async *[Symbol.asyncIterator](): AsyncGenerator<SlotWatchEvent> {
         await self.ensureTrackReady(params.session_id, ctx.signal)
-        yield* self.engine.watchSlot(params.session_id, params.slot_id, params.max_turns, ctx.signal)
+        const subTrack = await self.ensureSubagentTrackReady(params.session_id, params.slot_id, maxTurns)
+        if (subTrack && self.engine.getTurns(params.session_id, params.slot_id).length < maxTurns && subTrack.hasMoreHistory) {
+          await subTrack.ensureHistoryBefore(undefined, maxTurns)
+        }
+        for await (const ev of self.engine.watchSlot(params.session_id, params.slot_id, maxTurns, ctx.signal)) {
+          if (ev.type === 'slot_snapshot' && ev.snapshot.kind === 'timeline' && subTrack) {
+            yield {
+              type: 'slot_snapshot',
+              snapshot: {
+                ...ev.snapshot,
+                has_more: ev.snapshot.has_more || subTrack.hasMoreHistory,
+              },
+            }
+          } else {
+            yield ev
+          }
+        }
       },
     }
   }
@@ -1072,6 +1175,9 @@ export class DshAapHandler implements AapHandler {
     if (!track) {
       track = new DshSessionTrack(sessionId, this.host, this.engine, this.log, {
         refreshSessionMeta: id => this.refreshSessionMeta(id),
+        onTodosUpdated: (id, entries) => this.handleTodosUpdated(id, entries),
+        onPlanUpdated: (id, plan) => this.handlePlanUpdated(id, plan),
+        onSubagentsDiscovered: (id, entries) => this.handleSubagentsDiscovered(id, entries),
         onSessionDeleted: id => this.removeSession(id),
       })
       this.tracks.set(sessionId, track)
@@ -1156,9 +1262,292 @@ export class DshAapHandler implements AapHandler {
     }))
   }
 
+  private async sendToSlot(
+    params: {
+      session_id: ID
+      slot_id: ID
+      client_msg_id: string
+      parts: ContentPart[]
+      command?: CommandInvocation
+      delivery: 'auto' | 'steer' | 'queue'
+    },
+    ctx: CallOptions,
+  ): Promise<SendResult> {
+    await this.ensureTrackReady(params.session_id, ctx.signal)
+    const meta = this.subagentSlots.get(params.slot_id)
+    if (!meta || meta.parentSessionId !== params.session_id) {
+      if (params.slot_id === TODO_SLOT_ID || params.slot_id === PLAN_SLOT_ID) {
+        throw new AapError('unsupported_capability', `Slot '${params.slot_id}' does not accept messages`)
+      }
+      throw new AapError('not_found', `Slot '${params.slot_id}' not found in session '${params.session_id}'`)
+    }
+    if (meta.mode !== 'continuable') {
+      throw new AapError('unsupported_capability', `Subagent slot '${params.slot_id}' (${meta.mode}) does not accept direct messages`)
+    }
+    const subagents = this.host.ctx.get('subagents')
+    if (!subagents) {
+      throw new AapError('unsupported_capability', 'DSH subagent runtime is unavailable')
+    }
+
+    const dedupKey = `slot:${params.slot_id}:${params.client_msg_id}`
+    const inflightKey = `${params.session_id}\0${dedupKey}`
+    const existingInFlight = this.sendInFlight.get(inflightKey)
+    if (existingInFlight) return existingInFlight
+
+    const task = this.engine.deduplicateSend(params.session_id, dedupKey, async () => {
+      const catalog = await this.host.catalog()
+      const currentModel = await this.currentSessionModel(params.slot_id, catalog)
+      const signal = callSignal(ctx.signal)
+      const dshParts = await convertPartsToDsh(params.parts, params.command, {
+        host: this.host,
+        sessionId: params.slot_id,
+        model: currentModel,
+        signal,
+      })
+      const content = dshParts.filter((p): p is Exclude<typeof p, { type: 'file' }> => p.type !== 'file')
+      if (content.length !== dshParts.length) {
+        throw new AapError('unsupported_capability', 'DSH subagent direct prompts do not accept uploaded file receipts')
+      }
+
+      const live = this.host.live(params.slot_id)
+      const running = live?.status === 'running' || meta.status === 'running' || meta.status === 'waiting_interaction'
+      if (params.delivery === 'steer' && !running) {
+        throw new AapError('unsupported_capability', 'Cannot steer a subagent slot when no turn is running')
+      }
+      const mode: 'queue' | 'steer' = params.delivery === 'steer' ? 'steer' : 'queue'
+
+      let receipt: { messageId: string }
+      try {
+        receipt = await subagents.prompt({
+          requestId: params.client_msg_id as never,
+          childSessionId: params.slot_id as SessionId,
+          delivery: mode,
+          content,
+        }, signal)
+      } catch (error) {
+        const code = record(error).code
+        const msg = hostMessage(error)
+        if (code === 'subagent/not-resumable' || code === 'subagent/delivery-unavailable') {
+          throw new AapError('unsupported_capability', msg)
+        }
+        if (code === 'subagent/attachment-invalid' || code === 'gateway/bad-request') {
+          throw new AapError('invalid_argument', msg)
+        }
+        throw new AapError('internal', msg)
+      }
+
+      if (mode === 'steer') {
+        const projected = meta.track?.recordOptimisticUserMessage(params.client_msg_id, params.parts, params.command, true)
+        return {
+          outcome: 'steered',
+          turn_id: projected?.turnId ?? meta.track?.activeTurnId() ?? 'turn:1',
+          item_id: projected?.itemId ?? `user:cmsg:${params.client_msg_id}`,
+        }
+      }
+      if (running) {
+        return { outcome: 'queued', queue_id: receipt.messageId }
+      }
+      meta.status = 'running'
+      this.upsertSubagentSlotSummary(meta)
+      const projected = meta.track?.recordOptimisticUserMessage(params.client_msg_id, params.parts, params.command, false)
+      return {
+        outcome: 'started',
+        turn_id: projected?.turnId ?? 'turn:1',
+        item_id: projected?.itemId ?? `user:cmsg:${params.client_msg_id}`,
+      }
+    })
+
+    this.sendInFlight.set(inflightKey, task)
+    try {
+      return await task
+    } finally {
+      if (this.sendInFlight.get(inflightKey) === task) {
+        this.sendInFlight.delete(inflightKey)
+      }
+    }
+  }
+
+  private handleTodosUpdated(sessionId: string, entries: ChecklistEntry[]): void {
+    if (!this.engine.hasSession(sessionId)) return
+    if (entries.length === 0) {
+      this.engine.deleteSlot(sessionId, TODO_SLOT_ID)
+      return
+    }
+    const completed = entries.filter(e => e.status === 'completed').length
+    const inProgress = entries.some(e => e.status === 'in_progress')
+    const status: SlotSummary['status'] = completed === entries.length
+      ? 'completed'
+      : inProgress
+        ? 'running'
+        : 'ready'
+    this.engine.upsertChecklistSlot(sessionId, {
+      id: TODO_SLOT_ID,
+      kind: 'checklist',
+      role: 'todo',
+      title: '任务清单',
+      status,
+      summary: `${completed}/${entries.length} 已完成`,
+      updated_at: new Date().toISOString(),
+    }, entries)
+  }
+
+  private handlePlanUpdated(sessionId: string, plan: PlanDocumentUpdate): void {
+    if (!this.engine.hasSession(sessionId)) return
+    this.engine.upsertDocumentSlot(sessionId, {
+      id: PLAN_SLOT_ID,
+      kind: 'document',
+      role: 'plan',
+      title: plan.title,
+      status: plan.status,
+      ...(plan.turnId ? { parent_turn_id: plan.turnId } : {}),
+      ...(plan.itemId ? { parent_item_id: plan.itemId } : {}),
+      updated_at: new Date().toISOString(),
+    }, 'text/markdown', plan.content)
+  }
+
+  private handleSubagentsDiscovered(parentSessionId: string, entries: readonly SubagentCatalogItem[]): void {
+    if (!this.engine.hasSession(parentSessionId)) return
+    for (const entry of entries) {
+      const live = this.host.live(entry.id)
+      const existing = this.subagentSlots.get(entry.id)
+      const title = entry.label ?? entry.name ?? existing?.title ?? '子代理'
+      const status: SlotSummary['status'] = existing?.status
+        ?? (live?.status === 'running' ? 'running' : 'completed')
+      const meta: SubagentSlotMeta = existing ?? {
+        parentSessionId,
+        childSessionId: entry.id,
+        mode: entry.mode,
+        title,
+        status,
+      }
+      meta.mode = entry.mode
+      meta.title = title
+      this.registerSubagentMeta(meta)
+      if (live?.status === 'running') {
+        this.hub.redeliverIfWaiting(entry.id)
+      }
+    }
+  }
+
+  private handleSubagentStart(info: SubagentRunInfo): void {
+    const parentSessionId = info.parentSessionId
+    if (!this.tracks.has(parentSessionId) || !this.engine.hasSession(parentSessionId)) return
+    const existing = this.subagentSlots.get(info.id)
+    const live = this.host.live(info.id)
+    const mode: SubagentMode = existing?.mode && existing.mode !== 'unknown'
+      ? existing.mode
+      : info.local
+        ? 'continuable'
+        : 'external'
+    const meta: SubagentSlotMeta = existing ?? {
+      parentSessionId,
+      childSessionId: info.id,
+      mode,
+      title: '子代理',
+      status: 'running',
+    }
+    if (meta.mode === 'unknown' && info.local) meta.mode = 'continuable'
+    meta.status = 'running'
+    this.registerSubagentMeta(meta)
+    if (live) this.hub.redeliverIfWaiting(info.id)
+  }
+
+  private handleSubagentEnd(info: SubagentRunEndInfo): void {
+    const meta = this.subagentSlots.get(info.id)
+    if (!meta || !this.engine.hasSession(meta.parentSessionId)) return
+    meta.status = subagentStopReasonToStatus(info.stopReason)
+    this.upsertSubagentSlotSummary(meta)
+  }
+
+  private registerSubagentMeta(meta: SubagentSlotMeta): void {
+    this.subagentSlots.set(meta.childSessionId, meta)
+    let set = this.sessionSubagentIds.get(meta.parentSessionId)
+    if (!set) {
+      set = new Set()
+      this.sessionSubagentIds.set(meta.parentSessionId, set)
+    }
+    set.add(meta.childSessionId)
+    this.upsertSubagentSlotSummary(meta)
+  }
+
+  private upsertSubagentSlotSummary(meta: SubagentSlotMeta): void {
+    if (!this.engine.hasSession(meta.parentSessionId)) return
+    const running = meta.status === 'running' || meta.status === 'waiting_interaction'
+    const continuable = meta.mode === 'continuable'
+    const summary: SlotSummary & { kind: 'timeline' } = {
+      id: meta.childSessionId,
+      kind: 'timeline',
+      role: 'subagent',
+      title: meta.title,
+      status: meta.status,
+      capabilities: {
+        interrupt: cap(true, running, running ? undefined : 'slot_not_running'),
+        send: continuable ? cap(true, !running, running ? 'turn_running' : undefined) : cap(false),
+        steer: continuable ? cap(true, running, running ? undefined : 'no_active_turn') : cap(false),
+      },
+      updated_at: new Date().toISOString(),
+      ext: {
+        'dsh/subagent_mode': meta.mode,
+      },
+    }
+    this.engine.upsertTimelineSlot(meta.parentSessionId, summary, { epoch: 'epoch_1' })
+  }
+
+  private async ensureSubagentTrackReady(
+    parentSessionId: string,
+    slotId: string,
+    minTurns?: number,
+  ): Promise<DshSubagentTrack | undefined> {
+    const meta = this.subagentSlots.get(slotId)
+    if (!meta || meta.parentSessionId !== parentSessionId) return undefined
+    if (meta.mode === 'external') return undefined
+    if (!meta.track) {
+      const localMode: LocalSubagentMode = meta.mode === 'one-shot' || meta.mode === 'continuable'
+        ? meta.mode
+        : 'unknown'
+      meta.track = new DshSubagentTrack(
+        parentSessionId,
+        slotId,
+        localMode,
+        this.host,
+        this.engine,
+        this.log,
+        {
+          onStatusChanged: (childId, nextStatus) => {
+            const current = this.subagentSlots.get(childId)
+            if (!current) return
+            current.status = nextStatus
+            this.upsertSubagentSlotSummary(current)
+          },
+        },
+      )
+    }
+    await meta.track.ensureReady(minTurns)
+    return meta.track
+  }
+
   private resolveInteractionTarget(agentId: string): { sessionId: string, slotId?: string } | undefined {
     if (this.tracks.has(agentId) && this.engine.hasSession(agentId)) {
       return { sessionId: agentId }
+    }
+    const existingSub = this.subagentSlots.get(agentId)
+    if (existingSub && this.tracks.has(existingSub.parentSessionId) && this.engine.hasSession(existingSub.parentSessionId)) {
+      return { sessionId: existingSub.parentSessionId, slotId: agentId }
+    }
+    // Race guard: if a subagent emits an approval/question before `subagent/start` or
+    // `subagent/catalog` arrives, resolve its durable parent from the live agent header.
+    const live = this.host.live(agentId)
+    const parentId = live?.session.header.origin === 'subagent' ? live.session.header.parentSession : undefined
+    if (parentId && this.tracks.has(parentId) && this.engine.hasSession(parentId)) {
+      const meta: SubagentSlotMeta = {
+        parentSessionId: parentId,
+        childSessionId: agentId,
+        mode: 'unknown',
+        title: '子代理',
+        status: 'running',
+      }
+      this.registerSubagentMeta(meta)
+      return { sessionId: parentId, slotId: agentId }
     }
     return undefined
   }
@@ -1167,10 +1556,11 @@ export class DshAapHandler implements AapHandler {
     const target = this.resolveInteractionTarget(event.agentId)
     if (!target) return
     if (this.pendingInteractions.has(event.eventId)) return
+    const subMeta = target.slotId ? this.subagentSlots.get(target.slotId) : undefined
     const track = this.tracks.get(target.sessionId)
     const meta = {
       ...(target.slotId ? { slotId: target.slotId } : {}),
-      turnId: track?.activeTurnId(),
+      turnId: subMeta?.track?.activeTurnId() ?? track?.activeTurnId(),
     }
     const mapped = event.kind === 'approval' && event.approval
       ? approvalToInteraction(event.approval, meta)
@@ -1179,13 +1569,32 @@ export class DshAapHandler implements AapHandler {
         : undefined
     if (!mapped) return
 
+    let interaction = mapped.interaction
+    // Link plan-review interactions to the `plan` document slot so the plan slot status reflects waiting_interaction.
+    if (!interaction.slot_id && interaction.role === 'plan_review') {
+      const rawQuestions = event.question?.questions
+      const firstDetail = Array.isArray(rawQuestions) ? record(rawQuestions[0]).detail : undefined
+      if (typeof firstDetail === 'string' && firstDetail.trim()) {
+        this.handlePlanUpdated(target.sessionId, {
+          title: firstMarkdownHeading(firstDetail) ?? '执行计划',
+          content: firstDetail,
+          status: 'ready',
+          ...(meta.turnId ? { turnId: meta.turnId } : {}),
+        })
+      }
+      const hasPlanSlot = this.engine.getSnapshot(target.sessionId, 1).slots.some(s => s.id === PLAN_SLOT_ID)
+      if (hasPlanSlot) {
+        interaction = { ...interaction, slot_id: PLAN_SLOT_ID }
+      }
+    }
+
     this.pendingInteractions.set(event.eventId, {
       sessionId: target.sessionId,
       event,
       resolve: mapped.resolve,
     })
     try {
-      this.engine.putInteraction(target.sessionId, mapped.interaction)
+      this.engine.putInteraction(target.sessionId, interaction)
       void this.refreshSessionMeta(target.sessionId)
     } catch (error) {
       this.pendingInteractions.delete(event.eventId)
@@ -1249,6 +1658,14 @@ export class DshAapHandler implements AapHandler {
   private removeSession(sessionId: string): void {
     for (const [id, entry] of this.pendingInteractions.entries()) {
       if (entry.sessionId === sessionId) this.pendingInteractions.delete(id)
+    }
+    const childIds = this.sessionSubagentIds.get(sessionId)
+    if (childIds) {
+      for (const childId of childIds) {
+        this.subagentSlots.get(childId)?.track?.close()
+        this.subagentSlots.delete(childId)
+      }
+      this.sessionSubagentIds.delete(sessionId)
     }
     const track = this.tracks.get(sessionId)
     if (track) {

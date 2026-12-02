@@ -172,6 +172,9 @@ export class ScriptAdapter extends LlmAdapter {
         return
       }
       yield* text('没有 MCP 工具')
+    } else if (last.text.includes('派审批助手')) {
+      yield* call('subagent', { description: '审批子任务', prompt: '调用工具' })
+      return
     } else if (last.text.includes('派助手')) {
       yield* call('subagent', { description: '后台任务', prompt: '后台工作：等放行后回复' })
       return
