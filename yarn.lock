@@ -23,9 +23,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@agents-anywhere/dsh-acp-bridge@workspace:dsh-acp-bridge":
+"@agents-anywhere/dsh-agent-bridge@workspace:dsh-agent-bridge":
   version: 0.0.0-use.local
-  resolution: "@agents-anywhere/dsh-acp-bridge@workspace:dsh-acp-bridge"
+  resolution: "@agents-anywhere/dsh-agent-bridge@workspace:dsh-agent-bridge"
   dependencies:
     "@agentclientprotocol/sdk": "npm:1.4.0"
     "@deepseek-ai/cordis": "npm:4.2.0-alpha.2"
@@ -127,7 +127,7 @@ __metadata:
     "@deepseek-ai/dsh-typert-protocol": ">=0.2.2-rc.1 <0.3.0-0 || >=0.2.3-alpha.1 <0.3.0-0"
     "@deepseek-ai/schemastery": ~3.18.4 || ~3.19.0 || ~3.20.0-alpha.1
   bin:
-    dsh-acp-bridge: ./lib/stdio.js
+    dsh-agent-bridge: ./lib/stdio.js
   languageName: unknown
   linkType: soft
 

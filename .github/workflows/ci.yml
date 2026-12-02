@@ -114,9 +114,9 @@ jobs:
             yarn-${{ runner.os }}-${{ runner.arch }}-
       - if: needs.changes.outputs.scope != 'docs'
         run: yarn install --immutable
-      - name: Check the ACP bridge
-        if: needs.changes.outputs.scope == 'acp'
-        run: yarn workspace @agents-anywhere/dsh-acp-bridge check
+      - name: Check the Agent Bridge
+        if: needs.changes.outputs.scope == 'agent-bridge'
+        run: yarn workspace @agents-anywhere/dsh-agent-bridge check
       - name: Save Yarn cache
         if: needs.changes.outputs.scope != 'docs' && github.event_name != 'pull_request' && steps.yarn-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@v6
