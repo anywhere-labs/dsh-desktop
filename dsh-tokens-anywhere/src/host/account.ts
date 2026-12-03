@@ -31,7 +31,7 @@ const ACCOUNT_RECORD = credentialKey('tokens-anywhere', 'account')
 /** The browser part of a sign-in, including signing up and signing in to Agents Anywhere on the way. */
 const ATTEMPT_TIMEOUT_MS = 10 * 60_000
 const BALANCE_MAX_AGE_MS = 30_000
-/** Minimum gap between window-focus balance refreshes so rapid alt-tabs or multiple panes do not spam the server. */
+/** Minimum gap between page-enter / window-focus balance refreshes so rapid switches or multiple panes do not spam the server. */
 const FOCUS_BALANCE_COOLDOWN_MS = 5_000
 /** The day's yuan rate is kept an hour, as the Tokens Anywhere console keeps it; a failed read is tried again a minute on. */
 const RATE_MAX_AGE_MS = 3_600_000
@@ -39,17 +39,19 @@ const RATE_RETRY_MS = 60_000
 /** What a Tokens Anywhere says of itself hardly changes: it is read again after an hour, and a minute after a failed read. */
 const SITE_MAX_AGE_MS = 3_600_000
 const SITE_RETRY_MS = 60_000
-/** Minimum gap between lightweight background checks for remote model list updates, and retry delay after a failure. */
-const MODEL_CHECK_INTERVAL_MS = 5 * 60_000
-const MODEL_CHECK_RETRY_MS = 60_000
+/** Minimum gap between remote model checks triggered by entering the page, switching back to Models, or foregrounding the window. */
+const MODEL_CHECK_ENTER_COOLDOWN_MS = 10_000
+/** Minimum gap between passive background checks while the page stays open, and retry delay after a failed check. */
+const MODEL_CHECK_INTERVAL_MS = 60_000
+const MODEL_CHECK_RETRY_MS = 30_000
 /** Access tokens are renewed this long before Tokens Anywhere would refuse them. */
 const ACCESS_MARGIN_MS = 60_000
 /** How often a signed-in Host checks its key and checks for model updates again. */
 const SYNC_INTERVAL_MS = 6 * 3_600_000
 /** How long a state read waits for the routes to settle after an edit elsewhere, before it answers anyway. */
 const SETTLE_WAIT_MS = 2_000
-/** Maximum time a focus state read waits for an in-flight model update check so a slow check never stalls the balance. */
-const MODEL_CHECK_WAIT_MS = 800
+/** Maximum time an enter/focus state read waits for an in-flight model check so slow networks never stall the reply. */
+const MODEL_CHECK_WAIT_MS = 2_000
 
 interface AccountRecord {
   readonly version: 3
@@ -230,6 +232,7 @@ export class AnywhereAccount {
   private siteRead: { readonly origin: string; readonly site: AnywhereSite | undefined; readonly checkedAt: number } | undefined
   private sitePending: { readonly origin: string; readonly done: Promise<void> } | undefined
   private modelsCheckedAt: number | undefined
+  private modelsCheckFailedAt: number | undefined
   private modelsCheckPending: Promise<void> | undefined
   private notice: AnywhereProblem | undefined
   private syncing: Promise<void> | undefined
@@ -488,6 +491,7 @@ export class AnywhereAccount {
       attempt.phase = 'configuring'
       await this.models.load(origin, key.secret, signal)
       this.modelsCheckedAt = Date.now()
+      this.modelsCheckFailedAt = undefined
       // The user may have switched every model off before: that is no reason to refuse the sign-in.
       if (!this.models.listsModels()) throw new AnywhereError('no-models')
       if (this.local.storeKey()) await this.credentials.set(credentialRef(ANYWHERE_API_KEY_REF), key.secret)
@@ -587,7 +591,10 @@ export class AnywhereAccount {
       if (secret !== undefined) {
         await this.readSite(account.origin, options?.forceSite === true ? { force: true } : undefined)
         const loaded = await this.models.load(account.origin, secret, signal).then(() => true, () => false)
-        if (loaded) this.modelsCheckedAt = Date.now()
+        if (loaded) {
+          this.modelsCheckedAt = Date.now()
+          this.modelsCheckFailedAt = undefined
+        }
       }
     })
     if (options?.forceSite === true) return run()
@@ -629,14 +636,22 @@ export class AnywhereAccount {
 
   /**
    * Check Tokens Anywhere's latest model list against the loaded catalog without modifying `llm-pi-ai` routes.
-   * Throttled to `MODEL_CHECK_INTERVAL_MS` unless `force` is true; failures back off for `MODEL_CHECK_RETRY_MS`.
+   * Respects `minAgeMs` (defaulting to `MODEL_CHECK_INTERVAL_MS`) and `MODEL_CHECK_RETRY_MS` backoff after failures
+   * unless `force` is true.
    */
-  checkModelsUpdate(options?: { force?: boolean }): Promise<void> {
+  checkModelsUpdate(options?: { force?: boolean; minAgeMs?: number }): Promise<void> {
     if (!this.models.loaded || !this.models.writes()) return Promise.resolve()
-    if (!options?.force && this.modelsCheckedAt !== undefined && Date.now() - this.modelsCheckedAt < MODEL_CHECK_INTERVAL_MS) {
-      return Promise.resolve()
+    const now = Date.now()
+    const cooldown = options?.minAgeMs ?? MODEL_CHECK_INTERVAL_MS
+    if (!options?.force) {
+      if (this.modelsCheckFailedAt !== undefined && now - this.modelsCheckFailedAt < MODEL_CHECK_RETRY_MS) {
+        return Promise.resolve()
+      }
+      if (this.modelsCheckedAt !== undefined && now - this.modelsCheckedAt < cooldown) {
+        return Promise.resolve()
+      }
+      if (this.modelsCheckPending !== undefined) return this.modelsCheckPending
     }
-    if (!options?.force && this.modelsCheckPending !== undefined) return this.modelsCheckPending
     const done: Promise<void> = (async () => {
       const account = await this.account()
       if (account === undefined) return
@@ -645,15 +660,16 @@ export class AnywhereAccount {
       try {
         await this.models.checkUpdate(account.origin, secret, this.lifetime.signal)
         this.modelsCheckedAt = Date.now()
+        this.modelsCheckFailedAt = undefined
       } catch {
-        this.modelsCheckedAt = Date.now() - MODEL_CHECK_INTERVAL_MS + MODEL_CHECK_RETRY_MS
+        this.modelsCheckFailedAt = Date.now()
       }
     })().finally(() => { if (this.modelsCheckPending === done) this.modelsCheckPending = undefined })
     this.modelsCheckPending = done
     return done
   }
 
-  /** Force a fresh balance read when signed in, respecting an optional cooldown for window-focus events. */
+  /** Force a fresh balance read when signed in, respecting an optional cooldown for enter/focus events. */
   async refreshBalanceNow(options?: { minAgeMs?: number }): Promise<void> {
     const account = await this.account()
     if (account === undefined || this.sessionEnded) return
@@ -664,7 +680,7 @@ export class AnywhereAccount {
     await this.refreshBalance(account)
   }
 
-  /** Optional refresh hooks on `GET /api/tokens-anywhere/state` (window focus or explicit balance refresh). */
+  /** Optional refresh hooks on `GET /api/tokens-anywhere/state` (page entry, window focus, or explicit balance refresh). */
   async onStateRequest(query: URLSearchParams): Promise<void> {
     const waitModelCheck = async (check: Promise<void>): Promise<void> => {
       let timer: NodeJS.Timeout | undefined
@@ -672,10 +688,10 @@ export class AnywhereAccount {
       clearTimeout(timer)
     }
     if (query.get('refresh') === 'balance') {
-      const check = this.checkModelsUpdate()
+      const check = this.checkModelsUpdate({ minAgeMs: MODEL_CHECK_ENTER_COOLDOWN_MS })
       await Promise.all([this.refreshBalanceNow(), waitModelCheck(check)])
-    } else if (query.get('focus') === '1') {
-      const check = this.checkModelsUpdate()
+    } else if (query.get('enter') === '1' || query.get('focus') === '1') {
+      const check = this.checkModelsUpdate({ minAgeMs: MODEL_CHECK_ENTER_COOLDOWN_MS })
       await Promise.all([this.refreshBalanceNow({ minAgeMs: FOCUS_BALANCE_COOLDOWN_MS }), waitModelCheck(check)])
     }
   }
@@ -782,6 +798,7 @@ export class AnywhereAccount {
     this.balanceError = undefined
     this.localCurrency = undefined
     this.modelsCheckedAt = undefined
+    this.modelsCheckFailedAt = undefined
     this.modelsCheckPending = undefined
     this.notice = account === undefined ? undefined : notice
   }
@@ -845,6 +862,7 @@ export class AnywhereAccount {
       if (this.models.writes() && !this.models.loaded && secret !== undefined) {
         await this.models.load(account.origin, secret, this.lifetime.signal)
         this.modelsCheckedAt = Date.now()
+        this.modelsCheckFailedAt = undefined
       }
       else await this.models.apply()
     })

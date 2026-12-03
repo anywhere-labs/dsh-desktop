@@ -36,7 +36,7 @@ const SEGMENT_GAP = 2
 /** What an x-axis date takes, so labels skip days rather than touch. */
 const DATE_LABEL_WIDTH = 40
 /** Age after which returning to the Usage tab or foregrounding the window triggers a silent refresh. */
-const USAGE_STALE_MS = 30_000
+const USAGE_STALE_MS = 15_000
 
 /** One color of the chart: a model, or Other. */
 interface Series {

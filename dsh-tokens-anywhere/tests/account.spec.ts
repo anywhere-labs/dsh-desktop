@@ -683,6 +683,8 @@ function fakeTokens(expectedOrigin = ORIGIN) {
     preferences: { localCurrency: true } as Record<string, unknown> | undefined,
     /** Available balance answered by `GET /api/v1/balance`. */
     balance: '19.500000',
+    /** Optional HTTP status returned by `/v1/models` to simulate transient failures. */
+    modelsStatus: 200,
     usageQueries: [] as URLSearchParams[], calls: [] as string[],
   }
   let counter = 0
@@ -719,6 +721,7 @@ function fakeTokens(expectedOrigin = ORIGIN) {
       return new Response(null, { status: 200 })
     }
     if (path === '/v1/models') {
+      if (server.modelsStatus !== 200) return json({ error: { code: 'server_error' } }, server.modelsStatus)
       expect(headers.get('authorization')?.replace(/^Bearer /, '') ?? headers.get('x-api-key') ?? headers.get('x-goog-api-key')).toBe(server.keySecret)
       // Every model the key can call, with its provider and the endpoints that reach it, as Tokens Anywhere lists them.
       if (url.searchParams.get('protocol') === 'any' && !server.legacyList) {
@@ -1285,7 +1288,7 @@ describe('Anywhere account', () => {
     }
   })
 
-  it('throttles automatic model update checks to 5 minutes and clears pending notice when remote reverts', async () => {
+  it('checks models immediately on page entry/focus after 10s, passively after 60s, backs off 30s on failure, and clears when reverted', async () => {
     const server = fakeTokens()
     const fake = services()
     const account = newAccount(fake)
@@ -1294,25 +1297,49 @@ describe('Anywhere account', () => {
     vi.spyOn(Date, 'now').mockImplementation(() => now)
     try {
       await signIn(account, server)
+      fake.settings.mutate.mockClear()
       server.models = { ...server.models, chat: [...server.models.chat, 'mystery-model'] }
 
-      // Within the 5-minute cooldown, snapshot() does not check remote models yet.
-      now += 60_000
+      // Within the 10s enter cooldown, enter=1 skips re-checking models.
+      now += 5_000
+      await account.onStateRequest(new URLSearchParams('enter=1'))
+      expect((await account.snapshot()).modelsUpdate).toBeUndefined()
+
+      // After 10s (still well under the 60s passive interval), enter=1 checks immediately and surfaces modelsUpdate.
+      now += 6_000
+      await account.onStateRequest(new URLSearchParams('enter=1'))
+      expect((await account.snapshot()).modelsUpdate).toMatchObject({ added: 1, removed: 0, updated: 0 })
+      expect(fake.settings.mutate).not.toHaveBeenCalled()
+
+      // Remote reverts back; passive snapshot() stays quiet within 60s, then clears modelsUpdate once 60s pass.
+      server.models = { ...server.models, chat: server.models.chat.filter(id => id !== 'mystery-model') }
+      now += 30_000
       await account.snapshot()
       await new Promise(resolve => setTimeout(resolve, 10))
-      expect((await account.snapshot()).modelsUpdate).toBeUndefined()
+      expect((await account.snapshot()).modelsUpdate).toMatchObject({ added: 1, removed: 0, updated: 0 })
 
-      // After 5 minutes, snapshot() runs the throttled check and surfaces modelsUpdate.
-      now += 5 * 60_000
+      now += 31_000
       await account.snapshot()
       await vi.waitFor(async () => {
-        expect((await account.snapshot()).modelsUpdate).toMatchObject({ added: 1, removed: 0, updated: 0 })
+        expect((await account.snapshot()).modelsUpdate).toBeUndefined()
       })
 
-      // If remote reverts back to the original catalog, the pending notice clears on the next check.
-      server.models = { ...server.models, chat: server.models.chat.filter(id => id !== 'mystery-model') }
-      await account.checkModelsUpdate({ force: true })
+      // A failed check triggers a 30s failure backoff even for enter=1, then recovers once 30s elapse.
+      server.models = { ...server.models, chat: [...server.models.chat, 'mystery-model'] }
+      server.modelsStatus = 500
+      now += 15_000
+      await account.onStateRequest(new URLSearchParams('enter=1'))
       expect((await account.snapshot()).modelsUpdate).toBeUndefined()
+
+      server.modelsStatus = 200
+      now += 15_000
+      await account.onStateRequest(new URLSearchParams('enter=1'))
+      expect((await account.snapshot()).modelsUpdate).toBeUndefined()
+
+      now += 16_000
+      await account.onStateRequest(new URLSearchParams('enter=1'))
+      expect((await account.snapshot()).modelsUpdate).toMatchObject({ added: 1, removed: 0, updated: 0 })
+      expect(fake.settings.mutate).not.toHaveBeenCalled()
     } finally {
       Date.now = realNow
       vi.restoreAllMocks()
@@ -1320,7 +1347,7 @@ describe('Anywhere account', () => {
     }
   })
 
-  it('refreshes balance promptly on focus (with 5s cooldown) and on explicit balance refresh without mutating models', async () => {
+  it('refreshes balance promptly on focus/enter (with 5s cooldown) and on explicit balance refresh without mutating models', async () => {
     const server = fakeTokens()
     const fake = services()
     const account = newAccount(fake)
@@ -1351,6 +1378,12 @@ describe('Anywhere account', () => {
       now += 6_000
       await account.onStateRequest(new URLSearchParams('focus=1'))
       expect((await account.snapshot()).balance?.available).toBe('88.000000')
+      expect(fake.settings.mutate).not.toHaveBeenCalled()
+
+      // Focus after 10s since initial load also picks up remote model changes without mutating routes.
+      now += 5_000
+      await account.onStateRequest(new URLSearchParams('focus=1'))
+      expect((await account.snapshot()).modelsUpdate).toMatchObject({ added: 1, removed: 0, updated: 0 })
       expect(fake.settings.mutate).not.toHaveBeenCalled()
     } finally {
       Date.now = realNow

@@ -269,7 +269,7 @@ function LocalCurrencyRow({ state, t, act }: {
 
 function SignedIn({
   state, t, language, busy, run, signIn, act, modelSettings, placement,
-  refreshingBalance, onRefreshBalance, refreshingModels, onRefreshModels, foregroundTick,
+  refreshingBalance, onRefreshBalance, refreshingModels, onRefreshModels, onEnterModels, foregroundTick,
 }: {
   state: AnywhereAccountSnapshot
   t: Copy
@@ -284,6 +284,7 @@ function SignedIn({
   onRefreshBalance: () => Promise<void>
   refreshingModels: boolean
   onRefreshModels: () => Promise<void>
+  onEnterModels: () => void
   foregroundTick: number
 }) {
   const navId = useId()
@@ -394,6 +395,7 @@ function SignedIn({
         value={tab}
         items={parts}
         onChange={(next) => {
+          if (next === 'models' && tab !== 'models') onEnterModels()
           setSelected(next)
           setVisited(current => new Set(current).add(next))
         }}
@@ -471,11 +473,29 @@ export function AnywhereAccountSettings({ language, modelSettings, placement, wa
   const [refreshingBalance, setRefreshingBalance] = useState(false)
   const [refreshingModels, setRefreshingModels] = useState(false)
   const [foregroundTick, setForegroundTick] = useState(0)
+  const mountedRef = useRef(true)
+  useEffect(() => {
+    mountedRef.current = true
+    return () => { mountedRef.current = false }
+  }, [])
+  const signedIn = state?.account !== undefined && state.account.sessionEnded !== true
   const signedInRef = useRef(false)
-  signedInRef.current = state?.account !== undefined && state.account.sessionEnded !== true
+  signedInRef.current = signedIn
+  const enterCheckedRef = useRef(false)
   const pending = state?.attempt !== undefined && PENDING_PHASES.includes(state.attempt.phase)
   // The Host reads the balance in the background and answers without it.
   const balanceDue = state?.account !== undefined && state.account.sessionEnded !== true && state.balance === undefined && state.balanceError === undefined
+
+  const silentCheck = useCallback(async (reason: 'enter' | 'focus'): Promise<void> => {
+    try {
+      const reply = await callHost(`${ANYWHERE_ACCOUNT_ROUTES.state}?${reason}=1`)
+      if (!mountedRef.current || reply.state === undefined) return
+      setState(reply.state)
+      setUnreachable(false)
+    } catch {
+      // Background checks stay silent; the main poll surfaces Host unreachability.
+    }
+  }, [])
 
   useEffect(() => {
     let stopped = false
@@ -496,30 +516,38 @@ export function AnywhereAccountSettings({ language, modelSettings, placement, wa
   }, [pending, balanceDue, watchRoutes])
 
   useEffect(() => {
+    if (!signedIn) {
+      enterCheckedRef.current = false
+      return
+    }
+    if (enterCheckedRef.current) return
+    enterCheckedRef.current = true
+    void silentCheck('enter')
+  }, [signedIn, silentCheck])
+
+  useEffect(() => {
     if (typeof window === 'undefined' || typeof document === 'undefined') return
-    let stopped = false
     let lastTrigger = 0
     const onForeground = (): void => {
-      if (stopped || document.visibilityState === 'hidden' || !signedInRef.current) return
+      if (!mountedRef.current || document.visibilityState === 'hidden' || !signedInRef.current) return
       const now = Date.now()
       if (now - lastTrigger < FOREGROUND_THROTTLE_MS) return
       lastTrigger = now
       setForegroundTick(value => value + 1)
-      void callHost(`${ANYWHERE_ACCOUNT_ROUTES.state}?focus=1`).then((reply) => {
-        if (stopped || reply.state === undefined) return
-        setState(reply.state)
-        setUnreachable(false)
-      }, () => {})
+      void silentCheck('focus')
     }
     const onVisibility = (): void => { if (document.visibilityState === 'visible') onForeground() }
     window.addEventListener('focus', onForeground)
     document.addEventListener('visibilitychange', onVisibility)
     return () => {
-      stopped = true
       window.removeEventListener('focus', onForeground)
       document.removeEventListener('visibilitychange', onVisibility)
     }
-  }, [])
+  }, [silentCheck])
+
+  const enterModels = useCallback((): void => {
+    if (signedInRef.current) void silentCheck('enter')
+  }, [silentCheck])
 
   const act = useCallback(async (path: string, body: object = {}): Promise<RouteReply | undefined> => {
     setError(undefined)
@@ -605,6 +633,7 @@ export function AnywhereAccountSettings({ language, modelSettings, placement, wa
             modelSettings={modelSettings} placement={placement}
             refreshingBalance={refreshingBalance} onRefreshBalance={refreshBalance}
             refreshingModels={refreshingModels} onRefreshModels={refreshModels}
+            onEnterModels={enterModels}
             foregroundTick={foregroundTick}
           />
         )}
