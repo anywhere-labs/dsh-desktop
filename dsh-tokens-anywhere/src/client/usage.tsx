@@ -35,6 +35,8 @@ const BAR_RADIUS = 4
 const SEGMENT_GAP = 2
 /** What an x-axis date takes, so labels skip days rather than touch. */
 const DATE_LABEL_WIDTH = 40
+/** Age after which returning to the Usage tab or foregrounding the window triggers a silent refresh. */
+const USAGE_STALE_MS = 30_000
 
 /** One color of the chart: a model, or Other. */
 interface Series {
@@ -253,13 +255,17 @@ function Stat({ label, value, detail }: { label: string; value: ReactNode; detai
   )
 }
 
-export function AnywhereUsageBoard({ t, language, models, money: display }: {
+export function AnywhereUsageBoard({ t, language, models, money: display, active = true, foregroundTick = 0 }: {
   t: Copy
   language: string
   /** Named in the per-model table where the catalog knows them. */
   models: readonly AnywhereModelView[] | undefined
   /** How the account shows money; dollars until the Host knows the site's currency. */
   money: AnywhereMoneyDisplay | undefined
+  /** Whether the Usage tab is currently visible; returning after `USAGE_STALE_MS` triggers a silent refresh. */
+  active?: boolean
+  /** Incremented whenever the window returns to the foreground. */
+  foregroundTick?: number
 }) {
   const money = moneyFormat(display, language)
   const id = useId()
@@ -270,22 +276,37 @@ export function AnywhereUsageBoard({ t, language, models, money: display }: {
   const [problem, setProblem] = useState<AnywhereProblem>()
   const [view, setView] = useState<'chart' | 'table'>('chart')
   const [attempt, setAttempt] = useState(0)
+  const lastLoadedAt = useRef(0)
+  const inFlight = useRef(false)
 
   useEffect(() => {
     let current = true
+    inFlight.current = true
     setLoading(true)
     const query = new URLSearchParams({ days: String(days) })
     callHost<AnywhereUsageRows>(`${ANYWHERE_ACCOUNT_ROUTES.usage}?${query.toString()}`).then((reply) => {
       if (!current) return
       if (reply.error !== undefined) setProblem(reply.error)
-      else if (reply.result !== undefined) { setRead(reply.result); setProblem(undefined) }
+      else if (reply.result !== undefined) {
+        setRead(reply.result)
+        setProblem(undefined)
+        lastLoadedAt.current = Date.now()
+      }
     }, () => {
       if (current) setProblem({ code: 'failed' })
     }).finally(() => {
-      if (current) setLoading(false)
+      if (current) {
+        inFlight.current = false
+        setLoading(false)
+      }
     })
     return () => { current = false }
   }, [days, attempt])
+
+  useEffect(() => {
+    if (!active || inFlight.current || lastLoadedAt.current === 0) return
+    if (Date.now() - lastLoadedAt.current >= USAGE_STALE_MS) setAttempt(value => value + 1)
+  }, [active, foregroundTick])
 
   const all = useMemo(() => read === undefined ? undefined : summarizeAnywhereUsage(read), [read])
   const usage = useMemo(() => read === undefined || model === ALL_MODELS ? all : summarizeAnywhereUsage(read, model), [all, model, read])

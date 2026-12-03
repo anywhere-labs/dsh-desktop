@@ -5,9 +5,9 @@
  * lead to what only this account has: its models, its usage, its settings on this computer, and how the page shows:
  * where besides Settings, and in which currency.
  */
-import { useCallback, useEffect, useId, useState, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore } from 'react'
 import {
-  Button, IconRightUpOutlineRegular, IconUserOutlineRegular, SegmentedTabs, Tag, type SegmentedTab,
+  Button, IconRefreshOutlineRegular, IconRightUpOutlineRegular, IconUserOutlineRegular, SegmentedTabs, Tag, type SegmentedTab,
 } from '@deepseek-ai/dsh-client-ui-primitives'
 import {
   AGENTS_ANYWHERE_ORIGIN, ANYWHERE_ACCOUNT_ROUTES, TOKENS_ANYWHERE_CN_ORIGIN, TOKENS_ANYWHERE_ORIGIN,
@@ -17,12 +17,17 @@ import {
 import { ToggleRow } from './controls.tsx'
 import { AnywhereKeyRows, AnywhereLocalFileRows } from './local.tsx'
 import { AnywhereModelsPanel, ControlRow, familyName, type ModelSettings } from './models.tsx'
-import { callHost, formatMoney, moneyFormat, problemText, type AnywherePlacement, type Copy, type RouteReply, type WatchRoutes } from './shared.ts'
+import {
+  callHost, formatMoney, modelsUpdateText, moneyFormat, problemText, type AnywherePlacement, type Copy, type RouteReply,
+  type WatchRoutes,
+} from './shared.ts'
 import { AnywhereUsageBoard } from './usage.tsx'
 
 /** A sign-in and a first balance arrive soon; otherwise the page only has the balance to keep fresh. */
 const POLL_WAITING_MS = 1500
 const POLL_IDLE_MS = 15_000
+/** Minimum gap between duplicate focus/visibilitychange events when the window returns to the foreground. */
+const FOREGROUND_THROTTLE_MS = 2_000
 
 /** Which control an action belongs to; only that control shows it is busy. */
 type Control = 'sign-in' | 'sign-in-cn' | 'sign-in-global' | 'cancel' | 'sign-out'
@@ -262,7 +267,10 @@ function LocalCurrencyRow({ state, t, act }: {
   )
 }
 
-function SignedIn({ state, t, language, busy, run, signIn, act, modelSettings, placement }: {
+function SignedIn({
+  state, t, language, busy, run, signIn, act, modelSettings, placement,
+  refreshingBalance, onRefreshBalance, refreshingModels, onRefreshModels, foregroundTick,
+}: {
   state: AnywhereAccountSnapshot
   t: Copy
   language: string
@@ -272,6 +280,11 @@ function SignedIn({ state, t, language, busy, run, signIn, act, modelSettings, p
   act: (path: string, body?: object) => Promise<RouteReply | undefined>
   modelSettings: ModelSettings
   placement: AnywherePlacement | undefined
+  refreshingBalance: boolean
+  onRefreshBalance: () => Promise<void>
+  refreshingModels: boolean
+  onRefreshModels: () => Promise<void>
+  foregroundTick: number
 }) {
   const navId = useId()
   const [selected, setSelected] = useState<AccountTab>('models')
@@ -347,11 +360,32 @@ function SignedIn({ state, t, language, busy, run, signIn, act, modelSettings, p
               ) : (
                 <span className="dshAnywhereSecondary">{state.balanceError === undefined ? t('正在读取…', 'Reading…') : problemText(state.balanceError, t)}</span>
               )}
+              <button
+                type="button"
+                className="dshAnywhereBalanceRefresh"
+                aria-label={t('刷新余额', 'Refresh balance')}
+                title={t('刷新余额', 'Refresh balance')}
+                disabled={refreshingBalance}
+                data-spinning={refreshingBalance ? '' : undefined}
+                onClick={() => { void onRefreshBalance() }}
+              >
+                <IconRefreshOutlineRegular size={16} />
+              </button>
               <ExternalLink className="dshAnywhereLinkButton dshAnywherePrimary" href={`${state.origin}/console/settings/billing/`}>{t('充值', 'Top up')}</ExternalLink>
             </span>
           </div>
         )}
       </div>
+
+      {state.modelsUpdate !== undefined && state.local.writeModels && state.custom !== true && (
+        <div className="dshAnywhereUpdateNotice" role="status">
+          <span>{modelsUpdateText(state.modelsUpdate, t)}</span>
+          <Button variant="primary" size="sm" icon={<IconRefreshOutlineRegular size={16} />} disabled={refreshingModels}
+            onClick={() => { void onRefreshModels() }}>
+            {refreshingModels ? t('正在刷新…', 'Refreshing…') : t('刷新模型', 'Refresh models')}
+          </Button>
+        </div>
+      )}
 
       {/* The account's parts side by side, in the tabs of the official Plugins page. */}
       <SegmentedTabs
@@ -365,11 +399,13 @@ function SignedIn({ state, t, language, busy, run, signIn, act, modelSettings, p
         }}
       />
       <div role="tabpanel" id={`${navId}-models-panel`} aria-labelledby={`${navId}-models`} hidden={tab !== 'models'}>
-        <AnywhereModelsPanel state={state} t={t} act={act} gemini={gemini} modelSettings={modelSettings} />
+        <AnywhereModelsPanel state={state} t={t} act={act} gemini={gemini} modelSettings={modelSettings}
+          refreshing={refreshingModels} onRefresh={onRefreshModels} />
       </div>
       {account.sessionEnded !== true && visited.has('usage') && (
         <div role="tabpanel" id={`${navId}-usage-panel`} aria-labelledby={`${navId}-usage`} hidden={tab !== 'usage'}>
-          <AnywhereUsageBoard t={t} language={language} models={state.models} money={state.money} />
+          <AnywhereUsageBoard t={t} language={language} models={state.models} money={state.money}
+            active={tab === 'usage'} foregroundTick={foregroundTick} />
         </div>
       )}
       <div role="tabpanel" id={`${navId}-local-panel`} aria-labelledby={`${navId}-local`} hidden={tab !== 'local'}>
@@ -432,6 +468,11 @@ export function AnywhereAccountSettings({ language, modelSettings, placement, wa
   const [unreachable, setUnreachable] = useState(false)
   const [busy, setBusy] = useState<ReadonlySet<Control>>(new Set())
   const [error, setError] = useState<AnywhereProblem>()
+  const [refreshingBalance, setRefreshingBalance] = useState(false)
+  const [refreshingModels, setRefreshingModels] = useState(false)
+  const [foregroundTick, setForegroundTick] = useState(0)
+  const signedInRef = useRef(false)
+  signedInRef.current = state?.account !== undefined && state.account.sessionEnded !== true
   const pending = state?.attempt !== undefined && PENDING_PHASES.includes(state.attempt.phase)
   // The Host reads the balance in the background and answers without it.
   const balanceDue = state?.account !== undefined && state.account.sessionEnded !== true && state.balance === undefined && state.balanceError === undefined
@@ -454,6 +495,32 @@ export function AnywhereAccountSettings({ language, modelSettings, placement, wa
     return () => { stopped = true; clearInterval(timer); unwatch?.() }
   }, [pending, balanceDue, watchRoutes])
 
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof document === 'undefined') return
+    let stopped = false
+    let lastTrigger = 0
+    const onForeground = (): void => {
+      if (stopped || document.visibilityState === 'hidden' || !signedInRef.current) return
+      const now = Date.now()
+      if (now - lastTrigger < FOREGROUND_THROTTLE_MS) return
+      lastTrigger = now
+      setForegroundTick(value => value + 1)
+      void callHost(`${ANYWHERE_ACCOUNT_ROUTES.state}?focus=1`).then((reply) => {
+        if (stopped || reply.state === undefined) return
+        setState(reply.state)
+        setUnreachable(false)
+      }, () => {})
+    }
+    const onVisibility = (): void => { if (document.visibilityState === 'visible') onForeground() }
+    window.addEventListener('focus', onForeground)
+    document.addEventListener('visibilitychange', onVisibility)
+    return () => {
+      stopped = true
+      window.removeEventListener('focus', onForeground)
+      document.removeEventListener('visibilitychange', onVisibility)
+    }
+  }, [])
+
   const act = useCallback(async (path: string, body: object = {}): Promise<RouteReply | undefined> => {
     setError(undefined)
     try {
@@ -466,6 +533,32 @@ export function AnywhereAccountSettings({ language, modelSettings, placement, wa
       return undefined
     }
   }, [])
+
+  const refreshBalance = useCallback(async (): Promise<void> => {
+    setRefreshingBalance(true)
+    setError(undefined)
+    try {
+      const reply = await callHost(`${ANYWHERE_ACCOUNT_ROUTES.state}?refresh=balance`)
+      if (reply.state !== undefined) {
+        setState(reply.state)
+        setUnreachable(false)
+      }
+      if (reply.error !== undefined) setError(reply.error)
+    } catch {
+      setError({ code: 'failed' })
+    } finally {
+      setRefreshingBalance(false)
+    }
+  }, [])
+
+  const refreshModels = useCallback(async (): Promise<void> => {
+    setRefreshingModels(true)
+    try {
+      await act(ANYWHERE_ACCOUNT_ROUTES.refresh, {})
+    } finally {
+      setRefreshingModels(false)
+    }
+  }, [act])
 
   const run = useCallback(async (control: Control, path: string, body: object = {}): Promise<RouteReply | undefined> => {
     setBusy(current => new Set(current).add(control))
@@ -506,7 +599,15 @@ export function AnywhereAccountSettings({ language, modelSettings, placement, wa
         {unreachable && <p className="dshAnywhereError" role="alert">{t('暂时读不到账户状态。', 'The account state is unavailable right now.')}</p>}
         {error !== undefined && <p className="dshAnywhereError" role="alert">{problemText(error, t)}</p>}
         {state !== undefined && state.account === undefined && <SignedOut state={state} t={t} language={language} busy={busy} run={run} signIn={signIn} notice={state.notice} />}
-        {state?.account !== undefined && <SignedIn state={state} t={t} language={language} busy={busy} run={run} signIn={signIn} act={act} modelSettings={modelSettings} placement={placement} />}
+        {state?.account !== undefined && (
+          <SignedIn
+            state={state} t={t} language={language} busy={busy} run={run} signIn={signIn} act={act}
+            modelSettings={modelSettings} placement={placement}
+            refreshingBalance={refreshingBalance} onRefreshBalance={refreshBalance}
+            refreshingModels={refreshingModels} onRefreshModels={refreshModels}
+            foregroundTick={foregroundTick}
+          />
+        )}
       </div>
     </div>
   )

@@ -304,6 +304,18 @@ export interface AnywhereOfferedModel {
   readonly thinking: readonly string[]
 }
 
+/** Summary of differences detected on Tokens Anywhere compared to the currently loaded model list. */
+export interface AnywhereModelsUpdate {
+  /** Number of newly offered models on Tokens Anywhere. */
+  readonly added: number
+  /** Number of models no longer offered by Tokens Anywhere. */
+  readonly removed: number
+  /** Number of existing models whose route, display name, limits, vision, or thinking levels changed. */
+  readonly updated: number
+  /** ISO timestamp when this update was first detected for the current difference. */
+  readonly detectedAt: string
+}
+
 /** What the page renders; it never carries a token or key. */
 export interface AnywhereAccountSnapshot {
   /** The Tokens Anywhere the page links to for the console and top-up, or the edition currently signing in. */
@@ -344,6 +356,8 @@ export interface AnywhereAccountSnapshot {
   readonly models?: readonly AnywhereModelView[]
   /** Why the model list could not be read. */
   readonly modelsError?: AnywhereProblem
+  /** Changes detected on Tokens Anywhere that are waiting for the user to refresh and apply. */
+  readonly modelsUpdate?: AnywhereModelsUpdate
   /** What the routes offer now, as the model picker lists them. */
   readonly offered?: readonly AnywhereOfferedModel[]
   /** The routes are the user's, edited in Settings → Models; Tokens Anywhere's list no longer changes them. */
@@ -919,6 +933,40 @@ export function stableJson(value: unknown): string {
   return JSON.stringify(value, (_key, item: unknown) => typeof item === 'object' && item !== null && !Array.isArray(item)
     ? Object.fromEntries(Object.entries(item).sort(([a], [b]) => a.localeCompare(b)))
     : item)
+}
+
+/**
+ * Compare two un-overridden model catalogs (as `planAnywhereModels` builds without user overrides) and count models
+ * added, removed, or changed in their Tokens Anywhere definition. Returns undefined when both catalogs match.
+ */
+export function diffAnywhereModels(
+  current: readonly AnywhereModelView[],
+  remote: readonly AnywhereModelView[],
+): Omit<AnywhereModelsUpdate, 'detectedAt'> | undefined {
+  const signature = (model: AnywhereModelView): string => stableJson({
+    defaultName: model.defaultName,
+    family: model.family,
+    route: model.route,
+    api: model.api,
+    contextWindow: model.contextWindow,
+    maxTokens: model.maxTokens,
+    vision: model.vision,
+    thinking: model.thinking,
+  })
+  const before = new Map(current.map(model => [model.id, signature(model)]))
+  const after = new Map(remote.map(model => [model.id, signature(model)]))
+  let added = 0
+  let removed = 0
+  let updated = 0
+  for (const [id, nextSig] of after) {
+    const prevSig = before.get(id)
+    if (prevSig === undefined) added += 1
+    else if (prevSig !== nextSig) updated += 1
+  }
+  for (const id of before.keys()) {
+    if (!after.has(id)) removed += 1
+  }
+  return added === 0 && removed === 0 && updated === 0 ? undefined : { added, removed, updated }
 }
 
 /**

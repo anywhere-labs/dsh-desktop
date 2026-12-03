@@ -252,24 +252,31 @@ function ModelCatalogList({ state, t, act }: { state: AnywhereAccountSnapshot; t
   )
 }
 
-export function AnywhereModelsPanel({ state, t, act, gemini, modelSettings }: {
+export function AnywhereModelsPanel({ state, t, act, gemini, modelSettings, refreshing: externalRefreshing, onRefresh }: {
   state: AnywhereAccountSnapshot
   t: Copy
   act: AnywhereAction
   /** Whether the site serves Gemini, which the Gemini format switch is for. */
   gemini: boolean
   modelSettings: ModelSettings
+  refreshing?: boolean
+  onRefresh?: () => Promise<void>
 }) {
-  const [refreshing, setRefreshing] = useState(false)
+  const [localRefreshing, setLocalRefreshing] = useState(false)
   const [restoring, setRestoring] = useState(false)
   const [writing, setWriting] = useState(false)
+  const refreshing = externalRefreshing ?? localRefreshing
   const custom = state.custom === true
   const offered = state.offered?.length ?? 0
   const changed = !custom && state.models?.some(model => model.name !== model.defaultName || (model.route !== undefined && !model.enabled)) === true
   const refresh = async (): Promise<void> => {
-    setRefreshing(true)
+    if (onRefresh !== undefined) {
+      await onRefresh()
+      return
+    }
+    setLocalRefreshing(true)
     await act(ANYWHERE_ACCOUNT_ROUTES.refresh, {})
-    setRefreshing(false)
+    setLocalRefreshing(false)
   }
   const restore = async (): Promise<void> => {
     setRestoring(true)

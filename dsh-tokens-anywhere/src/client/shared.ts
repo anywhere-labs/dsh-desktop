@@ -1,7 +1,7 @@
 /** What the account page shares: Host calls, wording of failures, number formats. */
 import {
-  ANYWHERE_ACCOUNT_ROUTES, type AnywhereAccountSnapshot, type AnywhereCurrency, type AnywhereMoneyDisplay,
-  type AnywherePlacementState, type AnywhereProblem,
+  ANYWHERE_ACCOUNT_ROUTES, type AnywhereAccountSnapshot, type AnywhereCurrency, type AnywhereModelsUpdate,
+  type AnywhereMoneyDisplay, type AnywherePlacementState, type AnywhereProblem,
 } from '../account.ts'
 
 export type Copy = (zh: string, en: string) => string
@@ -89,6 +89,29 @@ export function problemText(problem: AnywhereProblem, t: Copy): string {
     }
   })()
   return problem.code === 'rejected' && problem.detail !== undefined ? `${text}（${problem.detail}）` : text
+}
+
+/** Human-readable prompt describing pending model list changes waiting for the user to refresh. */
+export function modelsUpdateText(update: Pick<AnywhereModelsUpdate, 'added' | 'removed' | 'updated'>, t: Copy): string {
+  const zh: string[] = []
+  const en: string[] = []
+  if (update.added > 0) {
+    zh.push(`新增 ${update.added} 个`)
+    en.push(`${update.added} added`)
+  }
+  if (update.removed > 0) {
+    zh.push(`移除 ${update.removed} 个`)
+    en.push(`${update.removed} removed`)
+  }
+  if (update.updated > 0) {
+    zh.push(`更新 ${update.updated} 个`)
+    en.push(`${update.updated} updated`)
+  }
+  if (zh.length === 0) return t('模型列表有更新，点击刷新以同步最新模型。', 'Model list updated. Refresh to apply the latest models.')
+  return t(
+    `模型列表有更新（${zh.join('、')}），点击刷新以同步最新模型。`,
+    `Model list updated (${en.join(', ')}). Refresh to apply the latest models.`,
+  )
 }
 
 export function intlLocale(language: string): string {

@@ -23,6 +23,29 @@ const CSS = `
   margin: 0; padding: 10px 12px; border-radius: 8px; font-size: 12px; line-height: 1.55;
   color: var(--dsw-alias-state-error-primary); background: color-mix(in srgb, var(--dsw-alias-state-error-primary) 10%, transparent);
 }
+.dshAnywhereUpdateNotice {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  padding: 10px 14px; border-radius: var(--dsw-radius-lg, 10px);
+  border: .5px solid color-mix(in srgb, var(--dsw-alias-brand-primary) 28%, transparent);
+  background: color-mix(in srgb, var(--dsw-alias-brand-primary) 8%, transparent);
+  color: var(--dsw-alias-label-primary); font-size: 13px; line-height: 20px;
+}
+.dshAnywhereUpdateNotice > span { min-width: 0; flex: 1; }
+.dshAnywhereBalanceRefresh {
+  display: inline-flex; flex: none; align-items: center; justify-content: center;
+  width: 28px; height: 28px; padding: 0; border: 0; border-radius: var(--dsw-radius-sm, 6px);
+  background: transparent; color: var(--dsw-alias-label-tertiary); cursor: pointer;
+}
+.dshAnywhereBalanceRefresh:hover:not(:disabled) {
+  background: var(--dsw-alias-interactive-bg-hover); color: var(--dsw-alias-label-primary);
+}
+.dshAnywhereBalanceRefresh:focus-visible {
+  outline: var(--dsw-focus-ring-width, 2px) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
+  outline-offset: 2px;
+}
+.dshAnywhereBalanceRefresh:disabled { cursor: default; opacity: .55; }
+@keyframes dshAnywhereSpin { to { transform: rotate(360deg); } }
+.dshAnywhereBalanceRefresh[data-spinning] svg { animation: dshAnywhereSpin .9s linear infinite; }
 .dshAnywhereBadge {
   display: inline-flex; align-items: center; min-height: 20px; padding: 1px 8px; border-radius: 999px;
   background: var(--dsw-alias-bg-layer-2); color: var(--dsw-alias-label-secondary); font-size: 11px; font-weight: 400;

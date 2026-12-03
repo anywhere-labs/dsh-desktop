@@ -6,12 +6,13 @@ import { credentialKey } from '@deepseek-ai/dsh-credentials'
 import {
   ANYWHERE_API_KEY_REF, ANYWHERE_ROUTE_IDS, TOKENS_ANYWHERE_CN_ORIGIN, TOKENS_ANYWHERE_ORIGIN, anywhereFamilyName,
   anywhereProviderFamily, anywhereRoutes, beijingDates, commonThinkingLevel, conversationProviders, defaultPricedModels,
-  geminiHasBothFormats, isAnywhereRoute, nonChatModelIds, offeredAnywhereModels, planAnywhereModels, providerDisplayNames,
-  stableJson, summarizeAnywhereUsage, tokensAnywhereOrigin, tokensAnywhereOverride,
+  diffAnywhereModels, geminiHasBothFormats, isAnywhereRoute, nonChatModelIds, offeredAnywhereModels, planAnywhereModels,
+  providerDisplayNames, stableJson, summarizeAnywhereUsage, tokensAnywhereOrigin, tokensAnywhereOverride,
   type PiAiRoute,
 } from '../src/account.ts'
 import {
-  anywherePlacement, formatAmount, formatCount, formatMoney, formatTokenLimit, formatYuanOf, moneyFormat, usageTicks,
+  anywherePlacement, formatAmount, formatCount, formatMoney, formatTokenLimit, formatYuanOf, modelsUpdateText,
+  moneyFormat, usageTicks,
 } from '../src/client/shared.ts'
 import {
   AnywhereAccount, LoopbackCallback, openProfileConfiguration, type CallbackResult, type CurrencyChoice, type LocalFiles,
@@ -680,6 +681,8 @@ function fakeTokens(expectedOrigin = ORIGIN) {
     providers: undefined as { id: string; name: string }[] | undefined,
     /** The account's display preferences; undefined answers 404, as a Tokens Anywhere without them would. */
     preferences: { localCurrency: true } as Record<string, unknown> | undefined,
+    /** Available balance answered by `GET /api/v1/balance`. */
+    balance: '19.500000',
     usageQueries: [] as URLSearchParams[], calls: [] as string[],
   }
   let counter = 0
@@ -740,7 +743,7 @@ function fakeTokens(expectedOrigin = ORIGIN) {
     const bearer = headers.get('authorization')?.replace(/^Bearer /, '') ?? ''
     if (!server.access.has(bearer)) return json({ error: { code: 'unauthenticated' } }, 401)
     if (path === '/api/v1/me') return json({ id: '7', displayName: 'Ada', email: 'ada@example.com', loginName: '' })
-    if (path === '/api/v1/balance') return json({ balance: '20.000000', held: '0.500000', available: '19.500000', bonus: '0.000000', topupPayRate: 10000 })
+    if (path === '/api/v1/balance') return json({ balance: '20.000000', held: '0.500000', available: server.balance, bonus: '0.000000', topupPayRate: 10000 })
     if (path === '/api/v1/me/preferences') return server.preferences === undefined ? json({ error: { code: 'not_found' } }, 404) : json(server.preferences)
     if (path === '/api/v1/keys/42/rotate') {
       server.keySecret = `sk-rotated-${String(++counter)}`
@@ -1210,6 +1213,148 @@ describe('Anywhere account', () => {
       expect(snapshot.site?.providerNames).toEqual({ 'z-ai': 'Z.ai' })
       expect(snapshot.geminiSwitchable).toBe(false)
     } finally {
+      account.dispose()
+    }
+  })
+
+  it('diffs model catalogs ignoring user overrides and formats bilingual update summaries', () => {
+    const base = catalog()
+    const renamed = planAnywhereModels({
+      chat: CHAT_IDS, anthropic: ANTHROPIC_IDS, gemini: GEMINI_IDS, priced, profiles,
+      overrides: { hidden: ['gpt-6-sol'], names: { 'deepseek-v4-pro': 'DS Custom' } },
+    })
+    expect(diffAnywhereModels(base, renamed)).toBeUndefined()
+
+    const changed = planAnywhereModels({
+      chat: ['deepseek-v4-pro', 'gemini-3.5-flash', 'new-model-x'],
+      anthropic: ANTHROPIC_IDS,
+      gemini: GEMINI_IDS,
+      priced: priced.map(item => item.model === 'deepseek-v4-pro' ? { ...item, maxOutputTokens: 256000 } : item),
+      profiles,
+    })
+    // Added `new-model-x`, removed `gpt-6-sol` and `mystery-model`, updated `deepseek-v4-pro`.
+    expect(diffAnywhereModels(base, changed)).toEqual({ added: 1, removed: 2, updated: 1 })
+
+    const zh = (z: string) => z
+    const en = (_z: string, e: string) => e
+    expect(modelsUpdateText({ added: 2, removed: 0, updated: 0 }, zh)).toBe('模型列表有更新（新增 2 个），点击刷新以同步最新模型。')
+    expect(modelsUpdateText({ added: 1, removed: 2, updated: 1 }, en)).toBe('Model list updated (1 added, 2 removed, 1 updated). Refresh to apply the latest models.')
+  })
+
+  it('detects remote model list changes without mutating routes until refresh, and forces site refresh on apply', async () => {
+    const server = fakeTokens()
+    server.providers = [{ id: 'anthropic', name: 'Anthropic' }]
+    const fake = services()
+    const account = newAccount(fake)
+    try {
+      await signIn(account, server)
+      expect((await account.snapshot()).modelsUpdate).toBeUndefined()
+      fake.settings.mutate.mockClear()
+
+      // Remote adds a model from a newly named provider and drops gpt-6-sol.
+      server.providers = [{ id: 'anthropic', name: 'Anthropic' }, { id: 'z_ai', name: 'Z.ai' }]
+      server.models = { chat: ['deepseek-v4-pro', 'z-model'], anthropic: ['claude-sonnet-5-5', 'deepseek-v4-pro'] }
+      server.owners = { 'z-model': 'z_ai' }
+
+      // Background check detects the diff without modifying `llm-pi-ai` routes.
+      await account.checkModelsUpdate({ force: true })
+      expect(fake.settings.mutate).not.toHaveBeenCalled()
+      const detected = (await account.snapshot()).modelsUpdate
+      expect(detected).toMatchObject({ added: 1, removed: 1, updated: 0 })
+      expect(fake.providers['tokens-anywhere-z-ai']).toBeUndefined()
+
+      // Repeating an identical check keeps detectedAt stable.
+      await account.checkModelsUpdate({ force: true })
+      expect((await account.snapshot()).modelsUpdate?.detectedAt).toBe(detected?.detectedAt)
+
+      // Custom configuration hides the update prompt since automatic additions are off.
+      await account.setCustom({ enabled: true })
+      expect((await account.snapshot()).modelsUpdate).toBeUndefined()
+      await account.setCustom({ enabled: false })
+      expect((await account.snapshot()).modelsUpdate).toMatchObject({ added: 1, removed: 1, updated: 0 })
+
+      // Clicking Refresh forces site metadata refresh (picking up Z.ai immediately), applies routes, and clears modelsUpdate.
+      await account.refresh()
+      const applied = await account.snapshot()
+      expect(applied.modelsUpdate).toBeUndefined()
+      expect(applied.site?.providerNames).toEqual({ 'z-ai': 'Z.ai' })
+      expect(fake.providers['tokens-anywhere-z-ai']).toMatchObject({ displayName: 'Tokens Anywhere · Z.ai' })
+      expect(fake.providers['tokens-anywhere-gpt']).toBeUndefined()
+    } finally {
+      account.dispose()
+    }
+  })
+
+  it('throttles automatic model update checks to 5 minutes and clears pending notice when remote reverts', async () => {
+    const server = fakeTokens()
+    const fake = services()
+    const account = newAccount(fake)
+    const realNow = Date.now
+    let now = 1_700_000_000_000
+    vi.spyOn(Date, 'now').mockImplementation(() => now)
+    try {
+      await signIn(account, server)
+      server.models = { ...server.models, chat: [...server.models.chat, 'mystery-model'] }
+
+      // Within the 5-minute cooldown, snapshot() does not check remote models yet.
+      now += 60_000
+      await account.snapshot()
+      await new Promise(resolve => setTimeout(resolve, 10))
+      expect((await account.snapshot()).modelsUpdate).toBeUndefined()
+
+      // After 5 minutes, snapshot() runs the throttled check and surfaces modelsUpdate.
+      now += 5 * 60_000
+      await account.snapshot()
+      await vi.waitFor(async () => {
+        expect((await account.snapshot()).modelsUpdate).toMatchObject({ added: 1, removed: 0, updated: 0 })
+      })
+
+      // If remote reverts back to the original catalog, the pending notice clears on the next check.
+      server.models = { ...server.models, chat: server.models.chat.filter(id => id !== 'mystery-model') }
+      await account.checkModelsUpdate({ force: true })
+      expect((await account.snapshot()).modelsUpdate).toBeUndefined()
+    } finally {
+      Date.now = realNow
+      vi.restoreAllMocks()
+      account.dispose()
+    }
+  })
+
+  it('refreshes balance promptly on focus (with 5s cooldown) and on explicit balance refresh without mutating models', async () => {
+    const server = fakeTokens()
+    const fake = services()
+    const account = newAccount(fake)
+    const realNow = Date.now
+    let now = 1_700_000_000_000
+    vi.spyOn(Date, 'now').mockImplementation(() => now)
+    try {
+      await signIn(account, server)
+      await vi.waitFor(async () => { expect((await account.snapshot()).balance?.available).toBe('19.500000') })
+      fake.settings.mutate.mockClear()
+
+      // Balance changes on the server right after a top-up.
+      server.balance = '50.000000'
+      server.models = { ...server.models, chat: [...server.models.chat, 'mystery-model'] }
+
+      // Focus within 5s cooldown skips re-fetching balance.
+      now += 2_000
+      await account.onStateRequest(new URLSearchParams('focus=1'))
+      expect((await account.snapshot()).balance?.available).toBe('19.500000')
+
+      // Explicit balance refresh bypasses even the 5s cooldown and updates immediately.
+      await account.onStateRequest(new URLSearchParams('refresh=balance'))
+      expect((await account.snapshot()).balance?.available).toBe('50.000000')
+      expect(fake.settings.mutate).not.toHaveBeenCalled()
+
+      // Focus after 5s cooldown (still well under the 30s idle balance TTL) forces a fresh balance read.
+      server.balance = '88.000000'
+      now += 6_000
+      await account.onStateRequest(new URLSearchParams('focus=1'))
+      expect((await account.snapshot()).balance?.available).toBe('88.000000')
+      expect(fake.settings.mutate).not.toHaveBeenCalled()
+    } finally {
+      Date.now = realNow
+      vi.restoreAllMocks()
       account.dispose()
     }
   })
