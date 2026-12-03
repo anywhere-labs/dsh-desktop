@@ -248,7 +248,7 @@ tryRender('TimeBar(custom)', D.TimeBar({ range: { preset: 'custom', start: '2026
 const bridgeSnapshot = {
   enabled: true, build: '0.4.11-test', started: true, tool: { ok: true, version: '1.0.0' },
   selfName: '示例用户', currentProfile: '示例组织', profiles: [{ profile: 'demo' }],
-  listeners: [{ profile: 'demo', status: 'ready' }], pendingCount: 1, autoReply: false, allowUnverifiedAutoReply: false, autoAckCompletion: true, knowledgeWholeLibrary: true, knowledgeQaSynthesis: true,
+  listeners: [{ profile: 'demo', status: 'ready' }], pendingCount: 1, autoReply: false, allowUnverifiedAutoReply: false, listenGroupAll: true, autoAckCompletion: true, knowledgeWholeLibrary: true, knowledgeQaSynthesis: true,
   minConfidence: 0.72, archiveCount: 1, archiveRetentionDays: 7, rejectedSources: [], sources: [],
   messages: [{ id: 'm1', kind: 'dm', sender: '示例联系人', conversationTitle: '示例私聊', sourceKey: 'dm:demo',
     text: '请确认接口联调时间。', at: Date.parse('2026-11-03T10:00:00Z'), status: 'needs-human', needsHuman: true,
@@ -263,7 +263,7 @@ if (onlineStatusChip.props?.tone !== 'ok' || !onlineStatusChip.children?.flat().
   subErrors.push('an online bridge listener must be shown as listening, not not-ready')
 }
 const activeConnectionText = collectRenderedText(D.DingTalkConnectionPage({ initialState: { ...bridgeSnapshot, autoReply: true, allowUnverifiedAutoReply: true, listeners: [{ profile: 'demo', status: 'online' }] } }))
-if (!activeConnectionText.includes('已授权对未核验/组织外收件人自动发送') || !activeConnectionText.includes('固定规则回执已开启') || !activeConnectionText.includes('知识问答写入') || !activeConnectionText.includes('监听中')) {
+if (!activeConnectionText.includes('已授权对未核验/组织外收件人自动发送') || !activeConnectionText.includes('固定规则回执已开启') || !activeConnectionText.includes('@all 监听') || !activeConnectionText.includes('仅处理明确 @all 标记') || !activeConnectionText.includes('知识问答写入') || !activeConnectionText.includes('监听中')) {
   subErrors.push('connection diagnostics must show the live auto-reply and online-listener states')
 }
 const popupIds = D.popupPendingIds({ notifyModal: true, messages: [

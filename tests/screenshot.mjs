@@ -490,9 +490,9 @@ async function main() {
   const bridgePreviewState = {
     enabled: true, build: 'workhub-0.2.0-dingtalk-bridge', started: true, tool: { ok: true, version: '1.0.0' },
     selfName: '示例用户', currentProfile: '示例组织', profiles: [{ profile: 'demo' }],
-    listeners: [{ profile: 'demo', status: 'online' }], pendingCount: 1, autoReply: false, autoAckCompletion: true,
+    listeners: [{ profile: 'demo', status: 'online' }], pendingCount: 1, autoReply: true, allowUnverifiedAutoReply: true, listenGroupAll: true, autoAckCompletion: true,
     model: { provider: 'github-copilot', model: 'gpt-6-luna', source: 'workhub-fixed' }, knowledgeWholeLibrary: true, knowledgeQaSynthesis: true,
-    minConfidence: .72, archiveCount: 3, archiveRetentionDays: 7, rejectedSources: [],
+    minConfidence: .95, archiveCount: 3, archiveRetentionDays: 7, rejectedSources: [],
     sources: [{ key: 'dm:sample', sender: '张同事', count: 1, lastAt: Date.parse('2026-11-04T09:00:00Z') }],
     messages: [{ id: 'm-demo', kind: 'dm', sender: '张同事', conversationTitle: '项目联调', sourceKey: 'dm:sample',
       text: '接口联调时间能否改到今天下午？我会把验证步骤补到项目文档。', at: Date.parse('2026-11-04T09:00:00Z'),
