@@ -1,11 +1,7 @@
 {
   "screenshots": [
-    "docs/screens/dashboard.png",
-    "docs/screens/calendar.png",
     "docs/screens/project-detail.png",
     "docs/screens/chat-detail.png",
-    "docs/screens/reports.png",
-    "docs/screens/efficiency.png",
-    "docs/screens/data.png"
+    "docs/screens/dingtalk-message-center.png"
   ]
 }

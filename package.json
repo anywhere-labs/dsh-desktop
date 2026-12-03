@@ -1,7 +1,7 @@
 {
   "name": "@ahao430/dsh-workhub",
   "version": "0.2.0",
-  "description": "Personal work-intelligence hub for DingTalk and Yunxiao inside DeepSeek Harness: syncs work data into local SQLite and exposes dashboards, a work calendar, project analysis, reports and workhub_* agent tools.",
+  "description": "Personal DingTalk work-intelligence hub for DeepSeek Harness: syncs work data through the local DWS CLI into SQLite and provides dashboards, a work calendar, manual project analysis, reports and workhub_* agent tools.",
   "type": "module",
   "license": "MIT",
   "author": {
@@ -20,14 +20,17 @@
     "dsh",
     "dsh-plugin",
     "dingtalk",
-    "yunxiao",
+    "dws-cli",
     "workhub",
     "productivity",
-    "dashboard"
+    "dashboard",
+    "calendar",
+    "attendance"
   ],
   "exports": {
     ".": "./index.js",
     "./client": "./client.js",
+    "./package.json": "./package.json",
     "./locale/*.json": "./locale/*.json",
     "./icon": "./icon.svg"
   },
@@ -49,8 +52,14 @@
     "client": {
       "platform": "web",
       "immediately": true,
-      "inject": []
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-slots"
+      ]
     }
+  },
+  "dependencies": {
+    "@deepseek-ai/schemastery": "^3.18.1",
+    "qrcode": "^1.5.4"
   },
   "publishConfig": {
     "access": "public",
@@ -63,6 +72,8 @@
     "react-dom": "^18.3.1"
   },
   "scripts": {
-    "vendor:antd": "node scripts/build-antd.mjs"
+    "vendor:antd": "node scripts/build-antd.mjs",
+    "check": "node --check index.js && node --check client.js && node --check lib/ai-model.js && node --check lib/api.js && node --check lib/dws-client.js && node --check lib/collector/index.js && node --check lib/collector/sync-manager.js && node --check lib/reporting/rule-report.js && node --check lib/reporting/narrative-report.js && node --check lib/dingtalk-bridge/service.js && node --check lib/dingtalk-bridge/config.js && node --check lib/dingtalk-bridge/auto-ack.js",
+    "test": "node tests/dingtalk-bridge-host.test.mjs && node tests/report-draft.test.mjs && node tests/narrative-report.test.mjs && node tests/project-daily-insight.test.mjs && node tests/render-check.mjs"
   }
 }

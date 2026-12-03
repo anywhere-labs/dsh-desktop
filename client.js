@@ -7,7 +7,7 @@ window.__ModuleLoader__.load({
   id: '@ahao430/dsh-workhub',
   factory(require) {
     const React = require('react')
-    const { useState, useEffect, useCallback } = React
+    const { useState, useEffect, useCallback, useRef } = React
     const h = React.createElement
 
     /* __WH_ANTD_VENDOR_START__ */
@@ -253,7 +253,7 @@ react-is/cjs/react-is.production.js:
     /* GET 响应内存缓存：切页/预加载命中即秒开；动态端点（轮询/状态）不缓存。 */
     const apiCache = new Map()
     const API_TTL_MS = 90_000
-    const API_NO_CACHE = ['/actions/appstack/flow/status', '/update/check', '/dt/todos', '/dt/agenda', '/dt/approvals', '/depts', '/auth/', '/ai/']
+    const API_NO_CACHE = ['/update/check', '/dt/todos', '/dt/agenda', '/dt/approvals', '/depts', '/auth/', '/ai/']
     const apiCachePeek = (path) => apiCache.get(path)?.data ?? null
     const apiCacheClear = () => apiCache.clear()
 
@@ -598,12 +598,6 @@ react-is/cjs/react-is.production.js:
 .wh-cal-att-time{font-size:11.5px;font-weight:600;color:var(--wh-ok);letter-spacing:-.2px}
 .wh-cal-att-sep{font-size:10px;color:var(--wh-ok);opacity:.7}
 .wh-cal-att-warn{font-size:9px;font-weight:700;color:var(--wh-warn);margin-left:1px}
-.wh-cal-wl{font-size:10.5px;color:var(--wh-accent);margin-top:1px;font-weight:500}
-.wh-cal-req{display:inline-flex;align-items:center;gap:3px;align-self:flex-start;max-width:100%;
-  font-size:10px;font-weight:600;letter-spacing:-.2px;color:var(--dsw-alias-label-primary);
-  background:var(--dsw-alias-bg-layer-2);border-radius:4px;padding:0 5px;line-height:16px;margin-top:2px;
-  overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
-.wh-cal-req-x{color:var(--dsw-alias-label-secondary);font-weight:500}
 .wh-cal-strength{height:3px;border-radius:2px 2px 0 0;margin:auto -9px 0;transition:background .2s ease}
 .wh-cal-cell:hover{border-color:var(--dsw-alias-border-l2);background:var(--dsw-alias-bg-layer-2)}
 .wh-cal-cell.sel{border-color:var(--wh-accent);box-shadow:0 0 0 1px var(--wh-accent) inset}
@@ -640,6 +634,13 @@ react-is/cjs/react-is.production.js:
   background:var(--dsw-alias-bg-base);border-left-width:3px}
 .wh-insight-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .wh-insight-title{font-weight:600;font-size:12.5px}
+.wh-project-insight-summary{margin:10px 0 12px;font-size:13px;font-weight:600;line-height:1.7;word-break:break-word}
+.wh-project-insight-sections{display:flex;flex-direction:column;gap:10px}
+.wh-project-insight-section{border:1px solid var(--dsw-alias-border-l1);border-radius:8px;padding:10px 12px;background:var(--dsw-alias-bg-layer-1)}
+.wh-project-insight-section-title{font-size:12.5px;font-weight:650;line-height:1.5;margin-bottom:5px}
+.wh-project-insight-section-summary{font-size:12.5px;line-height:1.65;word-break:break-word}
+.wh-project-insight-details{margin:6px 0 0;padding-left:20px;font-size:12.5px;line-height:1.7;list-style:disc}
+.wh-project-insight-details li{padding-left:2px;margin:2px 0;word-break:break-word}
 .wh-heat{display:flex;flex-direction:column;gap:2px}
 .wh-heat-row{display:flex;align-items:center;gap:2px}
 .wh-heat-wd{width:16px;font-size:10px;color:var(--dsw-alias-label-secondary);flex:none}
@@ -650,6 +651,41 @@ react-is/cjs/react-is.production.js:
 .wh-hour-bar.dim{background:var(--dsw-alias-bg-layer-2);opacity:1}
 .wh-grid2{display:grid;grid-template-columns:1.15fr .85fr;gap:14px;align-items:start}
 @media (max-width:960px){.wh-grid2{grid-template-columns:1fr}}
+.wh-dt-page{display:flex;flex-direction:column;gap:12px;min-width:0}
+.wh-dt-inbox{display:contents}
+.wh-dt-toolbar{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.wh-dt-split{display:grid;grid-template-columns:minmax(230px,.78fr) minmax(0,1.22fr);gap:12px;align-items:start;min-width:0}
+.wh-dt-list{max-height:min(62vh,680px);overflow:auto;overscroll-behavior:contain}
+.wh-dt-msg{width:100%;display:block;text-align:left;border:1px solid var(--dsw-alias-border-l1);border-radius:8px;
+  padding:10px 11px;background:var(--dsw-alias-bg-base);color:var(--dsw-alias-label-primary);cursor:pointer;margin-bottom:7px}
+.wh-dt-msg:hover{background:var(--dsw-alias-bg-layer-2)}
+.wh-dt-msg.on{border-color:var(--wh-accent);box-shadow:0 0 0 1px var(--wh-accent) inset;background:var(--wh-accent-soft)}
+.wh-dt-msg-title{font-size:12.5px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.wh-dt-msg-preview{font-size:11.5px;color:var(--dsw-alias-label-secondary);margin-top:5px;line-height:1.45;
+  display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;word-break:break-word}
+.wh-dt-msg-meta{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:6px}
+.wh-dt-body{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.65;font-size:13px}
+.wh-dt-quote{border-left:3px solid var(--dsw-alias-border-l2);padding:6px 9px;color:var(--dsw-alias-label-secondary);background:var(--dsw-alias-bg-base);font-size:12px}
+.wh-dt-composer{width:100%;min-height:110px;resize:vertical;padding:9px 10px;border:1px solid var(--dsw-alias-border-l2);
+  border-radius:8px;background:var(--dsw-alias-bg-base);color:var(--dsw-alias-label-primary);font:inherit;font-size:12.5px;line-height:1.55}
+.wh-dt-composer:focus{outline:2px solid var(--wh-accent-soft);border-color:var(--wh-accent)}
+.wh-dt-image{width:112px;height:112px;object-fit:cover;border-radius:8px;border:1px solid var(--dsw-alias-border-l1)}
+.wh-dt-note{border-left:3px solid var(--wh-accent);padding:8px 10px;background:var(--dsw-alias-bg-base);border-radius:6px}
+.wh-dt-split input[type="search"],.wh-dt-filter{min-width:130px;max-width:100%}
+.wh-dt-settings-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.wh-dt-kv{display:grid;grid-template-columns:minmax(95px,auto) 1fr;gap:6px 12px;font-size:12.5px}
+.wh-dt-kv dt{color:var(--dsw-alias-label-secondary)}
+.wh-dt-kv dd{margin:0;min-width:0;overflow-wrap:anywhere}
+@media (max-width:800px){.wh-dt-split{grid-template-columns:1fr}.wh-dt-list{max-height:38vh}.wh-dt-settings-grid{grid-template-columns:1fr}}
+@media (max-width:720px){
+  .wh-root.wh-dt-layout .wh-side{width:54px;padding:12px 4px;align-items:stretch}
+  .wh-root.wh-dt-layout .wh-brand{justify-content:center;padding:4px 0 14px}
+  .wh-root.wh-dt-layout .wh-brand>div:last-child,.wh-root.wh-dt-layout .wh-group,.wh-root.wh-dt-layout .wh-nav span{display:none}
+  .wh-root.wh-dt-layout .wh-nav{justify-content:center;padding:9px 0}
+  .wh-root.wh-dt-layout .wh-top{padding:12px}
+  .wh-root.wh-dt-layout .wh-scroll{padding:12px}
+  .wh-root.wh-dt-layout .wh-dt-page .wh-card{padding:12px}
+}
 .wh-kv{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;font-size:12.5px}
 .wh-kv dt{color:var(--dsw-alias-label-secondary)}
 .wh-kv dd{margin:0;word-break:break-all}
@@ -666,26 +702,13 @@ react-is/cjs/react-is.production.js:
     /* ----------------------------- palette ------------------------------ */
 
     const C = {
-      chat_message: '#5B8DEF',
-      todo: '#34B37E',
-      minutes: '#E0A33E',
-      report: '#9B7BE0',
-      attendance: '#E8773E',
-      commit: '#3FA7C4',
-      requirement: '#D96A9E',
-      task: '#7FB04A',
-      pipeline: '#7A6BD9',
-      worklog: '#C08A4E',
-      git_repo: '#8A94A6',
-      yunxiao_project: '#5C7A99',
-      milestone: '#D9483B',
-      calendar_event: '#3F8CAD',
+      chat_message: '#5B8DEF', todo: '#34B37E', minutes: '#E0A33E', report: '#9B7BE0',
+      attendance: '#E8773E', calendar_event: '#3F8CAD',
     }
     const TYPE_LABEL = {
-      todo: '待办', report: '日志', minutes: '会议', chat_message: '消息', attendance: '打卡',
-      commit: '提交', requirement: '需求', task: '任务', pipeline: '流水线', worklog: '报工',
-      git_repo: '仓库', yunxiao_project: '云效项目', milestone: '排期节点', calendar_event: '日程',
+      todo: '待办', report: '日志', minutes: '会议', chat_message: '消息', attendance: '打卡', calendar_event: '日程',
     }
+    const DINGTALK_TYPES = new Set(['todo', 'report', 'minutes', 'chat_message', 'attendance', 'calendar_event'])
     const typeLabel = (t) => TYPE_LABEL[t] ?? t
     const typeColor = (t) => C[t] ?? 'var(--dsw-alias-state-idle-primary)'
 
@@ -748,23 +771,6 @@ react-is/cjs/react-is.production.js:
           }, label)))
     }
 
-    /** 进行中需求行：需求号 + 标题 + 状态 + 更新日期 */
-    function RequirementRow({ r, showDate = true }) {
-      return h('div', {
-        key: r.source_id ?? r.id,
-        style: { display: 'flex', alignItems: 'center', gap: 8, padding: '5px 0', borderBottom: '1px solid var(--dsw-alias-border-l1)', fontSize: 12.5 },
-      },
-        h(Chip, { tone: 'brand', style: { flex: 'none' } }, r.source_id ?? ''),
-        h('span', {
-          style: { flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' },
-          title: r.title ?? '',
-        }, (r.title && r.source_id && r.title.startsWith(r.source_id)
-          ? r.title.slice(r.source_id.length).trimStart()
-          : r.title) || '(无标题)'),
-        h(Chip, { tone: 'warn', style: { flex: 'none' } }, r.status || '进行中'),
-        showDate && r.day ? h('span', { className: 'wh-muted', style: { flex: 'none', fontSize: 11 } }, String(r.day).slice(5)) : null)
-    }
-
     function Skeleton({ rows = 3 }) {
       return h('div', { style: { display: 'flex', flexDirection: 'column', gap: 8, padding: '4px 0' } },
         Array.from({ length: rows }, (_, i) =>
@@ -794,6 +800,532 @@ react-is/cjs/react-is.production.js:
         types.map((t) => h('span', { key: t }, h('i', { style: { background: typeColor(t) } }), typeLabel(t))))
     }
 
+    /* ---------------------- DingTalk bridge integration ------------------ */
+
+    const DINGTALK_BRIDGE_API = '/api/dingtalk-bridge'
+    const bridgeText = (zh, en) => String(globalThis.navigator?.language ?? '').toLowerCase().startsWith('en') ? en : zh
+    const bridgeDraftCache = new Map()
+    const bridgeInboxPosition = { top: 0, restore: false }
+    const bridgeRetentionOptions = [7, 30, 90, 0]
+
+    async function dingtalkBridgeRequest(path, init = {}) {
+      const response = await fetch(`${DINGTALK_BRIDGE_API}${path}`, {
+        credentials: 'same-origin', cache: 'no-store',
+        headers: { accept: 'application/json', ...(init.body ? { 'content-type': 'application/json' } : {}), ...(init.headers ?? {}) },
+        ...init,
+      })
+      const data = await response.json().catch(() => null)
+      if (!response.ok || data?.ok !== true) {
+        const reason = data?.error || (!response.ok ? `HTTP ${response.status}` : bridgeText('WorkHub 钉钉服务响应无效', 'Invalid WorkHub DingTalk service response'))
+        throw new Error(String(reason))
+      }
+      return data
+    }
+
+    async function dingtalkBridgeState() {
+      const data = await dingtalkBridgeRequest('/state')
+      if (!data.state || typeof data.state !== 'object') throw new Error(bridgeText('WorkHub 钉钉服务没有返回状态', 'WorkHub DingTalk service did not return a state'))
+      return data.state
+    }
+
+    function popupPendingIds(state) {
+      if (state?.notifyModal === false || !Array.isArray(state?.messages)) return []
+      return [...new Set(state.messages
+        .filter((message) => message?.popupPending === true && message?.popupEnabled === true && message?.id)
+        .map((message) => String(message.id)))]
+    }
+
+    function popupStateDelta(previousIds, state, initial = false) {
+      const ids = popupPendingIds(state)
+      const previous = new Set(previousIds ?? [])
+      return { ids, added: initial ? [] : ids.filter((id) => !previous.has(id)) }
+    }
+
+    function useDingtalkBridgeState(initialState = null) {
+      const [state, setState] = useState(initialState)
+      const [loading, setLoading] = useState(!initialState)
+      const [error, setError] = useState('')
+      useEffect(() => {
+        if (initialState) return undefined
+        let alive = true
+        dingtalkBridgeState().then((next) => {
+          if (alive) { setState(next); setError(''); setLoading(false) }
+        }).catch((e) => {
+          if (alive) { setError(String(e?.message ?? e)); setLoading(false) }
+        })
+        return () => { alive = false }
+      }, [])
+      const refresh = async ({ quiet = false } = {}) => {
+        if (!quiet) setLoading(true)
+        try {
+          const next = await dingtalkBridgeState()
+          setState(next); setError(''); setLoading(false)
+          return next
+        } catch (e) {
+          setError(String(e?.message ?? e)); setLoading(false)
+          throw e
+        }
+      }
+      return { state, setState, loading, error, setError, refresh }
+    }
+
+    const bridgeStatusLabel = (status) => ({
+      received: bridgeText('新消息', 'New'), suggested: bridgeText('有建议', 'Suggested'),
+      waiting: bridgeText('待回复', 'Pending'), 'needs-human': bridgeText('需人工确认', 'Review required'),
+      replied: bridgeText('已回复', 'Replied'), ignored: bridgeText('已忽略', 'Dismissed'),
+      pending: bridgeText('等待中', 'Pending'),
+    }[status] ?? String(status || bridgeText('未知状态', 'Unknown')))
+
+    function BridgeStatusChip({ state }) {
+      const listeners = Array.isArray(state?.listeners) ? state.listeners : []
+      const ready = Boolean(state?.enabled && state?.tool?.ok && listeners.some((item) => ['ready', 'running', 'online'].includes(item.status)))
+      const tone = ready ? 'ok' : state?.login?.status === 'failed' ? 'bad' : 'warn'
+      const label = ready ? bridgeText('监听中', 'Listening')
+        : state?.profiles?.length ? bridgeText('尚未就绪', 'Not ready') : bridgeText('未授权', 'Not authorized')
+      return h(Chip, { tone, title: state?.loginNotice || '' }, label)
+    }
+
+    function BridgeImage({ id, image, index }) {
+      if (!id || image?.state !== 'ready') return h('span', { className: 'wh-muted' }, image?.error || bridgeText('图片不可用', 'Image unavailable'))
+      const src = `${DINGTALK_BRIDGE_API}/media?id=${encodeURIComponent(id)}&i=${encodeURIComponent(index)}`
+      return h('a', { href: src, target: '_blank', rel: 'noreferrer', title: bridgeText('打开原图', 'Open image') },
+        h('img', { className: 'wh-dt-image', src, alt: bridgeText('钉钉消息图片', 'DingTalk message image'), loading: 'lazy' }))
+    }
+
+    function BridgeMessageCard({ message, selected, onSelect }) {
+      const source = message.kind === 'group' ? bridgeText('群 @', 'Group mention') : bridgeText('私信', 'Direct message')
+      const time = message.at ? new Date(message.at).toLocaleString() : ''
+      return h('button', { type: 'button', className: `wh-dt-msg${selected ? ' on' : ''}`, onClick: onSelect },
+        h('div', { className: 'wh-dt-toolbar', style: { justifyContent: 'space-between', flexWrap: 'nowrap' } },
+          h('span', { className: 'wh-dt-msg-title', title: message.sender || '' }, message.sender || bridgeText('未知发送人', 'Unknown sender')),
+          h(Chip, { tone: message.needsHuman ? 'warn' : message.reply?.ok ? 'ok' : 'neutral' }, bridgeStatusLabel(message.status))),
+        h('div', { className: 'wh-dt-msg-preview' }, message.text || bridgeText('（无文本内容）', '(No text content)')),
+        h('div', { className: 'wh-dt-msg-meta' },
+          h('span', { className: 'wh-muted' }, `${source}${message.conversationTitle ? ` · ${message.conversationTitle}` : ''}`),
+          h('span', { className: 'wh-muted' }, time)))
+    }
+
+    function BridgeMessageDetail({ message, state, draft, setDraft, busy, onAction, onFollow }) {
+      if (!message) return h(Card, null, h(Empty, { icon: '☏', title: bridgeText('选择一条消息', 'Select a message'), hint: bridgeText('在左侧列表中选择消息以查看详情', 'Choose a message from the list to view details') }))
+      const images = Array.isArray(message.images) ? message.images : []
+      const suggestion = message.suggestion?.text || ''
+      const citations = Array.isArray(message.suggestion?.citations) ? message.suggestion.citations : []
+      const canSend = Boolean(draft.trim()) && !busy
+      return h('div', { style: { display: 'flex', flexDirection: 'column', gap: 10, minWidth: 0 } },
+        h(Card, {
+          title: message.sender || bridgeText('未知发送人', 'Unknown sender'),
+          sub: `${message.kind === 'group' ? bridgeText('群 @ 消息', 'Group mention') : bridgeText('私信', 'Direct message')} · ${message.conversationTitle || message.sourceKey || ''} · ${message.at ? new Date(message.at).toLocaleString() : ''}`,
+          action: h(Chip, { tone: message.reply?.ok ? 'ok' : message.needsHuman ? 'warn' : 'neutral' }, bridgeStatusLabel(message.status)),
+        },
+          h('div', { className: 'wh-dt-body' }, message.text || bridgeText('（无文本内容）', '(No text content)')),
+          message.quoted ? h('div', { className: 'wh-dt-quote', style: { marginTop: 10 } }, h('b', null, bridgeText('引用：', 'Quoted: ')), message.quoted) : null,
+          images.length ? h('div', { className: 'wh-dt-toolbar', style: { marginTop: 10 } }, images.map((image, index) => h(BridgeImage, { key: `${message.id}:${index}`, id: message.id, image, index: image.index ?? index }))) : null,
+          message.error ? h('div', { role: 'alert', className: 'wh-dt-note', style: { borderLeftColor: 'var(--wh-bad)', marginTop: 10 } }, message.error) : null),
+        message.autoReplyDecision ? h(Card, { title: bridgeText('自动回复判定', 'Auto-reply decision') },
+          h('div', { className: 'wh-muted' }, message.autoReplyDecision.reason || message.autoReplyDecision.code || bridgeText('暂无说明', 'No details')),
+          message.autoReplyDecision.analysis ? h('div', { className: 'wh-dt-body', style: { marginTop: 6 } }, message.autoReplyDecision.analysis) : null) : null,
+        h(Card, { title: bridgeText('回复建议', 'Reply suggestion'), sub: message.suggestion?.confidence != null ? `${bridgeText('模型匹配度', 'Model confidence')} ${Math.round(Number(message.suggestion.confidence) * 100)}%` : '' },
+          message.suggestion?.knowledgeStatus ? h('div', { className: 'wh-dt-note', style: { marginBottom: 8 } },
+            h('b', null, bridgeText('文档依据状态：', 'Knowledge evidence: ')), String(message.suggestion.knowledgeStatus),
+            citations.length ? h('div', { style: { marginTop: 6, display: 'grid', gap: 5 } }, citations.map((cite, index) => h('div', { key: `${cite.path || cite.title || 'source'}:${index}`, className: 'wh-muted' },
+              `${cite.title || cite.path || bridgeText('来源文档', 'Source document')}${cite.section ? ` · ${cite.section}` : ''}${cite.snippet ? ` — ${cite.snippet}` : ''}`))) : null) : null,
+          message.suggestion?.reason ? h('div', { className: 'wh-muted', style: { marginBottom: 7 } }, message.suggestion.reason) : null,
+          message.reply?.ok ? h('div', { className: 'wh-dt-note', style: { marginBottom: 8, borderLeftColor: 'var(--wh-ok)' } },
+            h('b', null, bridgeText('已发送：', 'Sent: ')), message.reply.text || '') : null,
+          h('textarea', { className: 'wh-dt-composer', value: draft, onChange: (event) => setDraft(event.target.value),
+            placeholder: suggestion || bridgeText('编辑回复内容…', 'Edit the reply…'), 'aria-label': bridgeText('回复正文', 'Reply text') }),
+          h('div', { className: 'wh-dt-toolbar', style: { marginTop: 9 } },
+            h(Btn, { disabled: Boolean(busy), onClick: () => onAction({ type: 'regenerate', id: message.id }), title: bridgeText('直接重新生成建议；明确完成/授权确认或文件评审通知将按规则自动回复“收到”。', 'Regenerate directly; clear completion, approval, or document-review notices are automatically acknowledged with “收到”.') }, bridgeText('生成建议', 'Generate suggestion')),
+            h(Btn, { disabled: !canSend, variant: 'primary', onClick: () => onAction({ type: 'send-reply', id: message.id, text: draft }) }, busy === `send-reply:${message.id}` ? bridgeText('发送中…', 'Sending…') : bridgeText('发送回复', 'Send reply')),
+            h(Btn, { disabled: Boolean(busy), onClick: () => onAction({ type: 'dismiss', id: message.id }) }, bridgeText('忽略', 'Dismiss')),
+            message.conversationFollowAvailable ? h(Btn, { disabled: Boolean(busy), onClick: () => onFollow(message) }, bridgeText('关注并整理', 'Follow and organize')) : null)),
+        h(Card, { title: bridgeText('来源控制', 'Source controls'), sub: bridgeText('仅影响 WorkHub/插件本机收件行为，不会删除或撤回钉钉消息。', 'Affects only local WorkHub/plugin inbox behavior; does not delete or recall DingTalk messages.') },
+          h('div', { className: 'wh-dt-toolbar' },
+            message.popupAvailable ? h(Btn, { disabled: Boolean(busy), onClick: () => onAction({ type: 'set-source-popup', id: message.id, enabled: !message.popupEnabled }) }, message.popupEnabled ? bridgeText('静默此来源弹窗', 'Mute popups for this source') : bridgeText('恢复弹窗', 'Resume popups')) : null,
+            message.sourceRejectAvailable ? h(Btn, { disabled: Boolean(busy), variant: 'danger', onClick: () => onAction({ type: 'set-source-rejected', id: message.id, enabled: true }, { confirm: bridgeText('拒收后会清除此来源当前本地收件箱消息，并阻止之后进入。不会影响钉钉端记录。继续吗？', 'Rejecting clears this source from the local inbox and blocks future arrivals. DingTalk history is unchanged. Continue?') }) }, bridgeText('拒收并清理本地消息', 'Reject and clear local messages')) : null,
+            message.senderAutoReplyAvailable ? h(Btn, { disabled: Boolean(busy), onClick: () => onAction({ type: 'set-sender-auto-reply', id: message.id, enabled: message.senderAutoReplyBlocked }, message.senderAutoReplyBlocked ? { confirm: bridgeText('允许此发件人的后续消息自动回复；实际发送仍受全局开关、可信度和其他规则约束。继续吗？', 'Allow future messages from this sender to be auto-replied; the global switch, confidence threshold, and other rules still apply. Continue?') } : {}) }, message.senderAutoReplyBlocked ? bridgeText('允许此发件人自动回复', 'Allow auto-reply for sender') : bridgeText('此发件人仅手动回复', 'Manual replies only for sender')) : null)))
+    }
+
+    function BridgeArchivePanel({ state, onState }) {
+      const [filters, setFilters] = useState({ query: '', sender: '', from: '', to: '' })
+      const [request, setRequest] = useState({ query: '', sender: '', from: '', to: '', page: 1 })
+      const [result, setResult] = useState(null)
+      const [error, setError] = useState('')
+      const [busy, setBusy] = useState('')
+      const [retention, setRetention] = useState(state?.archiveRetentionDays ?? 7)
+      useEffect(() => { setRetention(state?.archiveRetentionDays ?? 7) }, [state?.archiveRetentionDays])
+      const load = async (q = request) => {
+        setError('')
+        try {
+          const from = q.from || undefined
+          const to = q.to || undefined
+          const data = await dingtalkBridgeRequest('/action', { method: 'POST', body: JSON.stringify({ type: 'list-archives', query: q.query, sender: q.sender, from, to, page: q.page }) })
+          if (!Array.isArray(data.records) || !Number.isInteger(data.page) || !Number.isInteger(data.pageSize) || !Number.isInteger(data.total)) throw new Error(bridgeText('归档分页响应无效', 'Invalid archive page'))
+          setResult(data)
+        } catch (e) { setError(String(e?.message ?? e)); setResult(null) }
+      }
+      useEffect(() => { void load(request) }, [request])
+      const search = () => {
+        if (filters.from && filters.to && filters.from > filters.to) { setError(bridgeText('结束日期不能早于起始日期', 'End date cannot be before start date')); return }
+        setRequest({ ...filters, query: filters.query.trim(), sender: filters.sender.trim(), page: 1 })
+      }
+      const saveRetention = async () => {
+        if (!bridgeRetentionOptions.includes(retention) || retention === state?.archiveRetentionDays || busy) return
+        if (retention > 0 && (Number(state?.archiveRetentionDays ?? 7) === 0 || retention < Number(state?.archiveRetentionDays ?? 7)) && !await whConfirm(bridgeText('更改归档保留期限', 'Change archive retention'),
+          bridgeText(`到期归档会立即永久删除。确认保留 ${retention} 天？`, `Expired records will be permanently deleted immediately. Keep for ${retention} days?`),
+          { okText: bridgeText('确认保存', 'Confirm') })) return
+        setBusy('archive-retention'); setError('')
+        try {
+          const data = await dingtalkBridgeRequest('/action', { method: 'POST', body: JSON.stringify({ type: 'archive-retention', days: retention }) })
+          if (data.state) onState(data.state)
+          else onState(await dingtalkBridgeState())
+          setRequest((current) => ({ ...current, page: 1 }))
+          toast(bridgeText('归档保留期限已保存', 'Archive retention saved'))
+        } catch (e) { setError(String(e?.message ?? e)) } finally { setBusy('') }
+      }
+      const lastPage = result ? Math.max(1, Math.ceil(result.total / result.pageSize)) : 1
+      return h('div', { className: 'wh-dt-page' },
+        h(Card, { title: bridgeText('本地归档', 'Local archive'), sub: bridgeText('仅查看 WorkHub 本机归档，不改变钉钉消息状态。', 'WorkHub local archive only; DingTalk messages are unchanged.') },
+          h('div', { className: 'wh-dt-toolbar' },
+            h('label', { className: 'wh-muted' }, bridgeText('保留期限', 'Retention'), ' ', h('select', { className: 'wh-select', value: retention, onChange: (e) => setRetention(Number(e.target.value)) }, bridgeRetentionOptions.map((days) => h('option', { key: days, value: days }, days ? bridgeText(`${days} 天`, `${days} days`) : bridgeText('永久', 'Forever'))))),
+            h(Btn, { disabled: Boolean(busy) || retention === state?.archiveRetentionDays, onClick: saveRetention }, bridgeText('保存保留期限', 'Save retention')),
+            h('span', { className: 'wh-muted' }, bridgeText(`当前 ${Number(state?.archiveCount ?? 0)} 条`, `${Number(state?.archiveCount ?? 0)} archived`))),
+          h('div', { className: 'wh-dt-toolbar', style: { marginTop: 10 } },
+            h('input', { className: 'wh-input', value: filters.query, placeholder: bridgeText('关键词', 'Keyword'), onChange: (e) => setFilters({ ...filters, query: e.target.value }) }),
+            h('input', { className: 'wh-input', value: filters.sender, placeholder: bridgeText('发送人', 'Sender'), onChange: (e) => setFilters({ ...filters, sender: e.target.value }) }),
+            h('input', { className: 'wh-input', type: 'date', value: filters.from, 'aria-label': bridgeText('归档起始日期', 'Archived from'), onChange: (e) => setFilters({ ...filters, from: e.target.value }) }),
+            h('input', { className: 'wh-input', type: 'date', value: filters.to, 'aria-label': bridgeText('归档结束日期', 'Archived through'), onChange: (e) => setFilters({ ...filters, to: e.target.value }) }),
+            h(Btn, { disabled: Boolean(busy), onClick: search }, bridgeText('搜索', 'Search')))),
+        error ? h(Card, null, h('div', { role: 'alert', style: { color: 'var(--wh-bad)' } }, error)) : null,
+        !result && !error ? h(Card, null, h(Loading, { label: bridgeText('正在读取归档…', 'Loading archive…') })) : null,
+        result ? h(Card, { title: bridgeText('归档记录', 'Archived messages'), sub: bridgeText(`第 ${result.page}/${lastPage} 页 · 共 ${result.total} 条`, `Page ${result.page}/${lastPage} · ${result.total} records`) },
+          result.records.length ? result.records.map((record) => h('article', { key: record.id, className: 'wh-dt-note', style: { marginBottom: 8, borderLeftColor: 'var(--dsw-alias-border-l2)' } },
+            h('div', { className: 'wh-dt-toolbar', style: { justifyContent: 'space-between' } }, h('b', null, record.sender || bridgeText('未知发送人', 'Unknown sender')), h('span', { className: 'wh-muted' }, `${record.kind === 'group' ? bridgeText('群 @', 'Group mention') : bridgeText('私信', 'Direct message')} · ${record.archivedAt ? new Date(record.archivedAt).toLocaleString() : ''}`)),
+            record.text ? h('div', { className: 'wh-dt-body', style: { marginTop: 6 } }, record.text) : null,
+            record.quoted ? h('div', { className: 'wh-dt-quote', style: { marginTop: 6 } }, record.quoted) : null,
+            record.reply?.ok ? h('div', { className: 'wh-muted', style: { marginTop: 6 } }, `${bridgeText('已回复：', 'Reply: ')}${record.reply.text || ''}`) : null,
+            (record.images || []).length ? h('div', { className: 'wh-dt-toolbar', style: { marginTop: 6 } }, record.images.map((image, index) => h(BridgeImage, { key: `${record.id}:${index}`, id: record.id, image, index: image.index ?? index }))) : null))
+            : h(Empty, { title: bridgeText('没有匹配的归档', 'No archived messages match'), hint: bridgeText('调整关键词、发送人或日期范围后重试。', 'Adjust the keyword, sender, or date range and try again.') }),
+          h('div', { className: 'wh-dt-toolbar', style: { justifyContent: 'flex-end', marginTop: 8 } },
+            h(Btn, { disabled: result.page <= 1, onClick: () => setRequest({ ...request, page: result.page - 1 }) }, bridgeText('上一页', 'Previous')),
+            h(Btn, { disabled: result.page >= lastPage, onClick: () => setRequest({ ...request, page: result.page + 1 }) }, bridgeText('下一页', 'Next')))) : null)
+    }
+
+    function BridgeCoverage({ coverage }) {
+      if (!coverage) return null
+      const processed = Number(coverage.processed ?? coverage.textCount ?? 0)
+      const textCount = Number(coverage.textCount ?? 0)
+      const threadComplete = !Number(coverage.threadRootCount || 0) || coverage.threads?.complete === true
+      const complete = coverage.complete === true && processed === textCount && !Number(coverage.unsupportedCount || 0) && !Number(coverage.unresolvedThreadMarkerCount || 0) && threadComplete
+      return h('div', { className: 'wh-dt-note', style: { borderLeftColor: complete ? 'var(--wh-ok)' : 'var(--wh-warn)' } },
+        h('b', null, complete ? bridgeText('接口返回范围已读完', 'API-returned range read') : bridgeText('历史覆盖不完整', 'History coverage is incomplete')),
+        h('div', { className: 'wh-muted', style: { marginTop: 4 } },
+          `${bridgeText('主列表已读', 'Main history read')}: ${Number(coverage.seen ?? 0)} · ${bridgeText('文本已处理', 'Text processed')}: ${Number(coverage.processed ?? 0)}/${Number(coverage.textCount ?? 0)} · ${bridgeText('未支持', 'Unsupported')}: ${Number(coverage.unsupportedCount ?? 0)}`),
+        coverage.oldest || coverage.newest ? h('div', { className: 'wh-muted', style: { marginTop: 3 } }, `${coverage.oldest ? new Date(coverage.oldest).toLocaleString() : '—'} – ${coverage.newest ? new Date(coverage.newest).toLocaleString() : '—'}`) : null,
+        coverage.threads ? h('div', { className: 'wh-muted', style: { marginTop: 3 } }, `${bridgeText('群话题', 'Group threads')}: ${Number(coverage.threads.seen ?? 0)} ${bridgeText('条，文本', 'seen; text')} ${Number(coverage.threads.textCount ?? 0)}，${Number(coverage.threads.unsupportedCount ?? 0)} ${bridgeText('条未支持', 'unsupported')}`) : null,
+        h('div', { className: 'wh-muted', style: { marginTop: 3 } }, bridgeText('接口返回范围读完不代表钉钉客户端所有可见历史；图片、语音、文件、卡片等可能未纳入。', 'Reading the API-returned range does not guarantee all history visible in DingTalk; images, audio, files, cards, and other content may be excluded.')))
+    }
+
+    function BridgeConversationNotes({ onState }) {
+      const [data, setData] = useState(null)
+      const [error, setError] = useState('')
+      const [busyKey, setBusyKey] = useState('')
+      const [refreshKey, setRefreshKey] = useState(0)
+      const [, setDraftVersion] = useState(0)
+      const [feedback, setFeedback] = useState('')
+      useEffect(() => {
+        let alive = true
+        setError('')
+        dingtalkBridgeRequest('/action', { method: 'POST', body: JSON.stringify({ type: 'conversation-notes-list' }) })
+          .then((result) => { if (alive) setData(result) })
+          .catch((e) => { if (alive) setError(String(e?.message ?? e)) })
+        return () => { alive = false }
+      }, [refreshKey])
+      const run = async (entry, type, work) => {
+        if (busyKey) return
+        setBusyKey(entry.key)
+        setFeedback('')
+        try { await work() } catch (e) { setFeedback(`${entry.label}: ${String(e?.message ?? e)}`) } finally { setBusyKey('') }
+      }
+      const toggle = (entry) => run(entry, 'toggle', async () => {
+        const paused = !entry.paused
+        await dingtalkBridgeRequest('/action', { method: 'POST', body: JSON.stringify({ type: 'conversation-notes-toggle', key: entry.key, paused }) })
+        setData((current) => current && ({ ...current, conversations: current.conversations.map((x) => x.key === entry.key ? { ...x, paused } : x) }))
+      })
+      const generate = (entry) => run(entry, 'draft', async () => {
+        if (!await whConfirm(bridgeText('生成会话整理草稿', 'Generate conversation notes'),
+          bridgeText('将读取此会话可访问历史，并把筛除常见敏感信息后的文本交给已批准模型处理。过滤不能保证移除所有隐私。不会发送钉钉消息或直接写入文档。', 'Accessible history will be processed by the approved model after common sensitive-data filtering. Filtering cannot remove every private detail. No DingTalk message will be sent and no document will be written yet.'),
+          { okText: bridgeText('生成草稿', 'Generate draft') })) return
+        const result = await dingtalkBridgeRequest('/action', { method: 'POST', body: JSON.stringify({ type: 'conversation-notes-draft', key: entry.key }) })
+        const draft = result.draft
+        if (!draft || typeof draft.revision !== 'string' || typeof draft.markdown !== 'string') throw new Error(bridgeText('WorkHub 钉钉服务返回的草稿无效', 'Invalid draft returned by the WorkHub DingTalk service'))
+        bridgeDraftCache.set(entry.key, { ...draft, markdown: draft.markdown })
+        setDraftVersion((v) => v + 1)
+        setData((current) => current && ({ ...current, conversations: current.conversations.map((x) => x.key === entry.key ? { ...x, coverage: draft.coverage } : x) }))
+        setFeedback(bridgeText('草稿已生成，尚未保存。', 'Draft generated; not saved yet.'))
+      })
+      const approve = (entry, draft) => run(entry, 'approve', async () => {
+        if (!draft?.markdown?.trim()) throw new Error(bridgeText('草稿内容为空', 'Draft is empty'))
+        if (!await whConfirm(bridgeText('确认保存整理文档', 'Confirm saving notes'),
+          bridgeText(`将当前编辑内容保存到「${entry.project}」项目文档。`, `Save the edited content under project “${entry.project}”?`),
+          { okText: bridgeText('确认并保存', 'Confirm and save') })) return
+        const result = await dingtalkBridgeRequest('/action', { method: 'POST', body: JSON.stringify({ type: 'conversation-notes-approve', key: entry.key, revision: draft.revision, markdown: draft.markdown }) })
+        if (!result.relativePath) throw new Error(bridgeText('未能确认保存路径，请重新读取列表检查。', 'Save path was not confirmed; reload the list to check.'))
+        bridgeDraftCache.delete(entry.key)
+        setDraftVersion((v) => v + 1)
+        setData((current) => current && ({ ...current, conversations: current.conversations.map((x) => x.key === entry.key ? { ...x, lastSaved: result.relativePath, coverage: draft.coverage } : x) }))
+        setFeedback(`${bridgeText('已保存：', 'Saved: ')}${result.relativePath}`)
+      })
+      return h('div', { className: 'wh-dt-page' },
+        h(Card, { title: bridgeText('关注会话整理', 'Followed conversation notes'), sub: bridgeText('仅整理你明确关注的私聊或群聊。每份草稿都需人工检查并确认保存。', 'Only explicitly followed conversations are processed. Review and approve each draft before saving.') },
+          h('div', { className: 'wh-dt-toolbar' }, h(Btn, { disabled: Boolean(busyKey), onClick: () => setRefreshKey((v) => v + 1) }, bridgeText('重新读取列表', 'Reload list'))),
+          error ? h('div', { role: 'alert', style: { color: 'var(--wh-bad)', marginTop: 8 } }, error) : null,
+          feedback ? h('div', { role: 'status', className: 'wh-muted', style: { marginTop: 8 } }, feedback) : null,
+          !data && !error ? h(Loading, { label: bridgeText('正在读取关注列表…', 'Loading followed conversations…') }) : null,
+          data && !data.conversations?.length ? h(Empty, { title: bridgeText('尚未关注会话', 'No followed conversations'), hint: bridgeText('在收件箱消息详情中选择「关注并整理」。', 'Choose “Follow and organize” in an inbox message.') }) : null,
+          data?.conversations?.map((entry) => {
+            const draft = bridgeDraftCache.get(entry.key)
+            const coverage = draft?.coverage ?? entry.coverage
+            return h(Card, { key: entry.key, style: { marginTop: 10 }, title: entry.label, sub: `${bridgeText('项目', 'Project')}: ${entry.project} · ${entry.paused ? bridgeText('已暂停', 'Paused') : bridgeText('关注中', 'Following')}` },
+              h(BridgeCoverage, { coverage }),
+              entry.lastSaved ? h('div', { className: 'wh-muted', style: { marginTop: 6, overflowWrap: 'anywhere' } }, `${bridgeText('最近保存', 'Last saved')}: ${entry.lastSaved}`) : null,
+              h('div', { className: 'wh-dt-toolbar', style: { marginTop: 8 } },
+                h(Btn, { disabled: Boolean(busyKey), onClick: () => toggle(entry) }, entry.paused ? bridgeText('恢复关注', 'Resume') : bridgeText('暂停关注', 'Pause')),
+                h(Btn, { disabled: Boolean(busyKey) || entry.paused, variant: 'primary', onClick: () => generate(entry) }, entry.coverage?.reason === 'continuation-available' ? bridgeText('继续整理', 'Continue') : draft ? bridgeText('重新生成草稿', 'Regenerate draft') : bridgeText('生成整理草稿', 'Generate draft'))),
+              draft ? h('div', { style: { marginTop: 9 } },
+                h('label', { className: 'wh-muted' }, bridgeText('可编辑草稿（Markdown）', 'Editable draft (Markdown)')),
+                h('textarea', { className: 'wh-dt-composer', value: draft.markdown, disabled: busyKey === entry.key,
+                  onChange: (event) => { bridgeDraftCache.set(entry.key, { ...draft, markdown: event.target.value }); setDraftVersion((v) => v + 1) } }),
+                h('div', { className: 'wh-dt-toolbar', style: { marginTop: 7 } }, h(Btn, { variant: 'primary', disabled: Boolean(busyKey), onClick: () => approve(entry, draft) }, busyKey === entry.key ? bridgeText('处理中…', 'Working…') : bridgeText('确认并保存', 'Approve and save')))) : null)
+          })))
+    }
+
+    function DingTalkBridgePage({ initialState = null, initialSection = 'inbox', onOpenConnection = () => {} }) {
+      const { state, setState, loading, error, setError, refresh } = useDingtalkBridgeState(initialState)
+      const [section, setSection] = useState(initialSection)
+      const [kind, setKind] = useState('all')
+      const [query, setQuery] = useState('')
+      const [sourceKey, setSourceKey] = useState('')
+      const [selectedId, setSelectedId] = useState('')
+      const [draft, setDraft] = useState(initialState?.messages?.[0]?.suggestion?.text || '')
+      const [busy, setBusy] = useState('')
+      const [followTarget, setFollowTarget] = useState(null)
+      const [followProjects, setFollowProjects] = useState([])
+      const [followProject, setFollowProject] = useState('')
+      const [followError, setFollowError] = useState('')
+      const [thresholdDraft, setThresholdDraft] = useState(initialState?.minConfidence ?? .72)
+      const messages = Array.isArray(state?.messages) ? state.messages : []
+      useEffect(() => { if (Number.isFinite(state?.minConfidence)) setThresholdDraft(state.minConfidence) }, [state?.minConfidence])
+      useEffect(() => {
+        bridgeInboxPosition.restore = true
+        return () => { bridgeInboxPosition.restore = true }
+      }, [])
+      const visibleMessages = messages.filter((message) => {
+        if (kind === 'dm' && message.kind !== 'dm') return false
+        if (kind === 'group' && message.kind !== 'group') return false
+        if (kind === 'pending' && (!message.needsHuman || message.dismissed || message.status === 'replied')) return false
+        if (sourceKey && message.sourceKey !== sourceKey) return false
+        const needle = query.trim().toLowerCase()
+        return !needle || [message.sender, message.conversationTitle, message.text].some((value) => String(value ?? '').toLowerCase().includes(needle))
+      })
+      const selected = visibleMessages.find((message) => message.id === selectedId) ?? visibleMessages[0] ?? null
+      useEffect(() => { setDraft(selected?.suggestion?.text || '') }, [selected?.id, selected?.suggestion?.text])
+      const tabs = [
+        ['inbox', bridgeText('收件箱', 'Inbox')], ['archive', bridgeText('本地归档', 'Local archive')], ['notes', bridgeText('会话整理', 'Conversation notes')],
+      ]
+      const refreshState = async () => {
+        bridgeInboxPosition.restore = true
+        try { await refresh({ quiet: Boolean(state) }) } catch {}
+      }
+      const saveThreshold = async () => {
+        const value = Number(thresholdDraft)
+        if (value < Number(state?.minConfidence ?? .72) && !await whConfirm(bridgeText('降低自动回复门槛', 'Lower the auto-reply threshold'),
+          bridgeText('较低门槛会让更多回复满足自动发送条件。', 'A lower threshold may make more replies eligible for automatic sending.'),
+          { okText: bridgeText('确认降低', 'Confirm lower threshold') })) return
+        await runAction({ type: 'set-min-confidence', value })
+      }
+      const runAction = async (payload, options = {}) => {
+        if (busy) return null
+        if (options.confirm && !await whConfirm(bridgeText('确认此操作', 'Confirm action'), options.confirm, { okText: bridgeText('继续', 'Continue'), danger: payload.type === 'set-source-rejected' })) return null
+        setBusy(`${payload.type}:${payload.id ?? ''}`); setError('')
+        try {
+          const response = await dingtalkBridgeRequest('/action', { method: 'POST', body: JSON.stringify(payload) })
+          if (response.state) setState(response.state)
+          else if (!String(payload.type).startsWith('conversation-notes-') && !['list-archives'].includes(payload.type)) await refresh({ quiet: true })
+          if (payload.type === 'send-reply') setDraft('')
+          return response
+        } catch (e) {
+          setError(String(e?.message ?? e))
+          return null
+        } finally { setBusy('') }
+      }
+      const openFollow = async (message) => {
+        setFollowError(''); setFollowProject(''); setFollowTarget(message)
+        try {
+          const result = await dingtalkBridgeRequest('/action', { method: 'POST', body: JSON.stringify({ type: 'conversation-notes-list' }) })
+          setFollowProjects(Array.isArray(result.projects) ? result.projects : [])
+        } catch (e) { setFollowError(String(e?.message ?? e)) }
+      }
+      const confirmFollow = async () => {
+        if (!followTarget || !followProject || busy) return
+        if (!await whConfirm(bridgeText('关注此会话', 'Follow this conversation'), bridgeText('关注本身不会发送钉钉消息。历史只会在你之后主动生成整理草稿时读取。', 'Following does not send a DingTalk message. History is read only when you explicitly generate a notes draft.'), { okText: bridgeText('确认关注', 'Confirm follow') })) return
+        const result = await runAction({ type: 'conversation-notes-follow', id: followTarget.id, project: followProject })
+        if (result) { setFollowTarget(null); setSection('notes') }
+      }
+      const kindTabs = [
+        ['all', `${bridgeText('全部', 'All')} · ${messages.length}`],
+        ['dm', `${bridgeText('私信', 'Direct')} · ${messages.filter((x) => x.kind === 'dm').length}`],
+        ['group', `${bridgeText('群 @', 'Group mention')} · ${messages.filter((x) => x.kind === 'group').length}`],
+        ['pending', `${bridgeText('待回复', 'Pending')} · ${Number(state?.pendingCount ?? 0)}`],
+      ]
+      const listRef = (node) => { if (node && bridgeInboxPosition.restore) { node.scrollTop = bridgeInboxPosition.top; bridgeInboxPosition.restore = false } }
+      return h('div', { className: 'wh-dt-page' },
+        h(Card, { title: bridgeText('钉钉消息中心', 'DingTalk message center'), sub: bridgeText('仅显示 WorkHub 实际收到的私信与群 @ 消息；不是完整钉钉会话列表。', 'Shows only direct messages and group mentions received by WorkHub; not a full DingTalk conversation list.'), action: state ? h(BridgeStatusChip, { state }) : null },
+          h('div', { className: 'wh-dt-toolbar' },
+            h(Btn, { onClick: refreshState, disabled: loading }, loading ? bridgeText('刷新中…', 'Refreshing…') : bridgeText('手动刷新', 'Refresh now')),
+            h(Btn, { onClick: onOpenConnection }, bridgeText('连接与诊断', 'Connection and diagnostics')),
+            state?.dryRun ? h(Chip, { tone: 'warn' }, bridgeText('演练模式：不实际发送', 'Dry run: no messages sent')) : null,
+            h('span', { className: 'wh-muted' }, `${bridgeText('账号', 'Account')}: ${state?.selfName || bridgeText('未读取到', 'Unavailable')}`))),
+        h(Tabs, { tabs, active: section, onChange: (next) => { if (next === 'inbox') bridgeInboxPosition.restore = true; setSection(next) } }),
+        error ? h(Card, null, h('div', { role: 'alert', style: { color: 'var(--wh-bad)', overflowWrap: 'anywhere' } }, error)) : null,
+        loading && !state ? h(Loading, { label: bridgeText('正在连接 WorkHub 钉钉服务…', 'Connecting to WorkHub DingTalk service…') }) : null,
+        !loading && !state && !error ? h(Card, null, h(Empty, { title: bridgeText('WorkHub 钉钉服务未返回状态', 'WorkHub DingTalk service returned no state'), hint: bridgeText('检查 WorkHub 插件中的钉钉服务是否已启用。', 'Check that the DingTalk service is enabled in WorkHub.') })) : null,
+        state && section === 'inbox' ? h('div', { className: 'wh-dt-inbox' },
+          h(Card, { title: bridgeText('自动回复', 'Automatic replies'), sub: state.autoReply
+            ? bridgeText('仅符合既有授权、可信度和知识来源门槛的新消息可能自动发送。', 'Only new messages meeting the existing authorization, confidence, and knowledge-source gates may be sent automatically.')
+            : bridgeText('关闭时仅生成建议，发送前需人工确认。', 'When off, suggestions are generated but require manual confirmation before sending.') },
+            h('div', { className: 'wh-dt-toolbar' },
+              h('label', { style: { display: 'inline-flex', alignItems: 'center', gap: 7, fontSize: 12.5 } },
+                h('input', { type: 'checkbox', checked: Boolean(state.autoReply), disabled: Boolean(busy), onChange: async (e) => {
+                  const enabled = e.target.checked
+                  if (enabled && !await whConfirm(bridgeText('开启自动回复', 'Enable automatic replies'), bridgeText('符合条件的新入站消息可能自动发送。关闭或重新开启不会补发旧消息。', 'Eligible new incoming messages may be sent automatically. Toggling this will not backfill old messages.'), { okText: bridgeText('开启', 'Enable') })) return
+                  await runAction({ type: 'set-auto-reply', enabled })
+                } }), bridgeText('启用自动回复', 'Enable automatic replies')),
+              h('label', { className: 'wh-muted' }, `${bridgeText('可信度阈值', 'Confidence threshold')} ${Math.round(Number(thresholdDraft) * 100)}%`,
+                h('input', { type: 'range', min: 40, max: 100, value: Math.round(Number(thresholdDraft) * 100), disabled: Boolean(busy) || !state.autoReply,
+                  onChange: (e) => setThresholdDraft(Number(e.target.value) / 100),
+                  onMouseUp: () => { if (state.autoReply) void saveThreshold() },
+                  onTouchEnd: () => { if (state.autoReply) void saveThreshold() } }))),
+            h('div', { className: 'wh-muted', style: { marginTop: 5 } }, bridgeText('注意：知识库读取许可不等于发送许可。自动发送仍受 WorkHub 组织/会话授权、人工判断和引用校验约束。', 'Knowledge access does not imply send permission. WorkHub organization/conversation authorization, human review, and citation checks still apply.'))),
+          h('div', { className: 'wh-dt-toolbar' },
+            h(Tabs, { tabs: kindTabs, active: kind, onChange: setKind }),
+            h('input', { type: 'search', className: 'wh-input', value: query, placeholder: bridgeText('搜索发送人、群名或内容…', 'Search sender, group, or message…'), onChange: (e) => setQuery(e.target.value) }),
+            h('select', { className: 'wh-select wh-dt-filter', value: sourceKey, 'aria-label': bridgeText('按来源筛选', 'Filter by source'), onChange: (e) => setSourceKey(e.target.value) },
+              h('option', { value: '' }, bridgeText('全部来源', 'All sources')),
+              (state.sources || []).map((source) => h('option', { key: source.key, value: source.key }, `${source.sender || source.conversationTitle || source.key} · ${source.count}`))),
+            h(Btn, { disabled: Boolean(busy), onClick: async () => {
+              if (!messages.length) return
+              if (!await whConfirm(bridgeText('归档整个本地收件箱', 'Archive the entire local inbox'), bridgeText(`将归档当前 ${messages.length} 条本机消息，不受筛选条件影响；不改变钉钉消息。`, `This archives all ${messages.length} local inbox messages regardless of filters; DingTalk messages are unchanged.`), { okText: bridgeText('归档全部', 'Archive all') })) return
+              await runAction({ type: 'archive-all' })
+            } }, bridgeText('归档全部', 'Archive all'))),
+          h('div', { className: 'wh-dt-split' },
+            h(Card, { title: bridgeText('收到的消息', 'Received messages'), sub: bridgeText(`${visibleMessages.length} 条符合筛选`, `${visibleMessages.length} match the filters`), style: { minWidth: 0 } },
+              h('div', { ref: listRef, className: 'wh-dt-list', onScroll: (e) => { bridgeInboxPosition.top = e.currentTarget.scrollTop } },
+                visibleMessages.length ? visibleMessages.map((message) => h(BridgeMessageCard, { key: message.id, message, selected: selected?.id === message.id, onSelect: () => { setSelectedId(message.id); setDraft(message.suggestion?.text || '') } }))
+                  : h(Empty, { title: bridgeText('没有匹配消息', 'No matching messages'), hint: bridgeText('切换筛选或手动刷新后重试。', 'Change filters or refresh manually.') }))),
+            h(BridgeMessageDetail, { message: selected, state, draft, setDraft, busy, onAction: runAction, onFollow: openFollow })),
+          followTarget ? h(Card, { title: bridgeText('关注并整理会话', 'Follow and organize conversation'), sub: followTarget.conversationTitle || followTarget.sender },
+            followError ? h('div', { role: 'alert', style: { color: 'var(--wh-bad)' } }, followError) : null,
+            h('div', { className: 'wh-dt-toolbar' },
+              h('select', { className: 'wh-select', value: followProject, onChange: (e) => setFollowProject(e.target.value), 'aria-label': bridgeText('关联项目', 'Project') },
+                h('option', { value: '' }, bridgeText('选择项目', 'Select project')),
+                followProjects.map((project) => h('option', { key: project, value: project }, project))),
+              h(Btn, { variant: 'primary', disabled: !followProject || Boolean(busy), onClick: confirmFollow }, bridgeText('确认关注', 'Confirm follow')),
+              h(Btn, { onClick: () => setFollowTarget(null) }, bridgeText('取消', 'Cancel')))) : null) : null,
+        state && section === 'archive' ? h(BridgeArchivePanel, { state, onState: setState }) : null,
+        state && section === 'notes' ? h(BridgeConversationNotes, { onState: setState }) : null)
+    }
+
+    function DingTalkConnectionPage({ initialState = null, onBack = () => {} }) {
+      const { state, setState, loading, error, setError, refresh } = useDingtalkBridgeState(initialState)
+      const [busy, setBusy] = useState('')
+      const [rejected, setRejected] = useState('')
+      const run = async (type, options = {}) => {
+        if (busy) return
+        if (options.confirm && !await whConfirm(bridgeText('确认操作', 'Confirm action'), options.confirm, { okText: options.okText || bridgeText('继续', 'Continue'), danger: options.danger })) return
+        setBusy(type); setError('')
+        try {
+          const result = await dingtalkBridgeRequest('/action', { method: 'POST', body: JSON.stringify({ type }) })
+          if (result.state) setState(result.state)
+          else await refresh({ quiet: true })
+          return result
+        } catch (e) { setError(String(e?.message ?? e)); return null } finally { setBusy('') }
+      }
+      const listeners = Array.isArray(state?.listeners) ? state.listeners : []
+      useEffect(() => {
+        if (state?.login?.status !== 'pending' || typeof EventSource === 'undefined') return undefined
+        let source
+        try {
+          source = new EventSource(`${DINGTALK_BRIDGE_API}/events`)
+          source.onmessage = (event) => {
+            try {
+              const next = JSON.parse(event.data)
+              if (next && typeof next === 'object') setState(next)
+            } catch {}
+          }
+          source.onerror = () => { try { source.close() } catch {} }
+        } catch { source = null }
+        return () => { try { source?.close() } catch {} }
+      }, [state?.login?.status])
+      return h('div', { className: 'wh-dt-page' },
+        h(Card, { title: bridgeText('钉钉连接与诊断', 'DingTalk connection and diagnostics'), sub: bridgeText('WorkHub 钉钉服务负责私信/群 @ 接收、回复与本机归档；其授权与 WorkHub 数据管理中的钉钉登录状态分开；本页不会自动安装或授权。', 'WorkHub DingTalk service handles direct/group-mention messages, replies, and local archives. Its authorization is separate from WorkHub data-management login; this page never installs or authorizes automatically.') },
+          state ? h('div', { className: 'wh-dt-toolbar' }, h(BridgeStatusChip, { state }), h('span', { className: 'wh-muted' }, `${bridgeText('账号', 'Account')}: ${state.selfName || bridgeText('未授权', 'Not authorized')}`), h('span', { className: 'wh-muted' }, `${bridgeText('组织', 'Organization')}: ${state.currentProfile || '—'}`)) : null,
+          error ? h('div', { role: 'alert', style: { color: 'var(--wh-bad)', marginTop: 8, overflowWrap: 'anywhere' } }, error) : null,
+          loading && !state ? h(Loading, { label: bridgeText('正在读取连接状态…', 'Loading connection status…') }) : null,
+          state?.login?.status === 'pending' ? h(Card, { title: bridgeText('等待钉钉授权', 'Waiting for DingTalk authorization'), sub: state.login.message || bridgeText('授权完成后，桥接监听会自动启动。', 'Bridge listeners start after authorization completes.') },
+            state.login.error ? h('div', { role: 'alert', style: { color: 'var(--wh-bad)' } }, state.login.error) : null,
+            state.login.qr ? h('div', { style: { display: 'flex', justifyContent: 'center', margin: '10px 0' } }, h('img', { src: state.login.qr, alt: bridgeText('钉钉授权二维码', 'DingTalk authorization QR code'), style: { width: 184, height: 184, objectFit: 'contain' } })) : null,
+            state.login.code ? h('div', { className: 'wh-dt-note', style: { textAlign: 'center', fontSize: 16, letterSpacing: '.08em' } }, state.login.code) : null,
+            state.login.url ? h('div', { className: 'wh-dt-toolbar', style: { marginTop: 8 } },
+              h('a', { className: 'wh-btn primary', href: state.login.url, target: '_blank', rel: 'noopener noreferrer' }, bridgeText('打开钉钉授权页面', 'Open DingTalk authorization')),
+              h('span', { className: 'wh-muted', style: { overflowWrap: 'anywhere' } }, state.login.mode === 'device' ? bridgeText('也可使用钉钉扫码或授权码完成。', 'You can also scan the QR code or use the authorization code.') : bridgeText('在浏览器完成扫码或登录，无需输入授权码。', 'Complete sign-in in the browser; no authorization code is required.'))) : null,
+            h(Btn, { disabled: Boolean(busy), onClick: () => run('login-cancel') }, bridgeText('取消授权', 'Cancel authorization'))) : null,
+          state?.login?.status === 'failed' ? h(Card, { title: bridgeText('钉钉授权失败', 'DingTalk authorization failed') },
+            h('div', { role: 'alert', style: { color: 'var(--wh-bad)' } }, state.login.error || state.login.message || bridgeText('授权未完成', 'Authorization did not complete')),
+            h('div', { className: 'wh-dt-toolbar', style: { marginTop: 8 } },
+              h(Btn, { variant: 'primary', disabled: Boolean(busy), onClick: () => run('login-start', { confirm: bridgeText('重新启动授权流程？', 'Restart the authorization flow?'), okText: bridgeText('重新授权', 'Retry') }) }, bridgeText('重新授权', 'Retry')),
+              h(Btn, { disabled: Boolean(busy), onClick: () => run('login-cancel') }, bridgeText('关闭', 'Close')))) : null,
+          state ? h('div', { className: 'wh-dt-settings-grid', style: { marginTop: 10 } },
+            h(Card, { title: bridgeText('授权与监听', 'Authorization and listeners') },
+              h('dl', { className: 'wh-dt-kv' },
+                h('dt', null, bridgeText('已登录组织', 'Signed-in organizations')), h('dd', null, String(state.profiles?.length ?? 0)),
+                h('dt', null, bridgeText('监听器', 'Listeners')), h('dd', null, listeners.map((item) => `${item.profile}: ${item.status}${item.error ? ` · ${item.error}` : ''}`).join('；') || '—'),
+                h('dt', null, bridgeText('授权提示', 'Login notice')), h('dd', null, state.loginNotice || state.login?.message || '—'),
+                h('dt', null, bridgeText('WorkHub 钉钉服务版本', 'WorkHub DingTalk service build')), h('dd', null, state.build || '—')),
+              h('div', { className: 'wh-dt-toolbar', style: { marginTop: 9 } },
+                h(Btn, { variant: 'primary', disabled: Boolean(busy), onClick: () => run('login-start', { confirm: bridgeText('授权流程可能先退出现有钉钉账号；授权成功后会清空 WorkHub 本机收件箱并刷新组织监听。只有你确认后才会继续。', 'Authorization may first sign out the current DingTalk account; success clears the WorkHub local inbox and refreshes organization listeners. Continue only after confirming.'), okText: bridgeText('开始授权', 'Start authorization') }) }, busy === 'login-start' ? bridgeText('处理中…', 'Working…') : state.profiles?.length ? bridgeText('重新授权', 'Reauthorize') : bridgeText('钉钉授权', 'Authorize DingTalk')),
+                state.profiles?.length ? h(Btn, { disabled: Boolean(busy), variant: 'danger', onClick: () => run('logout', { confirm: bridgeText('将退出由 WorkHub 管理的钉钉账号并停止相关监听；之后需重新授权才能继续接收。', 'This signs out the DingTalk accounts managed by WorkHub and stops their listeners; authorize again to resume receiving.'), danger: true, okText: bridgeText('退出登录', 'Log out') }) }, bridgeText('退出登录', 'Log out')) : null,
+                h(Btn, { disabled: Boolean(busy), onClick: () => run('refresh') }, bridgeText('刷新状态', 'Refresh status')),
+                h(Btn, { disabled: Boolean(busy), onClick: () => run('restart-listeners', { confirm: bridgeText('重启 WorkHub 钉钉监听器会短暂中断消息接收。', 'Restarting the WorkHub DingTalk listener briefly interrupts message receiving.'), okText: bridgeText('重启监听', 'Restart listeners') }) }, bridgeText('重启监听', 'Restart listeners'))),
+              !state.tool?.ok ? h('div', { className: 'wh-dt-note', style: { marginTop: 8, borderLeftColor: 'var(--wh-warn)' } },
+                h('div', null, `${bridgeText('命令行工具', 'Command-line tool')}: ${state.tool?.error || bridgeText('未检测到 dws', 'dws not detected')}`),
+                h(Btn, { disabled: Boolean(busy) || state.install?.status === 'installing', onClick: () => run('install-dws', { confirm: bridgeText('只有在你确认后才会尝试安装 dws。在线安装会访问配置的软件包源；离线环境需运维预装。', 'dws installation starts only after confirmation and may access the configured package registry. Offline systems require a preinstalled tool.'), okText: bridgeText('确认安装', 'Install') }) }, state.install?.status === 'installing' ? bridgeText('安装中…', 'Installing…') : bridgeText('安装 dws', 'Install dws'))) : h('div', { className: 'wh-muted', style: { marginTop: 8 } }, `${bridgeText('dws', 'dws')}: ${state.tool?.version || bridgeText('可用', 'Available')} · ${state.dwsPath || ''}`)),
+            h(Card, { title: bridgeText('安全与策略', 'Safety and policies') },
+              h('div', { className: 'wh-dt-note', style: state?.allowUnverifiedAutoReply ? { borderLeftColor: 'var(--wh-warn)' } : undefined }, state?.allowUnverifiedAutoReply
+                ? bridgeText(`本档案${state?.autoReply ? '已开启' : '未开启'}自动回复，并已授权对未核验/组织外收件人自动发送；仍要求批准模型、有效知识证据、置信度达标且模型无需人工判断。回复可能发送给组织外对象。`, `Auto-reply is ${state?.autoReply ? 'on' : 'off'}; this profile is authorized to send to unverified/external recipients. Approved model, valid knowledge evidence, confidence, and no-human-review gates still apply. Replies may reach people outside the organization.`)
+                : state?.autoReply
+                  ? bridgeText('运行时自动回复已开启；仅符合组织/会话核验、可信度与知识来源门槛的新消息可能自动发送。', 'Runtime auto-reply is on; only new messages meeting recipient verification, confidence, and knowledge-source gates may be sent automatically.')
+                  : bridgeText('运行时自动回复已关闭；开启后仅符合组织/会话核验、可信度与知识来源门槛的新消息可能自动发送。', 'Runtime auto-reply is off; if enabled, only new messages meeting recipient verification, confidence, and knowledge-source gates may be sent automatically.')),
+              state.autoAckCompletion ? h('div', { className: 'wh-dt-note', style: { marginTop: 8 } }, state.allowUnverifiedAutoReply
+                ? bridgeText('固定规则回执已开启：完成/授权确认或文件评审群 @ 可按“收到”回执；当前档案允许未核验收件人。', 'Deterministic acknowledgement is on: completion, approval, or document-review group @ notices can receive “收到”; this profile allows unverified recipients.')
+                : bridgeText('固定规则回执已开启：仅对已核验组织内群 @ 的完成/授权确认或文件评审通知自动回复“收到”。', 'Deterministic acknowledgement is on: only verified in-organization group @ completion, approval, or document-review notices get “收到”.')) : null,
+              h('div', { className: 'wh-muted', style: { marginTop: 8 } }, `${bridgeText('@all 监听', '@all listener')}: ${state.listenGroupAll ? bridgeText('启用；本机接收全部群事件，但仅处理明确 @all 标记', 'On; all group events reach this local process, but only explicit @all markers are processed') : bridgeText('关闭', 'Off')}`),
+              h('div', { className: 'wh-muted', style: { marginTop: 8 } }, `${bridgeText('文档库模式', 'Knowledge mode')}: ${state.knowledgeWholeLibrary ? bridgeText('已启用：先检索再生成', 'Enabled: retrieve before drafting') : bridgeText('未启用', 'Disabled')}`),
+              h('div', { className: 'wh-muted', style: { marginTop: 4 } }, `${bridgeText('知识问答写入', 'Knowledge Q&A writes')}: ${state.knowledgeQaSynthesis ? bridgeText('证据核验后写入项目钉钉QA', 'Write project DingTalk Q&A after evidence validation') : bridgeText('关闭', 'Off')}`),
+              h('div', { className: 'wh-muted', style: { marginTop: 4 } }, `${bridgeText('模型', 'Model')}: ${state.model?.model ? `${state.model.provider}/${state.model.model}` : bridgeText('跟随宿主默认或未配置', 'Host default or not configured')}`),
+              h('div', { className: 'wh-muted', style: { marginTop: 4 } }, bridgeText('文档目录、批准模型及会话白名单由 WorkHub 插件配置统一管理。', 'Document roots, approved model, and conversation allowlist are managed in WorkHub plugin settings.')))) : null,
+          (state?.rejectedSources || []).length ? h(Card, { title: bridgeText('已拒收来源', 'Rejected sources'), sub: bridgeText('恢复只接收新消息，不会恢复已清除的本地记录。', 'Resuming affects only new messages; cleared local messages are not restored.') },
+            state.rejectedSources.map((source) => h('div', { key: source.key, className: 'wh-dt-toolbar', style: { justifyContent: 'space-between', padding: '7px 0', borderBottom: '1px solid var(--dsw-alias-border-l1)' } },
+              h('span', { style: { overflowWrap: 'anywhere' } }, source.label),
+              h(Btn, { disabled: Boolean(rejected), onClick: async () => {
+                setRejected(source.key)
+                try { await dingtalkBridgeRequest('/action', { method: 'POST', body: JSON.stringify({ type: 'set-source-rejected', key: source.key, enabled: false }) }); await refresh({ quiet: true }) }
+                catch (e) { setError(String(e?.message ?? e)) } finally { setRejected('') }
+              } }, rejected === source.key ? bridgeText('处理中…', 'Working…') : bridgeText('恢复接收', 'Resume receiving'))))) : null,
+          state ? h('div', { className: 'wh-muted' }, bridgeText('本页未执行授权、登出、安装或真实消息发送。', 'No authorization, logout, installation, or real-message send was triggered by this page.')) : null),
+        h(Card, null, h(Btn, { onClick: onBack }, bridgeText('返回消息中心', 'Back to message center'))))
+    }
+
     /* -------------------------- error boundary -------------------------- */
 
     class ErrorBoundary extends React.Component {
@@ -813,7 +1345,7 @@ react-is/cjs/react-is.production.js:
 
     /* ------------------------------ charts ------------------------------ */
 
-    function StackedBars({ buckets, trend, maxN, bucketRequirements }) {
+    function StackedBars({ buckets, trend, maxN }) {
       if (!buckets.length) return h(Empty, { icon: '▁▃▅', title: '区间内暂无活动', hint: '同步后这里会显示每日/每周活动量' })
       const tooltipFor = (b, items) => {
         const total = Object.values(items).reduce((a, n) => a + n, 0)
@@ -822,11 +1354,6 @@ react-is/cjs/react-is.production.js:
           .sort((a, b2) => b2[1] - a[1])
           .map(([t, n]) => `${typeLabel(t)} ${n}`)
         if (detail.length) lines.push(detail.join(' · '))
-        const reqs = bucketRequirements?.[b]
-        if (reqs?.length) {
-          lines.push('', '提交的需求：')
-          for (const r of reqs) lines.push(`· ${r.serial} ×${r.count}`)
-        }
         return lines.join('\n')
       }
       return h('div', null,
@@ -835,7 +1362,7 @@ react-is/cjs/react-is.production.js:
             const items = trend[b]
             const total = Object.values(items).reduce((a, n) => a + n, 0)
             return h('div', { key: b, className: 'wh-bars-col', title: tooltipFor(b, items) },
-              ['attendance', 'chat_message', 'todo', 'minutes', 'report', 'commit', 'requirement', 'task', 'worklog']
+              ['attendance', 'chat_message', 'todo', 'minutes', 'report']
                 .filter((t) => items[t])
                 .map((t) => h('div', {
                   key: t,
@@ -846,7 +1373,7 @@ react-is/cjs/react-is.production.js:
         h('div', { style: { display: 'flex', justifyContent: 'space-between', marginTop: 6 } },
           h('span', { className: 'wh-muted' }, buckets[0]),
           h('span', { className: 'wh-muted' }, buckets[buckets.length - 1])),
-        h(Legend, { types: ['attendance', 'chat_message', 'todo', 'minutes', 'report', 'commit', 'requirement', 'task'] }))
+        h(Legend, { types: ['attendance', 'chat_message', 'todo', 'minutes', 'report'] }))
     }
 
     function Heatmap({ matrix }) {
@@ -901,63 +1428,45 @@ react-is/cjs/react-is.production.js:
           `依据 ${a.sources?.length ?? 0} 条 · ${[...new Set((a.sources ?? []).map((s) => s.sourceType))].map(typeLabel).join(' / ')}`))
     }
 
-    const GRAN_LABEL = { day: '按日', week: '按周', month: '按月', quarter: '按季度' }
+    function ProjectInsightCard({ a, onDelete, busy = false, disabled = false }) {
+      const p = a.payload || {}
+      const sections = Array.isArray(p.sections) ? p.sections.filter((section) => section && (section.title || section.summary || section.details?.length)) : []
+      const legacyText = String(p.description ?? '').replace(/\s+\*\*([^*\n]{2,28})[:：]\*\*/g, '\n\n### $1\n')
+        .replace(/(?<!\d)(\d{1,2})[.、]\s+(?=\S)/g, '\n$1. ')
+      return h('div', { className: 'wh-insight', style: { borderLeftColor: p.importance === 'high' ? 'var(--wh-bad)' : 'var(--wh-accent)' } },
+        h('div', { className: 'wh-insight-head' },
+          h('span', { className: 'wh-insight-title' }, p.title || a.kind),
+          h(Chip, { tone: p.origin === 'rule' ? 'neutral' : 'brand' }, p.origin === 'rule' ? '规则' : 'AI'),
+          a.scope?.date ? h(Chip, { tone: 'neutral' }, a.scope.date) : null,
+          h('span', { className: 'wh-muted', style: { marginLeft: 'auto' } }, new Date(a.generatedAt).toLocaleString()),
+          onDelete ? h(Btn, { size: 'sm', variant: 'ghost', disabled: busy || disabled, onClick: () => onDelete(a) }, busy ? '删除中…' : '删除') : null),
+        p.summary ? h('div', { className: 'wh-project-insight-summary' }, p.summary) : null,
+        sections.length
+          ? h('div', { className: 'wh-project-insight-sections' }, sections.map((section, index) =>
+              h('section', { key: `${index}-${section.title}`, className: 'wh-project-insight-section' },
+                h('div', { className: 'wh-project-insight-section-title' }, section.title),
+                section.summary ? h('div', { className: 'wh-project-insight-section-summary' }, section.summary) : null,
+                Array.isArray(section.details) && section.details.length
+                  ? h('ul', { className: 'wh-project-insight-details' }, section.details.map((item, itemIndex) => h('li', { key: itemIndex }, item)))
+                  : null)))
+          : p.description ? h(AiMd, { text: legacyText }) : null,
+        h('div', { className: 'wh-muted', style: { marginTop: 10 } },
+          `依据 ${a.sources?.length ?? 0} 条 · ${[...new Set((a.sources ?? []).map((source) => source.sourceType))].map(typeLabel).join(' / ')}`))
+    }
 
-    /* 驾驶舱视角：'' = 我的，否则部门 groupId（跨切页记忆） */
-    const viewMem = { groupId: '' }
+    const GRAN_LABEL = { day: '按日', week: '按周', month: '按月', quarter: '按季度' }
 
     /* 当前视角对应的演员列表（我的 → 身份；部门 → 成员及别名），供报告等按视角生成 */
     const scopeActorsSnapshot = () => {
-      const groups = apiCachePeek('/groups')?.groups ?? []
-      const g = groups.find((x) => x.id === viewMem.groupId)
-      if (viewMem.groupId && g) {
-        return { scope: 'group', label: g.name, actors: g.members.flatMap((m) => [m.name, ...m.aliases]) }
-      }
       return { scope: 'me', label: '我的', actors: apiCachePeek('/identity')?.actors ?? [] }
     }
 
-    /* 部门成员投入：提交 / 进行中需求 / 对话，按成员（含别名）聚合 */
-    function GroupView({ groupId, range }) {
-      const [data, setData] = useState(null)
-      useEffect(() => {
-        void api(`/analytics/group?groupId=${encodeURIComponent(groupId)}&${rangeQuery(range)}`)
-          .then(setData)
-          .catch(() => setData({ error: { message: '加载失败' } }))
-      }, [groupId, range.preset, range.start, range.end])
-      if (!data || data.error) return null
-      return h(Card, {
-        title: `成员投入 · ${data.group.name}`,
-        sub: `${data.range.startDate} ~ ${data.range.endDate} · 提交 ${data.totals.commits} · 进行中 ${data.totals.inProgress} · 消息 ${data.totals.chats}${data.group.configured ? '' : ' · 未配置成员'}`,
-      },
-        h('div', { style: { display: 'flex', flexDirection: 'column' } },
-          data.members.map((m) =>
-            h('div', { key: m.name, style: { padding: '7px 0', borderBottom: '1px solid var(--dsw-alias-border-l1)' } },
-              h('div', { className: 'wh-toolbar', style: { justifyContent: 'space-between' } },
-                h('div', { style: { display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center' } },
-                  h('span', { style: { fontWeight: 500 } }, m.name),
-                  m.aliases.length ? h('span', { className: 'wh-muted', style: { fontSize: 11 } }, m.aliases.join(' / ')) : null),
-                h('div', { className: 'wh-toolbar', style: { gap: 5 } },
-                  h(Chip, { tone: m.commits.n ? 'brand' : 'neutral' }, `提交 ${m.commits.n}`),
-                  h(Chip, { tone: m.inProgress.n ? 'brand' : 'neutral' }, `进行中 ${m.inProgress.n}`),
-                  h(Chip, { tone: 'neutral' }, `消息 ${m.chats.n}`))),
-              m.inProgress.items.length
-                ? h('div', { className: 'wh-muted', style: { fontSize: 11, marginTop: 2 } }, `进行中：${m.inProgress.items.map((it) => it.title).join(' · ')}`)
-                : null,
-              m.commits.recent.length
-                ? h('div', { className: 'wh-muted', style: { fontSize: 11, marginTop: 2 } }, `最近提交：${m.commits.recent.join(' · ')}`)
-                : null))),
-        !data.members.length
-          ? h(Empty, { icon: '◎', title: '未配置成员', hint: '到「数据管理 → 我的部门」配置成员名单' })
-          : null)
-    }
-
-    function Dashboard({ range, setRange, scope = '', navigate }) {
-      const [stats, setStats] = useState(() => (scope ? null : apiCachePeek('/analytics/dashboard?preset=this_week')))
+    function Dashboard({ range, setRange, navigate }) {
+      const [stats, setStats] = useState(() => apiCachePeek('/analytics/dashboard?preset=this_week'))
       const [err, setErr] = useState(null)
       const [today, setToday] = useState(null)
       // 「今日/昨日」切换：凌晨 0-5 点默认看昨天（刚过 0 点仍想回顾刚结束的一天）
       const [dayOffset, setDayOffset] = useState(() => (new Date().getHours() < 5 ? 1 : 0))
-      const [weekDays, setWeekDays] = useState(null) // 本周一~今天的月历日数据（横幅+速览表共用）
       const [dt, setDt] = useState(null) // 横幅徽标：当日日程/到期待办/待我审批计数（与左列共用缓存）
       const t = new Date()
       const todayIso = `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`
@@ -967,10 +1476,10 @@ react-is/cjs/react-is.production.js:
         return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
       })()
       const load = useCallback(() => {
-        return api(`/analytics/dashboard?${rangeQuery(range)}${scope ? `&groupId=${encodeURIComponent(scope)}` : ''}`)
+        return api(`/analytics/dashboard?${rangeQuery(range)}`)
           .then((r) => { setStats(r); setRange({ ...range, resolved: r.range }) })
           .catch((e) => setErr(String(e.message)))
-      }, [range.preset, range.start, range.end, range.granularity, range.compare, scope])
+      }, [range.preset, range.start, range.end, range.granularity, range.compare])
       useEffect(() => { void load() }, [load])
       useEffect(() => {
         api(`/calendar/day?date=${focusIso}&mine=1`).then(setToday).catch(() => setToday(null))
@@ -978,35 +1487,12 @@ react-is/cjs/react-is.production.js:
       useEffect(() => {
         loadDingTalkToday(focusIso).then(setDt).catch(() => setDt(null))
       }, [focusIso])
-      // 本周逐日数据：本周一~今天（跨月时拉两个月）
-      const mondayOf = (() => {
-        const d = new Date(t)
-        d.setDate(d.getDate() - ((d.getDay() + 6) % 7))
-        return d
-      })()
-      const weekDates = (() => {
-        const out = []
-        const d = new Date(mondayOf)
-        while (d <= t) { out.push(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`); d.setDate(d.getDate() + 1) }
-        return out
-      })()
-      useEffect(() => {
-        const mon = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`
-        const months = [...new Set([mon(t), mon(mondayOf), mon(new Date(t.getFullYear(), t.getMonth(), t.getDate() - dayOffset))])]
-        Promise.all(months.map((m) => api(`/calendar?month=${m}`).then((r) => r.days ?? []).catch(() => [])))
-          .then((all) => {
-            const map = {}
-            for (const ds of all) for (const d of ds) map[d.date] = d
-            setWeekDays(map)
-          })
-          .catch(() => setWeekDays({}))
-      }, [todayIso])
       if (err) return h(Card, { title: '加载失败' }, h('div', { style: { color: 'var(--wh-bad)' } }, err))
       if (!stats) return h(Loading)
 
       const trend = {}
       let maxN = 1
-      for (const r of stats.activity || []) {
+      for (const r of (stats.activity || []).filter((row) => DINGTALK_TYPES.has(row.source_type))) {
         trend[r.bucket] = trend[r.bucket] || {}
         trend[r.bucket][r.source_type] = r.n
         maxN = Math.max(maxN, r.n)
@@ -1014,7 +1500,7 @@ react-is/cjs/react-is.production.js:
       const buckets = Object.keys(trend).sort()
 
       const proj = {}
-      for (const r of stats.projectActivity || []) {
+      for (const r of (stats.projectActivity || []).filter((row) => DINGTALK_TYPES.has(row.source_type))) {
         proj[r.name] = proj[r.name] || { total: 0, byType: {} }
         proj[r.name].total += r.n
         proj[r.name].byType[r.source_type] = r.n
@@ -1022,33 +1508,35 @@ react-is/cjs/react-is.production.js:
       const projRows = Object.entries(proj).sort((a, b) => b[1].total - a[1].total)
       const projMax = Math.max(1, ...projRows.map(([, v]) => v.total))
 
-      const totalEvents = Object.values(stats.counts).reduce((a, b) => a + b, 0)
+      const totalEvents = Object.entries(stats.counts ?? {}).filter(([type]) => DINGTALK_TYPES.has(type)).reduce((sum, [, count]) => sum + count, 0)
+      const activeProjects = new Set((stats.projectActivity ?? []).filter((row) => DINGTALK_TYPES.has(row.source_type)).map((row) => row.id)).size
       const cmp = stats.compare
-      const mainTypes = ['chat_message', 'commit', 'requirement', 'worklog', 'todo', 'attendance']
+      const mainTypes = ['chat_message', 'todo', 'report', 'minutes', 'attendance']
         .filter((t2) => (stats.counts[t2] ?? 0) > 0)
       const statCards = [
         h(Stat, { key: 'total', label: '工作事件', value: totalEvents, hint: `${stats.range.startDate} ~ ${stats.range.endDate}` }),
-        h(Stat, { key: 'projects', label: '活跃项目', value: stats.activeProjects }),
+        h(Stat, { key: 'projects', label: '活跃项目', value: activeProjects }),
         ...mainTypes.slice(0, 3).map((t2) =>
           h(Stat, {
             key: t2,
             label: typeLabel(t2),
-            value: stats.counts[t2],
+            value: stats.counts[t2] ?? 0,
             accent: typeColor(t2),
           })),
       ]
 
       const compareRows = cmp
         ? [
-            ['工作事件', totalEvents, Object.values(cmp.counts).reduce((a, b) => a + b, 0)],
-            ['活跃项目', stats.activeProjects, cmp.activeProjects],
+            ['工作事件', totalEvents, Object.entries(cmp.counts ?? {}).filter(([type]) => DINGTALK_TYPES.has(type)).reduce((sum, [, count]) => sum + count, 0)],
+            ['活跃项目', activeProjects, new Set((cmp.projectActivity ?? []).filter((row) => DINGTALK_TYPES.has(row.source_type)).map((row) => row.id)).size],
             ...mainTypes.map((t2) => [typeLabel(t2), stats.counts[t2] ?? 0, cmp.counts[t2] ?? 0]),
           ]
         : []
 
-      // 左列「今日工作」：打卡/事件/报工 + 类型分布 + 今日总结 + 待处理
+      // 左列「今日工作」：打卡/事件 + 类型分布 + 每日总结 + 钉钉待处理
       const tm = today?.metrics ?? {}
-      const todayTypes = Object.entries(tm.byType ?? {}).sort((a, b) => b[1] - a[1]).slice(0, 5)
+      const todayEvents = (today?.events ?? []).filter((event) => DINGTALK_TYPES.has(event.sourceType))
+      const todayTypes = Object.entries(tm.byType ?? {}).filter(([type]) => DINGTALK_TYPES.has(type)).sort((a, b) => b[1] - a[1]).slice(0, 5)
       const summary = today?.summary
       const todayCard = h(Card, {
         title: dayOffset ? '昨日工作' : '今日工作',
@@ -1067,18 +1555,14 @@ react-is/cjs/react-is.production.js:
                   value: tm.checkIn ? `${tm.checkIn}–${tm.checkOut ?? '…'}` : '无记录',
                   hint: tm.checkIn ? (tm.checkOut ? '上/下班' : '尚未打卡下班') : '今天还没有打卡',
                 }),
-                h(Stat, { label: '工作事件', value: tm.total ?? 0, hint: '只计我的' }),
-                h(Stat, { label: '报工', value: tm.worklogHours ? `${Number(tm.worklogHours).toFixed(1)}h` : '—', hint: `${tm.worklogEntries ?? 0} 条` })),
+                h(Stat, { label: '工作事件', value: todayEvents.length, hint: '只计我的' })),
               todayTypes.length
                 ? h('div', { style: { display: 'flex', flexWrap: 'wrap', gap: 4 } },
                     todayTypes.map(([t2, n]) => h(Chip, { key: t2 }, `${typeLabel(t2)} ${n}`)))
                 : h('div', { className: 'wh-muted', style: { fontSize: 12 } }, '今天还没有已采集的工作事件'),
-              (tm.projects ?? []).length
-                ? h('div', { className: 'wh-muted', style: { fontSize: 11.5 } }, `涉及项目：${tm.projects.join('、')}`)
-                : null,
-              (today.events ?? []).length
+              todayEvents.length
                 ? h('div', { style: { flex: 1, minHeight: 50, maxHeight: 160, overflowY: 'auto' } },
-                    (today.events ?? []).slice(0, 8).map((e) =>
+                    todayEvents.slice(0, 8).map((e) =>
                       h('div', {
                         key: e.id,
                         title: e.title || '',
@@ -1100,7 +1584,7 @@ react-is/cjs/react-is.production.js:
                 h('div', { className: 'wh-muted', style: { fontSize: 11, marginBottom: 4 } }, '待处理 · 钉钉日程 / 到期待办 / 待我审批'),
                 h('div', { style: { maxHeight: 200, overflowY: 'auto' } }, h(DingTalkToday)))))
 
-      // 右列「本周工作」（跟随时间范围，默认本周）：区间统计 + 项目投入 + 趋势 + 进行中 + 对比
+      // 右列周期统计：区间指标、手动项目投入、趋势与对比
       const periodTitle = range.preset === 'this_week' ? '本周工作' : '周期工作'
       const periodCard = h(Card, {
         title: periodTitle,
@@ -1121,16 +1605,7 @@ react-is/cjs/react-is.production.js:
               }),
           h('div', null,
             h('div', { className: 'wh-muted', style: { fontSize: 11, marginBottom: 4 } }, '活动趋势'),
-            h(StackedBars, { buckets, trend, maxN, bucketRequirements: stats.bucketRequirements })),
-          (stats.inProgress ?? []).length
-            ? h('div', null,
-                h('div', { className: 'wh-muted', style: { fontSize: 11, marginBottom: 4 } },
-                  `进行中需求 · ${stats.inProgress.length}（只看与我相关）`),
-                stats.inProgress.slice(0, 4).map((r) => h(RequirementRow, { key: r.source_id, r })))
-            : stats.identityConfigured === false
-              ? h('div', { className: 'wh-muted', style: { fontSize: 11.5 } },
-                  '未配置「我的身份」：到「数据管理 → 我的身份」填入你的名字，进行中需求将只显示与你相关的')
-              : null,
+            h(StackedBars, { buckets, trend, maxN })),
           cmp
             ? h('div', null,
                 h('div', { className: 'wh-muted', style: { fontSize: 11, marginBottom: 4 } },
@@ -1146,83 +1621,13 @@ react-is/cjs/react-is.production.js:
                       h('td', null, h(Delta, { value: now - before })))))))
             : null))
 
-      // 顶部横幅：本周报工进度（周五要交的东西，放首屏最显眼处）
-      const weekLogHours = weekDays
-        ? Math.round(weekDates.reduce((a, d) => a + (weekDays[d]?.worklogHours ?? 0), 0) * 10) / 10
-        : 0
-      const weekWorkdays = weekDates.filter((d) => ![0, 6].includes(new Date(`${d}T12:00:00`).getDay())).length
-      const weekTarget = weekWorkdays * 8
-      const todayLogged = (weekDays?.[focusIso]?.worklogEntries ?? 0) > 0
-      const banner = h(Card, { style: { padding: '10px 14px' } },
-        h('div', { className: 'wh-toolbar', style: { flexWrap: 'wrap', gap: 10 } },
-          h('span', { style: { fontWeight: 600, whiteSpace: 'nowrap' } }, `本周报工 ${weekLogHours}h`),
-          weekDays ? h('div', {
-            style: {
-              flex: 1, minWidth: 120, height: 8, borderRadius: 4, alignSelf: 'center',
-              background: 'var(--dsw-alias-fill-quaternary)', overflow: 'hidden',
-            },
-          },
-            h('div', {
-              style: {
-                width: `${Math.min(100, weekTarget ? (weekLogHours / weekTarget) * 100 : 0)}%`, height: '100%',
-                background: weekLogHours >= weekTarget ? 'var(--wh-ok)' : 'var(--wh-accent)',
-                transition: 'width .3s',
-              },
-            })) : null,
-          h('span', { className: 'wh-muted', style: { fontSize: 12, whiteSpace: 'nowrap' } },
-            `目标 ${weekTarget}h（${weekWorkdays} 个工作日 × 8h）`),
-          weekDays
-            ? h(Chip, { tone: todayLogged ? 'ok' : 'warn' },
-                todayLogged
-                  ? `${dayOffset ? '昨日' : '今日'}已报 ${weekDays[focusIso]?.worklogHours ?? 0}h`
-                  : `${dayOffset ? '昨日' : '今日'}未报工`)
-            : null,
-          dt?.approvals?.length ? h(Chip, { tone: 'warn', title: '待我审批（钉钉）' }, `待审批 ${dt.approvals.length}`) : null,
-          dt?.todos?.length ? h(Chip, { tone: 'warn', title: '今天到期的待办' }, `到期待办 ${dt.todos.length}`) : null,
-          dt?.events?.length ? h(Chip, { tone: 'brand', title: '今天日程数' }, `日程 ${dt.events.length}`) : null,
-          h('span', { style: { flex: 1 } }),
-          h(Btn, { size: 'sm', variant: 'ghost', onClick: () => navigate?.('calendar'), title: '到工作日历选中今天，可一句话报工' }, '去报工'),
-          h(Btn, { size: 'sm', variant: 'ghost', onClick: () => navigate?.('ai'), title: '基于工作数据问答' }, '问 AI 助手')))
-
-      // 底部：本周逐日速览（打卡/提交/事件/报工/主力需求，一屏看完一周）
-      const WD = ['一', '二', '三', '四', '五', '六', '日']
-      const weekTable = h(Card, {
-        title: `本周速览 · ${weekDates[0] ?? ''} ~ ${todayIso}`,
-        sub: '打卡 / 提交 / 事件 / 聊天 / 报工 / 当日主力需求（按我的身份）',
-      },
-        !weekDays
-          ? h(Loading)
-          : h('table', { className: 'wh-table' },
-              h('thead', null, h('tr', null,
-                ['日期', '打卡', '提交', '事件', '聊天', '报工', '主力需求'].map((x) => h('th', { key: x }, x)))),
-              h('tbody', null, weekDates.map((d) => {
-                const row = weekDays[d]
-                const isToday = d === todayIso
-                const dow = WD[(new Date(`${d}T12:00:00`).getDay() + 6) % 7]
-                const topReq = row?.topRequirement?.serial
-                return h('tr', {
-                  key: d,
-                  style: isToday ? { background: 'var(--dsw-alias-fill-quaternary)' } : undefined,
-                },
-                  h('td', null, `${d.slice(5)} 周${dow}${isToday ? ' · 今天' : ''}`),
-                  h('td', { className: 'wh-muted' }, row?.checkIn ? `${row.checkIn}–${row.checkOut ?? '…'}` : '–'),
-                  h('td', null, row?.commits ? `${row.commits}` : '–'),
-                  h('td', null, row?.events ? `${row.events}` : '–'),
-                  h('td', { className: 'wh-muted' }, row?.chats ? `${row.chats}` : '–'),
-                  h('td', null, row?.worklogHours ? `${row.worklogHours}h` : '–'),
-                  h('td', { title: (row?.topReqs ?? []).map((x) => `${x.serial}×${x.count}`).join('、') }, topReq ?? '–'))
-              }))))
-
       return h('div', { className: 'wh-content' },
-        banner,
         // 双栏等高 + 左窄右宽（今日=列表型内容，本周=统计/趋势需要宽度）；
         // minmax(0,·) 防止长内容把列撑破
         h('div', {
           className: 'wh-grid2',
           style: { alignItems: 'stretch', gridTemplateColumns: 'minmax(0, 0.9fr) minmax(0, 1.1fr)' },
-        }, todayCard, periodCard),
-        weekTable,
-        scope ? h(GroupView, { groupId: scope, range }) : null)
+        }, todayCard, periodCard))
     }
 
     /* -------------------------- source cards ---------------------------- */
@@ -1237,62 +1642,6 @@ react-is/cjs/react-is.production.js:
       }
       const [label, tone] = map[status] || ['未知', 'neutral']
       return h(Chip, { tone }, `● ${label}`)
-    }
-
-    function YunxiaoCard({ sources, onChanged }) {
-      const yx = sources?.yunxiao
-      const [instanceType, setInstanceType] = useState(yx?.instanceType ?? 'center')
-      const [baseUrl, setBaseUrl] = useState(yx?.baseUrl ?? '')
-      const [orgId, setOrgId] = useState(yx?.organizationId ?? '')
-      const [token, setToken] = useState('')
-      const [msg, setMsg] = useState(null)
-      const [busy, setBusy] = useState(false)
-
-      const save = async (disconnect) => {
-        setBusy(true); setMsg(null)
-        try {
-          const body = disconnect ? {} : { instanceType, baseUrl, organizationId: orgId, token: token || undefined }
-          await api(`/sources/yunxiao/${disconnect ? 'disconnect' : 'save'}`, {
-            method: 'POST', body: JSON.stringify(body),
-          })
-          setMsg(disconnect ? '已断开并清除本地 Token' : '已保存 · Token 仅存钥匙串')
-          setToken('')
-          onChanged()
-        } catch (e) { setMsg(`失败: ${e.message}`) } finally { setBusy(false) }
-      }
-
-      return h(Card, {
-        title: '阿里云云效',
-        sub: `PAT 认证${yx?.tokenStored ? ' · Token 已存钥匙串' : ' · 未配置 Token'}`,
-        action: h(StatusChip, { status: yx?.status }),
-      },
-        h('div', { style: { display: 'flex', flexDirection: 'column', gap: 8 } },
-          h('div', { className: 'wh-toolbar' },
-            h('span', { className: 'wh-muted' }, '实例'),
-            h('div', { className: 'wh-seg' },
-              ['center', 'region'].map((t) =>
-                h('button', {
-                  key: t,
-                  className: instanceType === t ? 'on' : '',
-                  onClick: () => setInstanceType(t),
-                }, t === 'center' ? '中心站' : 'Region 站')))),
-          h(WhInput, { placeholder: 'API Base URL（https://openapi-rdc.aliyuncs.com）',
-            value: baseUrl, onChange: (e) => setBaseUrl(e.target.value),
-          }),
-          instanceType === 'center'
-            ? h(WhInput, { placeholder: '组织 ID（留空自动取自账号）',
-                value: orgId, onChange: (e) => setOrgId(e.target.value),
-              })
-            : null,
-          h(WhInput, {
-            placeholder: yx?.tokenStored ? 'Personal Access Token（留空保持不变）' : 'Personal Access Token',
-            value: token, onChange: (e) => setToken(e.target.value),
-            type: 'password', autoComplete: 'off',
-          }),
-          msg ? h('div', { className: 'wh-muted', style: { color: msg.startsWith('失败') ? 'var(--wh-bad)' : 'var(--wh-ok)' } }, msg) : null,
-          h('div', { className: 'wh-toolbar' },
-            h(Btn, { variant: 'primary', disabled: busy || !baseUrl, onClick: () => save(false) }, busy ? '保存中…' : '保存配置'),
-            yx?.tokenStored ? h(Btn, { variant: 'ghost', disabled: busy, onClick: () => save(true) }, '断开连接') : null)))
     }
 
     function DingTalkLoginButton({ onDone, variant = 'primary', label = '重新登录钉钉' }) {
@@ -1414,8 +1763,7 @@ react-is/cjs/react-is.production.js:
       const dd = sources.dingtalk
       const caps = sources.capabilities ?? []
       return h('div', { style: { display: 'flex', flexDirection: 'column', gap: 14 } },
-        h('div', { className: 'wh-grid2' },
-          h(Card, { title: '钉钉', sub: 'DWS CLI OAuth', action: h(StatusChip, { status: dd.status }) },
+        h(Card, { title: '钉钉', sub: 'DWS CLI OAuth', action: h(StatusChip, { status: dd.status }) },
             h('dl', { className: 'wh-kv' },
               h('dt', null, '账号'), h('dd', null, h('b', null, dd.account ?? '—')),
               h('dt', null, '组织'), h('dd', null, dd.organization ?? '—'),
@@ -1443,10 +1791,9 @@ react-is/cjs/react-is.production.js:
               ? h('div', { style: { marginTop: 10 } },
                   h(DingTalkLoginButton, { onDone: load, variant: 'ghost', label: '重新登录 / 切换组织' }))
               : null),
-          h(YunxiaoCard, { sources, onChanged: load })),
-        h(Card, { title: '数据能力矩阵', sub: '各数据源最近一次同步结果' },
+        h(Card, { title: '数据能力矩阵', sub: 'DWS CLI 数据能力与最近同步结果' },
           h('div', { style: { display: 'flex', flexWrap: 'wrap', gap: 6 } },
-            caps.map((c) => h(Chip, {
+            caps.filter((c) => c.capability?.startsWith('dws.')).map((c) => h(Chip, {
               key: c.capability,
               tone: c.status === 'available' ? 'ok' : c.status === 'unavailable' ? 'bad' : 'neutral',
               title: c.error ?? '',
@@ -1478,21 +1825,10 @@ react-is/cjs/react-is.production.js:
       const [browse, setBrowse] = useState(null) // { path: [{id,name}], depts, members, loading, busy }
       const [ob, setOb] = useState(null)
       const [obBusy, setObBusy] = useState(false)
-      const [unmapped, setUnmapped] = useState([])
-      const [ignored, setIgnored] = useState([])
-      const [markFor, setMarkFor] = useState('')
-      const [markGroup, setMarkGroup] = useState('')
-      const [markMember, setMarkMember] = useState('')
-      const [hist, setHist] = useState(null)
-      const [notify, setNotify] = useState({ enabled: false, chatId: '' })
-      const [weekly, setWeekly] = useState(null)
-      const [wBusy, setWBusy] = useState(false)
 
       const refreshGroups = useCallback(() => api('/groups').then((r) => {
         setGroups(r.groups ?? [])
-        setUnmapped(r.unmapped ?? [])
-        setIgnored(r.ignored ?? [])
-        setGcand([...new Set([...(r.candidates?.commits ?? []), ...(r.candidates?.reqs ?? []), ...(r.candidates?.chats ?? [])])].slice(0, 16))
+        setGcand([...new Set(r.candidates?.chats ?? [])].slice(0, 16))
       }).catch(() => {}), [])
       useEffect(() => { void refreshGroups() }, [refreshGroups])
 
@@ -1500,33 +1836,6 @@ react-is/cjs/react-is.production.js:
       useEffect(() => {
         void api('/onboarding/detect').then(setOb).catch(() => {})
       }, [])
-      useEffect(() => {
-        void api('/actions/history').then((r) => setHist(r.ops ?? [])).catch(() => {})
-        void api('/actions/appstack/notify-prefs').then(setNotify).catch(() => {})
-        void api('/reports/weekly').then(setWeekly).catch(() => {})
-      }, [])
-      const saveWeekly = async (next) => {
-        setWBusy(true)
-        try {
-          const r = await api('/reports/weekly', { method: 'POST', body: JSON.stringify(next) })
-          if (next.generate) {
-            toast(`已生成本周草稿：${r.analysis?.payload?.title ?? ''}`)
-            setWeekly((p0) => ({ ...(p0 ?? {}), last: new Date().toISOString().slice(0, 10) }))
-          } else setWeekly((p0) => ({ ...(p0 ?? {}), enabled: r.enabled }))
-        } catch (e) { setMsg(`周报草稿失败: ${e.message}`) } finally { setWBusy(false) }
-      }
-      const saveNotify = async (next) => {
-        try {
-          const r = await api('/actions/appstack/notify-prefs', { method: 'POST', body: JSON.stringify(next) })
-          setNotify({ enabled: r.enabled, chatId: r.chatId })
-          toast(next.enabled ? '发布完成通知已开启' : '发布完成通知已关闭')
-        } catch (e) { setMsg(`通知设置失败: ${e.message}`) }
-      }
-      const ACTION_LABEL = {
-        'appstack.deploy': '部署', 'appstack.rollback': '回滚', 'appstack.flowRun': '研发流程运行',
-        'appstack.update': '应用更新', 'plugin.update': '插件更新',
-      }
-
       const applyOnboarding = async () => {
         if (!ob?.self?.name) return
         setObBusy(true)
@@ -1543,7 +1852,7 @@ react-is/cjs/react-is.production.js:
           const [id] = await Promise.all([api('/identity'), refreshGroups()])
           setIdentity(id)
           setIdDraft((id.actors ?? []).join(', '))
-          setMsg(`已采用检测身份「${ob.self.name}」${ob.dept?.members?.length ? `与部门「${deptLeaf}」（${ob.dept.members.length} 人）` : ''}。git 署名不同的成员可在下方「未归属署名」点选标记`)
+          setMsg(`已采用检测身份「${ob.self.name}」${ob.dept?.members?.length ? `与部门「${deptLeaf}」（${ob.dept.members.length} 人）` : ''}`)
           setOb(null)
         } catch (e) { setMsg(`一键采用失败: ${e.message}`) } finally { setObBusy(false) }
       }
@@ -1551,29 +1860,6 @@ react-is/cjs/react-is.production.js:
       const dismissOnboarding = async () => {
         try { await api('/onboarding/dismiss', { method: 'POST', body: '{}' }) } catch { /* 忽略 */ }
         setOb(null)
-      }
-
-      /* 未归属署名 → 标记为某成员的别名，或忽略 */
-      const markApply = async () => {
-        if (!markFor || !markGroup || !markMember) { setMsg('先选择部门与成员'); return }
-        const next = (groups ?? []).map((g) => (g.id !== markGroup ? g : {
-          ...g,
-          members: g.members.map((m) => (m.name !== markMember ? m : { ...m, aliases: [...new Set([...m.aliases, markFor])] })),
-        }))
-        try {
-          await api('/groups', { method: 'POST', body: JSON.stringify({ groups: next }) })
-          await refreshGroups()
-          setMarkFor(''); setMarkGroup(''); setMarkMember('')
-          toast(`署名「${markFor}」已标记为 ${markMember} 的别名`)
-        } catch (e) { setMsg(`标记失败: ${e.message}`) }
-      }
-
-      const ignoreActor = async (name) => {
-        try {
-          await api('/groups/ignore-actor', { method: 'POST', body: JSON.stringify({ name }) })
-          await refreshGroups()
-          if (markFor === name) { setMarkFor(''); setMarkGroup(''); setMarkMember('') }
-        } catch (e) { setMsg(`忽略失败: ${e.message}`) }
       }
 
       const saveGroup = async () => {
@@ -1657,7 +1943,7 @@ react-is/cjs/react-is.production.js:
           const r = await api('/identity', { method: 'POST', body: JSON.stringify({ actors }) })
           setIdentity((p0) => ({ ...(p0 ?? {}), actors: r.actors }))
           setIdDraft(r.actors.join(', '))
-          toast('已保存我的身份，进行中需求只看与你相关')
+          toast('已保存我的身份')
         } catch (e) { setMsg(`身份保存失败: ${e.message}`) } finally { setIdBusy(false) }
       }
 
@@ -1713,7 +1999,7 @@ react-is/cjs/react-is.production.js:
         await loadStatus()
       }
 
-      const syncRows = (status?.sources ?? []).map(({ source, initialDays, state }) => {
+      const syncRows = (status?.sources ?? []).filter(({ source }) => source?.startsWith('dws.')).map(({ source, initialDays, state }) => {
         const tone = SYNC_TONE[state?.status] ?? 'neutral'
         return h('tr', { key: source },
           h('td', null,
@@ -1749,8 +2035,8 @@ react-is/cjs/react-is.production.js:
               onClick: () => collectChat(chat.conversation_id),
             }, busy === `chat:${chat.conversation_id}` ? '采集中…' : chat.messageCount ? '更新' : '采集'))))
 
-      const filters = ['', 'commit', 'requirement', 'task', 'worklog', 'todo', 'report', 'minutes', 'chat_message', 'attendance', 'pipeline']
-      const itemRows = (items ?? []).map((item) =>
+      const filters = ['', 'todo', 'report', 'minutes', 'chat_message', 'attendance']
+      const itemRows = (items ?? []).filter((item) => DINGTALK_TYPES.has(item.source_type)).map((item) =>
         h('tr', { key: item.id },
           h('td', { className: 'wh-muted', style: { whiteSpace: 'nowrap' } },
             item.occurred_at?.slice(5, 16).replace('T', ' ')),
@@ -1785,18 +2071,18 @@ react-is/cjs/react-is.production.js:
           : null,
         h(Card, {
           title: '我的身份',
-          sub: '进行中需求只显示与你相关的：钉钉名 / 云效提交署名，多个用逗号分隔',
+          sub: '分析范围按钉钉姓名与别名匹配，多个用逗号分隔',
         },
           h('div', { className: 'wh-toolbar', style: { gap: 6, flexWrap: 'wrap' } },
             h(WhInput, { style: { flex: 1, minWidth: 220 },
-              placeholder: '如：王闻浩, 王昊（钉钉名、git 署名都填上）', value: idDraft,
+              placeholder: '如：王闻浩, 王昊（钉钉姓名或常用别名）', value: idDraft,
               onChange: (e) => setIdDraft(e.target.value),
             }),
             h(Btn, { size: 'sm', variant: 'primary', disabled: idBusy, onClick: saveIdentity },
               idBusy ? '保存中…' : '保存身份')),
           (identity?.candidates ?? []).length
             ? h('div', { style: { marginTop: 8, display: 'flex', flexWrap: 'wrap', gap: 5, alignItems: 'center' } },
-                h('span', { className: 'wh-muted', style: { fontSize: 11 } }, '常见提交署名（点击添加）：'),
+                h('span', { className: 'wh-muted', style: { fontSize: 11 } }, '常见会话成员（点击添加）：'),
                 identity.candidates.map((c) =>
                   h(Chip, {
                     key: c,
@@ -1810,7 +2096,7 @@ react-is/cjs/react-is.production.js:
             : null),
         h(Card, {
           title: '我的部门',
-          sub: '从钉钉组织架构选择部门 · 成员别名（提交署名）可编辑',
+          sub: '从钉钉组织架构选择部门 · 成员别名可编辑',
         },
           (groups ?? []).length
             ? (groups ?? []).map((g) =>
@@ -1831,43 +2117,6 @@ react-is/cjs/react-is.production.js:
                     }, '编辑'),
                     h(Btn, { size: 'sm', variant: 'ghost', disabled: gBusy, onClick: () => deleteGroup(g.id) }, '删除'))))
             : h('div', { className: 'wh-muted', style: { fontSize: 12 } }, '还没有部门。从钉钉组织架构选择，或手动新建'),
-          (groups ?? []).length && (unmapped.length || markFor)
-            ? h('div', { style: { marginTop: 8, display: 'flex', flexDirection: 'column', gap: 5 } },
-                h('div', { className: 'wh-muted', style: { fontSize: 11 } },
-                  '未归属署名（点击标记为成员别名，标记后该成员的提交统计才完整）：'),
-                h('div', { style: { display: 'flex', flexWrap: 'wrap', gap: 5 } },
-                  unmapped.map((c) =>
-                    h(Chip, {
-                      key: c, tone: markFor === c ? 'brand' : 'neutral', style: { cursor: 'pointer' },
-                      onClick: () => {
-                        if (markFor === c) { setMarkFor(''); return }
-                        setMarkFor(c)
-                        const g0 = (groups ?? [])[0]
-                        setMarkGroup((p0) => p0 || g0?.id || '')
-                        setMarkMember('')
-                      },
-                    }, c)),
-                  ignored.length
-                    ? h('span', { className: 'wh-muted', style: { fontSize: 11, alignSelf: 'center' } }, `已忽略 ${ignored.length} 个`)
-                    : null),
-                markFor
-                  ? h('div', { className: 'wh-toolbar', style: { gap: 6, flexWrap: 'wrap' } },
-                      h(WhSelect, {
-                        value: markGroup, style: { minWidth: 110 },
-                        onChange: (e) => { setMarkGroup(e.target.value); setMarkMember('') },
-                        options: (groups ?? []).map((g) => ({ value: g.id, label: g.name })),
-                      }),
-                      h(WhSelect, {
-                        value: markMember, style: { minWidth: 110 }, placeholder: '选择成员',
-                        onChange: (e) => setMarkMember(e.target.value),
-                        options: ((groups ?? []).find((g) => g.id === markGroup)?.members ?? [])
-                          .map((m) => ({ value: m.name, label: m.name })),
-                      }),
-                      h(Btn, { size: 'sm', variant: 'primary', disabled: !markMember, onClick: markApply }, '设为别名'),
-                      h(Btn, { size: 'sm', variant: 'ghost', onClick: () => ignoreActor(markFor) }, '忽略'),
-                      h(Btn, { size: 'sm', variant: 'ghost', onClick: () => setMarkFor('') }, '取消'))
-                  : null)
-            : null,
           browse
             ? h('div', { style: { display: 'flex', flexDirection: 'column', gap: 8, marginTop: 8, padding: 10, border: '1px solid var(--dsw-alias-border-l1)', borderRadius: 8 } },
                 h('div', { className: 'wh-toolbar', style: { gap: 4, flexWrap: 'wrap', alignItems: 'center' } },
@@ -1911,7 +2160,7 @@ react-is/cjs/react-is.production.js:
                   h('div', { key: `${m.name}-${i}`, className: 'wh-toolbar', style: { gap: 6 } },
                     h('span', { style: { width: 64, fontSize: 12.5, fontWeight: 500, flex: 'none', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } }, m.name),
                     h(WhInput, {
-                      style: { flex: 1, minWidth: 140 }, placeholder: '别名 / git 署名（逗号分隔，可留空）', value: m.aliases,
+                      style: { flex: 1, minWidth: 140 }, placeholder: '别名（逗号分隔，可留空）', value: m.aliases,
                       onChange: (e) => setEditMembers((p0) => (p0 ?? []).map((x, j) => (j === i ? { ...x, aliases: e.target.value } : x))),
                     }),
                     h(Btn, {
@@ -1943,54 +2192,8 @@ react-is/cjs/react-is.production.js:
                   }, '＋ 手动新建'))
               : null),
         h(Card, {
-          title: '自动周报草稿',
-          sub: '每周五 17 点自动生成「按人分区」周报草稿（近 7 天），在报告页修改后提交',
-        },
-          h('div', { className: 'wh-toolbar', style: { gap: 8, flexWrap: 'wrap', alignItems: 'center' } },
-            h(Btn, {
-              size: 'sm', variant: weekly?.enabled ? 'primary' : 'ghost',
-              disabled: wBusy, onClick: () => saveWeekly({ enabled: !(weekly?.enabled) }),
-            }, weekly?.enabled ? '已开启（点关闭）' : '已关闭（点开启）'),
-            h(Btn, { size: 'sm', disabled: wBusy, onClick: () => saveWeekly({ generate: true }) }, wBusy ? '生成中…' : '立即生成本周草稿'),
-            h('span', { className: 'wh-muted', style: { fontSize: 11 } }, weekly?.last ? `上次生成：${weekly.last}` : '尚未生成')),
-          h('div', { className: 'wh-muted', style: { fontSize: 11, marginTop: 6 } },
-            '草稿按成员分区：提交 / 进行中需求 / 消息活跃 + 最近提交明细。数据不足时不会生成。')),
-        h(Card, {
-          title: '发布完成通知',
-          sub: '研发阶段/部署结束后自动推送到选定的钉钉群（本机 dws 发送）',
-        },
-          h('div', { className: 'wh-toolbar', style: { gap: 8, flexWrap: 'wrap', alignItems: 'center' } },
-            h(WhSelect, {
-              value: notify.chatId, style: { flex: 1, minWidth: 220 },
-              onChange: (e) => setNotify((p0) => ({ ...p0, chatId: e.target.value })),
-              placeholder: '选择接收通知的群聊',
-              options: (status?.chats ?? []).map((c) => ({ value: c.conversation_id, label: c.name || c.conversation_id.slice(0, 20) })),
-            }),
-            h(Btn, { size: 'sm', disabled: !notify.chatId, onClick: () => saveNotify({ chatId: notify.chatId }) }, '保存群'),
-            h(Btn, {
-              size: 'sm', variant: notify.enabled ? 'primary' : 'ghost',
-              disabled: !notify.chatId, onClick: () => saveNotify({ enabled: !notify.enabled, chatId: notify.chatId }),
-            }, notify.enabled ? '已开启（点关闭）' : '已关闭（点开启）')),
-          h('div', { className: 'wh-muted', style: { fontSize: 11, marginTop: 6 } },
-            '触发研发阶段运行时自动盯梢；结束后把结果发到群里。需要本机 dws 已登录且有群发权限。')),
-        h(Card, {
-          title: '最近操作',
-          sub: '本机操作审计 · 部署 / 回滚 / 研发流程 / 更新',
-        },
-          (hist ?? []).length
-            ? h('div', { style: { display: 'flex', flexDirection: 'column' } },
-                hist.map((o, i) =>
-                  h('div', { key: i, className: 'wh-toolbar', style: { justifyContent: 'space-between', padding: '4px 0', borderBottom: i < hist.length - 1 ? '1px solid var(--dsw-alias-border-l1)' : 'none' } },
-                    h('div', { className: 'wh-toolbar', style: { gap: 6, minWidth: 0 } },
-                      h(Chip, { tone: o.status === 'ok' ? 'ok' : o.status === 'error' ? 'bad' : 'neutral' }, o.status || '—'),
-                      h('span', { style: { fontSize: 12 } }, ACTION_LABEL[o.action] ?? o.action),
-                      h('span', { className: 'wh-muted', style: { fontSize: 11, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } }, o.target)),
-                    h('span', { className: 'wh-muted', style: { fontSize: 11, whiteSpace: 'nowrap' } },
-                      o.at ? new Date(o.at).toLocaleString('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false }) : ''))))
-            : h('div', { className: 'wh-muted', style: { fontSize: 12 } }, '暂无操作记录')),
-        h(Card, {
           title: '同步状态',
-          sub: `${(status?.sources ?? []).length || 12} 个数据源 · 定时每 30 分钟增量同步`,
+          sub: `${syncRows.length || 6} 个 DWS 数据源 · 定时增量同步`,
           action: h(Btn, { variant: 'primary', disabled: !!busy, onClick: () => run('all') },
             busy === 'all' ? '同步中…' : '全部同步'),
         },
@@ -2075,57 +2278,89 @@ react-is/cjs/react-is.production.js:
     function ProjectDetail({ projectId, range, onClose }) {
       const [data, setData] = useState(null)
       const [err, setErr] = useState(null)
+      const [dailyBusy, setDailyBusy] = useState(false)
+      const [dailyErr, setDailyErr] = useState(null)
+      const [insightBusy, setInsightBusy] = useState('')
+      const dailyBusyRef = useRef(false)
       const effRange = range?.preset || (range?.start && range?.end) ? range : { preset: 'last_30_days' }
       useEffect(() => {
         setData(null); setErr(null)
         api(`/analytics/project?projectId=${projectId}&${rangeQuery(effRange)}`)
           .then(setData).catch((e) => setErr(String(e.message)))
       }, [projectId, effRange.preset, effRange.start, effRange.end])
+      const generateTodayInsight = async () => {
+        if (dailyBusyRef.current) return
+        dailyBusyRef.current = true
+        const now = new Date()
+        const date = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
+        setDailyBusy(true); setDailyErr(null)
+        try {
+          const result = await api('/generate/project-day-insight', {
+            method: 'POST',
+            body: JSON.stringify({ projectId, date, language: bridgeText('zh', 'en') }),
+          })
+          setData((current) => current ? ({
+            ...current,
+            insights: [result.analysis, ...(current.insights ?? []).filter((item) => item.id !== result.analysis.id)],
+          }) : current)
+          toast(bridgeText(`已生成 ${date} 项目洞察（${result.model ?? 'AI'}）`, `Generated project insight for ${date} (${result.model ?? 'AI'})`))
+        } catch (e) {
+          const message = String(e.message || e)
+          setDailyErr(message)
+          toast(`${bridgeText('当天洞察生成失败：', 'Today’s insight failed: ')}${message}`, 'bad')
+        } finally { dailyBusyRef.current = false; setDailyBusy(false) }
+      }
+      const deleteInsight = async (item) => {
+        const title = item?.payload?.title || item?.kind || '项目洞察'
+        if (!(await whConfirm(`删除洞察「${title}」？`, '只删除这条分析结果，不影响关联工作记录。', { danger: true, okText: '删除' }))) return
+        setInsightBusy(item.id)
+        try {
+          await api('/analyses/delete', { method: 'POST', body: JSON.stringify({ id: item.id }) })
+          setData((current) => current ? { ...current, insights: (current.insights ?? []).filter((entry) => entry.id !== item.id) } : current)
+          toast('已删除项目洞察')
+        } catch (e) { toast(`删除失败：${e.message}`, 'bad') } finally { setInsightBusy('') }
+      }
+      const clearInsights = async () => {
+        const count = data?.insights?.length ?? 0
+        if (!count || insightBusy || dailyBusy) return
+        if (!(await whConfirm(`清空该项目的 ${count} 条洞察？`, '仅删除这个项目的分析结果，不会删除工作记录或其他项目数据。', { danger: true, okText: '清空全部' }))) return
+        setInsightBusy('all')
+        try {
+          const result = await api('/analyses/clear-project', { method: 'POST', body: JSON.stringify({ projectId }) })
+          setData((current) => current ? { ...current, insights: [] } : current)
+          toast(`已清空 ${result.deleted ?? count} 条项目洞察`)
+        } catch (e) { toast(`清空失败：${e.message}`, 'bad') } finally { setInsightBusy('') }
+      }
       if (err) return h(Card, { title: '加载失败' }, h('div', { style: { color: 'var(--wh-bad)' } }, err))
       if (!data) return h(Loading)
       const p = data.project
       const fs = data.factStats
-      const reqEntries = Object.entries(fs?.requirements ?? {})
-      const linkedGroups = Object.entries(data.linkedItems ?? {})
+      const linkedGroups = Object.entries(data.linkedItems ?? {}).filter(([type]) => DINGTALK_TYPES.has(type))
+      const linkedTotal = linkedGroups.reduce((sum, [, items]) => sum + items.length, 0)
 
       return h('div', { style: { display: 'flex', flexDirection: 'column', gap: 14 } },
         h(Card, {
           title: p.name,
-          sub: `${data.range.startDate} ~ ${data.range.endDate} · 关联 ${data.total} 条工作记录`,
+          sub: `${data.range.startDate} ~ ${data.range.endDate} · 关联 ${linkedTotal} 条工作记录`,
           action: h('div', { className: 'wh-toolbar', style: { gap: 6 } },
-            onClose ? h(Btn, { size: 'sm', variant: 'ghost', onClick: onClose }, '← 返回全部项目') : null,
-            h(Chip, { tone: p.origin === 'yunxiao' ? 'brand' : 'neutral' },
-              p.origin === 'yunxiao' ? '云效项目' : '手动项目')),
+            onClose ? h(Btn, { size: 'sm', variant: 'ghost', onClick: onClose }, '← 返回全部项目') : null),
         },
           h('div', { className: 'wh-stats' },
-            h(Stat, { label: '报工工时', value: `${fs?.worklogHours ?? 0}h`, hint: `${fs?.worklogEntries ?? 0} 条报工` }),
-            h(Stat, { label: '代码提交', value: fs?.commits ?? 0 }),
-            h(Stat, { label: '任务', value: fs?.tasks ?? 0 }),
+            h(Stat, { label: '待办', value: fs?.todos ?? 0 }),
             h(Stat, { label: '会议', value: fs?.meetings ?? 0 }),
-            h(Stat, { label: '需求', value: reqEntries.reduce((a, [, n]) => a + n, 0) }),
+            h(Stat, { label: '日志', value: fs?.reports ?? 0 }),
+            h(Stat, { label: '考勤', value: fs?.attendance ?? 0 }),
             h(Stat, { label: '对话消息', value: fs?.chatMessages ?? 0 }))),
-        reqEntries.length
-          ? h(Card, { title: '需求状态分布' },
-              h('div', { style: { display: 'flex', flexDirection: 'column', gap: 6 } },
-                reqEntries.sort((a, b) => b[1] - a[1]).map(([st, n]) =>
-                  h('div', { key: st, className: 'wh-toolbar', style: { justifyContent: 'space-between' } },
-                    h(Chip, { tone: 'neutral' }, st),
-                    h('span', { className: 'wh-muted' }, `${n} 项`)))))
-          : null,
-        (data.inProgress ?? []).length
-          ? h(Card, {
-              title: `进行中需求 · ${data.inProgress.length}`,
-              sub: `${data.range.startDate} ~ ${data.range.endDate} 内有更新 · 只看与我相关 · 非终态需求`,
-            },
-              data.inProgress.map((r) => h(RequirementRow, { key: r.source_id, r })))
-          : data.identityConfigured === false
-            ? h(Card, { title: '进行中需求' },
-                h(Empty, { icon: '◎', title: '未配置「我的身份」', hint: '到「数据管理 → 我的身份」填入你的名字，这里只显示与你相关的进行中需求' }))
-            : null,
-        h(Card, { title: 'AI 洞察与分析' },
+        h(Card, {
+          title: bridgeText('AI 洞察与分析', 'AI Insights & Analysis'),
+          action: h('div', { className: 'wh-toolbar', style: { gap: 6 } },
+            h(Btn, { size: 'sm', variant: 'ghost', disabled: !(data.insights ?? []).length || !!insightBusy || dailyBusy, onClick: clearInsights }, insightBusy === 'all' ? '清空中…' : '清空全部'),
+            h(Btn, { variant: 'primary', size: 'sm', disabled: dailyBusy || !!insightBusy, onClick: generateTodayInsight }, dailyBusy ? bridgeText('生成中…', 'Generating…') : bridgeText('当天洞察', 'Today’s Insight'))),
+        },
+          dailyErr ? h('div', { role: 'alert', style: { marginBottom: 10, color: 'var(--wh-bad)', fontSize: 12.5 } }, dailyErr) : null,
           (data.insights ?? []).length
-            ? h('div', { className: 'wh-list' }, data.insights.map((a) => h(InsightCard, { key: a.id, a })))
-            : h(Empty, { icon: '✦', title: '暂无项目洞察', hint: `在 DSH 对话中说「分析 ${p.name} 项目近 14 天并保存洞察」` })),
+            ? h('div', { className: 'wh-list' }, data.insights.map((a) => h(ProjectInsightCard, { key: a.id, a, onDelete: deleteInsight, busy: insightBusy === a.id, disabled: !!insightBusy })))
+            : h(Empty, { icon: '✦', title: bridgeText('暂无项目洞察', 'No project insights yet'), hint: bridgeText('点击「当天洞察」生成今天的项目状态；也可在 DSH 对话中保存周期洞察。', 'Select “Today’s Insight” to analyze this project’s activity today, or save a broader analysis from a DSH conversation.') })),
         h(Card, { title: '关联工作项', sub: '近 90 天 · 各来源前 6 条' },
           linkedGroups.length
             ? h('div', { className: 'wh-list' },
@@ -2145,18 +2380,12 @@ react-is/cjs/react-is.production.js:
       const [status, setStatus] = useState(null)
       const [msg, setMsg] = useState(null)
       const [selected, setSelected] = useState(null)
-      const [inprog, setInprog] = useState(null)
 
       const load = useCallback(() => {
         api('/projects').then(setData).catch((e) => setMsg(String(e.message)))
         api('/sync/status').then(setStatus).catch(() => {})
       }, [])
       useEffect(() => { void load() }, [load])
-      useEffect(() => {
-        setInprog(null)
-        api(`/analytics/inprogress/grouped?${rangeQuery(range)}`)
-          .then(setInprog).catch(() => setInprog({ groups: [] }))
-      }, [range.preset, range.start, range.end])
 
       const resolveNow = async () => {
         setMsg(null)
@@ -2175,7 +2404,7 @@ react-is/cjs/react-is.production.js:
         } catch (e) { setMsg(`删除失败: ${e.message}`) }
       }
 
-      const rows = (data?.projects ?? []).map((p) =>
+      const rows = (data?.projects ?? []).filter((p) => !p.rules?.externalId).map((p) =>
         h('tr', {
           key: p.id,
           className: selected === p.id ? 'wh-rowclick on' : 'wh-rowclick',
@@ -2187,8 +2416,6 @@ react-is/cjs/react-is.production.js:
               ? h('div', { className: 'wh-tags', style: { marginTop: 4 } },
                   p.rules.keywords.slice(0, 6).map((k) => h(Chip, { key: k, tone: 'neutral' }, k)))
               : null),
-          h('td', null, h(Chip, { tone: p.origin === 'yunxiao' ? 'brand' : 'neutral' },
-            p.origin === 'yunxiao' ? '云效' : '手动')),
           h('td', { className: 'wh-muted' }, `${p.rules.chatIds.length} 个群`),
           h('td', { style: { textAlign: 'right' } },
             h(Btn, { size: 'sm', variant: 'ghost', onClick: (e) => { e.stopPropagation(); del(p.id, p.name) } }, '删除'))))
@@ -2197,44 +2424,27 @@ react-is/cjs/react-is.production.js:
         msg ? h('div', { className: 'wh-card', style: { fontSize: 12 } }, msg) : null,
         h(Card, {
           title: '项目',
-          sub: '点击行查看项目分析，再点一次或用详情页「返回全部项目」收起 · 云效项目自动同步',
+          sub: '手动项目按关键词与群聊绑定归集；点击行查看项目分析',
           action: h(Btn, { onClick: resolveNow }, '重新归集'),
         },
           rows.length
             ? h('table', { className: 'wh-table' },
                 h('thead', null, h('tr', null,
-                  h('th', null, '项目'), h('th', null, '来源'), h('th', null, '绑定'), h('th', null, ''))),
+                  h('th', null, '项目'), h('th', null, '绑定'), h('th', null, ''))),
                 h('tbody', null, rows))
-            : h(Empty, { icon: '◎', title: '还没有项目', hint: '在下方创建第一个项目，或同步云效项目' })),
+            : h(Empty, { icon: '◎', title: '还没有项目', hint: '在下方创建第一个手动项目' })),
         selected && data?.projects?.some((p) => p.id === selected)
           ? h(ProjectDetail, { projectId: selected, range, onClose: () => setSelected(null) })
           : null,
-        (inprog?.groups ?? []).length
-          ? h(Card, {
-              title: `进行中需求 · ${inprog.groups.reduce((a, g) => a + g.total, 0)} 项 / ${inprog.groups.length} 个项目`,
-              sub: `${inprog.range?.startDate ?? ''} ~ ${inprog.range?.endDate ?? ''} 内有更新 · 只看与我相关 · 每项目展示前 3 条`,
-            },
-              h('div', { style: { display: 'flex', flexDirection: 'column', gap: 12 } },
-                inprog.groups.map((g) =>
-                  h('div', { key: g.projectId },
-                    h('div', { className: 'wh-toolbar', style: { justifyContent: 'space-between', marginBottom: 2 } },
-                      h('span', { style: { fontWeight: 550 } }, g.name),
-                      h(Chip, { tone: 'brand' }, `进行中 ${g.total}`)),
-                    g.items.map((r) => h(RequirementRow, { key: r.source_id, r }))))))
-          : inprog?.identityConfigured === false
-            ? h(Card, { title: '进行中需求' },
-                h(Empty, { icon: '◎', title: '未配置「我的身份」', hint: '到「数据管理 → 我的身份」填入你的名字，这里只显示与你相关的进行中需求' }))
-            : null,
         h(Card, { title: '新建项目' },
           h(ProjectForm, { chats: status?.chats ?? [], onCreated: load })),
         h('div', { className: 'wh-muted', style: { textAlign: 'center' } },
-          '归集规则：群聊绑定（整群消息）→ 关键词 / 别名匹配（待办 · 日志 · 会议）· 云效工作项按空间直连'))
+          '归集规则：群聊绑定（整群消息）→ 关键词 / 别名匹配（待办 · 日志 · 会议）'))
     }
 
     /* --------------------------- time filter ---------------------------- */
 
     const PRESETS = [
-      ['company_period', '上周五→本周四'],
       ['this_week', '本周'], ['last_week', '上周'], ['last_7_days', '最近 7 天'],
       ['today', '今天'], ['yesterday', '昨天'], ['this_month', '本月'], ['last_month', '上月'],
       ['last_30_days', '最近 30 天'], ['this_quarter', '本季度'], ['this_year', '今年'],
@@ -2347,7 +2557,6 @@ react-is/cjs/react-is.production.js:
       const sun = new Date(mon); sun.setDate(mon.getDate() + 6)
       const shift = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x }
       switch (id) {
-        case 'company_period': return [shift(mon, -3), shift(mon, 3)] // 上周五 → 本周四
         case 'this_week': return [mon, sun]
         case 'last_week': return [shift(mon, -7), shift(sun, -7)]
         case 'last_7_days': return [shift(today, -6), today]
@@ -2455,8 +2664,6 @@ react-is/cjs/react-is.production.js:
       const [expanded, setExpanded] = useState(false)
       const [tab, setTab] = useState('summary')
       const [busyDay, setBusyDay] = useState(false)
-      const [wlText, setWlText] = useState('')
-      const [busyWl, setBusyWl] = useState(false)
       const reload = useCallback(() => {
         setData(null); setErr(null)
         const q = new URLSearchParams({ date })
@@ -2472,37 +2679,10 @@ react-is/cjs/react-is.production.js:
       const refreshDay = async () => {
         setBusyDay(true)
         try {
-          await api('/sync/run', { method: 'POST', body: JSON.stringify({ sources: ['dws.attendance', 'dws.calendar', 'yunxiao.worklogs'] }) })
+          await api('/sync/run', { method: 'POST', body: JSON.stringify({ sources: ['dws.attendance', 'dws.calendar'] }) })
           onDataRefreshed?.()
-          toast('该日数据已刷新（考勤 + 钉钉日程 + 云效报工）')
+          toast('该日数据已刷新（钉钉考勤 + 日程）')
         } catch (e) { toast(`刷新失败: ${e.message}`, 'bad') } finally { setBusyDay(false) }
-      }
-
-      /* 一句话报工：本地解析需求号与时长做确认，服务端解析一致并调云效 CreateEffortRecord */
-      const wlPreview = (() => {
-        const text = wlText.trim()
-        if (!text) return null
-        const serial = (/\b([A-Z]{2,6}PRO-\d+)\b/.exec(text) || /\b([A-Z][A-Z0-9]{1,9}-\d+)\b/.exec(text))?.[1] ?? null
-        const hm = /(?<![-\w])(\d+(?:\.\d+)?)\s*(?:个小时|小时|h(?![a-zA-Z0-9]))/i.exec(text)
-        const dm = /(?<![-\w])(\d+(?:\.\d+)?)\s*个?天/.exec(text)
-        const v = hm ? parseFloat(hm[1]) : dm ? parseFloat(dm[1]) * 8 : 1
-        const hours = Math.min(24, Math.max(0.5, Math.round(v * 10) / 10))
-        return { serial, hours }
-      })()
-      const submitWorklog = async () => {
-        const text = wlText.trim()
-        if (!text || busyWl) return
-        if (!wlPreview?.serial) { toast('未识别到需求号（示例：QYPRO-509 联调 2 小时）', 'bad'); return }
-        if (!(await whConfirm('提交云效报工？',
-          `${wlPreview.serial} · ${wlPreview.hours}h · ${date}\n「${text}」`,
-          { okText: '提交报工' }))) return
-        setBusyWl(true)
-        try {
-          const r = await api('/worklog/submit', { method: 'POST', body: JSON.stringify({ date, text }) })
-          toast(`已报工 ${r.serial} · ${r.hours}h（云效已登记）`)
-          setWlText('')
-          onDataRefreshed?.()
-        } catch (e) { toast(`报工失败：${e.message}`, 'bad') } finally { setBusyWl(false) }
       }
 
       const quickGenerate = async () => {
@@ -2526,7 +2706,8 @@ react-is/cjs/react-is.production.js:
       if (err) return h(Card, { title: '加载失败' }, h('div', { style: { color: 'var(--wh-bad)' } }, err))
       if (!data) return h(Loading)
       const s = data.summary
-      const byType = data.metrics?.byType ?? {}
+      const dayEvents = (data.events ?? []).filter((event) => DINGTALK_TYPES.has(event.sourceType))
+      const byType = Object.fromEntries(Object.entries(data.metrics?.byType ?? {}).filter(([type]) => DINGTALK_TYPES.has(type)))
 
       const summaryBlock = s
         ? h('div', null,
@@ -2553,7 +2734,7 @@ react-is/cjs/react-is.production.js:
               `依据 ${s.sources?.length ?? 0} 条记录 · 生成于 ${new Date(s.generatedAt).toLocaleString()}`))
         : h(Empty, {
             icon: '✦',
-            title: `当日 ${data.events.length} 条事件已归集，尚无 AI 总结`,
+            title: `当日 ${dayEvents.length} 条事件已归集，尚无 AI 总结`,
             hint: `在 DSH 对话中说「总结 ${date} 的工作并保存到日历」`,
           })
 
@@ -2567,16 +2748,6 @@ react-is/cjs/react-is.production.js:
               h('div', { className: 'wh-section-title' }, '我今天做了什么'),
               h('ul', { style: { margin: 0, paddingLeft: 18, lineHeight: 1.75 } },
                 meta.myToday.map((x, i) => h('li', { key: i }, x))))
-          : null,
-        (meta.codeGroups ?? []).length
-          ? h('div', { key: 'code', style: { marginTop: 12 } },
-              h('div', { className: 'wh-section-title' }, `代码推进${meta.merges ? ` · 另有 ${meta.merges} 次分支合并` : ''}`),
-              (meta.codeGroups ?? []).map((g) =>
-                h('div', { key: g.key, style: { display: 'flex', gap: 8, padding: '3px 0', fontSize: 12.5 } },
-                  h(Chip, { tone: 'brand' }, String(g.count)),
-                  h('span', { style: { fontWeight: 500, whiteSpace: 'nowrap' } }, g.key),
-                  h('span', { className: 'wh-muted', style: { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } },
-                    (g.titles ?? []).join(' · ')))))
           : null,
         (meta.communications ?? []).length
           ? h('div', { key: 'comm', style: { marginTop: 12 } },
@@ -2618,28 +2789,9 @@ react-is/cjs/react-is.production.js:
             h('div', { className: 'wh-list' }, meetingNotes.map(noteCard)))
         : null
 
-      const milestones = (data.events ?? []).filter((e) => e.sourceType === 'milestone')
-      const milestoneBlock = milestones.length
-        ? h(Card, {
-            title: `云效需求排期节点 · ${milestones.length}`,
-            sub: '来自需求自定义字段（计划提测 / 计划完成 / 期望上线等）',
-          },
-            h('div', { className: 'wh-list' },
-              milestones.map((m) =>
-                h('div', { key: m.id, className: 'wh-toolbar', style: { alignItems: 'flex-start', gap: 8 } },
-                  h('span', { style: { color: 'var(--wh-bad)', fontWeight: 600, whiteSpace: 'nowrap' } }, '📌 ' + (m.title ?? '')),
-                  h('span', { className: 'wh-muted', style: { flex: 1, minWidth: 0 } }, m.contentPreview ?? ''),
-                  (m.projects ?? []).map((p) => h(Chip, { key: p, tone: 'neutral' }, p))))))
-        : null
-
-      const REQ_RE = /\b([A-Z]{2,6}PRO-\d+)\b/
-      const SYSTEM_TODO_RE = /^\[HR\]|忘记打卡|绩效考核|审批/
-      const tlEvents = (data.events ?? []).filter((e) => e.sourceType !== 'milestone')
-      const tlCommits = tlEvents.filter((e) => e.sourceType === 'commit')
       const tlSystemTodos = tlEvents.filter((e) => e.sourceType === 'todo' && SYSTEM_TODO_RE.test(e.title || ''))
       const tlChats = tlEvents.filter((e) => e.sourceType === 'chat_message')
-      const tlMain = tlEvents.filter((e) =>
-        e.sourceType !== 'commit' && e.sourceType !== 'chat_message' && !tlSystemTodos.includes(e))
+      const tlMain = tlEvents.filter((e) => e.sourceType !== 'chat_message' && !tlSystemTodos.includes(e))
       const me = meta.me
       const chatGroups = (() => {
         const g = new Map()
@@ -2655,23 +2807,6 @@ react-is/cjs/react-is.production.js:
         }
         return [...g.values()].sort((a, b) => b.count - a.count)
       })()
-      const commitGroups = (() => {
-        const g = new Map()
-        let merges = 0
-        for (const c of tlCommits) {
-          const title = String(c.title ?? '')
-          if (/^Merge\b/i.test(title)) { merges += 1; continue }
-          // 需求号：标题优先，分支名兜底（feature/QYPRO-511）
-          const m = REQ_RE.exec(title) || REQ_RE.exec(String(c.branch ?? ''))
-          const key = m ? m[1] : '其他改动'
-          const cur = g.get(key) ?? { key, count: 0, titles: [] }
-          cur.count += 1
-          if (cur.titles.length < 4) cur.titles.push(title)
-          g.set(key, cur)
-        }
-        return { groups: [...g.values()].sort((a, b) => b.count - a.count), merges }
-      })()
-
       const timelineRow = (e) =>
         h('div', { key: e.id, className: 'wh-tl' },
           h('span', { className: 'wh-tl-time' }, e.time || '--:--'),
@@ -2684,21 +2819,6 @@ react-is/cjs/react-is.production.js:
               h(Chip, { tone: 'neutral' }, typeLabel(e.sourceType)),
               (e.projects ?? []).map((p) => h(Chip, { key: p, tone: 'brand' }, p)),
               e.actor ? h('span', { className: 'wh-muted' }, e.actor) : null)))
-
-      const commitRow = tlCommits.length
-        ? h('div', { key: 'commits', className: 'wh-tl' },
-            h('span', { className: 'wh-tl-time' }, '全天'),
-            h('span', { className: 'wh-tl-dot', style: { background: typeColor('commit') } }),
-            h('div', { className: 'wh-tl-body' },
-              h('div', { className: 'wh-tl-title' },
-                `代码提交 ${tlCommits.length} 次 · ` +
-                commitGroups.groups.slice(0, 4).map((g) => `${g.key}×${g.count}`).join('、') +
-                (commitGroups.merges ? ` · 合并×${commitGroups.merges}` : '')),
-              h('div', { className: 'wh-tags' },
-                commitGroups.groups.slice(0, 3).map((g) =>
-                  h('span', { key: g.key, className: 'wh-muted', style: { fontSize: 11 } },
-                    `${g.key}: ${g.titles[0]?.slice(0, 30) ?? ''}`)))))
-        : null
 
       const systemTodoRow = tlSystemTodos.length
         ? h('div', { key: 'sys-todo', className: 'wh-tl' },
@@ -2722,71 +2842,23 @@ react-is/cjs/react-is.production.js:
                   `${c.actor ?? ''}：${(c.title ?? '').slice(0, 40)}`))))))
 
       const showAll = expanded
-      const timeline = data.events.length
+      const timeline = dayEvents.length
         ? h('div', null,
             h('div', { className: 'wh-timeline' },
-              [commitRow, systemTodoRow, ...chatRows, ...tlMain.map(timelineRow)].filter(Boolean)),
+              [systemTodoRow, ...chatRows, ...tlMain.map(timelineRow)].filter(Boolean)),
             showAll
               ? h('div', { style: { marginTop: 10, maxHeight: 320, overflowY: 'auto', borderTop: '1px solid var(--dsw-alias-border-l1)', paddingTop: 8 } },
-                  h('div', { className: 'wh-timeline' }, data.events.map(timelineRow)))
+                  h('div', { className: 'wh-timeline' }, tlEvents.map(timelineRow)))
               : null,
             h('div', { style: { textAlign: 'center', marginTop: 10 } },
               h(Btn, { size: 'sm', variant: 'ghost', onClick: () => setExpanded(!showAll) },
-                showAll ? '收起原始事件' : `展开全部 ${data.events.length} 条原始事件`)))
+                showAll ? '收起原始事件' : `展开全部 ${tlEvents.length} 条原始事件`)))
         : h(Empty, { icon: '◌', title: '当日无工作事件' })
 
-      const inProgress = data.inProgress ?? []
-      // 云效报工：当天明细 + 一句话快速报工
-      const worklogs = data.worklogs ?? []
-      const wlTotal = Math.round(worklogs.reduce((a, w) => a + (w.hours ?? 0), 0) * 10) / 10
-      const worklogCard = h(Card, {
-        title: `云效报工 · ${worklogs.length ? `${wlTotal}h / ${worklogs.length} 条` : '当天暂无'}`,
-        sub: '实际工时登记（云效 Projex）· 下面输入一句话即可报工',
-      },
-        worklogs.length
-          ? h('div', { className: 'wh-list', style: { marginBottom: 10 } },
-              worklogs.map((w) =>
-                h('div', { key: w.id, className: 'wh-toolbar', style: { alignItems: 'flex-start', gap: 8 } },
-                  h(Chip, { tone: 'brand' }, `${w.hours}h`),
-                  h('div', { style: { flex: 1, minWidth: 0 } },
-                    h('div', { style: { fontSize: 12.5, whiteSpace: 'normal' } },
-                      w.requirement ? h('span', { style: { fontWeight: 600 } }, `${w.requirement} `) : null,
-                      w.requirementTitle || w.description || '(无描述)'),
-                    h('div', { className: 'wh-muted', style: { fontSize: 11 } },
-                      [
-                        w.workType,
-                        (w.description && w.description !== w.workType && w.description !== (w.requirementTitle || w.description) && w.requirementTitle)
-                          ? w.description
-                          : null,
-                        w.manual ? 'WorkHub 提交' : '云效同步',
-                      ].filter(Boolean).join(' · '))))))
-          : h('div', { className: 'wh-muted', style: { fontSize: 12, marginBottom: 10 } }, '当天还没有报工记录'),
-        h('div', { style: { display: 'flex', gap: 8, alignItems: 'center' } },
-          h('input', {
-            value: wlText,
-            onChange: (e) => setWlText(e.target.value),
-            onKeyDown: (e) => { if (e.key === 'Enter') { e.preventDefault(); void submitWorklog() } },
-            placeholder: '一句话报工：QYPRO-509 联调接口 2 小时（时长缺省 1h，支持 0.5天）',
-            disabled: busyWl,
-            style: {
-              flex: 1, minWidth: 0, borderRadius: 8, border: '1px solid var(--dsw-alias-border-l1)',
-              background: 'var(--dsw-alias-fill-secondary)', color: 'var(--dsw-alias-label-primary)',
-              padding: '6px 10px', fontSize: 12.5,
-            },
-          }),
-          wlPreview && wlText.trim()
-            ? h('span', { className: 'wh-chip neutral', title: '解析结果（提交前请确认）' },
-                `${wlPreview.serial ?? '⚠ 未识别需求号'} · ${wlPreview.hours}h`)
-            : null,
-          h(Btn, {
-            variant: 'primary', disabled: busyWl || !wlText.trim(), onClick: submitWorklog,
-            title: '解析需求号与时长后，登记到云效实际工时（二次确认）',
-          }, busyWl ? '提交中…' : '报工')))
       const summaryCard = h(Card, {
         title: `${date} 每日总结`,
         sub: [
           data.metrics?.checkIn ? `打卡 ${data.metrics.checkIn}–${data.metrics.checkOut ?? '未打卡下班'}` : null,
-          data.metrics?.worklogHours ? `报工 ${data.metrics.worklogHours}h` : null,
           ...Object.entries(byType).map(([t, n]) => `${typeLabel(t)} ${n}`),
         ].filter(Boolean).join(' · '),
         action: h('div', { className: 'wh-toolbar', style: { gap: 6 } },
@@ -2806,34 +2878,23 @@ react-is/cjs/react-is.production.js:
         genMsg ? h('div', { className: 'wh-muted', style: { marginBottom: 8 } }, genMsg) : null,
         summaryBlock,
         ...extraBlocks)
-      const inProgressCard = h(Card, {
-        title: `进行中需求 · ${inProgress.length}`,
-        sub: '当日有更新 · 只看与我相关 · 非终态需求',
-      },
-        inProgress.length
-          ? inProgress.map((r) => h(RequirementRow, { key: r.source_id, r }))
-          : data.identityConfigured === false
-            ? h(Empty, { icon: '◎', title: '未配置「我的身份」', hint: '到「数据管理 → 我的身份」填入名字后只显示与你相关的需求' })
-            : h(Empty, { icon: '◇', title: '当日无进行中需求更新', hint: '切换更宽的时间范围可在驾驶舱查看更多' }))
-      const timelineCard = h(Card, { title: `工作事件时间线 · ${data.events.length}`, sub: '按发生时间排列 · 点击可对照原始来源' },
+      const timelineCard = h(Card, { title: `工作事件时间线 · ${tlEvents.length}`, sub: '按发生时间排列 · 点击可对照原始来源' },
         timeline)
 
       return h('div', { style: { display: 'flex', flexDirection: 'column', gap: 14 } },
         h(Tabs, {
           tabs: [
             ['summary', '总结'],
-            ['req', `需求/报工 · ${inProgress.length + milestones.length + worklogs.length}`],
-            ['events', `事件 · ${data.events.length}`],
+            ['events', `事件 · ${tlEvents.length}`],
           ],
           active: tab,
           onChange: setTab,
         }),
         tab === 'summary' ? h('div', { style: { display: 'flex', flexDirection: 'column', gap: 14 } }, summaryCard, meetingBlock) : null,
-        tab === 'req' ? h('div', { style: { display: 'flex', flexDirection: 'column', gap: 14 } }, inProgressCard, worklogCard, milestoneBlock) : null,
         tab === 'events' ? timelineCard : null)
     }
 
-    /** Small badge used inside calendar cells: 打卡 / 报工. */
+    /** Small badge used inside calendar cells: DingTalk attendance. */
     function CellBadge({ tone, children, title }) {
       const bg = tone === 'ok' ? 'var(--wh-ok-soft)' : tone === 'warn' ? 'var(--wh-warn-soft)' : 'var(--wh-accent-soft)'
       const fg = tone === 'ok' ? 'var(--wh-ok)' : tone === 'warn' ? 'var(--wh-warn)' : 'var(--wh-accent)'
@@ -2861,26 +2922,16 @@ react-is/cjs/react-is.production.js:
           title: complete ? `打卡完整 ${d.checkIn}–${d.checkOut}` : '仅一次打卡，可能缺卡',
         }, `⏱ ${label}`))
       }
-      if (d.worklogHours > 0) {
-        badges.push(h(CellBadge, {
-          key: 'wl',
-          tone: 'accent',
-          title: d.worklogNotes?.length
-            ? `报工：${d.worklogNotes.join('；')}`
-            : `${d.worklogEntries} 条报工记录`,
-        }, `报 ${d.worklogHours}h`))
-      }
       if (!badges.length) return null
       return h('div', { style: { display: 'flex', flexWrap: 'wrap', gap: 3, marginTop: 1 } }, badges)
     }
 
-    /** One calendar cell: date + attendance window + worklog hours (no counts, no milestones). */
+    /** One calendar cell: date, attendance window and DingTalk agenda marker. */
     function CalCell({ date, d, selected, todayIso, onClick, tall, loading }) {
       const isSel = date === selected
       const isToday = date === todayIso
-      const events = d?.events ?? 0
       const chats = d?.chats ?? 0
-      const workEvents = Math.max(0, events - chats)
+      const workEvents = ['attendance', 'todos', 'reports', 'meetings'].reduce((sum, key) => sum + (Number(d?.[key]) || 0), 0)
       const level = workEvents === 0 ? 0 : workEvents < 8 ? 1 : workEvents < 20 ? 2 : workEvents < 45 ? 3 : workEvents < 80 ? 4 : 5
       const barColor = ['transparent', 'color-mix(in srgb, var(--wh-accent) 16%, transparent)',
         'color-mix(in srgb, var(--wh-accent) 30%, transparent)',
@@ -2888,7 +2939,6 @@ react-is/cjs/react-is.production.js:
         'color-mix(in srgb, var(--wh-accent) 66%, transparent)',
         'var(--wh-accent)'][level]
       const hasAtt = !!d?.attendance || !!d?.checkIn
-      const hasWl = (d?.worklogHours ?? 0) > 0
       return h('div', {
         className: ['wh-cal-cell', isSel ? 'sel' : '', isToday ? 'today' : ''].filter(Boolean).join(' '),
         style: tall ? { minHeight: 116 } : null,
@@ -2897,11 +2947,7 @@ react-is/cjs/react-is.production.js:
           ? [
               date,
               d.checkIn ? `打卡 ${d.checkIn}–${d.checkOut ?? '未打卡下班'}` : '无打卡记录',
-              hasWl ? `报工 ${d.worklogHours}h` : null,
               `${workEvents} 工作事件${chats ? ` + ${chats} 消息` : ''}`,
-              d.topReqs?.length ? `需求提交：${d.topReqs.map((r) => `${r.serial}×${r.count}`).join(' · ')}` : null,
-              d.topReqs?.[0]?.title ? `最新：${d.topReqs[0].title}` : null,
-              d.milestoneCount ? `排期节点 ${d.milestoneCount}` : null,
               d.agenda ? `日程 ${d.agenda} 场` : null,
               d.hasSummary ? '已有 AI 总结' : null,
             ].filter(Boolean).join('\n')
@@ -2923,14 +2969,6 @@ react-is/cjs/react-is.production.js:
             ? h('div', { className: 'wh-cal-att' },
                 h('span', { className: 'wh-cal-att-time', style: { opacity: 0.55 } }, '未打卡'))
             : null,
-        hasWl
-          ? h('div', { className: 'wh-cal-wl' }, `报工 ${d.worklogHours}h`)
-          : null,
-        d?.topRequirement
-          ? h('div', { className: 'wh-cal-req', title: `当日提交最多的需求：${d.topRequirement.serial}（${d.topRequirement.count} 次）` },
-              d.topRequirement.serial,
-              h('span', { className: 'wh-cal-req-x' }, `×${d.topRequirement.count}`))
-          : null,
         h('div', { className: 'wh-cal-strength', style: { background: barColor } }))
     }
 
@@ -2949,7 +2987,7 @@ react-is/cjs/react-is.production.js:
       const [extraDays, setExtraDays] = useState({})
       const [retryKey, setRetryKey] = useState(0)
       const [dayRefresh, setDayRefresh] = useState(0) // 日详情「刷新该日」局部刷新信号（月格 + 日程标记 + 日详情联动）
-      useEffect(() => { api('/projects').then((r) => setProjects(r.projects)).catch(() => {}) }, [])
+      useEffect(() => { api('/projects').then((r) => setProjects((r.projects ?? []).filter((p) => !p.rules?.externalId))).catch(() => {}) }, [])
       useEffect(() => {
         const q = new URLSearchParams({ month })
         if (projectFilter) q.set('projectId', projectFilter)
@@ -3044,7 +3082,7 @@ react-is/cjs/react-is.production.js:
               options: [{ value: '', label: '全部项目' }, ...projects.map((p) => ({ value: p.id, label: p.name }))],
             }))),
         h('div', { className: 'wh-muted', style: { marginTop: -6 } },
-          '✦ = 已有 AI 总结 · 卡片展示打卡时段 / 报工时长 / 当日主力需求'),
+          '✦ = 已有 AI 总结 · 卡片展示钉钉打卡时段与日程数'),
         calErr
           ? h(Card, { title: '日历数据加载失败', sub: month },
               h('div', { className: 'wh-toolbar', style: { gap: 8 } },
@@ -3070,6 +3108,12 @@ react-is/cjs/react-is.production.js:
     }
 
     /* ----------------------------- Reports ------------------------------ */
+
+    function reportSections(payload) {
+      return Array.isArray(payload?.sections)
+        ? payload.sections.filter((section) => section && typeof section.title === 'string')
+        : []
+    }
 
     function ReportsPage({ range }) {
       const [list, setList] = useState(null)
@@ -3097,13 +3141,36 @@ react-is/cjs/react-is.production.js:
       }
 
       const genReport = async () => {
-        setBusy('report'); setMsg(null)
+        setMsg(null)
         try {
+          const modelInfo = await api('/llm/models')
+          const selection = modelInfo.selection
+          if (!selection?.provider || !selection?.model) throw new Error('DSH 当前没有可用模型')
+          const modelLabel = `${selection.provider}/${selection.model}`
           const sc = scopeActorsSnapshot()
-          const body = { preset: range?.preset ?? 'company_period', actors: sc.actors, scopeLabel: sc.label }
+          const period = range?.preset === 'custom' ? `${range.start} ~ ${range.end}` : (range?.preset ?? 'this_week')
+          const confirmed = await whConfirm(
+            '使用当前模型生成工作总结？',
+            `将把所选周期的群聊/私聊标准消息正文、个人工作项及 FateDocs 本期 Markdown 文档交给 ${modelLabel} 归纳。媒体附件和线程回复不在本次范围内。`,
+            { okText: '开始总结' },
+          )
+          if (!confirmed) return
+          setBusy('report')
+          const body = {
+            preset: range?.preset ?? 'this_week', actors: sc.actors, scopeLabel: sc.label,
+            narrativeSummary: true, modelConsent: true, modelSelection: modelLabel,
+          }
           if (range?.preset === 'custom') { body.start = range.start; body.end = range.end }
           const r = await api('/generate/report-draft', { method: 'POST', body: JSON.stringify(body) })
-          setMsg(`已按「${sc.label}」视角生成周报草稿（${r.analysis.scope.startDate} ~ ${r.analysis.scope.endDate}）`)
+          const coverage = r.analysis?.payload?.chatCoverage
+          const docs = r.analysis?.payload?.docsCoverage
+          const incomplete = (coverage?.uncollectedCandidates ?? 0)
+            + (coverage?.collection?.partialConversations ?? 0)
+            + (coverage?.collection?.failedConversations ?? 0)
+            + (coverage?.collection?.busyConversations ?? 0)
+            + (coverage?.collection?.registrySyncStatus && coverage.collection.registrySyncStatus !== 'ok' ? 1 : 0)
+          setMsg(`已按「${sc.label}」视角生成叙事总结（${r.analysis.scope.startDate} ~ ${r.analysis.scope.endDate}）；归纳 ${coverage?.messages ?? 0} 条群聊/私聊消息与 ${docs?.includedDocuments ?? 0} 份 FateDocs 文档${incomplete ? `，${incomplete} 个会话覆盖不完整` : '，会话覆盖完整'}`)
+          setOpenReports((previous) => ({ ...previous, [r.analysis.id]: true }))
           loadReports()
         } catch (e) { setMsg(`生成失败: ${e.message}`) } finally { setBusy('') }
       }
@@ -3143,7 +3210,7 @@ react-is/cjs/react-is.production.js:
         },
           h('div', { className: `wh-clamp${open ? ' open' : ''}` },
             a.payload?.overview ? h('p', { style: { margin: '0 0 10px', lineHeight: 1.65 } }, a.payload.overview) : null,
-            (a.payload?.sections ?? []).map((sec, i) =>
+            reportSections(a.payload).map((sec, i) =>
               h('div', { key: i, style: { marginBottom: 10 } },
                 h('div', { className: 'wh-section-title' }, sec.title),
                 h('div', { style: { fontSize: 12.5, whiteSpace: 'pre-wrap', lineHeight: 1.65 } }, sec.content)))))
@@ -3156,8 +3223,7 @@ react-is/cjs/react-is.production.js:
           sub: [
             sm.status === 'stale' ? '数据已更新（待重生成）' : '已生成',
             sm.metrics?.checkIn ? `打卡 ${sm.metrics.checkIn}–${sm.metrics.checkOut ?? '未打卡'}` : null,
-            sm.metrics?.worklogHours ? `报工 ${sm.metrics.worklogHours}h` : null,
-            `依据 ${sm.sources?.length ?? 0} 条`,
+                        `依据 ${sm.sources?.length ?? 0} 条`,
           ].filter(Boolean).join(' · '),
           action: h('div', { className: 'wh-toolbar', style: { gap: 6 } },
             h(Btn, { size: 'sm', onClick: () => exportDaily(sm.date) }, '导出'),
@@ -3175,14 +3241,14 @@ react-is/cjs/react-is.production.js:
         msg ? h('div', { className: 'wh-card', style: { fontSize: 12 } }, msg) : null,
         h(Card, {
           title: '报告草稿',
-          sub: '规则版由面板即时生成（无需 AI）；AI 版在对话中让 Agent 起草',
+          sub: '先读取周期内活跃群聊/私聊标准消息正文及 FateDocs 本期文档，再按工作主线生成叙事总结；不逐条罗列消息。媒体附件和线程回复不自动采集。',
           action: h(Btn, { variant: 'primary', size: 'sm', disabled: !!busy, onClick: genReport },
-            busy === 'report' ? '生成中…' : '快捷生成周报草稿'),
+            busy === 'report' ? '采集并归纳中…' : '生成工作总结'),
         },
           reports.length ? h('div', { className: 'wh-list' }, reportCards) : h(Empty, {
             icon: '▤',
             title: '暂无报告草稿',
-            hint: '点右上角「快捷生成周报草稿」，按当前时间范围生成规则版草稿',
+            hint: '生成前会补采集周期内群聊/私聊标准消息，并结合 FateDocs 本期文档归纳工作主线；不会逐条抄录消息标题',
           })),
         h(Card, {
           title: '每日总结',
@@ -3409,7 +3475,7 @@ react-is/cjs/react-is.production.js:
     const aiChatMem = { controller: null, skipLoadId: null }
     const AI_SUGGESTIONS = [
       '我最近一周主要在做什么？',
-      '进行中的需求有哪些，各自什么状态？',
+      '我最近有哪些待办需要跟进？',
       '最近两周的工作节奏有什么变化？',
       '帮我把今天的工作整理成日报草稿',
     ]
@@ -3687,37 +3753,24 @@ react-is/cjs/react-is.production.js:
       if (!data) return h(Loading)
       const maxHour = Math.max(1, ...data.hourHistogram)
       const actorMax = Math.max(1, ...data.topActors.map((a) => a.n))
-      const hourTip = (hour, n) => {
-        const lines = [`${hour}:00 — ${n} 事件`]
-        const d = data.hourDetails?.[hour]
-        if (d?.reqs?.length) {
-          lines.push('', '需求提交：')
-          for (const r of d.reqs) lines.push(`· ${r.serial} ×${r.count}${r.title ? ` — ${r.title}` : ''}`)
-        }
-        if (d?.chats?.length) {
-          lines.push('', '聊天内容：')
-          for (const c of d.chats) lines.push(`· ${c.sender ? `${c.sender}：` : ''}${c.text}`)
-        }
-        return lines.join('\n')
-      }
       return h('div', { className: 'wh-content' },
         data.identityConfigured === false
           ? h(Card, null, h('div', { style: { fontSize: 12.5 } },
-              '未配置「我的身份」：当前统计包含全部采集数据（含他人的提交 / 需求 / 群消息）。',
-              h('span', { className: 'wh-muted' }, ' 到「数据管理 → 我的身份」填入你的钉钉名与 git 署名后，这里只统计你自己的活动。')))
+              '未配置「我的身份」：当前统计包含全部采集数据（含其他成员的记录与群消息）。',
+              h('span', { className: 'wh-muted' }, ' 到「数据管理 → 我的身份」填入你的钉钉姓名后，这里只统计你自己的活动。')))
           : null,
         h(Card, {
           title: '工作时间热力图',
           sub: `${data.range.startDate} ~ ${data.range.endDate} · 我的活动${data.identityConfigured === false ? '（未按身份过滤）' : ''}，非实际工时`,
         },
           h(Heatmap, { matrix: data.matrix })),
-        h(Card, { title: '时段分布', sub: '按小时聚合 · 悬浮查看需求提交与聊天内容' },
+        h(Card, { title: '时段分布', sub: '按小时聚合 · 悬浮查看聊天内容' },
           h('div', { className: 'wh-hour' },
             data.hourHistogram.map((n, hour) =>
               h('div', {
                 key: hour,
                 className: n ? 'wh-hour-bar' : 'wh-hour-bar dim',
-                title: hourTip(hour, n),
+                title: `${hour}:00 — ${n} 事件`,
                 style: { height: `${Math.max(2, (n / maxHour) * 100)}%` },
               }))),
           h('div', { style: { display: 'flex', justifyContent: 'space-between', marginTop: 6 } },
@@ -3730,484 +3783,6 @@ react-is/cjs/react-is.production.js:
                 data.topActors.map((a) =>
                   h(BarRow, { key: a.actor, name: a.actor, value: a.n, max: actorMax, color: 'var(--wh-accent)' }))))
           : null)
-    }
-
-    /* ----------------------------- Actions ------------------------------ */
-
-    const ENV_STATE = { RUNNING: '运行中', DEPLOYING: '部署中', NEW: '未部署', ERROR: '异常' }
-    const ORDER_TYPE = { Deploy: '部署', Rollback: '回滚', Scale: '扩缩', Destroy: '销毁' }
-    const envTone = (s) => (s === 'RUNNING' ? 'ok' : s === 'DEPLOYING' ? 'brand' : s === 'ERROR' ? 'bad' : 'neutral')
-    const orderTone = (s) => (s === 'SUCCESS' ? 'ok' : s === 'FAILED' ? 'bad' : s === 'RUNNING' || s === 'INIT' || s === 'PREPARING' ? 'brand' : 'neutral')
-
-    /* 快捷执行页内存缓存：切页不丢状态，回页秒显再后台刷新 */
-    const actionsMem = { data: null, appsData: null, selApp: '', detail: {} }
-
-    /* 今日待处理（钉钉整合卡）：今日日程 + 到期待办 + 待我审批；
-     * 同日期 60s 内读缓存（驾驶舱/日历多处挂载共用，/dt/* 每次 3 个 dws 子进程，很贵），
-     * 面板内完成/审批后 force 刷新。 */
-    const dtMem = { date: null, data: null, at: 0, inflight: null, inflightDate: null }
-    const dtMemFresh = (date) => dtMem.date === date && dtMem.data && Date.now() - dtMem.at < 60_000
-    const isoDay = (ts) => { const d = new Date(Number(ts)); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` }
-    function loadDingTalkToday(date, { force = false } = {}) {
-      const target = date ?? isoDay(Date.now())
-      if (!force && dtMemFresh(target)) return Promise.resolve(dtMem.data)
-      // 并发去重：横幅徽标与左列「待处理」同时挂载时共享一次拉取
-      if (!force && dtMem.inflight && dtMem.inflightDate === target) return dtMem.inflight
-      const p = Promise.all([
-        api(`/dt/agenda?start=${encodeURIComponent(`${target}T00:00:00+08:00`)}&end=${encodeURIComponent(`${target}T23:59:00+08:00`)}`).then((r) => r.events ?? []).catch(() => []),
-        api('/dt/todos?scope=my').then((r) => (r.todos ?? []).filter((t) => !t.done && t.dueTime && isoDay(t.dueTime) === target)).catch(() => []),
-        api('/dt/approvals?scope=pending').then((r) => r.approvals ?? []).catch(() => []),
-      ]).then(([events, todos, approvals]) => {
-        const data = { events, todos, approvals }
-        dtMem.date = target; dtMem.data = data; dtMem.at = Date.now()
-        dtMem.inflight = null; dtMem.inflightDate = null
-        return data
-      }).catch((e) => { dtMem.inflight = null; dtMem.inflightDate = null; throw e })
-      dtMem.inflight = p; dtMem.inflightDate = target
-      return p
-    }
-    function DingTalkToday({ date, refreshKey = 0 }) {
-      const [data, setData] = useState(null)
-      const [busy, setBusy] = useState('')
-      const load = useCallback((force) => {
-        // 缓存命中直接同步展示，避免每次挂载都闪「加载中」
-        if (!force && dtMemFresh(date)) { setData(dtMem.data); return }
-        setData(null)
-        loadDingTalkToday(date).then(setData).catch(() => setData({ events: [], todos: [], approvals: [] }))
-      }, [date])
-      useEffect(() => { load() }, [load])
-      useEffect(() => { if (refreshKey) load(true) }, [refreshKey]) // 「刷新该日」联动：绕过 dtMem 缓存
-      const completeTodo = async (t) => {
-        if (!(await whConfirm('完成待办？', t.subject ?? '', { okText: '完成' }))) return
-        setBusy(`c:${t.taskId}`)
-        try {
-          await api('/dt/todo/complete', { method: 'POST', body: JSON.stringify({ taskId: t.taskId }) })
-          toast(`待办「${t.subject.slice(0, 20)}」已完成`)
-          load(true)
-        } catch (e) { toast(`完成失败: ${e.message}`, 'bad') } finally { setBusy('') }
-      }
-      const actApproval = async (a, action) => {
-        const verb = action === 'approve' ? '同意' : '拒绝'
-        if (!(await whConfirm(`${verb}该审批？`, `${a.title}\n发起人：${a.originator || '—'}`, { danger: action === 'reject', okText: verb }))) return
-        setBusy(`a:${a.taskId || a.instanceId}`)
-        try {
-          await api('/dt/approval/action', { method: 'POST', body: JSON.stringify({ instanceId: a.instanceId, taskId: a.taskId, action, userConfirmed: true }) })
-          toast(`已${verb}审批「${a.title.slice(0, 20)}」`)
-          load(true)
-        } catch (e) { toast(`${verb}失败: ${e.message}`, 'bad') } finally { setBusy('') }
-      }
-      if (!data) return h('div', { className: 'wh-muted', style: { fontSize: 12, padding: '6px 0' } }, '加载今日日程与待办…')
-      const count = data.events.length + data.todos.length + data.approvals.length
-      return h('div', { style: { display: 'flex', flexDirection: 'column', gap: 8 } },
-        h('div', { style: { display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' } },
-          h(Chip, { tone: data.events.length ? 'brand' : 'neutral' }, `日程 ${data.events.length}`),
-          h(Chip, { tone: data.todos.length ? 'warn' : 'neutral' }, `到期待办 ${data.todos.length}`),
-          h(Chip, { tone: data.approvals.length ? 'warn' : 'neutral' }, `待我审批 ${data.approvals.length}`),
-          !count ? h('span', { className: 'wh-muted', style: { fontSize: 11 } }, '今日无日程与到期待办') : null),
-        data.events.map((e) =>
-          h('div', { key: e.id || e.title, className: 'wh-toolbar', style: { justifyContent: 'space-between', padding: '3px 0' } },
-            h('span', { style: { fontSize: 12.5 } }, `🗓 ${e.title}`),
-            h('div', { className: 'wh-toolbar', style: { gap: 6 } },
-              e.start ? h('span', { className: 'wh-muted', style: { fontSize: 11 } }, new Date(e.start).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', hour12: false })) : null,
-              e.online ? h(Btn, { size: 'sm', onClick: () => window.open(e.online, '_blank') }, '加入') : null))),
-        data.todos.map((t) =>
-          h('div', { key: t.taskId, className: 'wh-toolbar', style: { justifyContent: 'space-between', padding: '3px 0' } },
-            h('span', { style: { fontSize: 12.5 } }, `☑ ${t.subject}`),
-            h(Btn, { size: 'sm', disabled: !!busy, onClick: () => completeTodo(t) }, busy === `c:${t.taskId}` ? '完成中…' : '完成'))),
-        data.approvals.map((a) =>
-          h('div', { key: a.taskId || a.instanceId, className: 'wh-toolbar', style: { justifyContent: 'space-between', padding: '3px 0' } },
-            h('span', { style: { fontSize: 12.5 } }, `✍ ${a.title}`),
-            h('div', { className: 'wh-toolbar', style: { gap: 5 } },
-              h(Btn, { size: 'sm', variant: 'primary', disabled: !!busy, onClick: () => actApproval(a, 'approve') }, busy === `a:${a.taskId}` ? '…' : '同意'),
-              h(Btn, { size: 'sm', variant: 'danger', disabled: !!busy, onClick: () => actApproval(a, 'reject') }, '拒绝')))))
-    }
-
-    /* 研发流程阶段行：展开运行表单（分支 / 运行变量 / 备注）+ 最近运行状态与轮询 */
-    function FlowStageRow({ app, wf, st, busy, onRun, lastPref }) {
-      const [open, setOpen] = useState(false)
-      const [branch, setBranch] = useState(lastPref?.branch ?? st.branch ?? 'master')
-      const [vars, setVars] = useState(() => Object.entries(lastPref?.params ?? st.params ?? {}).map(([k, v]) => ({ k, v })))
-      const [comment, setComment] = useState(lastPref?.comment ?? '')
-      const [run, setRun] = useState(null)
-      const running = busy === `flow:${st.sn}`
-      const statusChip = run
-        ? h(Chip, { tone: run.status === 'SUCCESS' ? 'ok' : run.status === 'FAILURE' || run.status === 'FAILED' || run.status === 'CANCELED' ? 'bad' : 'brand', title: `#${run.runId ?? ''}` },
-            run.status === 'SUCCESS' ? `#${run.runId} 成功` : run.status === 'RUNNING' ? `#${run.runId} 运行中` : `#${run.runId} ${run.status}`)
-        : null
-      const fetchStatus = useCallback(() => {
-        if (!st.pipelineId) return
-        void api(`/actions/appstack/flow/status?pipelineId=${encodeURIComponent(st.pipelineId)}`)
-          .then((r) => setRun(r.latest))
-          .catch(() => {})
-      }, [st.pipelineId])
-      useEffect(() => { fetchStatus() }, [fetchStatus])
-      // 运行触发后轮询：每 12s 一次，最长 8 分钟；结束时 toast + 刷新详情
-      useEffect(() => {
-        if (!run || run.status !== 'RUNNING') return undefined
-        const started = Date.now()
-        const timer = setInterval(() => {
-          if (Date.now() - started > 8 * 60_000) { clearInterval(timer); return }
-          void api(`/actions/appstack/flow/status?pipelineId=${encodeURIComponent(st.pipelineId)}`)
-            .then((r) => {
-              if (r.latest && r.latest.status !== 'RUNNING') {
-                clearInterval(timer)
-                setRun(r.latest)
-                if (r.latest.status === 'SUCCESS') toast(`「${wf.name} · ${st.name}」运行成功（#${r.latest.runId}）`)
-                else toast(`「${wf.name} · ${st.name}」运行结束：${r.latest.status}（#${r.latest.runId}）`, 'bad')
-              }
-            })
-            .catch(() => {})
-        }, 12_000)
-        return () => clearInterval(timer)
-      }, [run?.status, st.pipelineId, wf.name, st.name])
-      return h('div', { style: { border: '1px solid var(--dsw-alias-border-l1)', borderRadius: 8, padding: '6px 10px', flex: '1 1 240px', minWidth: 240 } },
-        h('div', { className: 'wh-toolbar', style: { justifyContent: 'space-between' } },
-          h('div', { style: { display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' } },
-            h('span', { style: { fontWeight: 550, fontSize: 12.5 } }, st.name),
-            st.envType ? h(Chip, { tone: st.envType.includes('生产') ? 'bad' : st.envType.includes('预发') ? 'warn' : 'ok' }, st.envType) : null,
-            statusChip),
-          h(Btn, { size: 'sm', variant: open ? 'ghost' : 'primary', disabled: running, onClick: () => setOpen(!open) },
-            running ? '提交中…' : open ? '收起' : '运行')),
-        open
-          ? h('div', { style: { display: 'flex', flexDirection: 'column', gap: 5, marginTop: 6 } },
-              h(WhInput, { value: branch, onChange: (e) => setBranch(e.target.value), placeholder: st.sourceLabel ? `分支（代码源 ${st.sourceLabel}）` : '分支' }),
-              vars.map((row, i) =>
-                h('div', { key: row.k, className: 'wh-toolbar', style: { gap: 5 } },
-                  h('span', { className: 'wh-muted', style: { fontSize: 11, width: 80, flex: 'none', overflow: 'hidden', textOverflow: 'ellipsis' } }, row.k),
-                  h(WhInput, {
-                    style: { flex: 1 }, value: row.v,
-                    onChange: (e) => setVars((p0) => (p0 ?? []).map((x, j) => (j === i ? { ...x, v: e.target.value } : x))),
-                  }))),
-              h(WhInput, { value: comment, onChange: (e) => setComment(e.target.value), placeholder: '运行备注（可选）' }),
-              h('div', { className: 'wh-toolbar', style: { gap: 6 } },
-                h(Btn, {
-                  size: 'sm', variant: 'primary', disabled: running,
-                  onClick: async () => {
-                    const ok = await onRun(wf, st, { branch, comment, params: Object.fromEntries(vars.map((r) => [r.k, r.v])) })
-                    if (ok) { setOpen(false); fetchStatus() }
-                  },
-                }, '确认运行'),
-                h(Btn, { size: 'sm', onClick: () => setOpen(false) }, '取消')))
-          : null)
-    }
-
-    function ActionsPage({ initialTab = 'flow' }) {
-      const [data, setData] = useState(actionsMem.data)
-      const [msg, setMsg] = useState(null)
-      const [busy, setBusy] = useState('')
-      const [appsData, setAppsData] = useState(actionsMem.appsData)
-      const [selApp, setSelApp] = useState(actionsMem.selApp)
-      const [detail, setDetail] = useState(actionsMem.detail[actionsMem.selApp] ?? null)
-      const [prefs, setPrefs] = useState(null)
-      const [search, setSearch] = useState('')
-      const [envFilter, setEnvFilter] = useState('')
-      const [noteDraft, setNoteDraft] = useState('')
-      const [noteBusy, setNoteBusy] = useState(false)
-      const load = useCallback(() => api('/actions/pipelines').then((r) => { actionsMem.data = r; setData(r) }).catch((e) => setMsg(String(e.message))), [])
-      useEffect(() => { void load() }, [load])
-
-      useEffect(() => {
-        void api('/actions/appstack')
-          .then((r) => {
-            actionsMem.appsData = r
-            setAppsData(r)
-            const pend = actionsMem.pendingApp
-            if (pend && r.apps?.some((a) => a.name === pend)) {
-              setSelApp(pend)
-              actionsMem.pendingApp = ''
-            } else setSelApp((cur) => cur || r.apps?.[0]?.name || '')
-          })
-          .catch((e) => setAppsData((p0) => p0 ?? { apps: [], error: { message: String(e.message) } }))
-      }, [])
-
-      useEffect(() => {
-        if (!selApp) return
-        actionsMem.selApp = selApp
-        setDetail(actionsMem.detail[selApp] ?? null) // 有缓存立即显示，无缓存才进加载态
-        void api(`/actions/appstack/detail?app=${encodeURIComponent(selApp)}`)
-          .then((r) => {
-            if (!r.error) {
-              const keys = Object.keys(actionsMem.detail)
-              if (keys.length > 12) delete actionsMem.detail[keys[0]]
-              actionsMem.detail[selApp] = r
-            }
-            setDetail(r)
-          })
-          .catch((e) => setDetail({ error: { message: String(e.message) } }))
-      }, [selApp])
-
-      useEffect(() => {
-        void api('/actions/appstack/prefs')
-          .then(setPrefs)
-          .catch(() => setPrefs({ favorites: [], notes: {} }))
-      }, [])
-
-      // 切换应用 / 备注载入时重置环境筛选与备注草稿
-      useEffect(() => {
-        setEnvFilter('')
-        setNoteDraft(prefs?.notes?.[selApp] ?? '')
-      }, [selApp, prefs?.notes?.[selApp]])
-
-      const toggleFav = async () => {
-        if (!selApp) return
-        const cur = prefs?.favorites ?? []
-        const favorites = cur.includes(selApp) ? cur.filter((x) => x !== selApp) : [...cur, selApp]
-        try {
-          const r = await api('/actions/appstack/prefs', { method: 'POST', body: JSON.stringify({ favorites }) })
-          setPrefs((p0) => ({ favorites: r.favorites, notes: (p0 ?? {}).notes ?? r.notes }))
-        } catch (e) { setMsg(`收藏失败: ${e.message}`) }
-      }
-
-      const saveNote = async () => {
-        if (!selApp) return
-        setNoteBusy(true)
-        try {
-          const r = await api('/actions/appstack/prefs', { method: 'POST', body: JSON.stringify({ notes: { [selApp]: noteDraft.trim() } }) })
-          setPrefs((p0) => ({ favorites: (p0 ?? {}).favorites ?? r.favorites, notes: r.notes }))
-        } catch (e) { setMsg(`备注保存失败: ${e.message}`) } finally { setNoteBusy(false) }
-      }
-
-      const run = async (pipelineId, name) => {
-        if (!(await whConfirm('确认运行流水线？', `${name}（id: ${pipelineId}）\n\n该操作将真实触发云效流水线执行。`, { danger: true, okText: '运行' }))) return
-        setBusy(pipelineId); setMsg(null)
-        try {
-          const r = await api('/actions/pipelines/run', { method: 'POST', body: JSON.stringify({ pipelineId }) })
-          setMsg(`已触发运行 #${r.runId}（${name}）`)
-          load()
-        } catch (e) { setMsg(`运行失败: ${e.message}`) } finally { setBusy('') }
-      }
-
-      const rollback = async (o) => {
-        if (!selApp) return
-        const envLabel = (detail?.envs ?? []).find((e) => e.name === o.envName)?.displayName ?? o.envName ?? ''
-        const arts = Object.entries(o.artifacts ?? {}).map(([k, v]) => `  ${k} = ${v}`).join('\n')
-        if (!(await whConfirm('确认回滚？', `应用：${selApp}\n环境：${envLabel}\n目标版本：${o.version || o.name}\n制品：\n${arts}\n\n将按该部署单的制品重新创建部署单（真实发布）。`, { danger: true, okText: '回滚' }))) return
-        setBusy(`rb:${o.sn}`); setMsg(null)
-        try {
-          const r = await api('/actions/appstack/rollback', { method: 'POST', body: JSON.stringify({ appName: selApp, envName: o.envName, sn: o.sn, userConfirmed: true }) })
-          toast(`已创建回滚部署单 → 目标 ${r.toVersion || o.version || o.name}`)
-          void api(`/actions/appstack/detail?app=${encodeURIComponent(selApp)}`).then((r) => { if (!r.error) actionsMem.detail[selApp] = r; setDetail(r) })
-          load()
-        } catch (e) { setMsg(`回滚失败: ${e.message}`) } finally { setBusy('') }
-      }
-
-      const runFlowStage = async (wf, st, { branch, comment, params }) => {
-        if (!selApp) return false
-        setBusy(`flow:${st.sn}`); setMsg(null)
-        try {
-          await api('/actions/appstack/flow/run', {
-            method: 'POST',
-            body: JSON.stringify({ app: selApp, workflowSn: wf.sn, stageSn: st.sn, pipelineId: st.pipelineId, stageName: st.name, branch, sourceLabel: st.sourceLabel, comment, params, userConfirmed: true }),
-          })
-          // 记住本次运行配置（分支/变量/备注），下次展开默认带出
-          const key = `${selApp}/${st.sn}`
-          const cur = (prefs?.flowLast ?? {})
-          void api('/actions/appstack/prefs', { method: 'POST', body: JSON.stringify({ flowLast: { [key]: { branch, params, comment } } }) })
-            .then((r) => setPrefs((p0) => ({ ...(p0 ?? {}), flowLast: r.flowLast ?? cur }))).catch(() => {})
-          toast(`「${wf.name} · ${st.name}」已触发运行${branch ? `（分支 ${branch}）` : ''}`)
-          void api(`/actions/appstack/detail?app=${encodeURIComponent(selApp)}`).then((r) => { if (!r.error) actionsMem.detail[selApp] = r; setDetail(r) })
-          return true
-        } catch (e) { setMsg(`运行失败: ${e.message}`); return false } finally { setBusy('') }
-      }
-
-      const deploy = async (envName) => {
-        if (!selApp) return
-        const envLabel = (detail?.envs ?? []).find((e) => e.name === envName)?.displayName ?? envName
-        if (!(await whConfirm('确认部署应用？', `应用：${selApp}\n环境：${envLabel}\n\n将使用最新编排版本创建部署单（真实发布）。`, { danger: true, okText: '部署' }))) return
-        setBusy(`deploy:${envName}`); setMsg(null)
-        try {
-          const r = await api('/actions/appstack/deploy', { method: 'POST', body: JSON.stringify({ appName: selApp, envName, userConfirmed: true }) })
-          setMsg(`已创建部署单「${r.order?.name ?? ''}」· 状态 ${r.order?.state || 'INIT'}`)
-          void api(`/actions/appstack/detail?app=${encodeURIComponent(selApp)}`).then((r) => { if (!r.error) actionsMem.detail[selApp] = r; setDetail(r) })
-          load()
-        } catch (e) { setMsg(`部署失败: ${e.message}`) } finally { setBusy('') }
-      }
-
-      const pipelines = data?.pipelines ?? []
-      const actions = data?.actions ?? []
-      const [actTab, setActTab] = useState(actionsMem.tab ?? initialTab)
-
-      const flowCard = h(Card, { title: '云效流水线', sub: `${pipelines.length} 条 · 运行需二次确认` },
-        pipelines.length
-          ? h('div', { style: { display: 'flex', flexDirection: 'column', gap: 2 } },
-              pipelines.map((p) =>
-                h('div', {
-                  key: p.id,
-                  className: 'wh-toolbar',
-                  style: { justifyContent: 'space-between', padding: '8px 0', borderBottom: '1px solid var(--dsw-alias-border-l1)' },
-                },
-                  h('div', null,
-                    h('div', { style: { fontWeight: 500 } }, p.title?.replace('流水线 · ', '') || p.source_id),
-                    h('div', { className: 'wh-muted' }, `id ${p.source_id}${p.occurred_at ? ` · ${new Date(p.occurred_at).toLocaleDateString()}` : ''}`)),
-                  h(Btn, { variant: 'danger', size: 'sm', disabled: !!busy, onClick: () => run(p.source_id, p.title) },
-                    busy === p.source_id ? '运行中…' : '运行'))))
-          : h(Empty, { icon: '⚙', title: '暂无流水线', hint: '先在数据管理同步 yunxiao.pipelines' }))
-
-      const allApps = appsData?.apps ?? []
-      const notes = prefs?.notes ?? {}
-      const favNames = (prefs?.favorites ?? []).filter((n) => allApps.some((a) => a.name === n))
-      const q = search.trim().toLowerCase()
-      const filteredApps = q
-        ? allApps.filter((a) =>
-            a.name.toLowerCase().includes(q)
-            || (a.description ?? '').toLowerCase().includes(q)
-            || (notes[a.name] ?? '').toLowerCase().includes(q))
-        : allApps
-      const shownEnvs = (detail?.envs ?? []).filter((e) => !envFilter || e.name === envFilter)
-
-      const appstackCard = h(Card, { title: '应用交付', sub: `${allApps.length} 个应用 · 环境与部署单实时查询 · 部署需二次确认` },
-          appsData?.error
-            ? h('div', { className: 'wh-muted', style: { fontSize: 12 } }, `⚠ ${appsData.error.message}`)
-            : allApps.length === 0
-              ? h(Empty, { icon: '⬆', title: '暂无应用交付应用', hint: '云效 Appstack 应用会显示在这里' })
-              : h('div', { style: { display: 'flex', flexDirection: 'column', gap: 10 } },
-                  favNames.length
-                    ? h('div', { className: 'wh-tags', style: { gap: 5 } },
-                        favNames.map((n) =>
-                          h(Chip, {
-                            key: n,
-                            tone: selApp === n ? 'brand' : 'neutral',
-                            style: { cursor: 'pointer' },
-                            onClick: () => setSelApp(n),
-                            title: notes[n] || `切换到 ${n}`,
-                          }, `★ ${n}`)))
-                    : null,
-                  h('div', { className: 'wh-toolbar', style: { justifyContent: 'space-between' } },
-                    h(WhInput, { style: { width: 200 },
-                      placeholder: `搜索 ${allApps.length} 个应用 / 备注…`, value: search,
-                      onChange: (e) => setSearch(e.target.value),
-                    }),
-                    h('div', { className: 'wh-toolbar', style: { gap: 6, flex: 1, minWidth: 0 } },
-                      filteredApps.length
-                        ? h(WhSelect, {
-                            showSearch: true,
-                            style: { flex: 1, minWidth: 140 }, value: selApp,
-                            onChange: (e) => setSelApp(e.target.value),
-                            options: filteredApps.map((a) => ({
-                              value: a.name,
-                              label: notes[a.name] ? `${a.name} · ${notes[a.name].slice(0, 18)}` : a.name,
-                            })),
-                          })
-                        : h('span', { className: 'wh-muted', style: { fontSize: 12 } }, `无匹配「${search.trim()}」的应用`),
-                      selApp
-                        ? h(Btn, {
-                            size: 'sm', variant: 'ghost', onClick: toggleFav,
-                            title: favNames.includes(selApp) ? '从常用移除' : '加入常用',
-                          }, favNames.includes(selApp) ? '★ 已收藏' : '☆ 收藏')
-                        : null)),
-                  selApp
-                    ? h('div', { className: 'wh-toolbar', style: { gap: 6 } },
-                        h(WhInput, { style: { flex: 1 },
-                          placeholder: '备注（如：生产官网前端，发布前需通知运维）', value: noteDraft,
-                          onChange: (e) => setNoteDraft(e.target.value),
-                        }),
-                        h(Btn, { size: 'sm', disabled: noteBusy, onClick: saveNote },
-                          noteBusy ? '保存中…' : '保存备注'))
-                    : null,
-                  detail?.orchestration?.sha
-                    ? h('div', { className: 'wh-muted', style: { fontSize: 11 } }, `最新编排 ${String(detail.orchestration.sha).slice(0, 8)} · ${detail.orchestration.message || '无描述'}`)
-                    : null,
-                  detail?.error
-                    ? h('div', { className: 'wh-muted', style: { fontSize: 12 } }, `⚠ ${detail.error.message}`)
-                    : !detail
-                      ? h('div', { className: 'wh-muted', style: { fontSize: 12 } }, '加载环境与部署单…')
-                      : h('div', { style: { display: 'flex', flexDirection: 'column', gap: 4 } },
-                          h('div', { className: 'wh-toolbar', style: { justifyContent: 'space-between' } },
-                            h('span', { style: { fontWeight: 550, fontSize: 12.5 } }, `环境 · ${(detail.envs ?? []).length}`),
-                            (detail.envs ?? []).length > 2
-                              ? h(WhSelect, {
-                                  value: envFilter,
-                                  onChange: (e) => setEnvFilter(e.target.value),
-                                  style: { minWidth: 150 },
-                                  options: [
-                                    { value: '', label: '全部环境' },
-                                    ...(detail.envs ?? []).map((e) => ({ value: e.name, label: `${e.displayName || e.name} (${e.name})` })),
-                                  ],
-                                })
-                              : null),
-                          (detail.envs ?? []).length === 1
-                            ? h('div', { className: 'wh-muted', style: { fontSize: 11 } },
-                                '该应用在云效 Appstack 只配置了这一个环境。开发/测试若不在此列表，说明应用未在 Appstack 建对应环境——这类部署多走流水线，可切到「流水线」Tab 运行。')
-                            : null,
-                          shownEnvs.length
-                            ? shownEnvs.map((e) =>
-                              h('div', {
-                                key: e.name,
-                                className: 'wh-toolbar',
-                                style: { justifyContent: 'space-between', padding: '8px 0', borderBottom: '1px solid var(--dsw-alias-border-l1)' },
-                              },
-                                h('div', null,
-                                  h('div', { style: { fontWeight: 500 } }, e.displayName || e.name),
-                                  h('div', { className: 'wh-muted' }, `${e.name}${e.deployGroup ? ` · 部署组 ${e.deployGroup}` : ''}`)),
-                                h('div', { className: 'wh-toolbar', style: { gap: 6 } },
-                                  e.lockBy ? h(Chip, { tone: 'warn', title: `环境被锁定：${e.lockBy}` }, `🔒 ${String(e.lockBy).slice(0, 10)}…`) : null,
-                                  h(Chip, { tone: envTone(e.state) }, ENV_STATE[e.state] ?? e.state ?? '未知'),
-                                  h(Btn, { variant: 'danger', size: 'sm', disabled: !!busy, onClick: () => deploy(e.name) },
-                                    busy === `deploy:${e.name}` ? '部署中…' : '部署'))))
-                            : h(Empty, {
-                                icon: '◇',
-                                title: (detail.envs ?? []).length ? '该筛选下无环境' : '该应用暂无环境',
-                                hint: (detail.envs ?? []).length ? '切换「全部环境」查看' : '在云效 Appstack 中为应用创建环境',
-                              }),
-                          (detail.releaseFlows ?? []).length
-                            ? h('div', { style: { marginTop: 10, display: 'flex', flexDirection: 'column', gap: 8 } },
-                                h('div', { style: { fontWeight: 550, fontSize: 12.5 } }, '研发流程 · 多环境部署'),
-                                (detail.releaseFlows ?? []).map((wf) =>
-                                  h('div', { key: wf.sn, style: { display: 'flex', flexDirection: 'column', gap: 5 } },
-                                    h('div', { className: 'wh-muted', style: { fontSize: 11 } }, wf.name),
-                                    h('div', { style: { display: 'flex', gap: 6, flexWrap: 'wrap' } },
-                                      wf.stages.map((st) => h(FlowStageRow, { key: st.sn, app: detail.app, wf, st, busy, onRun: runFlowStage, lastPref: prefs?.flowLast?.[`${detail.app}/${st.sn}`] })))))
-                                )
-                            : null,
-                          (detail.orders ?? []).length
-                            ? h('div', { style: { marginTop: 6 } },
-                                h('div', { className: 'wh-muted', style: { fontSize: 11, marginBottom: 4 } }, '最近部署单'),
-                                (detail.orders ?? []).map((o, i) =>
-                                  h('div', {
-                                    key: `${o.name}-${i}`,
-                                    className: 'wh-toolbar',
-                                    style: { justifyContent: 'space-between', fontSize: 12, padding: '4px 0' },
-                                  },
-                                    h('div', { className: 'wh-toolbar', style: { gap: 6, minWidth: 0 } },
-                                      h(Chip, { tone: orderTone(o.state) }, o.state || '?'),
-                                      h('span', null, `${ORDER_TYPE[o.type] ?? o.type ?? '—'} · ${o.name}`),
-                                      o.version ? h('span', { className: 'wh-muted', style: { fontSize: 11 } }, o.version) : null),
-                                    h('div', { className: 'wh-toolbar', style: { gap: 6 } },
-                                      o.type === 'Deploy' && o.state === 'SUCCESS' && Object.keys(o.artifacts ?? {}).length
-                                        ? h(Btn, {
-                                            size: 'sm', variant: 'ghost', disabled: !!busy,
-                                            onClick: () => rollback(o),
-                                            title: '按该部署单的制品重新创建部署单',
-                                          }, busy === `rb:${o.sn}` ? '回滚中…' : '回滚到此版')
-                                        : null,
-                                      h('span', { className: 'wh-muted', style: { whiteSpace: 'nowrap' } },
-                                        o.createdAt ? new Date(o.createdAt).toLocaleString() : '')))))
-                            : null)))
-
-      return h('div', { className: 'wh-content' },
-        msg ? h('div', { className: 'wh-card', style: { fontSize: 12 } }, msg) : null,
-        h(Tabs, {
-          tabs: [['flow', `流水线 · ${pipelines.length}`], ['appstack', `应用交付 · ${appsData?.apps?.length ?? 0}`]],
-          active: actTab,
-          onChange: (id) => { actionsMem.tab = id; setActTab(id) },
-        }),
-        actTab === 'flow' ? flowCard : null,
-        actTab === 'appstack' ? appstackCard : null,
-        h(Card, { title: '操作审计日志', sub: '所有写操作留痕' },
-          actions.length
-            ? h('table', { className: 'wh-table' },
-                h('thead', null, h('tr', null,
-                  h('th', null, '时间'), h('th', null, '操作方'), h('th', null, '动作'), h('th', null, '目标'), h('th', null, '结果'))),
-                h('tbody', null, actions.map((a) =>
-                  h('tr', { key: a.id },
-                    h('td', { className: 'wh-muted', style: { whiteSpace: 'nowrap' } }, new Date(a.created_at).toLocaleString()),
-                    h('td', null, a.operator),
-                    h('td', null, a.action),
-                    h('td', { className: 'wh-muted' }, a.target ?? ''),
-                    h('td', null, h(Chip, { tone: a.status === 'ok' ? 'ok' : 'bad' }, a.status))))))
-            : h(Empty, { icon: '◫', title: '暂无操作记录' })),
-        h('div', { className: 'wh-muted', style: { textAlign: 'center' } },
-          '安全策略：查询直接执行 · 流水线运行与应用部署需确认 · 全部写操作审计留痕'))
     }
 
     /* ------------------------------ shell ------------------------------ */
@@ -4231,22 +3806,25 @@ react-is/cjs/react-is.production.js:
         h('path', { d: 'M4 19V9M10 19V5M16 19v-7M22 19H2' })),
       reports: (p) => h('svg', { viewBox: '0 0 24 24', width: 15, height: 15, fill: 'none', stroke: 'currentColor', strokeWidth: 1.8, ...p },
         h('path', { d: 'M6 3h9l4 4v14H6z' }), h('path', { d: 'M9 12h7M9 16h5' })),
-      actions: (p) => h('svg', { viewBox: '0 0 24 24', width: 15, height: 15, fill: 'none', stroke: 'currentColor', strokeWidth: 1.8, ...p },
-        h('path', { d: 'M5 4l14 8-14 8z' })),
       data: (p) => h('svg', { viewBox: '0 0 24 24', width: 15, height: 15, fill: 'none', stroke: 'currentColor', strokeWidth: 1.8, ...p },
         h('ellipse', { cx: 12, cy: 6, rx: 8, ry: 3 }), h('path', { d: 'M4 6v12c0 1.7 3.6 3 8 3s8-1.3 8-3V6' })),
+      dingtalk: (p) => h('svg', { viewBox: '0 0 24 24', width: 15, height: 15, fill: 'none', stroke: 'currentColor', strokeWidth: 1.8, ...p },
+        h('path', { d: 'M4 5.5h16v10H9l-5 4z' }), h('path', { d: 'M8 9h8M8 12h5' })),
+      'dingtalk-connection': (p) => h('svg', { viewBox: '0 0 24 24', width: 15, height: 15, fill: 'none', stroke: 'currentColor', strokeWidth: 1.8, ...p },
+        h('path', { d: 'M8 12a4 4 0 0 1 4-4h3M16 12a4 4 0 0 1-4 4H9' }), h('path', { d: 'M14 6h3v3M10 18H7v-3' })),
     }
 
     const PAGES = [
       ['dashboard', '工作驾驶舱', Dashboard, '今日工作全景与趋势', '分析'],
       ['calendar', '工作日历', CalendarPage, '按天回顾工作事件与 AI 总结', '分析'],
-      ['projects', '项目分析', ProjectsPage, '跨钉钉与云效的项目进展', '分析'],
+      ['projects', '项目分析', ProjectsPage, '手动项目的工作数据归集与分析', '分析'],
       ['chats', '聊天洞察', ChatInsightsPage, '会话统计与话题聚类', '洞察'],
       ['ai', 'AI 对话', AiChatPage, '基于本地工作数据的工作问答', '洞察'],
       ['efficiency', '工作效能', EfficiencyPage, '工作活动分布与节奏', '洞察'],
+      ['dingtalk', bridgeText('消息中心', 'Message center'), DingTalkBridgePage, bridgeText('收件箱、本机归档与会话整理', 'Inbox, local archive, and conversation notes'), bridgeText('钉钉协作', 'DingTalk')],
       ['reports', '智能报告', ReportsPage, 'Agent 生成的报告草稿', '产出'],
-      ['actions', '快捷执行', ActionsPage, '流水线运行与操作审计', '执行'],
       ['data', '数据管理', DataManager, '数据源、同步与凭证', '系统'],
+      ['dingtalk-connection', bridgeText('钉钉连接', 'DingTalk connection'), DingTalkConnectionPage, bridgeText('授权、监听状态与诊断', 'Authorization, listener status, and diagnostics'), '系统'],
     ]
 
     function WorkHubIcon({ size = 20 }) {
@@ -4255,39 +3833,25 @@ react-is/cjs/react-is.production.js:
         r(3, 3, 0.92), r(13, 3, 0.5), r(3, 13, 0.5), r(13, 13, 0.92))
     }
 
-    /* AI 模型选择：目录来自 DSH 的 llm 服务（插件零配置，不自存 Key）；选择存服务端，默认跟随 DSH 默认模型。
-     * DSH 不可用（旧版 Host）时整个选择器不渲染。 */
+    /* WorkHub 固定使用模型目录中的精确路由 github-copilot/gpt-6-luna。 */
     function AiModelPicker() {
       const [data, setData] = useState(null)
-      const [busy, setBusy] = useState(false)
       useEffect(() => { void api('/llm/models').then(setData).catch(() => setData({ unavailable: true })) }, [])
       if (!data || data.unavailable) return null
-      const options = [
-        { value: '', label: data.dshDefault ? `跟随 DSH（${data.dshDefault.model}）` : '跟随 DSH 默认' },
-        ...(data.providers ?? []).flatMap((p) => (p.models ?? []).map((m) => ({ value: `${p.id}::${m.id}`, label: `${p.name} · ${m.name}` }))),
-      ]
-      const current = data.selection?.source === 'plugin' ? `${data.selection.provider}::${data.selection.model}` : ''
+      const provider = data.workhubModelProvider || 'github-copilot'
+      const model = data.workhubModel || 'gpt-6-luna'
+      const routeAvailable = (data.workhubModelProviders ?? []).some((item) => item.id === provider && item.modelId === model)
+      const modelName = data.workhubModelName || model
       return h('div', { style: { marginTop: 8, paddingTop: 8, borderTop: '1px solid var(--dsw-alias-border-l1)' } },
-        h('div', { className: 'wh-muted', style: { fontSize: 11, marginBottom: 3 } }, 'AI 模型'),
-        h(WhSelect, {
-          value: current, options, disabled: busy,
-          style: { minWidth: 0 },
-          onChange: async (e) => {
-            const v = e.target.value
-            const [provider, model] = v ? v.split('::') : [null, null]
-            setBusy(true)
-            try {
-              const r = await api('/llm/prefs', { method: 'POST', body: JSON.stringify({ provider, model }) })
-              setData((p0) => ({ ...(p0 ?? {}), selection: r.selection }))
-              toast(model ? `AI 模型已切换：${model}` : 'AI 模型改为跟随 DSH 默认')
-            } catch (e2) { toast(`保存失败: ${e2.message}`, 'bad') } finally { setBusy(false) }
-          },
-        }))
+        h('div', { className: 'wh-muted', style: { fontSize: 11, marginBottom: 3 } }, 'WorkHub 固定模型'),
+        h('div', { className: routeAvailable ? '' : 'wh-muted', style: { fontSize: 12 } },
+          routeAvailable
+            ? `${provider} · ${modelName} (${model})`
+            : `DSH 模型目录中没有可用的 ${provider}/${model}`))
     }
 
     function DataSourcePill({ kind, label, status, onClick }) {
-      const tone = kind === 'ding' ? { bg: 'rgba(22,119,255,.12)', fg: '#1677FF' }
-        : { bg: 'rgba(232,93,4,.13)', fg: '#C2410C' }
+      const tone = { bg: 'rgba(22,119,255,.12)', fg: '#1677FF' }
       const dotColor = status === 'connected'
         ? 'var(--wh-ok)'
         : status === 'expired' ? 'var(--wh-warn)'
@@ -4303,19 +3867,105 @@ react-is/cjs/react-is.production.js:
         label)
     }
 
+    function popupMessagesById(state, ids) {
+      const messages = Array.isArray(state?.messages) ? state.messages : []
+      const byId = new Map(messages.filter(item => item?.id).map(item => [String(item.id), item]))
+      return [...new Set((ids ?? []).map(String))].map(id => byId.get(id)).filter(Boolean)
+    }
+
+    function DingTalkAttentionDialog({ notice, onOpenInbox, onDismiss }) {
+      const messages = Array.isArray(notice?.messages) ? notice.messages : []
+      if (!messages.length) return null
+      const buttonStyle = { border: '1px solid var(--dsw-alias-border-l1)', borderRadius: 7, background: 'var(--dsw-alias-bg-base, #fff)', color: 'var(--dsw-alias-label-primary)', padding: '8px 12px', cursor: 'pointer', fontSize: 13 }
+      return h('div', {
+        role: 'presentation', onClick: onDismiss,
+        style: { position: 'fixed', inset: 0, zIndex: 11000, display: 'grid', placeItems: 'center', padding: 20, background: 'rgba(15, 23, 42, .42)' },
+      },
+        h('section', {
+          role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'wh-dingtalk-attention-title',
+          onClick: event => event.stopPropagation(),
+          style: { width: 'min(680px, calc(100vw - 32px))', maxHeight: 'min(82vh, 820px)', display: 'flex', flexDirection: 'column', overflow: 'hidden', border: '1px solid var(--dsw-alias-border-l1)', borderRadius: 14, background: 'var(--dsw-alias-bg-base, #fff)', color: 'var(--dsw-alias-label-primary)', boxShadow: '0 24px 70px rgba(0,0,0,.28)' },
+        },
+          h('div', { style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, padding: '18px 20px', borderBottom: '1px solid var(--dsw-alias-border-l1)' } },
+            h('div', null,
+              h('strong', { id: 'wh-dingtalk-attention-title', style: { fontSize: 17 } }, bridgeText('钉钉新消息', 'New DingTalk messages')),
+              h('div', { className: 'wh-muted', style: { marginTop: 4 } }, `${messages.length} ${bridgeText('条消息；建议和发送结果会在此更新。', 'message(s); suggestions and send results update here.')}`)),
+            h('button', { type: 'button', 'aria-label': bridgeText('关闭', 'Close'), style: buttonStyle, onClick: onDismiss }, '×')),
+          h('div', { style: { padding: 16, overflowY: 'auto', display: 'grid', gap: 12 } }, messages.map((message) => {
+            const confidence = Number(message.suggestion?.confidence)
+            const confidenceText = Number.isFinite(confidence) ? ` · ${Math.round(confidence * 100)}%` : ''
+            const channel = message.kind === 'group' ? bridgeText('群 @', 'Group mention') : bridgeText('私信', 'Direct message')
+            const conversation = message.conversationTitle || message.sourceKey || ''
+            const result = message.reply?.ok
+              ? h('div', { className: 'wh-dt-note', style: { marginTop: 9, borderLeftColor: 'var(--wh-ok)' } },
+                  h('b', null, message.reply.auto ? bridgeText('已自动发送：', 'Auto-sent: ') : bridgeText('已发送：', 'Sent: ')), message.reply.text || '')
+              : message.suggestion?.text
+                ? h('div', { className: 'wh-dt-note', style: { marginTop: 9 } },
+                    h('b', null, `${bridgeText('回复建议', 'Suggested reply')}${confidenceText}：`), message.suggestion.text)
+                : h('div', { className: 'wh-muted', style: { marginTop: 9 } }, message.suggestion?.knowledgeStatus
+                    ? `${bridgeText('建议状态', 'Suggestion status')}: ${message.suggestion.knowledgeStatus}`
+                    : bridgeText('正在生成建议…', 'Generating a suggestion…'))
+            return h('article', { key: message.id, style: { padding: 14, border: '1px solid var(--dsw-alias-border-l1)', borderRadius: 10, background: 'var(--dsw-alias-bg-surface, rgba(127,127,127,.04))' } },
+              h('div', { style: { display: 'flex', justifyContent: 'space-between', gap: 10, marginBottom: 8 } },
+                h('strong', null, message.sender || bridgeText('未知发送人', 'Unknown sender')),
+                h('span', { className: 'wh-muted' }, `${channel}${conversation ? ` · ${conversation}` : ''}${message.atText ? ` · ${message.atText}` : ''}`)),
+              h('div', { className: 'wh-dt-body', style: { whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' } }, message.text || bridgeText('（无文本内容）', '(No text content)')),
+              message.quoted ? h('div', { className: 'wh-dt-quote', style: { marginTop: 8 } }, h('b', null, bridgeText('引用：', 'Quoted: ')), message.quoted) : null,
+              Array.isArray(message.images) && message.images.length ? h('div', { style: { display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 8 } }, message.images.map((image, index) => h(BridgeImage, { key: `${message.id}:${index}`, id: message.id, image, index: image.index ?? index }))) : null,
+              result,
+              message.autoReplyDecision ? h('div', { className: 'wh-muted', style: { marginTop: 7 } }, `${bridgeText('自动回复判定', 'Auto-reply decision')}: ${message.autoReplyDecision.reason || message.autoReplyDecision.code || ''}`) : null)
+          })),
+          h('div', { style: { display: 'flex', justifyContent: 'flex-end', gap: 8, padding: '12px 20px', borderTop: '1px solid var(--dsw-alias-border-l1)' } },
+            h('button', { type: 'button', style: { ...buttonStyle, background: 'var(--wh-accent)', color: '#fff', borderColor: 'var(--wh-accent)' }, onClick: onOpenInbox }, bridgeText('打开消息中心', 'Open message center')),
+            h('button', { type: 'button', style: buttonStyle, onClick: onDismiss }, bridgeText('关闭', 'Close')))))
+    }
+
+    function WorkHubDingTalkAttention() {
+      const [notice, setNotice] = useState(null)
+      const knownIds = useRef(new Set())
+      const initialized = useRef(false)
+      useEffect(() => {
+        if (typeof window === 'undefined' || typeof window.EventSource !== 'function') return
+        const source = new window.EventSource(`${DINGTALK_BRIDGE_API}/events`, { withCredentials: true })
+        source.onmessage = (event) => {
+          let state
+          try { state = JSON.parse(event.data) } catch { return }
+          const firstState = !initialized.current
+          const delta = popupStateDelta(knownIds.current, state, firstState)
+          knownIds.current = new Set(delta.ids)
+          if (firstState) {
+            initialized.current = true
+            return
+          }
+          const current = new Set(delta.ids)
+          setNotice((previous) => {
+            const stillPending = (previous?.ids ?? []).filter((id) => current.has(id))
+            const ids = [...new Set([...stillPending, ...delta.added])]
+            const messages = popupMessagesById(state, ids)
+            return ids.length && messages.length ? { ids, messages } : null
+          })
+        }
+        // EventSource reconnects itself; this stream only drives the popup and never refreshes the inbox.
+        return () => source.close()
+      }, [])
+      if (!notice?.ids?.length) return null
+      const openInbox = () => {
+        if (typeof window !== 'undefined') {
+          window.__WORKHUB_PENDING_PAGE__ = 'dingtalk'
+          try { window.dispatchEvent(new CustomEvent('workhub:navigate')) } catch {}
+        }
+        setNotice(null)
+      }
+      return h(DingTalkAttentionDialog, { notice, onOpenInbox: openInbox, onDismiss: () => setNotice(null) })
+    }
+
     function WorkHubPanel() {
       const [page, setPage] = useState('dashboard')
       const [range, setRange] = useState({ preset: 'this_week', granularity: null, compare: false })
       const [dsStatus, setDsStatus] = useState(null)
       const [groups, setGroups] = useState([])
-      const [scope, setScope] = useState(viewMem.groupId)
       const [pal, setPal] = useState(null) // null | { q, idx }
       const [refreshKey, setRefreshKey] = useState(0)
-      useEffect(() => { void api('/groups').then((r) => setGroups(r.groups ?? [])).catch(() => {}) }, [])
-      // 应用列表拉一次（服务端 5 分钟缓存），喂给命令面板 + 预热快捷执行页
-      useEffect(() => {
-        if (!actionsMem.appsData) void api('/actions/appstack').then((r) => { actionsMem.appsData = r }).catch(() => {})
-      }, [])
       useEffect(() => {
         const month = new Date().toISOString().slice(0, 7)
         const warm = [
@@ -4326,27 +3976,29 @@ react-is/cjs/react-is.production.js:
           '/analytics/efficiency?preset=this_week',
           '/analyses?kind=report_draft',
           '/analyses?kind=insight',
-          '/actions/pipelines',
-          '/actions/appstack/prefs',
           '/sources',
           '/sync/status',
           '/identity',
-          '/reports/weekly',
-          '/actions/history',
-          '/actions/appstack/notify-prefs',
         ]
         for (const p of warm) void api(p).catch(() => {})
       }, [])
-      const switchScope = (id) => { viewMem.groupId = id; setScope(id) }
+      useEffect(() => {
+        if (typeof window === 'undefined') return
+        const openPendingPage = () => {
+          if (window.__WORKHUB_PENDING_PAGE__ !== 'dingtalk') return
+          delete window.__WORKHUB_PENDING_PAGE__
+          setPage('dingtalk')
+        }
+        window.addEventListener('workhub:navigate', openPendingPage)
+        openPendingPage()
+        return () => window.removeEventListener('workhub:navigate', openPendingPage)
+      }, [])
       /* 刷新全部：清服务端缓存 + 客户端内存 + 重挂载当前页面（各页重新拉数据） */
       const refreshAll = async () => {
         try {
           await api('/cache/flush', { method: 'POST', body: '{}' })
         } catch { /* 服务端不可用时仍重挂载 */ }
         apiCacheClear()
-        actionsMem.data = null
-        actionsMem.appsData = null
-        actionsMem.detail = {}
         updateMem.data = null
         updateMem.at = 0
         dtMem.date = null
@@ -4371,24 +4023,17 @@ react-is/cjs/react-is.production.js:
         const q = String(pal?.q ?? '').trim().toLowerCase()
         const pages = PAGES.filter(([, label]) => !q || label.toLowerCase().includes(q))
           .map(([id, label, , , group]) => ({ kind: 'page', id, label, sub: group }))
-        const apps = actionsMem.appsData?.apps ?? []
-        const appHits = (q ? apps.filter((a) => a.name.toLowerCase().includes(q)) : apps).slice(0, 8)
-          .map((a) => ({ kind: 'app', id: a.name, label: a.name, sub: a.template || a.description || '应用交付' }))
-        return [...pages, ...appHits].slice(0, 12)
+        return pages.slice(0, 12)
       })()
       const palPick = (item) => {
         if (!item) return
         if (item.kind === 'page') setPage(item.id)
-        else {
-          actionsMem.pendingApp = item.id
-          setPage('actions')
-        }
         setPal(null)
       }
       useEffect(() => {
         let alive = true
         const tick = () => api('/sources')
-          .then((r) => { if (alive) setDsStatus({ ding: r.dingtalk?.status, yx: r.yunxiao?.status }) })
+          .then((r) => { if (alive) setDsStatus({ ding: r.dingtalk?.status }) })
           .catch(() => {})
         void tick()
         return () => { alive = false }
@@ -4407,38 +4052,18 @@ react-is/cjs/react-is.production.js:
         nav.push(h('button', {
           key: id,
           className: page === id ? 'wh-nav on' : 'wh-nav',
+          title: label,
+          'aria-label': label,
           onClick: () => setPage(id),
         }, Icon ? h(Icon) : null, h('span', null, label)))
       }
-
-      const scopeOptions = [{ label: '我的', value: '' }, ...groups.map((g) => ({ label: g.name, value: g.id }))]
-      const scopeControl = (() => {
-        const a = getAntd()
-        if (a) {
-          try {
-            return h(a.Segmented, {
-              size: 'small', block: true,
-              value: scope || '',
-              options: scopeOptions,
-              onChange: (v) => switchScope(v),
-            })
-          } catch { /* 回退原生按钮 */ }
-        }
-        return h('div', { style: { display: 'flex', flexDirection: 'column', gap: 3 } },
-          scopeOptions.map((o) =>
-            h('button', {
-              key: o.value || 'me',
-              className: (scope || '') === o.value ? 'wh-nav on' : 'wh-nav',
-              onClick: () => switchScope(o.value),
-            }, h('span', null, o.label))))
-      })()
 
       const sidebar = h('aside', { className: 'wh-side' },
         h('div', { className: 'wh-brand' },
           h('div', { className: 'wh-brand-mark' }, h(WorkHubIcon, { size: 16 })),
           h('div', null,
             h('div', { className: 'wh-brand-name' }, 'WorkHub'),
-            h('div', { className: 'wh-brand-tag' }, '钉钉 × 云效 工作台'))),
+            h('div', { className: 'wh-brand-tag' }, '钉钉工作台'))),
         nav,
         h('div', { style: { marginTop: 'auto', paddingTop: 10, borderTop: '1px solid var(--dsw-alias-border-l1)', display: 'flex', flexDirection: 'column', gap: 6 } },
           h('button', {
@@ -4446,11 +4071,6 @@ react-is/cjs/react-is.production.js:
             title: '刷新全部数据（清缓存并重新加载）',
             onClick: refreshAll,
           }, h('span', { style: { fontSize: 14, lineHeight: 1 } }, '↻'), h('span', null, '刷新数据')),
-          groups.length
-            ? h('div', { style: { display: 'flex', flexDirection: 'column', gap: 6 } },
-                h('div', { className: 'wh-muted', style: { fontSize: 11 } }, '视角 · 进行中需求归属'),
-                scopeControl)
-            : null,
           h(AiModelPicker)))
 
       const header = h('header', { className: 'wh-top' },
@@ -4458,23 +4078,26 @@ react-is/cjs/react-is.production.js:
           h('div', { className: 'wh-toolbar', style: { gap: 8 } },
             h('div', { className: 'wh-title' }, current[1]),
             h('div', { className: 'wh-toolbar', style: { gap: 6 } },
-              h(DataSourcePill, { kind: 'ding', label: '钉钉', status: dsStatus?.ding, onClick: () => setPage('data') }),
-              h(DataSourcePill, { kind: 'yx', label: '云效', status: dsStatus?.yx, onClick: () => setPage('data') }),
+              h(DataSourcePill, { kind: 'ding', label: '钉钉', status: dsStatus?.ding, onClick: () => setPage(current[0].startsWith('dingtalk') ? 'dingtalk-connection' : 'data') }),
               h('button', {
                 onClick: () => setPal({ q: '', idx: 0 }),
-                title: '搜索页面与应用（⌘K）',
+                title: '搜索页面（⌘K）',
                 style: { border: '1px solid var(--dsw-alias-border-l1)', background: 'transparent', borderRadius: 6, padding: '2px 8px', fontSize: 11, color: 'var(--dsw-alias-label-secondary)', cursor: 'pointer' },
               }, '⌘K'))),
           h('div', { className: 'wh-sub' }, current[3])),
         usesTime ? h(TimeBar, { range, onChange: setRange }) : null)
 
       const pageProps = current[0] === 'dashboard'
-        ? { range, setRange, scope, navigate: setPage }
+        ? { range, setRange, navigate: setPage }
         : current[0] === 'efficiency' || current[0] === 'reports' || current[0] === 'projects'
           ? { range }
           : current[0] === 'calendar'
             ? { refreshKey }
-            : null
+            : current[0] === 'dingtalk'
+              ? { onOpenConnection: () => setPage('dingtalk-connection') }
+              : current[0] === 'dingtalk-connection'
+                ? { onBack: () => setPage('dingtalk') }
+                : null
       const body = h(ErrorBoundary, { name: current[1], key: `${current[0]}:${refreshKey}` },
         h(current[2], pageProps))
 
@@ -4494,7 +4117,7 @@ react-is/cjs/react-is.production.js:
             },
               h(WhInput, {
                 autoFocus: true, value: pal.q, allowClear: false,
-                placeholder: '搜索页面 / 应用…（↑↓ 选择，回车跳转，Esc 关闭）',
+                placeholder: '搜索页面…（↑↓ 选择，回车跳转，Esc 关闭）',
                 onChange: (e) => setPal({ q: e.target.value, idx: 0 }),
                 onKeyDown: (e) => {
                   if (e.key === 'Escape') setPal(null)
@@ -4517,11 +4140,11 @@ react-is/cjs/react-is.production.js:
                           color: 'var(--dsw-alias-label-primary)', fontSize: 12.5,
                         },
                       },
-                        h('span', null, (item.kind === 'app' ? '🔧 ' : '▣ ') + item.label),
+                        h('span', null, '▣ ' + item.label),
                         h('span', { className: 'wh-muted', style: { fontSize: 11 } }, item.sub ?? '')))
                   : h('div', { className: 'wh-muted', style: { padding: '14px', fontSize: 12 } }, '无匹配结果'))))
             : null
-      return h(AntdProvider, null, h('div', { className: 'wh-root' }, styleTag(), sidebar, main, h(Toasts), h(Confirms), palette))
+      return h(AntdProvider, null, h('div', { className: `wh-root${current[0].startsWith('dingtalk') ? ' wh-dt-layout' : ''}` }, styleTag(), sidebar, main, h(Toasts), h(Confirms), palette))
     }
 
     /* 更新提示横幅：只检测并提示，不做页面内自动更新（升级+重载由 DSH 助手或用户手动完成） */
@@ -4554,7 +4177,7 @@ react-is/cjs/react-is.production.js:
     }
 
     // debug/testing hook: page components for smoke tests
-    window.__WORKHUB_DEBUG__ = { PAGES, TimeBar, SourcesSection, ProjectDetail, DayPanel, TopicsSection, ChatSummarySection, AiChatPage, AiMd, Heatmap, InsightCard, Stat, Card, Btn, CSS }
+    window.__WORKHUB_DEBUG__ = { PAGES, Icons, TimeBar, SourcesSection, ProjectDetail, ProjectInsightCard, DayPanel, TopicsSection, ChatSummarySection, AiChatPage, AiMd, Heatmap, InsightCard, Stat, Card, Btn, DingTalkBridgePage, DingTalkConnectionPage, BridgeStatusChip, BridgeMessageDetail, BridgeArchivePanel, BridgeConversationNotes, WorkHubDingTalkAttention, DingTalkAttentionDialog, popupPendingIds, popupStateDelta, popupMessagesById, reportSections, dingtalkBridgeRequest, CSS }
 
     return {
       inject: ['slots'],
@@ -4568,6 +4191,11 @@ react-is/cjs/react-is.production.js:
           ctx.slots.register(
             { name: 'main', key: 'workhub', label: 'WorkHub' },
             WorkHubPanel,
+          ))
+        ctx.slots.inject('shell.overlay', () =>
+          ctx.slots.register(
+            { name: 'shell.overlay', id: 'workhub-dingtalk-attention', order: 80, label: 'WorkHub 钉钉待确认' },
+            WorkHubDingTalkAttention,
           ))
       },
     }

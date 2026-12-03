@@ -36,6 +36,7 @@ if (pkg) {
   if (!pkg.name || !pkg.version) problems.push('package.json 缺少 name / version')
   if (!pkg.dsh?.bundle?.patch) problems.push('package.json 缺少 dsh.bundle.patch（插件市场无法识别）')
   if (pkg.dsh?.client?.platform !== 'web') problems.push('package.json 的 dsh.client.platform 应为 web')
+  if (pkg.exports?.['./package.json'] !== './package.json') problems.push('package.json 缺少 ./package.json 导出（DSH 客户端模块解析需要）')
 
   const files = pkg.files ?? []
   if (files.length === 0) problems.push('package.json 缺少 files 白名单')

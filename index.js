@@ -4,12 +4,19 @@
  */
 import { createWorkHubRouter } from './lib/api.js'
 import { registerWorkHubTools } from './lib/tools.js'
+import { registerDingTalkBridgeHost } from './lib/dingtalk-bridge/register.js'
+
+export { Config } from './lib/dingtalk-bridge/config.js'
 
 // llm：DSH 的模型服务（模型目录 + 流式调用），AI 精修全部复用 DSH 配置，插件零模型配置
 export const inject = ['webServer', 'tools', 'llm']
 
-export function apply(ctx) {
-  const router = createWorkHubRouter({ llm: ctx.llm })
+export function apply(ctx, config = {}) {
+  // WorkHub owns the DingTalk host. Keep `enabled` profile-controlled so staged
+  // cutovers can never register the same route/listener from two bundles.
+  registerDingTalkBridgeHost(ctx, config)
+
+  const router = createWorkHubRouter({ llm: ctx.llm, fateDocsRoot: config?.knowledgeRoot })
   // 默认模型服务动态绑定（存在则支持「跟随 DSH 默认」；服务缺失不影响插件其余功能）
   try {
     ctx.inject(['agentDefaultModel'], (child) => router.setDefaultModelSource?.(child.agentDefaultModel))

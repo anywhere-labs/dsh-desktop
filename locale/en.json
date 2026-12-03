@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "WorkHub",
-    "description": "Personal work hub: DingTalk todos, reports, chat summaries and meeting minutes through the local DWS CLI. Milestone 1 spike."
+    "description": "Personal DingTalk work hub: sync todos, reports, chats, meeting minutes, attendance and calendar events through the local DWS CLI, with work analysis and reports."
   }
 }
