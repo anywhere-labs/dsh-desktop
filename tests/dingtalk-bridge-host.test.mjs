@@ -1,7 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { link, mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from 'node:fs/promises'
-import { searchKnowledge } from '../lib/dingtalk-bridge/knowledge.js'
+import { searchKnowledge, buildKnowledgePrompt } from '../lib/dingtalk-bridge/knowledge.js'
+import { knowledgeSearchQueries, normalizeKnowledgeQuestion } from '../lib/dingtalk-bridge/knowledge-context.js'
 import { knowledgeConversationKey, normalizeKnowledgeConversations, senderPolicyKey } from '../lib/dingtalk-bridge/auto-reply-policy.js'
 import { COMPLETION_AUTO_ACK_TEXT, isFixedAutoAckCandidate } from '../lib/dingtalk-bridge/auto-ack.js'
 import { internalGroupAudience } from '../lib/dingtalk-bridge/group-audience.js'
@@ -92,6 +93,56 @@ async function knowledgeFixture(t) {
 
 const knowledgeSkip = { skip: process.platform === 'win32' }
 
+test('钉钉历史检索按任务标题全量翻页并披露完整性', async () => {
+  const service = new DingTalkBridgeService(null, { dwsPath: 'fixture-dws' })
+  const record = { profile: 'corp:user', kind: 'dm', senderId: 'sender', messageId: 'current',
+    text: '[BUG] 周年庆版本+8台设备推送验证\ndingtalk://dingtalkclient/action/open_platform_link?task=123' }
+  let response = { complete: true, hasMore: false, failedCount: 0, truncated: false, partial: false, messages: [
+    { messageId: 'current', text: '[BUG] 周年庆版本+8台设备推送验证', sender: 'Iris', timestamp: 1000 },
+    { messageId: 'older', text: '已讨论[BUG] 周年庆版本+8台设备推送验证安排', sender: '同事', timestamp: 2000 },
+  ] }
+  let argsSeen
+  service.runChatSearch = async args => { argsSeen = args; return { code: 0, stdout: JSON.stringify(response) } }
+  const complete = await service.searchRelatedChatHistory(record)
+  assert.equal(complete.complete, true)
+  assert.equal(complete.messages.length, 1)
+  assert.equal(complete.messages[0].messageId, 'older')
+  assert.ok(argsSeen.includes('--all-time') && argsSeen.includes('--page-all'))
+  assert.ok(argsSeen.includes('--profile') && argsSeen.includes(record.profile))
+  assert.ok(argsSeen.includes('[BUG] 周年庆版本+8台设备推送验证'))
+  response = { ...response, complete: false, hasMore: true, partial: true }
+  assert.equal((await service.searchRelatedChatHistory(record)).complete, false)
+})
+
+test('长钉钉任务通知先剥离重复深链，再按可读任务标题检索', knowledgeSkip, async (t) => {
+  const root = await knowledgeFixture(t)
+  await writeFile(join(root, 'shared', '周年庆任务.md'), '周年庆版本+8台设备推送验证安排于12月4日开始。')
+  const link = `dingtalk://dingtalkclient/action/open_platform_link?pcLink=${'x'.repeat(760)}`
+  const incoming = `@冯帅 Fate Feng\n该任务明天启动开发，请及时安排。\n[BUG] 周年庆版本+8台设备推送验证\nOS 专项\nDec 4 11:44\n${link}\n${link}`
+  assert.ok(incoming.length > 1000)
+  const normalized = normalizeKnowledgeQuestion(incoming)
+  assert.ok(normalized.length < 1000)
+  assert.match(normalized, /周年庆版本\+8台设备推送验证/u)
+  assert.doesNotMatch(normalized, /dingtalk:\/\//u)
+  assert.ok(knowledgeSearchQueries(incoming).some(query => query.includes('周年庆版本+8台设备推送验证')))
+  const indexed = await searchKnowledge({ root, wholeLibrary: true, question: incoming })
+  assert.equal(indexed.status, 'ready')
+  assert.ok(indexed.sources.some(source => source.title === '周年庆任务'))
+})
+
+test('知识回复提示把聊天消息作为可引用证据而非已完成事实', () => {
+  const prompt = buildKnowledgePrompt('任务进度？', [{ id: 'C1', sourceType: 'dingtalk-history',
+    title: '钉钉聊天记录 · 同事', section: '2026-12-03T03:44:00.000Z', at: Date.now(),
+    conversationTitle: '项目私聊', text: '对方说计划明天开始，但没有确认完成。' }],
+  [{ id: 'Q1', text: '任务进度', candidates: ['C1'] }], { chatHistoryComplete: false })
+  assert.match(prompt.system, /do not treat them as proof that an external action was completed/u)
+  assert.match(prompt.system, /needsHuman=true/u)
+  const user = JSON.parse(prompt.user)
+  assert.equal(user.chatHistoryComplete, false)
+  assert.equal(user.sources[0].sourceType, 'dingtalk-history')
+  assert.equal(user.sources[0].conversationTitle, '项目私聊')
+})
+
 test('全库检索包含根目录与新增子目录，更新和删除立即生效，排除秘密和链接', knowledgeSkip, async (t) => {
   const root = await knowledgeFixture(t)
   const rootDoc = join(root, '根目录.md')
@@ -172,6 +223,69 @@ test('全库模式强制所有生成先查；逐问题校验、无充分依据�
   await service.refreshSuggestion(message.id, { manual: true })
   assert.equal(message.suggestion.knowledgeStatus, 'model-not-approved')
   assert.equal(calls, 7)
+})
+
+test('任务提醒使用可追溯钉钉聊天证据；历史不完整时阻止自动发送', knowledgeSkip, async (t) => {
+  const root = await knowledgeFixture(t)
+  await writeFile(join(root, 'shared', '周年庆任务.md'), '周年庆版本的八台设备推送验证安排在12月4日开始。')
+  let history = { complete: true, queries: ['[BUG] 周年庆版本+8台设备推送验证'], messages: [{
+    sourceType: 'dingtalk-history', title: '钉钉聊天记录 · 同事', section: '2026-12-02T03:00:00.000Z',
+    conversationTitle: 'OS 专项', messageId: 'old-message', at: Date.parse('2026-12-02T03:00:00Z'),
+    text: '已确认测试设备到位，OTA 验证计划明天开始。',
+  }] }
+  let deliveries = 0
+  const ctx = { get(name) {
+    if (name !== 'llm') return null
+    return { async *stream(options) {
+      const { questions, sources, chatHistoryComplete } = JSON.parse(options.messages[0].content[0].text)
+      assert.equal(chatHistoryComplete, history.complete)
+      const evidence = sources.find(source => source.sourceType?.startsWith('dingtalk-'))
+      assert.ok(evidence, 'task notification and matched history must be model-visible sources')
+      const coverage = questions.map(question => ({ id: question.id, status: 'supported', citationIds: [evidence.id] }))
+      yield { type: 'text-delta', text: JSON.stringify({ reply: '收到，我会按安排跟进。', complete: true, needsHuman: false, confidence: 0.99, coverage }) }
+      yield { type: 'finish', reason: { kind: 'stop' } }
+    } }
+  } }
+  const service = new DingTalkBridgeService(ctx, { knowledgeWholeLibrary: true, knowledgeRoot: root,
+    knowledgeApprovedModel: 'github-copilot/gpt-6-luna', knowledgeAutoReplyCorpId: 'corp',
+    allowUnverifiedAutoReply: true, autoReply: true, minConfidence: 0.95 })
+  service.state.profiles = [{ profile: 'corp:user', corpId: 'corp', status: 'active' }]
+  service.searchRelatedChatHistory = async () => history
+  service.saveState = async () => {}
+  service.deliver = async (record, text, options) => {
+    deliveries++
+    record.reply = { ok: true, auto: options.auto, text }
+    record.status = 'replied'
+    return true
+  }
+  const makeMessage = id => ({ id, messageId: `${id}-remote`, kind: 'dm', sender: '同事', senderId: 'sender',
+    profile: 'corp:user', conversationId: `chat-${id}`, text: '@冯帅\n该任务明天启动开发，请及时安排。\n[BUG] 周年庆版本+8台设备推送验证\n' +
+      'dingtalk://dingtalkclient/action/open_platform_link?pcLink=task', at: Date.now(), receivedAt: Date.now(), status: 'received' })
+  const complete = makeMessage('complete-history')
+  service.state.messages.push(complete)
+  await service.refreshSuggestion(complete.id)
+  assert.equal(complete.suggestion.knowledgeStatus, 'draft')
+  assert.equal(complete.suggestion.citations[0].sourceType, 'dingtalk-history')
+  assert.equal(complete.suggestion.historySearchComplete, true)
+  assert.equal(complete.reply.auto, true)
+  assert.equal(deliveries, 1)
+
+  history = { ...history, complete: false }
+  const partial = makeMessage('partial-history')
+  service.state.messages.push(partial)
+  await service.refreshSuggestion(partial.id)
+  assert.equal(partial.suggestion.needsHuman, true)
+  assert.match(partial.suggestion.reason, /历史检索不完整/u)
+  assert.equal(partial.autoReplyDecision.code, 'chat-history-incomplete')
+  assert.equal(deliveries, 1, 'incomplete history must never auto-send a history-based summary')
+
+  history = { complete: true, queries: ['[BUG] 周年庆版本+8台设备推送验证'], messages: [] }
+  const currentOnly = makeMessage('current-only')
+  service.state.messages.push(currentOnly)
+  await service.refreshSuggestion(currentOnly.id)
+  assert.equal(currentOnly.suggestion.citations[0].sourceType, 'dingtalk-current')
+  assert.equal(currentOnly.reply.auto, true, 'a brief acknowledgement may be grounded in the incoming notice itself')
+  assert.equal(deliveries, 2)
 })
 
 test('文档检索仅访问白名单，拒绝越界、符号链接、硬链接与隐藏文件', knowledgeSkip, async (t) => {
