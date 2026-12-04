@@ -922,9 +922,11 @@ react-is/cjs/react-is.production.js:
           images.length ? h('div', { className: 'wh-dt-toolbar', style: { marginTop: 10 } }, images.map((image, index) => h(BridgeImage, { key: `${message.id}:${index}`, id: message.id, image, index: image.index ?? index }))) : null,
           message.error ? h('div', { role: 'alert', className: 'wh-dt-note', style: { borderLeftColor: 'var(--wh-bad)', marginTop: 10 } }, message.error) : null),
         message.autoReplyDecision ? h(Card, { title: bridgeText('自动回复判定', 'Auto-reply decision') },
-          h('div', { className: 'wh-muted' }, message.autoReplyDecision.reason || (message.autoReplyDecision.code === 'no-reply'
-            ? bridgeText('对方已确认，无需重复回复', 'The sender already acknowledged; no reply is needed')
-            : message.autoReplyDecision.code) || bridgeText('暂无说明', 'No details')),
+          h('div', { className: 'wh-muted' }, message.autoReplyDecision.reason || (message.autoReplyDecision.code === 'group-all-manual-only'
+            ? bridgeText('@all 消息仅手动回复，自动发送已禁用', '@all messages require manual replies; auto-send is disabled')
+            : message.autoReplyDecision.code === 'no-reply'
+              ? bridgeText('对方已确认，无需重复回复', 'The sender already acknowledged; no reply is needed')
+              : message.autoReplyDecision.code) || bridgeText('暂无说明', 'No details')),
           message.autoReplyDecision.analysis ? h('div', { className: 'wh-dt-body', style: { marginTop: 6 } }, message.autoReplyDecision.analysis) : null) : null,
         h(Card, { title: bridgeText('回复建议', 'Reply suggestion'), sub: message.suggestion?.confidence != null ? `${bridgeText('模型匹配度', 'Model confidence')} ${Math.round(Number(message.suggestion.confidence) * 100)}%` : '' },
           message.suggestion?.replyKind === 'acknowledgement'
@@ -4092,7 +4094,9 @@ react-is/cjs/react-is.production.js:
           h('div', { style: { padding: 18, overflowY: 'auto', display: 'grid', gap: 14, background: 'var(--dsw-alias-bg-layer-2, #f7f8fa)' } }, messages.map((message) => {
             const confidence = Number(message.suggestion?.confidence)
             const confidenceText = Number.isFinite(confidence) ? ` · ${Math.round(confidence * 100)}%` : ''
-            const channel = message.kind === 'group' ? bridgeText('群 @', 'Group mention') : bridgeText('私信', 'Direct message')
+            const channel = message.kind === 'group'
+              ? message.groupAll ? bridgeText('群 @all', 'Group @all') : bridgeText('群 @', 'Group mention')
+              : bridgeText('私信', 'Direct message')
             const conversation = message.conversationTitle || message.sourceKey || ''
             const id = String(message.id)
             const manual = message.manualIntervention === true || message.autoReplyDecision?.code === 'manual-intervention' || manualIds.has(id)
@@ -4109,11 +4113,13 @@ react-is/cjs/react-is.production.js:
                     : message.status === 'suggesting' && !manual
                       ? bridgeText('正在生成建议…', 'Generating a suggestion…')
                       : bridgeText('暂无建议，请手动输入回复。', 'No suggestion; enter a reply manually.'))
-            const decision = message.autoReplyDecision?.code === 'popup-delay'
-              ? bridgeText('弹窗实际显示满 2 秒后再尝试自动发送', 'Auto-send will be considered after this popup has been visible for 2 seconds')
-              : message.autoReplyDecision?.code === 'manual-intervention'
-                ? bridgeText('已人工介入，自动发送已取消', 'Manual takeover is active; automatic sending is canceled')
-                : message.autoReplyDecision?.reason || message.autoReplyDecision?.code || ''
+            const decision = message.autoReplyDecision?.code === 'group-all-manual-only'
+              ? bridgeText('@all 消息仅手动回复，自动发送已禁用', '@all messages require manual replies; auto-send is disabled')
+              : message.autoReplyDecision?.code === 'popup-delay'
+                ? bridgeText('弹窗实际显示满 2 秒后再尝试自动发送', 'Auto-send will be considered after this popup has been visible for 2 seconds')
+                : message.autoReplyDecision?.code === 'manual-intervention'
+                  ? bridgeText('已人工介入，自动发送已取消', 'Manual takeover is active; automatic sending is canceled')
+                  : message.autoReplyDecision?.reason || message.autoReplyDecision?.code || ''
             return h('article', { key: id, style: { padding: 18, border: '1px solid var(--dsw-alias-border-l1)', borderRadius: 14, background: 'var(--dsw-alias-bg-base, #fff)', boxShadow: '0 2px 8px rgba(15,23,42,.045)' } },
               h('div', { style: { display: 'flex', justifyContent: 'space-between', gap: 10, marginBottom: 8 } },
                 h('strong', null, message.sender || bridgeText('未知发送人', 'Unknown sender')),

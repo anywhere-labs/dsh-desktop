@@ -456,8 +456,8 @@ async function main() {
     const popup = await render(function AttentionPopupPreview() {
       return ReactStub.createElement(D.DingTalkAttentionDialog, {
         notice: { ids: ['group-1', 'dm-1'], messages: [
-          { id: 'group-1', kind: 'group', sender: '示例群成员', atText: '2026/12/3 11:20', text: '@所有人 请查看本周评审材料。', quoted: '徐磊：文档下周评审', images: [], suggestion: { text: '收到，我会提前看完并整理问题。', confidence: 0.97 },
-            autoReplyDecision: { code: 'manual-intervention' } },
+          { id: 'group-1', kind: 'group', groupAll: true, sender: '示例群成员', atText: '2026/12/3 11:20', text: '@所有人 请查看本周评审材料。', quoted: '徐磊：文档下周评审', images: [], suggestion: { text: '收到，我会提前看完并整理问题。', confidence: 0.97 },
+            autoReplyDecision: { code: 'group-all-manual-only' } },
           { id: 'dm-1', kind: 'dm', sender: '示例同事', atText: '2026/12/3 11:21', text: '部署已经完成，麻烦验证一下。', quoted: '', images: [], suggestion: { text: '收到，我现在检查。', confidence: 0.99 }, reply: { ok: true, auto: true, text: '收到，我现在检查。' }, autoReplyDecision: null },
         ] }, onOpenInbox: () => {}, onDismiss: () => {},
       })

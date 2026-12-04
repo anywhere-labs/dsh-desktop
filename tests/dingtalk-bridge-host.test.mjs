@@ -755,9 +755,58 @@ test('group_all 监听只把明确 @all 的群消息放入收件箱和弹窗', a
   assert.ok(record)
   assert.equal(record.kind, 'group')
   assert.equal(record.groupMention, true)
+  assert.equal(record.groupAll, true, '@all must be distinguished from an ordinary group @')
   assert.equal(service.pendingPopups.has(record), true)
+  assert.equal(service.snapshot().messages.find(item => item.id === 'all-group').groupAll, true)
   assert.equal(service.snapshot().messages.find(item => item.id === 'all-group').popupPending, true)
   assert.equal(service.snapshot().listenGroupAll, true)
+})
+
+test('@all 一律需要人工发送，固定收到和高置信度建议均不可自动发出', async () => {
+  const service = new DingTalkBridgeService(makeCtx(), {
+    listenGroupAll: true, autoSuggest: false, autoReply: true, autoAckCompletion: true,
+    allowUnverifiedAutoReply: true, knowledgeEnabled: true, knowledgeAutoReplyCorpId: 'corp-a',
+  })
+  service.state.autoReply = true
+  service.state.autoReplyAt = 0
+  service.state.profiles = [{ profile: 'corp-a:user-1', corpId: 'corp-a', status: 'active' }]
+  service.resolveTitle = async () => ''
+  service.saveState = async () => {}
+  let sends = 0
+  service.runReplyCommand = async () => { sends++; return { code: 0, stdout: '{}', stderr: '' } }
+
+  service.ingest('corp-a:user-1', {
+    type: 'user_im_message_receive_group_all', event_id: 'all-fixed-ack',
+    conversation_id: 'all-group', sender: '群成员', sender_open_dingtalk_id: 'employee-1',
+    content: '@all 替换好了',
+  })
+  const fixed = service.findMessage('all-fixed-ack')
+  await service.refreshSuggestion(fixed.id)
+  assert.equal(fixed.suggestion.text, '收到', 'fixed acknowledgement may remain a manual suggestion')
+  assert.equal(fixed.autoReplyDecision.code, 'group-all-manual-only')
+  assert.equal(fixed.reply, null)
+  assert.equal(sends, 0, 'even an authorized fixed completion acknowledgement cannot auto-send for @all')
+
+  const suggested = {
+    id: 'all-model-suggestion', kind: 'group', groupMention: true, groupAll: true,
+    sender: '群成员', senderId: 'employee-2', conversationId: 'all-group-2', profile: 'corp-a:user-1',
+    at: Date.now(), receivedAt: Date.now(), status: 'suggested', autoCancelled: false,
+    suggestion: { ok: true, text: '自动回复草稿', confidence: 1, needsHuman: false,
+      provider: 'github-copilot', model: 'gpt-6-luna', knowledgeStatus: 'draft',
+      citations: [{ title: '材料', section: '1', snippet: '已核验内容' }] },
+    reply: null, images: [],
+  }
+  service.state.messages.unshift(suggested)
+  service.pendingPopups.add(suggested)
+  const sentAutomatically = await service.scheduleAutomaticReply(suggested, { text: suggested.suggestion.text })
+  assert.equal(sentAutomatically, false)
+  assert.equal(suggested.autoReplyDecision.code, 'group-all-manual-only')
+  assert.equal(sends, 0, 'a high-confidence model suggestion cannot auto-send for @all')
+
+  const manual = await service.handleAction(null, { type: 'send-popup-reply', id: suggested.id, text: '人工确认后的回复' })
+  assert.equal(manual.ok, true, 'explicit manual send remains available')
+  assert.equal(suggested.reply.auto, false)
+  assert.equal(sends, 1)
 })
 
 test('ingest 过滤自己发送的消息与不支持的事件类型', () => {

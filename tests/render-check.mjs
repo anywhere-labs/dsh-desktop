@@ -454,7 +454,7 @@ if (popupInitial.added.length !== 0 || popupNext.added.join(',') !== 'arrived-la
 }
 const popupItems = D.popupMessagesById({ messages: [
   { id: 'manual-message', sender: '群成员', kind: 'group', text: '@all 请看一下', suggestion: { text: '收到', confidence: 0.98 }, autoReplyDecision: { code: 'manual-intervention' }, popupPending: true, popupEnabled: true },
-  { id: 'new-message', sender: '同事', kind: 'dm', text: '请确认一下', suggestion: { text: '我会确认', confidence: 0.88 }, popupPending: true, popupEnabled: true },
+  { id: 'new-message', sender: '群成员', kind: 'group', groupAll: true, text: '@all 请确认一下', suggestion: { text: '我会确认', confidence: 0.88 }, autoReplyDecision: { code: 'group-all-manual-only' }, popupPending: true, popupEnabled: true },
   { id: 'sent-message', sender: '同事二', kind: 'dm', text: '确认了吗？', reply: { ok: true, auto: true, text: '已确认。' }, popupPending: true, popupEnabled: true },
 ] }, ['manual-message', 'new-message', 'sent-message'])
 if (popupItems.length !== 3 || popupItems[0].text !== '@all 请看一下') subErrors.push('center-screen popup must resolve pending IDs to full message content')
@@ -469,7 +469,8 @@ const popupSendButton = popupActionRow?.children?.find(child => child?.props?.['
 const popupDialogText = collectRenderedText(popupDialog)
 if (!popupDialogNode || popupDialogNode.props['aria-modal'] !== 'true' || popupDialog.props?.style?.position !== 'fixed' ||
     typeof popupDialog.props?.onClick === 'function' ||
-    !popupDialogText.includes('@all 请看一下') || !popupDialogText.includes('收到') || !popupDialogText.includes('已确认。') ||
+    !popupDialogText.includes('@all 请看一下') || !popupDialogText.includes('群 @all') ||
+    !popupDialogText.includes('@all 消息仅手动回复，自动发送已禁用') || !popupDialogText.includes('收到') || !popupDialogText.includes('已确认。') ||
     !popupDialogText.includes('人工介入') || !popupDialogText.includes('发送') || popupComposer?.props?.disabled !== false ||
     !popupActionRow || !popupSendButton || popupSendButton.props?.style?.fontWeight !== 800 || popupSendButton.props?.style?.minWidth < 120) {
   subErrors.push('popup must ignore outside clicks and show a prominent send button alongside manual intervention')
