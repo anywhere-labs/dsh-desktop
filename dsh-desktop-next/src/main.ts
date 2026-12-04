@@ -26,7 +26,8 @@ import { readSystemProxyConfiguration } from './system-proxy-configuration.ts'
 import { resolveDesktopShellEnvironment, type DesktopShellEnvironmentResolution } from './shell-environment.ts'
 import { ensureUtf8Locale } from './shell-locale.ts'
 import type { DesktopAppIcon } from './app-icon.ts'
-import { DEFAULT_PROFILE, NATIVE_ACCESS_HEADER, type DesktopCommand, type DesktopPreferences, type DesktopState, type DesktopSettingsPage, type DiagnosticLevel } from './desktop-contract.ts'
+import { DEFAULT_PROFILE, NATIVE_ACCESS_HEADER, type DesktopCommand, type DesktopNotification, type DesktopPreferences, type DesktopState, type DesktopSettingsPage, type DiagnosticLevel } from './desktop-contract.ts'
+import { notificationCopy } from './notifications.ts'
 import { portsChanged, parsePreferences } from './desktop-preferences.ts'
 import { hostStartupLimitTitle, hostStartupTimeoutFromId, hostStartupTimeoutLabel } from './host-startup-limit.ts'
 import { NativeDesktop, appWindowIcon, applyWindowMaterial } from './native-desktop.ts'
@@ -283,7 +284,10 @@ const runtime = new NextDesktopRuntime({
   },
   onRestart: () => run({ type: 'restart' }),
   onTerminal: () => run({ type: 'terminal' }),
-  onNotification: notification => { if (!displayless) native.notify(notification) },
+  onNotification: notification => {
+    if (notification.outcome === 'data-conflict') { warnDataConflict(notification); return }
+    if (!displayless) native.notify(notification)
+  },
   onStartupSlow: notice => quitting || !app.isReady() || displayless ? () => {} : native.notifyStartupSlow(notice),
   onPlatformSession: session => platformView.setSession(session),
   onPlatformLogin: (request) => {
@@ -1501,6 +1505,31 @@ async function backupDataDirectory(): Promise<void> {
     buttons: [t('在文件夹中显示', 'Show in folder'), t('完成', 'Done')], defaultId: 1, cancelId: 1, noLink: true }
   void (done === undefined ? dialog.showMessageBox(notice) : dialog.showMessageBox(done, notice))
     .then(result => { if (result.response === 0) shell.showItemInFolder(destination) })
+    .catch(error => runtime.diagnostics.append(String(error), 'warn'))
+}
+
+/** The data-conflict warning already shown in this run; one standing conflict is enough to act on. */
+let dataConflictWarned = false
+/**
+ * Say that another process rewrites this data directory's workspace records. A native notification would stay silent
+ * while the window has focus, which is when the person is about to create or fork the Session that goes missing, so
+ * this asks with a dialog once per run. Without a display the standard log carries it.
+ * @param notification - What the Host found.
+ */
+function warnDataConflict(notification: Extract<DesktopNotification, { outcome: 'data-conflict' }>): void {
+  runtime.diagnostics.append(`Another process rewrote ${join(home, 'storages', 'workspace.json')}; keep one DSH per data directory`, 'warn')
+  if (dataConflictWarned || displayless || quitting || !app.isReady()) return
+  dataConflictWarned = true
+  const copy = notificationCopy(notification, language())
+  const detail = [
+    copy.body,
+    t(`数据目录：${home}`, `Data directory: ${home}`),
+    t('会话本身和历史记录不受影响，只是可能不再归属原来的工作区，显示在「未分组」。退出另一个 DSH 后，诊断日志里的时间点能帮你找出受影响的会话。',
+      'Sessions and their history are intact; only their workspace grouping may be gone, showing them under Ungrouped. The diagnostics log records when it happened.'),
+  ].join('\n\n')
+  const owner = raiseDialogOwner()
+  const options = { type: 'warning' as const, title: 'DSH NEXT', message: copy.title, detail, buttons: [t('知道了', 'OK')], defaultId: 0, cancelId: 0, noLink: true }
+  void (owner === undefined ? dialog.showMessageBox(options) : dialog.showMessageBox(owner, options))
     .catch(error => runtime.diagnostics.append(String(error), 'warn'))
 }
 
