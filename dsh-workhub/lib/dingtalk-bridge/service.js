@@ -6,7 +6,7 @@ import { readFile, writeFile, rename, mkdir, unlink, appendFile, readdir, rm, re
 import { existsSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join, dirname } from 'node:path'
-import { createHash, randomUUID } from 'node:crypto'
+import { randomUUID } from 'node:crypto'
 import { WORKHUB_MODEL_ID, WORKHUB_MODEL_PROVIDER } from '../ai-model.js'
 
 import {
@@ -22,15 +22,32 @@ import {
 import QRCode from 'qrcode'
 import { extractTarGz, tarballUrl } from './dws-tar.js'
 
-import { buildSuggestPrompt, generateAcknowledgementSuggestion, generateSuggestion, formatClock } from './suggest.js'
-import { buildKnowledgePrompt, filterKnowledgeContext, searchKnowledge } from './knowledge.js'
-import { knowledgeContext, knowledgeContextQuery, knowledgeSearchQueries, normalizeKnowledgeQuestion } from './knowledge-context.js'
-import { saveKnowledgeQa } from './knowledge-qa.js'
+import { formatClock } from './suggest.js'
+import { knowledgeSearchQueries, normalizeKnowledgeQuestion } from './knowledge-context.js'
 import { ConversationFollow, conversationNoteScope } from './conversation-follow.js'
-import { knowledgeConversationKey, normalizeKnowledgeConversations, senderPolicyKey } from './auto-reply-policy.js'
-import { internalGroupAudience, verifyGroupEmployees } from './group-audience.js'
+import { knowledgeConversationKey, normalizeKnowledgeConversations, rejectionKeyOf, senderPolicyKey } from './auto-reply-policy.js'
+import {
+  knowledgeAutoReplyAllowed as checkKnowledgeRecipientAllowed,
+  knowledgeOrganizationCandidate as isKnowledgeOrganizationCandidate,
+  lookupKnowledgeEmployee as lookupKnowledgeEmployeeImpl,
+  readKnowledgeGroupAudience as readKnowledgeGroupAudienceImpl,
+  verifyKnowledgeGroup as verifyKnowledgeGroupImpl,
+  verifyKnowledgeRecipient as verifyKnowledgeRecipientImpl,
+} from './reply/recipients.js'
 import { ARCHIVE_CHECK_INTERVAL, DEFAULT_ARCHIVE_RETENTION_DAYS, archiveMediaPath, archiveRetentionDays, isArchiveRecord, pageArchives } from './archive.js'
-import { COMPLETION_AUTO_ACK_TEXT, isAcknowledgementOnly, isFixedAutoAckCandidate, mayNeedAcknowledgementHistory, shouldClassifyAcknowledgement } from './auto-ack.js'
+import { refreshSuggestion as refreshSuggestionImpl, tryFixedAutoAck as tryFixedAutoAckImpl } from './reply/generation.js'
+import { enqueueSuggestion as enqueueReplySuggestion, pumpSuggestQueue as pumpReplySuggestionQueue } from './reply/queue.js'
+import { handleReplyAction as dispatchReplyAction } from './reply/actions.js'
+import { canAutoReply as isAutoReplyEligible, evaluateAutoReplyBlocker, evaluateAutoReplyPolicy } from './reply/policy.js'
+import {
+  cancelAutomaticReply as cancelAutomaticReplySchedule,
+  cancelPendingAutoReplies as cancelQueuedAutomaticReplies,
+  markPopupShown as markReplyPopupShown,
+  scheduleAutomaticReply as scheduleAutomaticReplyImpl,
+  tryAutomaticReply as tryAutomaticReplyImpl,
+} from './reply/scheduler.js'
+import { deliver as performReplyDelivery, deliverReply as performReplyDeliveryOnce, shouldAtSender as shouldReplyAtSender } from './reply/delivery.js'
+export { buildSendArgs, composeReplyBody, isDuplicateSendFailure, looksLikeJsonEnvelope, planReplyParts, shouldAtSender } from './reply/delivery.js'
 
 export const ROUTE_PREFIX = '/api/dingtalk-bridge'
 /** 每次改动宿主行为就换个标记：界面与 http-debug.log 都会带上，用来确认「跑的是新代码」。 */
@@ -47,8 +64,6 @@ const MAX_SEEN = 4000
 const SEEN_TTL = 10 * 60 * 1000
 const HEALTH_INTERVAL = 5 * 60 * 1000
 const MIN_STABLE_MS = 30 * 1000
-const SUGGEST_CONCURRENCY = 2
-const POPUP_AUTO_REPLY_DELAY_MS = 2000
 const BODY_LIMIT = 64 * 1024
 
 /** dws 的 npm 包名：`npm install -g dingtalk-workspace-cli` 之后就有 `dws` 命令。 */
@@ -72,26 +87,6 @@ export function looksLikeMissingCommand(text) {
   )
 }
 
-/**
- * 判断一段回复正文是不是「模型返回的原始 JSON」。
- *
- * 为什么需要：dws 发消息时会把 `--text` 的值包进 `{"content": …}` 的结构化消息体，
- * 如果正文本身就是一段 JSON（且没有 content 字段），服务端解析后内容为空，
- * 就会报「请求参数不能为空」——用户完全看不懂这个错。
- */
-export function looksLikeJsonEnvelope(text) {
-  const raw = String(text ?? '').trim()
-  if (!raw.startsWith('{') || !raw.endsWith('}')) return false
-  try {
-    const payload = JSON.parse(raw)
-    if (!payload || typeof payload !== 'object' || Array.isArray(payload)) return false
-    return ['reply', 'replies', 'needsHuman', 'needs_human', 'confidence', 'reason'].some(
-      (key) => key in payload,
-    )
-  } catch {
-    return false
-  }
-}
 
 function asBool(value, fallback) {
   return typeof value === 'boolean' ? value : fallback
@@ -238,12 +233,6 @@ function sourceKeyOf(record) {
     : `dm:${record.senderId || record.sender || 'unknown'}`
 }
 
-// Display buckets may mix profiles and fall back to names. Refusal uses only the existing stable destination identity.
-function rejectionKeyOf(record) {
-  const scope = knowledgeConversationKey(record)
-  return scope ? createHash('sha256').update(scope).digest('hex') : ''
-}
-
 function rejectionLabelOf(record) {
   const name = record.kind === 'group'
     ? record.conversationTitle || record.conversationId
@@ -303,92 +292,6 @@ export function sniffImageMediaType(buffer) {
   return ''
 }
 
-/**
- * 钉钉侧的幂等键冲突：同一个 `--idempotency-key` 再提交一次会被拒，
- * 报错形如 `sendPersonalMessageByServerPush error: Request is repeated with uuid '…'`。
- * 这既可能是「上一次其实已经发出去了」，也可能是老版本插件反复用同一个键导致永远发不出去，
- * 所以 UI 要单独提示并允许换键重发。
- */
-export function isDuplicateSendFailure(text) {
-  const value = String(text ?? '')
-  return /Request is repeated with uuid/i.test(value) || /is repeated with uuid/i.test(value) || /幂等/.test(value)
-}
-
-/**
- * 群消息回复时先 @ 对方：dws 要求正文里带 `<@openDingTalkId>` 占位符，
- * 并且用 `--at-open-dingtalk-ids` 声明要 @ 的人，钉钉会把它渲染成真正的 @提及。
- */
-export function composeReplyBody({ record, text, replyPrefix = '', atSender = false }) {
-  const plain = String(text ?? '')
-  const prefix = String(replyPrefix ?? '')
-  const mention =
-    atSender && record && record.kind === 'group' && record.senderId ? `<@${String(record.senderId)}> ` : ''
-  return `${mention}${prefix}${plain}`.trim()
-}
-
-/**
- * 把一次回复拆成「要依次发出的多条消息」。
- * - `multiSend` 关闭时永远只发一条（多条用换行连起来）；
- * - 自动回复优先用模型给的 `replies`，人工回复按换行拆分（空行/单换行都算分隔）；
- * - 最多 `max` 条，空串与相邻重复会被丢掉。
- */
-export function planReplyParts({ text = '', replies = [], multiSend = true, max = 5 }) {
-  const raw = String(text ?? '')
-  if (!multiSend) return [raw.trim()].filter((item) => item !== '')
-  const limit = Math.max(1, Math.min(10, Math.round(Number(max) || 5)))
-  const fromModel = Array.isArray(replies)
-    ? replies.map((item) => String(item ?? '').trim()).filter((item) => item !== '')
-    : []
-  const candidates =
-    fromModel.length > 1
-      ? fromModel
-      : raw
-          .split(/\r?\n+/)
-          .map((item) => item.trim())
-          .filter((item) => item !== '')
-  const parts = []
-  for (const item of candidates.length > 0 ? candidates : [raw.trim()]) {
-    if (item === '') continue
-    if (parts.length > 0 && parts[parts.length - 1] === item) continue
-    parts.push(item)
-    if (parts.length >= limit) break
-  }
-  return parts
-}
-
-/** 组装 `dws chat +messages-send` 参数（纯函数，便于自测）。 */
-export function buildSendArgs({ record, body, auto = false, dryRun = false, attempt = 0, atSender = false, partIndex = 1 }) {
-  const args = ['chat', '+messages-send', '--as', 'user']
-  if (record.kind === 'group') {
-    args.push('--group', String(record.conversationId ?? ''))
-  } else {
-    args.push('--open-dingtalk-id', String(record.senderId ?? ''))
-  }
-  args.push('--text', String(body))
-  // 群 @ 回复：明确 @ 回发送人，保证「谁 @ 我，我就 @ 谁」。
-  if (atSender && record.kind === 'group' && record.senderId) {
-    args.push('--at-open-dingtalk-ids', String(record.senderId))
-  }
-  // 幂等键：同一事件的第一发用固定键（重复提交时钉钉会去重，避免连点发出两条）；
-  // 之后每次重试都换一个新键（-r2/-r3…），否则钉钉会一直报
-  // 「Request is repeated with uuid ...」，导致重发永远发不出去。
-  // 连续发多条时每条再带 -p2/-p3…，否则第二条会被当成重复消息直接丢掉。
-  const baseKey = `dsh-dingtalk-${String(record.id ?? '')}`
-  const tries = Math.max(0, Number(attempt) || 0)
-  const part = Math.max(1, Number(partIndex) || 1)
-  const key = `${baseKey}${part > 1 ? `-p${part}` : ''}${tries === 0 ? '' : `-r${tries + 1}`}`
-  args.push('--idempotency-key', key)
-  // 用户明确要求 WorkHub 发出的所有消息都带 AI 角标。
-  args.push('--ai-tag')
-  if (record.profile) args.push('--profile', String(record.profile))
-  // dws 在非交互环境要求显式确认，否则会以 confirmation_required 失败。
-  if (dryRun) {
-    args.push('--dry-run')
-  } else {
-    args.push('--yes')
-  }
-  return args
-}
 
 export class DingTalkBridgeService {
   constructor(ctx, config = {}) {
@@ -2275,142 +2178,62 @@ export class DingTalkBridgeService {
   }
 
   knowledgeOrganizationCandidate(record) {
-    return Boolean(this.config.knowledgeAutoReplyCorpId && knowledgeConversationKey(record) && senderPolicyKey(record) &&
-      (record.kind === 'dm' || record.groupMention === true) &&
-      this.state.profiles.some(profile => profile.profile === record.profile &&
-        profile.corpId === this.config.knowledgeAutoReplyCorpId && profile.status === 'active'))
+    return isKnowledgeOrganizationCandidate(this, record)
   }
 
   knowledgeAutoReplyAllowed(record) {
-    if (!this.config.knowledgeAutoReplyCorpId) {
-      return this.config.knowledgeAutoReplyConversations.has(knowledgeConversationKey(record))
-    }
-    const proof = this.verifiedKnowledgeRecipients.get(record)
-    return this.knowledgeOrganizationCandidate(record) && proof?.corpId === this.config.knowledgeAutoReplyCorpId && proof.senderKey === senderPolicyKey(record) &&
-      proof?.destination === knowledgeConversationKey(record) &&
-      proof?.suggestion === record.suggestion && proof.expiresAt > Date.now()
+    return checkKnowledgeRecipientAllowed(this, record)
   }
 
-  async lookupKnowledgeEmployee(profile, senderId) {
-    const result = await runDws(this.config.dwsPath, [
-      'contact', 'user', 'get-by-open-dingtalk-id', '--profile', profile, '--id', senderId,
-      '--timeout', '8', '-f', 'json',
-    ], { timeoutMs: 10000 })
-    if (result.code !== 0) return false
-    const payload = parseLooseJson(result.stdout)
-    return payload?.success === true && typeof payload.user_id === 'string' && payload.user_id.trim() !== ''
+  lookupKnowledgeEmployee(profile, senderId) {
+    return lookupKnowledgeEmployeeImpl(this, profile, senderId)
   }
 
-  async readKnowledgeGroupAudience(profile, identity) {
-    const read = async (args) => {
-      const result = await runDws(this.config.dwsPath, [...args, '--profile', profile, '--timeout', '8', '-f', 'json'], { timeoutMs: 10000 })
-      return result.code === 0 ? parseLooseJson(result.stdout) : null
-    }
-    const [info, roster] = await Promise.all([
-      read(['im', '+conversation-info', '--group', identity.conversationId]),
-      read(['im', '+chat-members-list', '--conversation-id', identity.conversationId, '--page-limit', '4']),
-    ])
-    return internalGroupAudience(info, roster, identity)
+  readKnowledgeGroupAudience(profile, identity) {
+    return readKnowledgeGroupAudienceImpl(this, profile, identity)
   }
 
-  async verifyKnowledgeGroup(profile, identity) {
-    if (this.verifyingKnowledgeGroup) return false
-    this.verifyingKnowledgeGroup = true
-    const deadline = Date.now() + 25000
-    try {
-      const ids = await this.readKnowledgeGroupAudience(profile, identity)
-      if (!ids || !await verifyGroupEmployees(ids, id => this.lookupKnowledgeEmployee(profile, id), deadline)) return false
-      const current = await this.readKnowledgeGroupAudience(profile, identity)
-      return Date.now() < deadline && current?.length === ids.length && ids.every((id, i) => current[i] === id)
-    } finally {
-      this.verifyingKnowledgeGroup = false
-    }
+  verifyKnowledgeGroup(profile, identity) {
+    return verifyKnowledgeGroupImpl(this, profile, identity)
   }
 
-  async verifyKnowledgeRecipient(record) {
-    if (!this.knowledgeOrganizationCandidate(record)) return
-    const { profile, senderId, suggestion, kind, conversationId } = record
-    const corpId = this.config.knowledgeAutoReplyCorpId
-    const senderKey = senderPolicyKey(record)
-    const destination = knowledgeConversationKey(record)
-    try {
-      const verified = kind === 'group'
-        ? await this.verifyKnowledgeGroup(profile, { corpId, conversationId, senderId })
-        : await this.lookupKnowledgeEmployee(profile, senderId)
-      if (verified && record.suggestion === suggestion && knowledgeConversationKey(record) === destination &&
-          senderPolicyKey(record) === senderKey && this.config.knowledgeAutoReplyCorpId === corpId && this.knowledgeOrganizationCandidate(record)) {
-        this.verifiedKnowledgeRecipients.set(record, { corpId, senderKey, destination, suggestion, expiresAt: Date.now() + (kind === 'group' ? 5000 : 15000) })
-      }
-    } catch {
-      // Lookup failure never authorizes sending.
-    }
+  verifyKnowledgeRecipient(record) {
+    return verifyKnowledgeRecipientImpl(this, record)
   }
 
   autoReplyPolicy(record, { allowAutoAck = false } = {}) {
-    if (this.sourceWorkBlocked(record)) return 'source-rejected'
-    if (!this.state.autoReply && !allowAutoAck) return 'global-off'
-    const key = senderPolicyKey(record)
-    if (!key) return 'missing-identity'
-    const policy = this.senderReplyPolicies.get(key)
-    if (policy?.blocked) return 'sender-blocked'
-    if (record?.autoCancelled || record?.reply?.ok) return 'cancelled'
-    if (policy && !(Number(record.at) > policy.changedAt && Number(record.receivedAt ?? record.at) > policy.changedAt)) return 'stale'
-    const enabledAt = Number(this.state.autoReplyAt) || 0
-    return !allowAutoAck && enabledAt > 0 && !(Number(record.at) >= enabledAt) ? 'stale' : ''
+    return evaluateAutoReplyPolicy({
+      record,
+      allowAutoAck,
+      sourceBlocked: this.sourceWorkBlocked(record),
+      autoReplyEnabled: this.state.autoReply,
+      senderPolicies: this.senderReplyPolicies,
+      autoReplyAt: this.state.autoReplyAt,
+    })
   }
 
   canAutoReply(record) {
     const autoAck = this.autoAckSuggestions.has(record)
     const destinationAllowed = this.config.allowUnverifiedAutoReply
       ? this.knowledgeOrganizationCandidate(record) : this.knowledgeAutoReplyAllowed(record)
-    return !this.autoReplyPolicy(record, { allowAutoAck: autoAck }) && (!this.config.knowledgeEnabled || destinationAllowed)
+    return isAutoReplyEligible({
+      policy: this.autoReplyPolicy(record, { allowAutoAck: autoAck }),
+      knowledgeEnabled: this.config.knowledgeEnabled,
+      destinationAllowed,
+    })
   }
 
   autoReplyBlocker(record, { skipDestination = false } = {}) {
     const autoAck = this.autoAckSuggestions.has(record)
-    const policy = this.autoReplyPolicy(record, { allowAutoAck: autoAck })
-    if (policy) return policy
-    if (record?.groupAll === true) return 'group-all-manual-only'
-    if (autoAck) {
-      if (!this.config.autoAckCompletion || !isFixedAutoAckCandidate(record)) return 'auto-ack-rule-no-longer-matches'
-      if (!this.knowledgeOrganizationCandidate(record)) return 'conversation-not-approved'
-      if (this.config.allowUnverifiedAutoReply) return ''
-      return this.knowledgeAutoReplyAllowed(record) ? '' : 'organization-member-unverified'
-    }
-    const suggestion = record.suggestion
-    const status = suggestion?.knowledgeStatus
-    if (suggestion?.replyKind === 'acknowledgement' && !suggestion.contextEvidence) return 'no-context-evidence'
-    if (this.config.knowledgeEnabled && suggestion?.replyKind === 'acknowledgement') {
-      if (!skipDestination) {
-        if (this.config.allowUnverifiedAutoReply) {
-          if (!this.knowledgeOrganizationCandidate(record)) return 'conversation-not-approved'
-        } else if (!this.knowledgeAutoReplyAllowed(record)) {
-          if (!this.knowledgeOrganizationCandidate(record)) return 'conversation-not-approved'
-          return record.kind === 'group' ? 'organization-group-unverified' : 'organization-member-unverified'
-        }
-      }
-      if (!suggestion.provider || !suggestion.model || !this.config.knowledgeApprovedModel ||
-          `${suggestion.provider}/${suggestion.model}` !== this.config.knowledgeApprovedModel) return 'model-not-approved'
-    } else if (this.config.knowledgeEnabled) {
-      if (['no-directories', 'model-not-approved', 'no-evidence', 'no-grounded-reply', 'model-error',
-        'knowledge-incomplete', 'partial-evidence', 'conflicting-evidence', 'invalid-model-output',
-        'qa-project-uncertain', 'qa-save-failed', 'qa-scoped-evidence'].includes(status)) return status
-      if (!skipDestination) {
-        if (this.config.allowUnverifiedAutoReply) {
-          if (!this.knowledgeOrganizationCandidate(record)) return 'conversation-not-approved'
-        } else if (!this.knowledgeAutoReplyAllowed(record)) {
-          if (!this.knowledgeOrganizationCandidate(record)) return 'conversation-not-approved'
-          return record.kind === 'group' ? 'organization-group-unverified' : 'organization-member-unverified'
-        }
-      }
-      if (status !== 'draft' || !suggestion.citations?.length) return 'no-grounded-reply'
-      if (suggestion.citations.some(source => source.sourceType === 'dingtalk-history') && suggestion.historySearchComplete !== true) return 'chat-history-incomplete'
-      if (`${suggestion.provider}/${suggestion.model}` !== this.config.knowledgeApprovedModel) return 'model-not-approved'
-    } else if (status) return 'no-suggestion'
-    if (!suggestion?.ok || !suggestion.text?.trim()) return 'no-suggestion'
-    if (suggestion.needsHuman !== false) return 'needs-human'
-    if (!Number.isFinite(suggestion.confidence) || suggestion.confidence < this.config.minConfidence) return 'below-threshold'
-    return ''
+    return evaluateAutoReplyBlocker({
+      record,
+      autoAck,
+      policy: this.autoReplyPolicy(record, { allowAutoAck: autoAck }),
+      config: this.config,
+      skipDestination,
+      knowledgeOrganizationCandidate: this.knowledgeOrganizationCandidate(record),
+      knowledgeAutoReplyAllowed: this.knowledgeAutoReplyAllowed(record),
+    })
   }
 
   canSendAutomatically(record) {
@@ -2418,102 +2241,27 @@ export class DingTalkBridgeService {
   }
 
   cancelAutomaticReply(record) {
-    if (!record) return
-    const timer = this.automaticReplyTimers.get(record)
-    if (timer) {
-      clearTimeout(timer)
-      this.automaticReplyTimers.delete(record)
-      this.automaticReplyTimerSet.delete(timer)
-    }
-    this.popupAutoReplyReady.delete(record)
-    this.pendingAutomaticReplies.delete(record)
+    return cancelAutomaticReplySchedule(this, record)
   }
 
   scheduleAutomaticReply(record, payload) {
-    if (!record || record.autoCancelled || this.findMessage(record.id) !== record) return false
-    this.popupAutoReplyReady.set(record, payload)
-    this.pendingAutomaticReplies.add(record)
-    const shownAt = this.popupShownAt.get(record)
-    if (this.popupEligible.has(record) && !shownAt) {
-      record.autoReplyDecision = { code: 'popup-delay', threshold: this.config.minConfidence }
-      return true
-    }
-    const delay = this.popupEligible.has(record)
-      ? Math.max(0, shownAt + POPUP_AUTO_REPLY_DELAY_MS - Date.now())
-      : 0
-    record.autoReplyDecision = delay > 0
-      ? { code: 'popup-delay', threshold: this.config.minConfidence }
-      : null
-    if (delay === 0) return this.tryAutomaticReply(record, payload)
-    const timer = setTimeout(() => {
-      this.automaticReplyTimerSet.delete(timer)
-      this.automaticReplyTimers.delete(record)
-      this.tryAutomaticReply(record, payload).catch(() => {})
-    }, delay)
-    timer.unref?.()
-    this.automaticReplyTimers.set(record, timer)
-    this.automaticReplyTimerSet.add(timer)
-    return true
+    return scheduleAutomaticReplyImpl(this, record, payload)
   }
 
-  async tryAutomaticReply(record, payload) {
-    this.cancelAutomaticReply(record)
-    if (payload.autoAck) this.autoAckSuggestions.add(record)
-    try {
-      if (record.autoCancelled || this.findMessage(record.id) !== record) return false
-      const blocker = this.autoReplyBlocker(record)
-      if (blocker) {
-        record.autoReplyDecision = { code: blocker, threshold: this.config.minConfidence }
-        record.status = 'suggested'
-        this.broadcast()
-        this.saveState().catch(() => {})
-        return false
-      }
-      const sent = await this.deliver(record, payload.text, {
-        auto: true, autoAck: payload.autoAck === true, imageCount: payload.imageCount, replies: payload.replies,
-      })
-      if (!sent && !record.autoReplyDecision) record.autoReplyDecision = { code: 'send-failed', threshold: this.config.minConfidence }
-      this.broadcast()
-      this.saveState().catch(() => {})
-      return sent
-    } finally {
-      if (payload.autoAck) this.autoAckSuggestions.delete(record)
-    }
+  tryAutomaticReply(record, payload) {
+    return tryAutomaticReplyImpl(this, record, payload)
   }
 
   markPopupShown(record) {
-    if (!record || !this.popupEligible.has(record)) return false
-    if (!this.popupShownAt.has(record)) this.popupShownAt.set(record, Date.now())
-    const ready = this.popupAutoReplyReady.get(record)
-    if (ready) this.scheduleAutomaticReply(record, ready)
-    return true
+    return markReplyPopupShown(this, record)
   }
 
-  /**
-   * 群消息回复要不要先 @ 发送人：谁 @ 我，我就 @ 谁。
-   * 私信没有 @ 的概念；群聊需要 conversationId + 对方的 openDingTalkId。
-   */
   shouldAtSender(record) {
-    if (!this.config.groupReplyAt) return false
-    if (!record || record.kind !== 'group') return false
-    return String(record.senderId ?? '') !== '' && String(record.conversationId ?? '') !== ''
+    return shouldReplyAtSender(this.config, record)
   }
 
-  /** 关闭自动回复时，把还在排队/生成中的消息标记为「自动回复已取消」，稍后不会补发。 */  cancelPendingAutoReplies() {
-    let touched = 0
-    for (const record of this.state.messages) {
-      if (record.reply && record.reply.ok) continue
-      const ready = this.popupAutoReplyReady.get(record)
-      if (this.autoAckSuggestions.has(record) || ready?.autoAck === true) continue
-      if (record.status === 'suggesting' || record.status === 'received' || record.status === 'sending' || this.pendingAutomaticReplies.has(record)) {
-        record.autoCancelled = true
-        record.needsHuman = false
-        this.cancelAutomaticReply(record)
-        if (record.status === 'sending') record.status = 'suggested'
-        touched += 1
-      }
-    }
-    return touched
+  cancelPendingAutoReplies() {
+    return cancelQueuedAutomaticReplies(this)
   }
 
   /** 清空收件箱（重新授权、手动清空都走这里），reason 用于界面提示。 */
@@ -2647,306 +2395,19 @@ export class DingTalkBridgeService {
   }
 
   enqueueSuggestion(record) {
-    if (!this.config.autoSuggest) {
-      record.status = 'received'
-      return
-    }
-    if (!this.suggestQueue.includes(record.id)) this.suggestQueue.push(record.id)
-    this.pumpSuggestQueue()
+    return enqueueReplySuggestion(this, record)
   }
 
   pumpSuggestQueue() {
-    while (this.suggestBusy < SUGGEST_CONCURRENCY && this.suggestQueue.length > 0) {
-      const id = this.suggestQueue.shift()
-      const record = this.findMessage(id)
-      if (!record || record.suggestion !== null) continue
-      this.suggestBusy += 1
-      this.refreshSuggestion(id)
-        .catch(() => {})
-        .finally(() => {
-          this.suggestBusy -= 1
-          this.pumpSuggestQueue()
-        })
-    }
+    return pumpReplySuggestionQueue(this)
   }
 
-  async tryFixedAutoAck(record) {
-    if (!this.config.autoAckCompletion || !isFixedAutoAckCandidate(record)) return false
-    const suggestion = {
-      text: COMPLETION_AUTO_ACK_TEXT,
-      replies: [COMPLETION_AUTO_ACK_TEXT],
-      confidence: 1,
-      needsHuman: false,
-      reason: 'fixed-auto-ack',
-      provider: 'workhub-rule',
-      model: 'fixed-auto-ack',
-      ok: true,
-      at: Date.now(),
-      contextCount: 0,
-    }
-    record.suggestion = suggestion
-    this.autoAckSuggestions.add(record)
-    try {
-      if (!this.config.allowUnverifiedAutoReply && this.knowledgeOrganizationCandidate(record)) await this.verifyKnowledgeRecipient(record)
-      const blocker = this.autoReplyBlocker(record)
-      if (blocker) {
-        record.status = 'needs-human'
-        record.needsHuman = true
-        record.autoReplyDecision = { code: blocker }
-        this.broadcast()
-        this.saveState().catch(() => {})
-        return true
-      }
-      record.status = 'suggested'
-      record.error = ''
-      this.broadcast()
-      const sent = await this.scheduleAutomaticReply(record, {
-        text: COMPLETION_AUTO_ACK_TEXT, autoAck: true, imageCount: 0, replies: [COMPLETION_AUTO_ACK_TEXT],
-      })
-      if (!sent && !record.autoReplyDecision) record.autoReplyDecision = { code: 'send-failed' }
-      this.saveState().catch(() => {})
-      return true
-    } catch {
-      record.status = 'needs-human'
-      record.needsHuman = true
-      record.autoReplyDecision = { code: 'organization-member-unverified' }
-      this.broadcast()
-      this.saveState().catch(() => {})
-      return true
-    } finally {
-      this.autoAckSuggestions.delete(record)
-    }
+  tryFixedAutoAck(record) {
+    return tryFixedAutoAckImpl(this, record)
   }
 
-  async refreshSuggestion(id, { manual = false } = {}) {
-    const record = this.findMessage(id)
-    if (!record) return
-
-    const key = rejectionKeyOf(record)
-    const waitForRefusal = () => this.pendingSourceRefusals.get(key)?.catch(() => {})
-    let pending = waitForRefusal()
-    if (pending) await pending
-    if (this.findMessage(id) !== record || this.sourceWorkBlocked(record) || record.manualIntervention) return
-    if (await this.tryFixedAutoAck(record)) return
-    if (!manual && this.config.acknowledgementReplies && isAcknowledgementOnly(record.text)) {
-      record.suggestion = {
-        text: '', replies: [], confidence: 1, needsHuman: false,
-        reason: '对方已确认，避免重复回复', replyKind: 'no-reply', at: Date.now(),
-      }
-      record.status = 'suggested'
-      record.error = ''
-      record.autoReplyDecision = { code: 'no-reply', threshold: this.config.minConfidence }
-      this.broadcast()
-      this.saveState().catch(() => {})
-      return
-    }
-
-    const run = { controller: new AbortController() }
-    const isCurrentRun = () => this.findMessage(id) === record && this.suggestionRuns.get(record) === run &&
-      !this.sourceWorkBlocked(record) && !record.manualIntervention && !run.controller.signal.aborted
-    this.suggestionRuns.set(record, run)
-    record.status = 'suggesting'
-    record.error = ''
-    this.broadcast()
-
-    const llm = this.ctx?.get?.('llm')
-    const selection = await this.resolveSelection()
-
-    const knowledge = this.config.knowledgeEnabled
-    let history = []
-    let imageBlocks = []
-    let result
-    let acknowledgementHistory = []
-    if (this.config.acknowledgementReplies) {
-      const localHistory = this.windowEntries(record)
-      const localCandidate = shouldClassifyAcknowledgement(record, localHistory)
-      if (localCandidate || mayNeedAcknowledgementHistory(record)) {
-        acknowledgementHistory = await this.buildHistory(record)
-        pending = waitForRefusal()
-        if (pending) await pending
-        if (!isCurrentRun()) return
-        if (shouldClassifyAcknowledgement(record, acknowledgementHistory)) {
-          result = await generateAcknowledgementSuggestion({
-            llm, selection, record, history: acknowledgementHistory, selfName: this.state.selfName || '我',
-            timeoutMs: this.config.suggestTimeoutMs,
-            signal: run.controller.signal,
-          })
-          pending = waitForRefusal()
-          if (pending) await pending
-          if (!isCurrentRun()) return
-        }
-      }
-    }
-    if (result?.replyKind === 'acknowledgement') {
-      result.contextEvidence = Boolean(String(record.text ?? '').trim())
-    } else if (knowledge) {
-      const empty = (knowledgeStatus) => ({ ok: false, reply: '', replies: [], confidence: 0, needsHuman: true, reason: '', knowledgeStatus })
-      const wholeLibrary = this.config.knowledgeWholeLibrary
-      const approved = selection && this.config.knowledgeApprovedModel === `${selection.provider}/${selection.model}`
-      const context = wholeLibrary ? filterKnowledgeContext(knowledgeContext(record,
-        this.state.messages.filter(item => !this.archivePending.has(item)), this.config.windowMessages)) : []
-      const normalizedQuestion = normalizeKnowledgeQuestion(record.text)
-      const retrievalQuestion = normalizeKnowledgeQuestion(knowledgeContextQuery(normalizedQuestion, context))
-      const approvedNotes = wholeLibrary ? this.conversationFollow.approvedNotes(record) : []
-      const indexed = wholeLibrary ? await searchKnowledge({ root: this.config.knowledgeRoot, wholeLibrary, question: retrievalQuestion, approvedNotes }) : null
-      const taskLinked = /(?:dingtalk:\/\/dingtalkclient\/action\/open_platform_link|teambition\.com\/detail\/tasks\/)/iu.test(record.text)
-      const chatSearch = wholeLibrary && approved && taskLinked
-        ? await this.searchRelatedChatHistory(record)
-        : { complete: false, queries: [], messages: [] }
-      if (!wholeLibrary && this.config.knowledgeDirectories.length === 0) {
-        result = empty('no-directories')
-      } else if (indexed && !['ready', 'no-evidence'].includes(indexed.status) && !(wholeLibrary && approved && taskLinked)) {
-        result = empty(indexed.status)
-      } else if (!approved) {
-        result = empty('model-not-approved')
-      } else {
-        const documentSources = indexed?.sources ?? await searchKnowledge({ root: this.config.knowledgeRoot, directories: this.config.knowledgeDirectories, question: normalizedQuestion })
-        const historySources = wholeLibrary ? chatSearch.messages : []
-        const currentSource = wholeLibrary && taskLinked ? [{
-          sourceType: 'dingtalk-current', title: `当前钉钉来信 · ${String(record.sender ?? '会话成员').slice(0, 80)}`,
-          section: new Date(record.at).toISOString(), conversationTitle: String(record.conversationTitle ?? '').slice(0, 120),
-          messageId: String(record.messageId ?? ''), at: record.at, text: normalizedQuestion.slice(0, 640),
-        }] : []
-        const chatSources = [...historySources, ...currentSource].map((source, index) => ({ ...source, id: `C${index + 1}` }))
-        const sources = [...documentSources, ...chatSources]
-        let questions = indexed?.questions ?? null
-        if (wholeLibrary && Array.isArray(questions)) {
-          if (questions.length === 0 && chatSources.length > 0) questions = [{ id: 'Q1', text: 'Write a concise reply supported by the current message and relevant chat history.', candidates: [] }]
-          questions = questions.map(question => ({ ...question,
-            candidates: [...new Set([...question.candidates, ...chatSources.map(source => source.id)])] }))
-        }
-        const hasChatSources = chatSources.length > 0
-        const synthesize = wholeLibrary && this.config.knowledgeQaSynthesis && !hasChatSources
-        if (sources.length === 0 || (wholeLibrary && (!Array.isArray(questions) || questions.some(question => question.candidates.length === 0)))) {
-          result = empty(indexed?.status === 'knowledge-incomplete' ? 'knowledge-incomplete' : 'no-evidence')
-        } else {
-          pending = waitForRefusal()
-          if (pending) await pending
-          if (!isCurrentRun()) return
-          const preferred = hasChatSources ? null : indexed?.preferredDocument
-          const startedAt = performance.now()
-          const generate = (inputSources, inputQuestions, preferredDocument, timeoutMs) => generateSuggestion({ llm, selection,
-            prompt: buildKnowledgePrompt(normalizedQuestion, inputSources, inputQuestions, { context,
-              synthesize: synthesize && !preferredDocument, preferredDocument, chatHistoryComplete: chatSearch.complete }),
-            timeoutMs, knowledgeSources: inputSources, knowledgeQuestions: inputQuestions,
-            knowledgeSynthesis: synthesize, knowledgeDirectOnly: Boolean(preferredDocument), signal: run.controller.signal })
-          if (preferred) {
-            const preferredIds = new Set(preferred.candidates)
-            const focusedSources = sources.filter(source => preferredIds.has(source.id) && source.path === preferred.path)
-            const validIds = new Set(focusedSources.map(source => source.id))
-            const focusedQuestions = questions.map(question => ({ ...question, candidates: question.candidates.filter(id => validIds.has(id)) }))
-            if (focusedQuestions.every(question => question.candidates.length > 0)) {
-              result = await generate(focusedSources, focusedQuestions, preferred, Math.max(1000, Math.floor(this.config.suggestTimeoutMs * 0.6)))
-            }
-          }
-          // Reassess coverage with complementary original records if one candidate cannot answer everything.
-          if (!result || (!result.ok && (['no-evidence', 'partial-evidence', 'invalid-model-output'].includes(result.knowledgeStatus) ||
-            result.knowledgeDiagnostic === 'model-timeout'))) {
-            pending = waitForRefusal()
-            if (pending) await pending
-            if (!isCurrentRun()) return
-            const remaining = this.config.suggestTimeoutMs - (performance.now() - startedAt)
-            if (remaining > 0) result = await generate(sources, questions, null, Math.ceil(remaining))
-          }
-          // Provider errors can echo the request; do not persist or display those details in this mode.
-          if (!result || (!result.ok && !result.knowledgeStatus)) result = empty('model-error')
-          if (result.ok && result.document) {
-            pending = waitForRefusal()
-            if (pending) await pending
-            if (!isCurrentRun()) return
-            if (result.document.sources.some(source => approvedNotes.includes(source.path))) {
-              // Never copy conversation-scoped information into an unscoped QA document.
-              result = empty('qa-scoped-evidence')
-            } else {
-              const saved = await saveKnowledgeQa({ root: this.config.knowledgeRoot, ...result.document })
-              result = saved.status === 'saved' ? { ...result, qaSaved: true } : empty(saved.status)
-            }
-          }
-          // Retain counts and completeness only; never persist the separate model context or proposed QA text.
-          result.contextCount = context.length + historySources.length
-          if (hasChatSources) {
-            result.historySearchComplete = chatSearch.complete
-            if (!chatSearch.complete) {
-              result.knowledgeDiagnostic ||= 'chat-history-incomplete'
-              result.reason ||= '钉钉历史检索不完整；当前建议仅根据本条来信生成。 / DingTalk history search is incomplete; this draft uses only the incoming message.'
-            }
-          }
-          if (result.ok && !chatSearch.complete && result.citations?.some(source => source.sourceType === 'dingtalk-history')) {
-            result.needsHuman = true
-          }
-        }
-      }
-    } else {
-      history = await this.buildHistory(record)
-      pending = waitForRefusal()
-      if (pending) await pending
-      if (!isCurrentRun()) return
-      const image = await this.buildImageBlocks(record, selection, llm)
-      pending = waitForRefusal()
-      if (pending) await pending
-      if (!isCurrentRun()) return
-      imageBlocks = image.blocks
-      const prompt = buildSuggestPrompt({ record, history, selfName: this.state.selfName || '我',
-        imageNote: image.note, imageCount: imageBlocks.length, maxReplies: this.config.multiSendMax })
-      result = await generateSuggestion({ llm, selection, prompt, images: imageBlocks, timeoutMs: this.config.suggestTimeoutMs, signal: run.controller.signal })
-    }
-
-    pending = waitForRefusal()
-    if (pending) await pending
-    if (!isCurrentRun()) return
-    const current = record
-
-    current.suggestion = {
-      text: result.reply,
-      // 模型给出的「多条消息」：界面上会提示将分几条发送，自动回复时按顺序依次发出。
-      replies: Array.isArray(result.replies) && result.replies.length > 0 ? result.replies : [result.reply].filter(Boolean),
-      confidence: result.confidence,
-      needsHuman: result.needsHuman,
-      reason: result.reason,
-      model: result.model,
-      provider: result.provider,
-      ok: result.ok,
-      imageCount: imageBlocks.length,
-      contextCount: result.contextCount ?? history.length,
-      ...(result.replyKind ? { replyKind: result.replyKind } : {}),
-      ...(result.acknowledgementIntent ? { acknowledgementIntent: result.acknowledgementIntent } : {}),
-      ...(result.contextEvidence ? { contextEvidence: true } : {}),
-      ...(knowledge && result.replyKind !== 'acknowledgement' ? { knowledgeStatus: result.knowledgeStatus ?? 'draft', citations: result.citations ?? [],
-        ...(result.qaSaved ? { qaSaved: true } : {}),
-        ...(result.historySearchComplete !== undefined ? { historySearchComplete: result.historySearchComplete } : {}),
-        ...(result.knowledgeDiagnostic ? { knowledgeDiagnostic: result.knowledgeDiagnostic } : {}) } : {}),
-      at: Date.now(),
-    }
-
-    if (!manual && knowledge && this.config.knowledgeAutoReplyCorpId && !this.config.allowUnverifiedAutoReply &&
-        !this.autoReplyBlocker(current, { skipDestination: true })) {
-      await this.verifyKnowledgeRecipient(current)
-      pending = waitForRefusal()
-      if (pending) await pending
-      if (!isCurrentRun()) return
-    }
-    const blocker = manual ? 'manual' : this.autoReplyBlocker(current)
-    current.autoReplyDecision = blocker ? {
-      code: blocker,
-      ...(blocker === 'chat-history-incomplete' ? { reason: '钉钉聊天历史检索不完整，已转人工确认 / DingTalk history search is incomplete; manual review required' } : {}),
-      threshold: this.config.minConfidence,
-    } : null
-    if (!blocker) {
-      current.status = 'suggested'
-      await this.scheduleAutomaticReply(current, { text: result.reply, imageCount: imageBlocks.length, replies: result.replies })
-      if (!isCurrentRun()) return
-      if (!current.reply?.ok && !current.autoReplyDecision) current.autoReplyDecision = { code: 'send-failed' }
-    } else {
-      const review = !manual && this.canAutoReply(current) && !this.autoReplyPolicy(current)
-      current.status = review || (!result.ok && (knowledge || result.format === 'json-empty'))
-        ? 'needs-human' : result.ok ? 'suggested' : 'failed'
-      current.needsHuman = this.config.notifyModal && (review || (manual && result.format === 'json-empty'))
-      if (manual || review) current.dismissed = false
-      current.error = result.ok || result.format === 'json-empty' ? '' : result.reason
-    }
-
-    this.broadcast()
-    this.saveState().catch(() => {})
+  refreshSuggestion(id, options) {
+    return refreshSuggestionImpl(this, id, options)
   }
 
   runReplyCommand(args) {
@@ -2954,222 +2415,12 @@ export class DingTalkBridgeService {
   }
 
   /** 真正把回复发到钉钉。 */
-  async deliver(record, text, options) {
-    if (this.sourceWorkBlocked(record) || this.sendingReplies.has(record) || this.archivePending.has(record) || this.archivedIds.has(record.id)) return false
-    this.sendingReplies.add(record)
-    try {
-      return await this.deliverReply(record, text, options)
-    } finally {
-      this.sendingReplies.delete(record)
-    }
+  deliver(record, text, options) {
+    return performReplyDelivery(this, record, text, options)
   }
 
-  async deliverReply(record, text, { auto = false, autoAck = false, imageCount = 0, replies = [] } = {}) {
-    if (this.sourceWorkBlocked(record)) return false
-    const key = rejectionKeyOf(record)
-    const waitForRefusal = () => this.pendingSourceRefusals.get(key)?.catch(() => {})
-    const destinationBlocked = profile => this.sourceWorkBlocked(record) ||
-      (profile !== record.profile && this.sourceWorkBlocked({ ...record, profile }))
-    const replyPrefix = autoAck ? '' : this.config.replyPrefix
-    // 群消息回复前先 @ 发送人（可配置 groupReplyAt 关闭），私信不需要。
-    const atSender = !autoAck && this.shouldAtSender(record)
-    const body = composeReplyBody({ record, text, replyPrefix, atSender })
-    if (body === '') return false
-
-    // 防呆：模型偶尔会把整段 JSON 当正文返回（例如 reply 为空、只有 reason 的情况）。
-    // 那串东西发到钉钉会被当成结构化消息体，服务端直接报「请求参数不能为空」，
-    // 所以在这里拦下，换成一句人能看懂的错误。
-    if (looksLikeJsonEnvelope(body)) {
-      record.reply = {
-        text: body.slice(0, 400),
-        at: Date.now(),
-        atSender,
-        ok: false,
-        error: '回复内容看起来是模型的原始 JSON，不是能直接发送的文本。请点「换一条建议」，或手动输入回复后再发送。',
-        auto,
-      }
-      record.status = 'failed'
-      this.broadcast()
-      await this.saveState().catch(() => {})
-      return false
-    }
-
-    // 自动回复在「模型思考的这几秒」里可能已被用户关掉，或这条消息早于本次开启时间：
-    // 发之前再判一次状态，避免关掉开关后仍然把回复发出去。
-    if (auto && !this.canSendAutomatically(record)) {
-      record.autoReplyDecision = { code: this.autoReplyBlocker(record) }
-      record.status = 'suggested'
-      record.autoCancelled = true
-      record.needsHuman = false
-      record.reply = null
-      this.broadcast()
-      this.saveState().catch(() => {})
-      return false
-    }
-
-    const imagesUsed = Math.max(
-      imageCount,
-      Array.isArray(record.images) ? record.images.filter((item) => item.state === 'ready').length : 0,
-    )
-
-    if (record.kind === 'group' && record.conversationId === '') {
-      record.reply = { text: String(text ?? ''), at: Date.now(), atSender, ok: false, error: '缺少群会话 ID，无法发送', auto }
-      record.status = 'failed'
-      this.broadcast()
-      return false
-    }
-    if (record.kind !== 'group' && record.senderId === '') {
-      record.reply = { text: String(text ?? ''), at: Date.now(), atSender, ok: false, error: '缺少对方 openDingTalkId，无法发送', auto }
-      record.status = 'failed'
-      this.broadcast()
-      return false
-    }
-
-    // 上一次已经撞过幂等键（旧版本固定键留下的历史记录）时，直接从 -r2 开始，
-    // 免得用户点一次失败、再点一次才成功。旧记录只有 error 文本，所以两种都认。
-    const burnedKey = Boolean(
-      (record.reply && record.reply.duplicate) ||
-        isDuplicateSendFailure(record.error) ||
-        isDuplicateSendFailure(record.reply && record.reply.error),
-    )
-    const attempt = Math.max(0, Number(record.sendAttempts) || 0, burnedKey ? 1 : 0)
-    record.sendAttempts = attempt + 1
-    const parts = planReplyParts({
-      text,
-      replies,
-      multiSend: this.config.multiSend,
-      max: this.config.multiSendMax,
-    })
-    if (parts.length === 0) return false
-
-    const sent = []
-    const authorizedSuggestion = record.suggestion
-    const analysisSource = auto ? {
-      kind: authorizedSuggestion.knowledgeStatus ? 'knowledge' : 'conversation',
-      contextCount: authorizedSuggestion.contextCount ?? 0,
-      imageCount: authorizedSuggestion.imageCount ?? 0,
-      citations: (authorizedSuggestion.citations ?? []).map(({ title, section }) => ({ title, section })),
-    } : undefined
-    let failureText = ''
-    let duplicateAny = false
-    let cancelled = false
-    if (auto) record.status = 'sending'
-    for (let index = 0; index < parts.length; index += 1) {
-      let pending = waitForRefusal()
-      if (pending) await pending
-      const profile = auto ? record.profile : this.knownProfile(record.profile)
-      if (destinationBlocked(profile || this.state.currentProfile)) return false
-      if (auto && (record.suggestion !== authorizedSuggestion || !this.canSendAutomatically(record))) {
-        record.autoReplyDecision = { code: this.autoReplyBlocker(record) || 'cancelled' }
-        cancelled = true
-        break
-      }
-      const part = parts[index]
-      const partIndex = index + 1
-      // 只有第一条带 @ 提及，避免群里被连 @ 多次。
-      const partAt = atSender && partIndex === 1
-      const partBody = composeReplyBody({ record, text: part, replyPrefix, atSender: partAt })
-      if (partBody === '') continue
-      const args = buildSendArgs({
-        record: { ...record, profile },
-        body: partBody,
-        auto,
-        dryRun: this.config.dryRun,
-        attempt,
-        atSender: partAt,
-        partIndex,
-      })
-      let result = await this.runReplyCommand(args)
-      pending = waitForRefusal()
-      if (pending) await pending
-      if (this.sourceWorkBlocked(record)) return false
-      let payload = parseLooseJson(result.stdout)
-      // 记录里的 profile 已被移除（例如重新授权后 profile 标识变化）时，回退到 dws 当前登录账号重试一次。
-      if (!auto && result.code !== 0 && /profile\b.*not found/i.test(`${result.stderr}${result.stdout}`) && args.includes('--profile')) {
-        if (destinationBlocked(this.state.currentProfile)) return false
-        const retryArgs = buildSendArgs({
-          record: { ...record, profile: '' },
-          body: partBody,
-          auto,
-          dryRun: this.config.dryRun,
-          attempt,
-          atSender: partAt,
-          partIndex,
-        })
-        result = await this.runReplyCommand(retryArgs)
-        pending = waitForRefusal()
-        if (pending) await pending
-        if (this.sourceWorkBlocked(record)) return false
-        payload = parseLooseJson(result.stdout)
-      }
-      const failed =
-        result.code !== 0 ||
-        (payload &&
-          (payload.ok === false ||
-            typeof payload?.error === 'string' ||
-            (payload?.error && typeof payload.error === 'object')))
-      const duplicate = failed && isDuplicateSendFailure(`${result.stderr}\n${result.stdout}\n${describeFailure(result)}`)
-      if (duplicate) duplicateAny = true
-      sent.push({ text: part, ok: !failed, error: failed ? (duplicate ? '幂等键重复（已提交过）' : describeFailure(result)) : '' })
-      if (failed) {
-        failureText = duplicate
-          ? '钉钉提示这条回复已经用同一个幂等键提交过（Request is repeated）。如果对方没收到，再点「发送」会自动换新的幂等键重发。'
-          : describeFailure(result)
-        break
-      }
-      // 连续发多条时留一点间隔，读起来更像人发的，也避免触发钉钉的频率限制。
-      if (partIndex < parts.length) {
-        await new Promise((resolve) => setTimeout(resolve, Math.max(100, this.config.multiSendDelayMs)))
-      }
-    }
-
-    if (cancelled) {
-      record.autoCancelled = true
-      if (sent.length === 0) {
-        record.status = 'suggested'
-        this.broadcast()
-        this.saveState().catch(() => {})
-        return false
-      }
-      failureText = '自动回复已停止，仅前面的消息已提交 / Auto-reply stopped after partial delivery'
-    }
-    const failed = failureText !== ''
-    record.reply = {
-      // 存纯回复正文（不含 <@id> 占位符），界面上用 atSender 标记「已 @ 对方」。
-      text: sent.map((item) => item.text).join('\n'),
-      parts: sent,
-      partCount: parts.length,
-      at: Date.now(),
-      atSender,
-      ok: !failed,
-      error: failureText,
-      auto,
-      dryRun: this.config.dryRun === true,
-      duplicate: duplicateAny,
-      attempt: record.sendAttempts,
-      ...(analysisSource && sent.some(item => item.ok) ? { analysisSource } : {}),
-      matchBy: imagesUsed > 0 ? 'images' : 'text',
-      imageCount: imagesUsed,
-    }
-    if (auto && failed && !record.autoReplyDecision) record.autoReplyDecision = { code: 'send-failed' }
-    record.status = failed ? 'failed' : auto ? 'auto-replied' : 'replied'
-    if (failed) record.error = record.reply.error
-    else {
-      record.error = ''
-      record.needsHuman = false
-      if (this.config.dryRun === true) record.error = '演练模式：仅预览发送内容，未真实发送'
-      // 我发出去的回复也进窗口，下一轮 AI 才知道「我刚刚已经回过什么」。
-      this.remember(record, {
-        direction: 'out',
-        sender: this.state.selfName || '我',
-        text: record.reply.text,
-        at: record.reply.at,
-        key: `${record.id}:reply`,
-      })
-    }
-    this.broadcast()
-    this.saveState().catch(() => {})
-    return !failed
+  deliverReply(record, text, options) {
+    return performReplyDeliveryOnce(this, record, text, options)
   }
 
   // ---------------------------------------------------------------------- HTTP
@@ -3391,25 +2642,10 @@ export class DingTalkBridgeService {
       return this.conversationFollow.action(this, { ...payload, type }, (args, options) => runDws(this.config.dwsPath, args, options))
     }
 
+    const replyAction = await dispatchReplyAction(this, type, payload, asNumber)
+    if (replyAction !== undefined) return replyAction
+
     switch (type) {
-      case 'set-auto-reply': {
-        const enabled = Boolean(payload.enabled)
-        this.state.autoReply = enabled
-        this.state.autoReplyTouched = true
-        // 记录「本次开启」的时刻：只有在这之后到达的消息才允许自动回复，
-        // 这样关掉再打开不会把关闭期间积压的旧消息补发出去。
-        if (enabled) this.state.autoReplyAt = Date.now()
-        if (!enabled) this.cancelPendingAutoReplies()
-        this.broadcast()
-        await this.saveState()
-        return { ok: true }
-      }
-
-      case 'set-source-rejected': {
-        if (!this.config.enabled || this.archiveLoading) return { ok: false, error: '收件箱不可用 / Inbox unavailable' }
-        return this.setSourceRejected(payload)
-      }
-
       case 'set-source-popup': {
         const record = this.findMessage(String(payload.id ?? ''))
         const key = this.popupSourceKey(record)
@@ -3426,86 +2662,6 @@ export class DingTalkBridgeService {
         return { ok: true }
       }
 
-      case 'popup-shown': {
-        const record = this.findMessage(String(payload.id ?? ''))
-        return { ok: this.markPopupShown(record) }
-      }
-
-      case 'manual-intervention': {
-        const record = this.findMessage(String(payload.id ?? ''))
-        if (!record || !this.pendingPopups.has(record)) return { ok: false, error: '弹窗已关闭或消息不存在 / Popup closed or message not found' }
-        if (record.reply?.ok || this.sendingReplies.has(record)) return { ok: false, error: '回复已发送或正在发送 / Reply already sent or in progress' }
-        record.autoCancelled = true
-        record.manualIntervention = true
-        record.needsHuman = true
-        record.autoReplyDecision = { code: 'manual-intervention', threshold: this.config.minConfidence }
-        this.cancelAutomaticReply(record)
-        const run = this.suggestionRuns.get(record)
-        if (run) {
-          run.controller?.abort()
-          this.suggestionRuns.delete(record)
-        }
-        this.suggestQueue = this.suggestQueue.filter(id => id !== record.id)
-        if (record.status === 'suggesting') record.status = record.suggestion?.ok ? 'suggested' : 'received'
-        record.error = ''
-        this.broadcast()
-        await this.saveState().catch(() => {})
-        return { ok: true }
-      }
-
-      case 'dismiss-popup': {
-        const record = this.findMessage(String(payload.id ?? ''))
-        if (record) {
-          // Closing only hides the UI. A displayed message keeps its existing auto-send timer.
-          this.pendingPopups.delete(record)
-          this.broadcast()
-        }
-        return { ok: true }
-      }
-
-      case 'set-sender-auto-reply': {
-        const record = this.findMessage(String(payload.id ?? ''))
-        const key = senderPolicyKey(record)
-        if (!key || typeof payload.enabled !== 'boolean') return { ok: false, error: '缺少可确认的发件人身份 / Sender identity unavailable' }
-        const blocked = !payload.enabled
-        const previous = this.senderReplyPolicies.get(key)
-        if ((previous?.blocked ?? false) === blocked) return { ok: true }
-        this.senderReplyPolicies.set(key, { blocked, changedAt: Date.now() })
-        if (blocked) {
-          for (const item of this.state.messages) {
-            if (senderPolicyKey(item) === key) {
-              item.autoCancelled = true
-              this.cancelAutomaticReply(item)
-            }
-          }
-        }
-        this.broadcast()
-        await this.saveState()
-        return { ok: true }
-      }
-
-      case 'set-min-confidence': {
-        const value = Math.round(asNumber(payload.value, this.config.minConfidence, 0.3, 1) * 100) / 100
-        this.config.minConfidence = value
-        this.broadcast()
-        await this.saveState()
-        return { ok: true }
-      }
-
-      // 上下文窗口长度：每个来源各留最近 N 条，改动立即生效并落盘。
-      // 喂给模型的条数同步跟着变（只有一个口径，不存在「存 20 喂 6」）。
-      case 'set-window-messages': {
-        const size = Math.round(asNumber(payload.value, this.config.windowMessages, 2, 20))
-        this.config.windowMessages = size
-        this.config.contextMessages = size
-        for (const [key, entries] of this.windows.entries()) {
-          this.windows.set(key, entries.slice(-size))
-        }
-        this.broadcast()
-        await this.saveState()
-        return { ok: true }
-      }
-
       case 'login-start': {
         return await this.startLogin()
       }
@@ -3516,42 +2672,6 @@ export class DingTalkBridgeService {
 
       case 'logout': {
         return await this.logoutAll()
-      }
-
-      case 'send-popup-reply':
-      case 'send-reply': {
-        const record = this.findMessage(String(payload.id ?? ''))
-        if (!record) return { ok: false, error: '消息不存在' }
-        if (this.sourceWorkBlocked(record)) return { ok: false, error: '此来源已拒收或正在保存拒收设置 / Source refused or refusal pending' }
-        if (this.sendingReplies.has(record)) return { ok: false, error: '回复正在发送 / Reply is already sending' }
-        if (type === 'send-popup-reply' && (!this.pendingPopups.has(record) || record.reply?.ok || record.reply?.duplicate || record.reply?.parts?.some(part => part.ok))) {
-          return { ok: false, error: '此消息已处理或弹窗已关闭 / This message was handled or its popup was closed' }
-        }
-        const typed = String(payload.text ?? '').trim()
-        const text = typed || String(record.suggestion?.text ?? '').trim()
-        if (text === '') return { ok: false, error: '回复内容为空' }
-        // 用户没改建议就点发送时，沿用模型拆好的多条（「给我发 10 条试试」这种需求）。
-        const replies = typed === '' && Array.isArray(record.suggestion?.replies) ? record.suggestion.replies : []
-        // A deliberate manual send takes ownership of this message and prevents a later auto-send duplicate.
-        record.autoCancelled = true
-        record.autoReplyDecision = { code: 'manual', threshold: this.config.minConfidence }
-        this.cancelAutomaticReply(record)
-        const ok = await this.deliver(record, text, { auto: false, replies })
-        if (ok && type === 'send-popup-reply') {
-          this.pendingPopups.delete(record)
-          this.broadcast()
-        }
-        return { ok }
-      }
-
-      case 'regenerate': {
-        const record = this.findMessage(String(payload.id ?? ''))
-        if (!record) return { ok: false, error: '消息不存在' }
-        if (record.manualIntervention) return { ok: false, error: '此消息已切换为人工介入 / Manual intervention is already active' }
-        if (this.sourceWorkBlocked(record)) return { ok: false, error: '此来源已拒收或正在保存拒收设置 / Source refused or refusal pending' }
-        record.suggestion = null
-        await this.refreshSuggestion(record.id, { manual: true })
-        return { ok: true }
       }
 
       case 'dismiss': {

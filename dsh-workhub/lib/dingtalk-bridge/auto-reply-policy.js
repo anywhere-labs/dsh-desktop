@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto'
+
 function identity(value) {
   return typeof value === 'string' && value.trim() !== '' && value.length <= 512 ? value.trim() : ''
 }
@@ -29,4 +31,10 @@ export function normalizeKnowledgeConversations(entries) {
     }
   }
   return keys
+}
+
+// Refusal keys use a stable destination scope, never display labels or profile aliases.
+export function rejectionKeyOf(record) {
+  const scope = knowledgeConversationKey(record)
+  return scope ? createHash('sha256').update(scope).digest('hex') : ''
 }
