@@ -131,16 +131,18 @@ vi.mock('electron', async () => {
       fixture.windows.push(this)
     }
     destroyed = false
+    fullscreen = false
     isDestroyed() { return this.destroyed }
     isMinimized() { return false }
     isFocused() { return false }
     isVisible() { return this.visible }
-    isFullScreen() { return false }
+    isFullScreen() { return this.fullscreen }
+    setFullScreen = vi.fn((flag: boolean) => { this.fullscreen = flag })
     isMaximized() { return this.maximized }
     maximize() { this.maximized = true; this.visible = true; this.emit('maximize') }
     getNormalBounds() { return { ...this.position, ...this.size } }
-    show() { this.visible = true }
-    hide() { this.visible = false }
+    show = vi.fn(() => { this.visible = true })
+    hide = vi.fn(() => { this.visible = false })
     focus() {}
     setSize(width: number, height: number) { this.size = { width, height } }
     setResizable() {}
@@ -2716,6 +2718,63 @@ it.each(['darwin', 'win32'] as const)('quits without asking when %s ends the ses
     app.quit()
     await vi.waitFor(() => expect(fixture.close).toHaveBeenCalledOnce())
     expect(dialog.showMessageBox).toHaveBeenCalledTimes(platformName === 'win32' ? 0 : 1)
+  } finally {
+    Object.defineProperty(process, 'platform', platform)
+    vi.unstubAllEnvs(); rmSync(home, { recursive: true, force: true })
+  }
+})
+
+it('leaves macOS fullscreen before hiding on close, cancels hiding when activated mid-transition, and reopens windowed', async () => {
+  const home = mkdtempSync(join(tmpdir(), 'next-macos-fullscreen-close-'))
+  vi.stubEnv('DSH_DESKTOP_NEXT_HOME', home)
+  const platform = Object.getOwnPropertyDescriptor(process, 'platform')!
+  Object.defineProperty(process, 'platform', { ...platform, value: 'darwin' })
+  try {
+    await import('../src/main.ts')
+    await vi.waitFor(() => expect(fixture.windows).toHaveLength(1))
+    const { app } = await import('electron')
+    const window = fixture.windows[0]
+    window.visible = true
+    window.fullscreen = true
+
+    const first = { preventDefault: vi.fn() }
+    const second = { preventDefault: vi.fn() }
+    window.emit('close', first)
+    window.emit('close', second)
+    expect(first.preventDefault).toHaveBeenCalledOnce()
+    expect(second.preventDefault).toHaveBeenCalledOnce()
+    expect(window.setFullScreen.mock.calls).toEqual([[false]])
+    expect(window.hide).not.toHaveBeenCalled()
+    expect(window.visible).toBe(true)
+
+    window.emit('leave-full-screen')
+    expect(window.hide).toHaveBeenCalledOnce()
+    expect(window.visible).toBe(false)
+
+    // Reopening from the Dock matches official Desktop: show windowed without re-entering fullscreen.
+    app.emit('activate')
+    expect(window.visible).toBe(true)
+    expect(window.setFullScreen.mock.calls).toEqual([[false]])
+
+    // Reopening mid-exit cancels the pending hide so leave-full-screen leaves the window visible.
+    window.fullscreen = true
+    window.emit('close', { preventDefault: vi.fn() })
+    expect(window.setFullScreen.mock.calls).toEqual([[false], [false]])
+    expect(window.hide).toHaveBeenCalledOnce()
+    app.emit('activate')
+    window.emit('leave-full-screen')
+    expect(window.hide).toHaveBeenCalledOnce()
+    expect(window.visible).toBe(true)
+
+    // Quitting from macOS fullscreen also exits fullscreen instead of hiding directly into a black Space.
+    window.fullscreen = true
+    app.quit()
+    await vi.waitFor(() => expect(fixture.close).toHaveBeenCalledOnce())
+    expect(window.setFullScreen.mock.calls).toEqual([[false], [false], [false]])
+    expect(window.hide).toHaveBeenCalledOnce()
+    window.emit('leave-full-screen')
+    expect(window.hide).toHaveBeenCalledTimes(2)
+    expect(window.visible).toBe(false)
   } finally {
     Object.defineProperty(process, 'platform', platform)
     vi.unstubAllEnvs(); rmSync(home, { recursive: true, force: true })

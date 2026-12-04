@@ -44,7 +44,7 @@ import { cleanupDisposableTree } from '../../dsh-plugin-desktop/src/disposable-t
 import { installEditingContextMenu } from '../../dsh-plugin-desktop/src/context-menu.ts'
 import { atomicJson, privateDirectory } from './private-files.ts'
 import { windowMaterial } from './window-material.ts'
-import { syncWindowFullscreenState } from './window-fullscreen.ts'
+import { syncWindowFullscreenState, WindowHideController } from './window-fullscreen.ts'
 import { captureMainWindowState, FileMainWindowStateStore, fitMainWindowBounds, sameMainWindowState, type MainWindowState } from './main-window-state.ts'
 import { BACKGROUND_ARGUMENT, DE_ELEVATED_ARGUMENT, ONBOARDING_ARGUMENT, RECOVERY_ARGUMENT, SAFE_ARGUMENT, relaunchApp, relaunchArguments } from './relaunch.ts'
 import { DESKTOP_RUNTIME_FILE, readInstalledPackageVersion, verifyPackagedRuntimeIdentity } from './runtime-tree.ts'
@@ -537,8 +537,10 @@ function platformLoginUrl(authorizeUrl: string): string {
   url.searchParams.set('theme', nativeTheme.shouldUseDarkColors ? 'dark' : 'light')
   return url.href
 }
+const windowHide = new WindowHideController()
 function show(window: BrowserWindow): void {
   if (quitting || window.isDestroyed()) return
+  windowHide.cancel(window)
   if (window.isMinimized()) window.restore()
   window.show(); window.focus()
 }
@@ -677,7 +679,7 @@ function createWindow(preload: string, primary = false): BrowserWindow {
     })
     window.on('close', event => {
       persistMainWindowState(window)
-      if (!quitting && runtime.preferences.closeToTray && native.available) { event.preventDefault(); window.hide() }
+      if (!quitting && runtime.preferences.closeToTray && native.available) { event.preventDefault(); windowHide.hide(window) }
       else if (!quitting) { event.preventDefault(); app.quit() }
     })
     const schedule = (): void => scheduleMainWindowState(window)
@@ -1045,7 +1047,7 @@ async function performCommand(input: Record<string, unknown>, type: string, sour
         })
       }
       onboarding = false
-      shellWindow?.hide()
+      if (shellWindow) windowHide.hide(shellWindow)
       void runtime.start().catch(() => {})
       openMain()
       shellWindow?.close()
@@ -1984,7 +1986,7 @@ function shutDown(): void {
   if (mainWindow && !mainWindow.isDestroyed()) persistMainWindowState(mainWindow)
   // Keep disconnection/reconnection chrome out of the quit/relaunch transition.
   for (const window of [mainWindow, shellWindow]) {
-    if (window && !window.isDestroyed()) window.hide()
+    if (window && !window.isDestroyed()) windowHide.hide(window)
   }
   native.close()
   platformLogin.close()
