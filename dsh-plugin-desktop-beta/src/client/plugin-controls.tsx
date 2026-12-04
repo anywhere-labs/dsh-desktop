@@ -25,6 +25,7 @@ import { BETA_ON_DEMAND, OFFICIAL_OAR_SUBAGENTS, OFFICIAL_PLUGIN_INDEX } from '.
 import type { LaunchPresetBundle } from '../launch-presets.ts'
 import { registerImSettings } from './im-settings.tsx'
 import { registerLaunchPresets } from './launch-presets.tsx'
+import { VERSION_SWITCH_ITEM, VersionSwitchActions } from './plugin-version-switch-control.tsx'
 
 const REMOTE = '@agents-anywhere/dsh-bridge-next'
 const TOKENS_ANYWHERE = '@agents-anywhere/dsh-tokens-anywhere'
@@ -102,7 +103,11 @@ export function registerPluginControls(ctx: Context): void {
       const actions = inner.slots.register({ name: 'plugins.detail.actions', id: COMPUTER_ITEM,
         locale: 'desktop-next', inject: () => ({ context: inner }),
       }, ComputerUseActions)
-      return () => { group(); actions(); hiddenItem(); item(); for (const off of hidden) off(); dispose() }
+      // A third-party bundle the page's own Update does not cover is replaced from its page instead of uninstalled.
+      const versionSwitch = inner.slots.register({ name: 'plugins.detail.actions', id: VERSION_SWITCH_ITEM,
+        locale: 'desktop-next', inject: () => ({ context: inner }),
+      }, VersionSwitchActions)
+      return () => { versionSwitch(); group(); actions(); hiddenItem(); item(); for (const off of hidden) off(); dispose() }
     })
     registerImSettings(inner)
     if (OAR_LAUNCH_PRESETS !== undefined) registerLaunchPresets(inner, OAR_LAUNCH_PRESETS)
