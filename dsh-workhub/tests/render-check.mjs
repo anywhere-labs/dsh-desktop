@@ -462,6 +462,8 @@ const popupDialog = D.DingTalkAttentionDialog({ notice: { ids: ['manual-message'
 tryRender('DingTalkAttentionDialog(content)', popupDialog)
 const popupDialogNode = findElement(popupDialog, node => node.props?.role === 'dialog')
 const popupComposer = findElement(popupDialog, node => node.type === 'textarea' && node.props?.['aria-label'] === '回复正文')
+const popupEditor = findElement(popupDialog, node => node.type === 'section' && node.props?.className === 'wh-dt-reply-editor')
+const popupEditorLabel = findElement(popupEditor, node => node.type === 'label' && node.props?.htmlFor === `wh-dt-reply-${popupItems[0].id}`)
 const popupActionRow = findElement(popupDialog, node => node.type === 'div' &&
   node.children?.some(child => child?.type === 'button' && child.props?.['aria-pressed'] === false) &&
   node.children?.some(child => child?.type === 'button' && child.props?.['aria-label'] === '发送回复'))
@@ -471,8 +473,10 @@ if (!popupDialogNode || popupDialogNode.props['aria-modal'] !== 'true' || popupD
     typeof popupDialog.props?.onClick === 'function' ||
     !popupDialogText.includes('@all 请看一下') || !popupDialogText.includes('群 @all') ||
     !popupDialogText.includes('@all 消息仅手动回复，自动发送已禁用') || !popupDialogText.includes('收到') || !popupDialogText.includes('已确认。') ||
-    !popupDialogText.includes('人工介入') || !popupDialogText.includes('发送') || popupComposer?.props?.disabled !== false ||
-    !popupActionRow || !popupSendButton || popupSendButton.props?.style?.fontWeight !== 800 || popupSendButton.props?.style?.minWidth < 120) {
+    !popupDialogText.includes('回复内容') || !popupDialogText.includes('可编辑草稿') || !popupDialogText.includes('需人工介入') ||
+     !popupDialogText.includes('人工介入') || !popupDialogText.includes('发送') || popupComposer?.props?.disabled !== false || popupComposer?.props?.rows !== 4 || popupComposer?.props?.style?.width !== '100%' || popupComposer?.props?.style?.minHeight < 112 ||
+    !popupEditor || !popupEditorLabel || !D.CSS.includes('.wh-dt-composer{display:block;width:100%;min-height:112px') ||
+     !popupActionRow || !popupSendButton || popupSendButton.props?.style?.fontWeight !== 800 || popupSendButton.props?.style?.minWidth < 120) {
   subErrors.push('popup must ignore outside clicks and show a prominent send button alongside manual intervention')
 }
 tryRender('WorkHubDingTalkAttention(initial)', D.WorkHubDingTalkAttention())

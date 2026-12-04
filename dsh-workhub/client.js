@@ -666,9 +666,16 @@ react-is/cjs/react-is.production.js:
 .wh-dt-msg-meta{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:6px}
 .wh-dt-body{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.65;font-size:13px}
 .wh-dt-quote{border-left:3px solid var(--dsw-alias-border-l2);padding:6px 9px;color:var(--dsw-alias-label-secondary);background:var(--dsw-alias-bg-base);font-size:12px}
-.wh-dt-composer{width:100%;min-height:110px;resize:vertical;padding:9px 10px;border:1px solid var(--dsw-alias-border-l2);
-  border-radius:8px;background:var(--dsw-alias-bg-base);color:var(--dsw-alias-label-primary);font:inherit;font-size:12.5px;line-height:1.55}
-.wh-dt-composer:focus{outline:2px solid var(--wh-accent-soft);border-color:var(--wh-accent)}
+.wh-dt-composer{display:block;width:100%;min-height:112px;box-sizing:border-box;resize:vertical;padding:12px 13px;border:1px solid var(--dsw-alias-border-l2);
+  border-radius:10px;background:var(--dsw-alias-bg-layer-1,#fbfbfd);color:var(--dsw-alias-label-primary);font:inherit;font-size:14px;line-height:1.6;transition:border-color .16s ease,box-shadow .16s ease,background .16s ease}
+.wh-dt-composer:focus{outline:0;border-color:var(--wh-accent);background:var(--dsw-alias-bg-base,#fff);box-shadow:0 0 0 3px var(--wh-accent-soft)}
+.wh-dt-composer:disabled{opacity:.72;cursor:not-allowed}
+.wh-dt-reply-editor{margin-top:16px;padding-top:14px;border-top:1px solid var(--dsw-alias-border-l1)}
+.wh-dt-reply-editor-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:8px}
+.wh-dt-reply-editor-label{font-size:13px;font-weight:650;color:var(--dsw-alias-label-primary)}
+.wh-dt-reply-editor-state{padding:3px 8px;border-radius:999px;background:var(--dsw-alias-bg-layer-2,#f2f4f7);color:var(--dsw-alias-label-secondary);font-size:11px;line-height:1.4}
+.wh-dt-reply-editor-state.on{background:var(--wh-accent-soft);color:var(--wh-accent)}
+.wh-dt-reply-editor-hint{margin-top:7px;color:var(--dsw-alias-label-secondary);font-size:12px;line-height:1.5}
 .wh-dt-image{width:112px;height:112px;object-fit:cover;border-radius:8px;border:1px solid var(--dsw-alias-border-l1)}
 .wh-dt-note{border-left:3px solid var(--wh-accent);padding:8px 10px;background:var(--dsw-alias-bg-base);border-radius:6px}
 .wh-dt-split input[type="search"],.wh-dt-filter{min-width:130px;max-width:100%}
@@ -4128,13 +4135,21 @@ react-is/cjs/react-is.production.js:
               message.quoted ? h('div', { className: 'wh-dt-quote', style: { marginTop: 8 } }, h('b', null, bridgeText('引用：', 'Quoted: ')), message.quoted) : null,
               Array.isArray(message.images) && message.images.length ? h('div', { style: { display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 8 } }, message.images.map((image, index) => h(BridgeImage, { key: `${id}:${index}`, id, image, index: image.index ?? index }))) : null,
               result,
-              decision ? h('div', { className: 'wh-muted', style: { marginTop: 7 } }, `${bridgeText('自动回复判定', 'Auto-reply decision')}: ${decision}`) : null,
-              !message.reply?.ok ? h('textarea', {
-                className: 'wh-dt-composer', value: draft, disabled: !manual || busy,
-                'aria-label': bridgeText('回复正文', 'Reply text'),
-                placeholder: manual ? bridgeText('输入回复内容…', 'Write a reply…') : bridgeText('点击“人工介入”后可输入回复', 'Take over manually to write a reply'),
-                onChange: event => setDrafts(current => ({ ...current, [id]: event.target.value })),
-              }) : null,
+              !message.reply?.ok ? h('section', { className: 'wh-dt-reply-editor', 'aria-label': bridgeText('回复编辑区', 'Reply editor') },
+                h('div', { className: 'wh-dt-reply-editor-head' },
+                  h('label', { className: 'wh-dt-reply-editor-label', htmlFor: `wh-dt-reply-${id}` }, bridgeText('回复内容', 'Reply')),
+                  h('span', { className: `wh-dt-reply-editor-state${manual ? ' on' : ''}` }, manual ? bridgeText('可编辑草稿', 'Draft editable') : bridgeText('需人工介入', 'Manual takeover required'))),
+                h('textarea', {
+                  id: `wh-dt-reply-${id}`, rows: 4, className: 'wh-dt-composer', value: draft, disabled: !manual || busy,
+                  style: { display: 'block', width: '100%', minHeight: 112, boxSizing: 'border-box', resize: 'vertical', padding: '12px 13px', border: '1px solid var(--dsw-alias-border-l2, #d5d9e0)', borderRadius: 10, background: 'var(--dsw-alias-bg-layer-1, #fbfbfd)', color: 'var(--dsw-alias-label-primary, #172033)', font: 'inherit', fontSize: 14, lineHeight: 1.6 },
+                  'aria-label': bridgeText('回复正文', 'Reply text'),
+                  placeholder: manual ? bridgeText('输入回复内容…', 'Write a reply…') : bridgeText('点击“人工介入”后可编辑并发送', 'Take over manually to edit and send a reply'),
+                  onChange: event => setDrafts(current => ({ ...current, [id]: event.target.value })),
+                }),
+                h('div', { className: 'wh-dt-reply-editor-hint' }, manual
+                  ? bridgeText('可直接修改草稿，确认后发送。', 'Edit the draft as needed, then send it.')
+                  : bridgeText('先标记人工介入，再编辑并发送回复。', 'Take over manually before editing and sending.'))) : null,
+              decision ? h('div', { className: 'wh-muted', style: { marginTop: 10 } }, `${bridgeText('自动回复判定', 'Auto-reply decision')}: ${decision}`) : null,
               actionErrors[id] ? h('div', { role: 'alert', className: 'wh-muted', style: { color: 'var(--wh-bad)', marginTop: 7 } }, actionErrors[id]) : null,
               !message.reply?.ok ? h('div', { style: { display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: 10, marginTop: 12 } },
                 h('button', {
