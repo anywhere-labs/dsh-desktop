@@ -74,6 +74,6 @@
   "scripts": {
     "vendor:antd": "node scripts/build-antd.mjs",
     "check": "node --check index.js && node --check client.js && node --check lib/ai-model.js && node --check lib/api.js && node --check lib/dws-client.js && node --check lib/collector/index.js && node --check lib/collector/sync-manager.js && node --check lib/reporting/rule-report.js && node --check lib/reporting/narrative-report.js && node --check lib/dingtalk-bridge/service.js && node --check lib/dingtalk-bridge/config.js && node --check lib/dingtalk-bridge/auto-ack.js",
-    "test": "node tests/dingtalk-bridge-host.test.mjs && node tests/report-draft.test.mjs && node tests/narrative-report.test.mjs && node tests/project-daily-insight.test.mjs && node tests/render-check.mjs"
+    "test": "node tests/dingtalk-bridge-host.test.mjs && node tests/report-draft.test.mjs && node tests/narrative-report.test.mjs && node tests/project-daily-insight.test.mjs && node tests/agenda-api.test.mjs && node tests/render-check.mjs"
   }
 }

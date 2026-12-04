@@ -11,6 +11,8 @@ function describeChild(c) {
   return `INVALID CHILD (React error #31): plain object with keys {${Object.keys(c).join(', ')}}`
 }
 
+const stateUpdates = []
+let useStateOverride = null
 const ReactStub = {
   createElement(type, props, ...children) {
     const kids = children.filter((c) => c !== null && c !== undefined && c !== false)
@@ -25,12 +27,23 @@ class StubComponent {
   constructor(props) { this.props = props ?? {} }
 }
 ReactStub.Component = StubComponent
-ReactStub.useState = (initial) => [typeof initial === 'function' ? initial() : initial, () => {}]
+const defaultUseState = (initial) => {
+  let value = typeof initial === 'function' ? initial() : initial
+  return [value, (next) => {
+    value = typeof next === 'function' ? next(value) : next
+    stateUpdates.push(value)
+  }]
+}
+ReactStub.useState = (initial) => (useStateOverride ?? defaultUseState)(initial)
 ReactStub.useEffect = () => {}
 ReactStub.useRef = (initial) => ({ current: initial })
 ReactStub.useCallback = (fn) => fn
 
 const mock = {
+  '/api/workhub/sync/run': {},
+  '/api/workhub/dt/agenda?': { events: [{ id: 'event-1', title: '示例会议', start: { dateTime: '2026-11-03T09:00:00+08:00', timeZone: 'Asia/Shanghai' }, online: null }] },
+  '/api/workhub/dt/todos?scope=my': { todos: [{ taskId: 'todo-1', subject: '示例待办', dueTime: Date.parse('2026-11-03T08:00:00+08:00'), done: false }] },
+  '/api/workhub/dt/approvals?scope=pending': { approvals: [{ taskId: 'approval-1', instanceId: 'approval-1', title: '示例审批', originator: '示例发起人' }] },
   '/api/workhub/analytics/dashboard?': {
     range: { startDate: '2026-11-01', endDate: '2026-11-03', granularity: 'day', prevStartDate: '2026-10-29', prevEndDate: '2026-10-31' },
     counts: { todo: 38, report: 4, minutes: 2, attendance: 2 }, activity: [{ bucket: '2026-11-03', source_type: 'todo', n: 38 }],
@@ -55,8 +68,13 @@ const mock = {
 }
 
 const bridgeFetches = []
+const apiFetches = []
+const failingApiPrefixes = new Set()
 globalThis.fetch = (url, init = {}) => {
   const path = String(url)
+  if (path.startsWith('/api/workhub/')) apiFetches.push(path)
+  if ([...failingApiPrefixes].some((prefix) => path.startsWith(prefix))) return Promise.reject(new Error(`mock failure: ${path}`))
+  if (path === '/api/workhub/cache/flush') return Promise.resolve({ ok: true, json: () => Promise.resolve({}) })
   if (path.startsWith('/api/dingtalk-bridge/')) {
     bridgeFetches.push({ path, init })
     const state = { enabled: true, messages: [], listeners: [], profiles: [], sources: [], archiveCount: 1, archiveRetentionDays: 7 }
@@ -68,7 +86,7 @@ globalThis.fetch = (url, init = {}) => {
     return Promise.resolve({ ok: true, json: () => Promise.resolve(body) })
   }
   for (const [prefix, data] of Object.entries(mock)) {
-    if (path.startsWith(prefix)) return Promise.resolve({ ok: true, json: () => Promise.resolve(data) })
+    if (path.startsWith(prefix)) return Promise.resolve({ ok: true, json: () => Promise.resolve({ ok: true, ...data }) })
   }
   return Promise.reject(new Error(`unmocked: ${path}`))
 }
@@ -130,6 +148,11 @@ function collectRenderedText(node) {
 }
 
 const PAGES = globalThis.window.__WORKHUB_DEBUG__?.PAGES ?? []
+const NAV_PAGES = globalThis.window.__WORKHUB_DEBUG__?.NAV_PAGES ?? []
+const hiddenPageIds = new Set(['chats', 'ai', 'efficiency'])
+if (NAV_PAGES.some(([id]) => hiddenPageIds.has(id)) || NAV_PAGES.some(([, , , , group]) => group === '洞察')) {
+  throw new Error('洞察分组页面仍出现在导航或页面搜索列表中')
+}
 const range = { preset: 'last_7_days', granularity: null, compare: false, resolved: { startDate: 'a', endDate: 'b', prevStartDate: 'c', prevEndDate: 'd' } }
 let failed = 0
 for (const [id, label, Comp] of PAGES) {
@@ -164,6 +187,153 @@ function findElement(node, predicate) {
   if (!node || typeof node !== 'object') return null
   if (predicate(node)) return node
   return findElement(node.children, predicate)
+}
+const dingTalkFetches = () => apiFetches.filter((path) => path.includes('/api/workhub/dt/'))
+apiFetches.length = 0
+D.clearDingTalkTodayCache()
+const todayData = await D.loadDingTalkToday('2026-11-03')
+if (todayData.events.length !== 1 || todayData.todos.length !== 1 || todayData.approvals.length !== 1 || todayData.errors.length) {
+  subErrors.push('DingTalkToday must load today events, due todos, and pending approvals')
+}
+if (dingTalkFetches().length !== 3) subErrors.push('DingTalkToday initial load must fetch each endpoint once')
+await D.loadDingTalkToday('2026-11-03')
+if (dingTalkFetches().length !== 3) subErrors.push('DingTalkToday must reuse the shared 60-second date cache')
+const cachedTodayCard = D.DingTalkToday({ date: '2026-11-03' })
+tryRender('DingTalkToday(cached)', cachedTodayCard)
+const cachedTodayText = collectRenderedText(cachedTodayCard)
+if (cachedTodayText.includes('Invalid Date')) subErrors.push('DingTalkToday must render DWS dateTime objects without Invalid Date')
+D.clearDingTalkTodayCache()
+if (dingTalkFetches().length !== 3) subErrors.push('clearing the DingTalk cache must not itself issue requests')
+failingApiPrefixes.add('/api/workhub/dt/approvals?')
+const partialTodayData = await D.loadDingTalkToday('2026-11-03')
+if (partialTodayData.events.length !== 1 || partialTodayData.todos.length !== 1 || !partialTodayData.errors.some((error) => error.includes('审批加载失败'))) {
+  subErrors.push('DingTalkToday endpoint failures must preserve partial data and report a card-level error')
+}
+const failedTodayCard = D.DingTalkToday({ date: '2026-11-03' })
+tryRender('DingTalkToday(partial failure)', failedTodayCard)
+if (!findElement(failedTodayCard, (node) => node.props?.role === 'alert')) subErrors.push('DingTalkToday failures must expose a local retryable alert')
+failingApiPrefixes.clear()
+D.clearDingTalkTodayCache()
+apiFetches.length = 0
+const refreshTree = D.WorkHubPanel()
+const refreshButton = findElement(refreshTree, (node) => node.type === 'button' && node.props.title === '刷新全部数据（清缓存并重新加载）')
+if (!refreshButton) subErrors.push('WorkHub panel must expose its global data refresh button')
+else {
+  stateUpdates.length = 0
+  const originalSetTimeout = globalThis.setTimeout
+  globalThis.setTimeout = () => 0
+  try { await refreshButton.props.onClick() } catch (error) { subErrors.push(`global refresh must complete without a missing-cache error: ${error.message}`) }
+  finally { globalThis.setTimeout = originalSetTimeout }
+  if (!stateUpdates.includes(1)) subErrors.push('global refresh must increment refreshKey to remount the current page content')
+}
+const calendarPage = D.PAGES.find(([id]) => id === 'calendar')?.[2]
+const noAttendanceCell = D.CalCell({ date: '2026-12-03', d: undefined, selected: '', todayIso: '2026-12-03', onClick: () => {}, loading: false })
+tryRender('CalCell(no attendance data)', noAttendanceCell)
+const noAttendanceCellText = collectRenderedText(noAttendanceCell)
+if (!noAttendanceCellText.includes('暂无打卡数据') || noAttendanceCellText.includes('未打卡')) {
+  subErrors.push('calendar must say attendance data is unavailable, not assert that the user did not punch')
+}
+const calendarDayData = {
+  events: [
+    { id: 'att-day', sourceType: 'attendance', time: '09:00', title: '上班打卡', actor: '示例用户', projects: [] },
+    { id: 'todo-system', sourceType: 'todo', time: '08:00', title: '[HR] 历史待办提醒', actor: '示例用户', projects: [] },
+    { id: 'chat-day', sourceType: 'chat_message', time: '10:00', title: '确认日程', actor: '示例用户', chatName: '示例群', projects: [] },
+  ],
+  metrics: { byType: { attendance: 1, chat_message: 1 }, me: '示例用户' },
+  summary: { status: 'fresh', overview: '日历详情示例总结', achievements: ['完成验证'], decisions: [], blockers: [], nextActions: [], sources: [], generatedAt: '2026-11-03T10:00:00Z', metrics: { generatedBy: 'rule' } },
+  meetings: [{ title: '示例会议纪要', summary: '确认本日安排', actions: ['继续验证'] }],
+}
+const calendarDateData = { days: [{ date: '2026-11-03', events: 3, attendance: 1, attendanceComplete: true, checkIn: '09:00', checkOut: '18:00', agenda: 2, hasSummary: true, reports: 1, todos: 1, meetings: 1, chats: 1 }] }
+const pendingDayData = {
+  events: [{ id: 'agenda-day', title: '示例日程', start: '2026-11-03T09:00:00+08:00' }],
+  todos: [{ taskId: 'todo-day', subject: '示例待办' }],
+  approvals: [{ taskId: 'approval-day', instanceId: 'approval-day', title: '示例审批' }],
+  errors: [],
+}
+const calendarStateValues = [
+  '2026-11', '2026-11-03', calendarDateData, null, {}, [], '', 'month', {}, 0, 0,
+  calendarDayData, null, false, false, null, false, 'summary', false,
+  pendingDayData, '', '',
+]
+const originalUseStateOverride = useStateOverride
+let calendarStateIndex = 0
+useStateOverride = (initial) => {
+  const index = calendarStateIndex++
+  let value = index < calendarStateValues.length
+    ? calendarStateValues[index]
+    : (typeof initial === 'function' ? initial() : initial)
+  return [value, (next) => {
+    value = typeof next === 'function' ? next(value) : next
+    stateUpdates.push(value)
+  }]
+}
+try {
+  if (!calendarPage) subErrors.push('Calendar page must be registered')
+  else {
+    const calendarTree = calendarPage({ refreshKey: 0 })
+    const dayPanelElement = findElement(calendarTree, (node) => node.type === D.DayPanel)
+    if (!dayPanelElement || dayPanelElement.props.date !== '2026-11-03') subErrors.push(`Calendar page must open the selected date in its day panel (found ${dayPanelElement?.props?.date ?? 'none'})`)
+    calendarStateIndex = 11
+    const calendarErrors = []
+    renderTree(calendarTree, 'CalendarPage(data)', calendarErrors)
+    if (calendarErrors.length) subErrors.push(`Calendar month/data view must render: ${calendarErrors[0]}`)
+    calendarStateIndex = 11
+    const calendarText = collectRenderedText(calendarTree)
+    if (!calendarText.includes('2026 年 11 月') || !calendarText.includes('日程 1') || !calendarText.includes('到期待办 1') || !calendarText.includes('待我审批 1')) {
+      subErrors.push(`Calendar month view must show selected-day schedule, todo, and approval details (rendered: ${calendarText.slice(0, 400)})`)
+    }
+
+    calendarStateValues[7] = 'week'
+    calendarStateIndex = 0
+    const weekTree = calendarPage({ refreshKey: 0 })
+    calendarStateIndex = 11
+    const weekErrors = []
+    renderTree(weekTree, 'CalendarPage(week data)', weekErrors)
+    calendarStateIndex = 11
+    const weekGrid = findElement(weekTree, (node) => node.props?.className === 'wh-cal')
+    const weekCells = weekGrid?.children?.flat(Infinity).filter(Boolean) ?? []
+    const weekText = collectRenderedText(weekTree)
+    if (weekErrors.length || weekCells.length !== 7 || !weekText.includes('日程 1')) {
+      subErrors.push(`Calendar week view must render its seven selected-week days and detail card${weekErrors.length ? `: ${weekErrors[0]}` : ''}`)
+    }
+    calendarStateValues[7] = 'month'
+
+    calendarStateIndex = 11
+    const dayPanelTree = D.DayPanel({ ...dayPanelElement.props, refreshKey: 0 })
+    const dayPendingCard = findElement(dayPanelTree, (node) => node.type === D.DingTalkToday)
+    if (!dayPendingCard || dayPendingCard.props.date !== '2026-11-03' || dayPendingCard.props.refreshKey !== 0) {
+      subErrors.push('Calendar day panel must bind DingTalkToday to the selected date and refresh signal')
+    }
+    const daySummaryCard = findElement(dayPanelTree, (node) => node.type === D.Card && node.props.title === '2026-11-03 每日总结')
+    const refreshDayButton = findElement(daySummaryCard?.props.action, (node) => node.type === D.Btn && node.props.title?.includes('重新同步该日相关数据'))
+    if (!refreshDayButton) subErrors.push('Calendar day panel must expose its scoped day-refresh action')
+    else {
+      stateUpdates.length = 0
+      apiFetches.length = 0
+      const originalSetTimeout = globalThis.setTimeout
+      globalThis.setTimeout = () => 0
+      try { await refreshDayButton.props.onClick() } catch (error) { subErrors.push(`calendar day refresh must finish successfully: ${error.message}`) }
+      finally { globalThis.setTimeout = originalSetTimeout }
+      if (!apiFetches.some((path) => path.startsWith('/api/workhub/sync/run'))) subErrors.push('calendar day refresh must call the targeted sync route')
+      if (!stateUpdates.includes(1)) subErrors.push('calendar day refresh must signal month/agenda/detail reload')
+    }
+    calendarStateValues[17] = 'events'
+    calendarStateIndex = 11
+    const eventTimelineTree = D.DayPanel({ ...dayPanelElement.props, refreshKey: 0 })
+    calendarStateIndex = 11
+    const timelineErrors = []
+    renderTree(eventTimelineTree, 'DayPanel(event timeline)', timelineErrors)
+    calendarStateIndex = 11
+    const timelineText = collectRenderedText(eventTimelineTree)
+    if (timelineErrors.length || !timelineText.includes('系统待办 1 条') || !timelineText.includes('示例群 · 1 条消息')) {
+      subErrors.push(`Calendar event timeline must group system todos and chat events${timelineErrors.length ? `: ${timelineErrors[0]}` : ''}`)
+    }
+    calendarStateValues[17] = 'summary'
+  }
+} catch (error) {
+  subErrors.push(`Calendar data branch test failed: ${error.message}`)
+} finally {
+  useStateOverride = originalUseStateOverride
 }
 const regenerateCalls = []
 const messageDetailProps = {
@@ -283,17 +453,26 @@ if (popupInitial.added.length !== 0 || popupNext.added.join(',') !== 'arrived-la
   subErrors.push('WorkHub event-driven alerts must not backfill the initial snapshot and must surface only new pending IDs')
 }
 const popupItems = D.popupMessagesById({ messages: [
-  { id: 'new-message', sender: '群成员', kind: 'group', text: '@all 请看一下', suggestion: { text: '收到', confidence: 0.98 }, popupPending: true, popupEnabled: true },
-  { id: 'sent-message', sender: '同事', kind: 'dm', text: '确认了吗？', reply: { ok: true, auto: true, text: '已确认。' }, popupPending: true, popupEnabled: true },
-] }, ['new-message', 'sent-message'])
-if (popupItems.length !== 2 || popupItems[0].text !== '@all 请看一下') subErrors.push('center-screen popup must resolve pending IDs to full message content')
-const popupDialog = D.DingTalkAttentionDialog({ notice: { ids: ['new-message', 'sent-message'], messages: popupItems }, onOpenInbox: () => {}, onDismiss: () => {} })
+  { id: 'manual-message', sender: '群成员', kind: 'group', text: '@all 请看一下', suggestion: { text: '收到', confidence: 0.98 }, autoReplyDecision: { code: 'manual-intervention' }, popupPending: true, popupEnabled: true },
+  { id: 'new-message', sender: '同事', kind: 'dm', text: '请确认一下', suggestion: { text: '我会确认', confidence: 0.88 }, popupPending: true, popupEnabled: true },
+  { id: 'sent-message', sender: '同事二', kind: 'dm', text: '确认了吗？', reply: { ok: true, auto: true, text: '已确认。' }, popupPending: true, popupEnabled: true },
+] }, ['manual-message', 'new-message', 'sent-message'])
+if (popupItems.length !== 3 || popupItems[0].text !== '@all 请看一下') subErrors.push('center-screen popup must resolve pending IDs to full message content')
+const popupDialog = D.DingTalkAttentionDialog({ notice: { ids: ['manual-message', 'new-message', 'sent-message'], messages: popupItems }, onOpenInbox: () => {}, onDismiss: () => {}, onAction: async () => ({ ok: true }) })
 tryRender('DingTalkAttentionDialog(content)', popupDialog)
 const popupDialogNode = findElement(popupDialog, node => node.props?.role === 'dialog')
+const popupComposer = findElement(popupDialog, node => node.type === 'textarea' && node.props?.['aria-label'] === '回复正文')
+const popupActionRow = findElement(popupDialog, node => node.type === 'div' &&
+  node.children?.some(child => child?.type === 'button' && child.props?.['aria-pressed'] === false) &&
+  node.children?.some(child => child?.type === 'button' && child.props?.['aria-label'] === '发送回复'))
+const popupSendButton = popupActionRow?.children?.find(child => child?.props?.['aria-label'] === '发送回复')
 const popupDialogText = collectRenderedText(popupDialog)
 if (!popupDialogNode || popupDialogNode.props['aria-modal'] !== 'true' || popupDialog.props?.style?.position !== 'fixed' ||
-    !popupDialogText.includes('@all 请看一下') || !popupDialogText.includes('收到') || !popupDialogText.includes('已确认。')) {
-  subErrors.push('center-screen dialog must show original content, suggestion, and auto-send result')
+    typeof popupDialog.props?.onClick === 'function' ||
+    !popupDialogText.includes('@all 请看一下') || !popupDialogText.includes('收到') || !popupDialogText.includes('已确认。') ||
+    !popupDialogText.includes('人工介入') || !popupDialogText.includes('发送') || popupComposer?.props?.disabled !== false ||
+    !popupActionRow || !popupSendButton || popupSendButton.props?.style?.fontWeight !== 800 || popupSendButton.props?.style?.minWidth < 120) {
+  subErrors.push('popup must ignore outside clicks and show a prominent send button alongside manual intervention')
 }
 tryRender('WorkHubDingTalkAttention(initial)', D.WorkHubDingTalkAttention())
 tryRender('DingTalkBridgePage(synthetic inbox)', D.DingTalkBridgePage({ initialState: bridgeSnapshot }))

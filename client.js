@@ -922,13 +922,17 @@ react-is/cjs/react-is.production.js:
           images.length ? h('div', { className: 'wh-dt-toolbar', style: { marginTop: 10 } }, images.map((image, index) => h(BridgeImage, { key: `${message.id}:${index}`, id: message.id, image, index: image.index ?? index }))) : null,
           message.error ? h('div', { role: 'alert', className: 'wh-dt-note', style: { borderLeftColor: 'var(--wh-bad)', marginTop: 10 } }, message.error) : null),
         message.autoReplyDecision ? h(Card, { title: bridgeText('自动回复判定', 'Auto-reply decision') },
-          h('div', { className: 'wh-muted' }, message.autoReplyDecision.reason || message.autoReplyDecision.code || bridgeText('暂无说明', 'No details')),
+          h('div', { className: 'wh-muted' }, message.autoReplyDecision.reason || (message.autoReplyDecision.code === 'no-reply'
+            ? bridgeText('对方已确认，无需重复回复', 'The sender already acknowledged; no reply is needed')
+            : message.autoReplyDecision.code) || bridgeText('暂无说明', 'No details')),
           message.autoReplyDecision.analysis ? h('div', { className: 'wh-dt-body', style: { marginTop: 6 } }, message.autoReplyDecision.analysis) : null) : null,
         h(Card, { title: bridgeText('回复建议', 'Reply suggestion'), sub: message.suggestion?.confidence != null ? `${bridgeText('模型匹配度', 'Model confidence')} ${Math.round(Number(message.suggestion.confidence) * 100)}%` : '' },
-          message.suggestion?.knowledgeStatus ? h('div', { className: 'wh-dt-note', style: { marginBottom: 8 } },
-            h('b', null, bridgeText('文档依据状态：', 'Knowledge evidence: ')), String(message.suggestion.knowledgeStatus),
-            citations.length ? h('div', { style: { marginTop: 6, display: 'grid', gap: 5 } }, citations.map((cite, index) => h('div', { key: `${cite.path || cite.title || 'source'}:${index}`, className: 'wh-muted' },
-              `${cite.title || cite.path || bridgeText('来源文档', 'Source document')}${cite.section ? ` · ${cite.section}` : ''}${cite.snippet ? ` — ${cite.snippet}` : ''}`))) : null) : null,
+          message.suggestion?.replyKind === 'acknowledgement'
+            ? h('div', { className: 'wh-dt-note', style: { marginBottom: 8 } }, bridgeText('确认类回复依据：同一会话上下文', 'Acknowledgement evidence: same-conversation context'))
+            : message.suggestion?.knowledgeStatus ? h('div', { className: 'wh-dt-note', style: { marginBottom: 8 } },
+              h('b', null, bridgeText('文档依据状态：', 'Knowledge evidence: ')), String(message.suggestion.knowledgeStatus),
+              citations.length ? h('div', { style: { marginTop: 6, display: 'grid', gap: 5 } }, citations.map((cite, index) => h('div', { key: `${cite.path || cite.title || 'source'}:${index}`, className: 'wh-muted' },
+                `${cite.title || cite.path || bridgeText('来源文档', 'Source document')}${cite.section ? ` · ${cite.section}` : ''}${cite.snippet ? ` — ${cite.snippet}` : ''}`))) : null) : null,
           message.suggestion?.reason ? h('div', { className: 'wh-muted', style: { marginBottom: 7 } }, message.suggestion.reason) : null,
           message.reply?.ok ? h('div', { className: 'wh-dt-note', style: { marginBottom: 8, borderLeftColor: 'var(--wh-ok)' } },
             h('b', null, bridgeText('已发送：', 'Sent: ')), message.reply.text || '') : null,
@@ -1456,6 +1460,156 @@ react-is/cjs/react-is.production.js:
 
     const GRAN_LABEL = { day: '按日', week: '按周', month: '按月', quarter: '按季度' }
 
+    /* 驾驶舱与日历共用的钉钉待处理数据缓存；不属于已移除的快捷执行页面。 */
+    const dtMem = { entries: new Map(), inflight: new Map(), latestRequest: new Map(), generation: 0, requestId: 0 }
+    const dtMemFresh = (date) => {
+      const entry = dtMem.entries.get(date)
+      return entry && Date.now() - entry.at < 60_000 ? entry.data : null
+    }
+    const clearDingTalkTodayCache = () => {
+      dtMem.generation += 1
+      dtMem.entries.clear()
+      dtMem.inflight.clear()
+      dtMem.latestRequest.clear()
+    }
+    const isoDay = (timestamp) => {
+      const numeric = Number(timestamp)
+      const date = new Date(Number.isFinite(numeric) && String(timestamp).trim() !== '' ? numeric : timestamp)
+      if (Number.isNaN(date.getTime())) return ''
+      return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
+    }
+    function loadDingTalkToday(date, { force = false } = {}) {
+      const target = date || isoDay(Date.now())
+      const cached = dtMemFresh(target)
+      if (!force && cached) return Promise.resolve(cached)
+      const currentRequest = dtMem.inflight.get(target)
+      if (!force && currentRequest) return currentRequest
+
+      const generation = dtMem.generation
+      const requestId = ++dtMem.requestId
+      dtMem.latestRequest.delete(target)
+      dtMem.latestRequest.set(target, requestId)
+      while (dtMem.latestRequest.size > 30) dtMem.latestRequest.delete(dtMem.latestRequest.keys().next().value)
+      const reads = [
+        ['events', '日程', () => api(`/dt/agenda?start=${encodeURIComponent(`${target}T00:00:00+08:00`)}&end=${encodeURIComponent(`${target}T23:59:00+08:00`)}`).then((r) => r.events ?? [])],
+        ['todos', '待办', () => api('/dt/todos?scope=my').then((r) => (r.todos ?? []).filter((todo) => !todo.done && todo.dueTime && isoDay(todo.dueTime) === target))],
+        ['approvals', '审批', () => api('/dt/approvals?scope=pending').then((r) => r.approvals ?? [])],
+      ]
+      const request = Promise.allSettled(reads.map(([, , read]) => read())).then((results) => {
+        const data = { events: [], todos: [], approvals: [], errors: [] }
+        results.forEach((result, index) => {
+          const [key, label] = reads[index]
+          if (result.status === 'fulfilled') data[key] = result.value
+          else data.errors.push(`${label}加载失败：${String(result.reason?.message ?? result.reason)}`)
+        })
+        if (generation === dtMem.generation && dtMem.latestRequest.get(target) === requestId) {
+          dtMem.entries.delete(target)
+          dtMem.entries.set(target, { data, at: Date.now() })
+          while (dtMem.entries.size > 30) dtMem.entries.delete(dtMem.entries.keys().next().value)
+        }
+        return data
+      })
+      const sharedRequest = request.finally(() => {
+        if (dtMem.inflight.get(target) === sharedRequest) dtMem.inflight.delete(target)
+      })
+      dtMem.inflight.set(target, sharedRequest)
+      return sharedRequest
+    }
+
+    function agendaTimeLabel(value) {
+      const timestamp = value && typeof value === 'object' ? value.dateTime ?? value.date : value
+      if (timestamp == null || timestamp === '') return ''
+      if (typeof timestamp === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(timestamp)) return bridgeText('全天', 'All day')
+      const parsed = new Date(timestamp)
+      if (Number.isNaN(parsed.getTime())) return ''
+      return parsed.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', hour12: false })
+    }
+
+    function DingTalkToday({ date, refreshKey = 0 }) {
+      const targetDate = date || isoDay(Date.now())
+      const [data, setData] = useState(() => dtMemFresh(targetDate))
+      const [busy, setBusy] = useState('')
+      const [loadError, setLoadError] = useState(() => (dtMemFresh(targetDate)?.errors ?? []).join('；'))
+      const requestGeneration = useRef(0)
+      const load = useCallback(async (force = false) => {
+        const currentGeneration = ++requestGeneration.current
+        const cached = force ? null : dtMemFresh(targetDate)
+        if (cached) {
+          setData(cached)
+          setLoadError((cached.errors ?? []).join('；'))
+          setBusy('')
+          return
+        }
+        setBusy(force ? 'refresh' : 'load')
+        setData(null)
+        setLoadError('')
+        try {
+          const next = await loadDingTalkToday(targetDate, { force })
+          if (requestGeneration.current !== currentGeneration) return
+          setData(next)
+          setLoadError((next.errors ?? []).join('；'))
+        } catch (error) {
+          if (requestGeneration.current !== currentGeneration) return
+          const message = String(error?.message ?? error)
+          setData({ events: [], todos: [], approvals: [], errors: [message] })
+          setLoadError(message)
+        } finally {
+          if (requestGeneration.current === currentGeneration) setBusy('')
+        }
+      }, [targetDate])
+      useEffect(() => {
+        void load(Boolean(refreshKey))
+        return () => { requestGeneration.current += 1 }
+      }, [load, refreshKey])
+
+      const completeTodo = async (todo) => {
+        if (!(await whConfirm('完成待办？', todo.subject ?? '', { okText: '完成' }))) return
+        setBusy(`c:${todo.taskId}`)
+        try {
+          await api('/dt/todo/complete', { method: 'POST', body: JSON.stringify({ taskId: todo.taskId }) })
+          toast(`待办「${todo.subject.slice(0, 20)}」已完成`)
+          await load(true)
+        } catch (error) { toast(`完成失败: ${error.message}`, 'bad') } finally { setBusy('') }
+      }
+      const actApproval = async (approval, action) => {
+        const verb = action === 'approve' ? '同意' : '拒绝'
+        if (!(await whConfirm(`${verb}该审批？`, `${approval.title}\n发起人：${approval.originator || '—'}`, { danger: action === 'reject', okText: verb }))) return
+        setBusy(`a:${approval.taskId || approval.instanceId}`)
+        try {
+          await api('/dt/approval/action', { method: 'POST', body: JSON.stringify({ instanceId: approval.instanceId, taskId: approval.taskId, action, userConfirmed: true }) })
+          toast(`已${verb}审批「${approval.title.slice(0, 20)}」`)
+          await load(true)
+        } catch (error) { toast(`${verb}失败: ${error.message}`, 'bad') } finally { setBusy('') }
+      }
+      if (!data) return h('div', { className: 'wh-muted', style: { fontSize: 12, padding: '6px 0' } }, '加载今日日程与待办…')
+      const count = data.events.length + data.todos.length + data.approvals.length
+      return h('div', { style: { display: 'flex', flexDirection: 'column', gap: 8 } },
+        loadError ? h('div', { role: 'alert', className: 'wh-muted', style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, color: 'var(--wh-bad)', fontSize: 11.5 } },
+          h('span', null, loadError),
+          h(Btn, { size: 'sm', disabled: Boolean(busy), onClick: () => load(true) }, busy ? '重试中…' : '重试')) : null,
+        h('div', { style: { display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' } },
+          h(Chip, { tone: data.events.length ? 'brand' : 'neutral' }, `日程 ${data.events.length}`),
+          h(Chip, { tone: data.todos.length ? 'warn' : 'neutral' }, `到期待办 ${data.todos.length}`),
+          h(Chip, { tone: data.approvals.length ? 'warn' : 'neutral' }, `待我审批 ${data.approvals.length}`),
+          !count && !loadError ? h('span', { className: 'wh-muted', style: { fontSize: 11 } }, '今日无日程与到期待办') : null),
+        data.events.map((event) =>
+          h('div', { key: event.id || event.title, className: 'wh-toolbar', style: { justifyContent: 'space-between', padding: '3px 0' } },
+            h('span', { style: { fontSize: 12.5 } }, `🗓 ${event.title}`),
+            h('div', { className: 'wh-toolbar', style: { gap: 6 } },
+              agendaTimeLabel(event.start) ? h('span', { className: 'wh-muted', style: { fontSize: 11 } }, agendaTimeLabel(event.start)) : null,
+              event.online ? h(Btn, { size: 'sm', onClick: () => window.open(event.online, '_blank') }, '加入') : null))),
+        data.todos.map((todo) =>
+          h('div', { key: todo.taskId, className: 'wh-toolbar', style: { justifyContent: 'space-between', padding: '3px 0' } },
+            h('span', { style: { fontSize: 12.5 } }, `☑ ${todo.subject}`),
+            h(Btn, { size: 'sm', disabled: Boolean(busy), onClick: () => completeTodo(todo) }, busy === `c:${todo.taskId}` ? '完成中…' : '完成'))),
+        data.approvals.map((approval) =>
+          h('div', { key: approval.taskId || approval.instanceId, className: 'wh-toolbar', style: { justifyContent: 'space-between', padding: '3px 0' } },
+            h('span', { style: { fontSize: 12.5 } }, `✍ ${approval.title}`),
+            h('div', { className: 'wh-toolbar', style: { gap: 5 } },
+              h(Btn, { size: 'sm', variant: 'primary', disabled: Boolean(busy), onClick: () => actApproval(approval, 'approve') }, busy === `a:${approval.taskId}` ? '…' : '同意'),
+              h(Btn, { size: 'sm', variant: 'danger', disabled: Boolean(busy), onClick: () => actApproval(approval, 'reject') }, '拒绝')))))
+    }
+
     /* 当前视角对应的演员列表（我的 → 身份；部门 → 成员及别名），供报告等按视角生成 */
     const scopeActorsSnapshot = () => {
       return { scope: 'me', label: '我的', actors: apiCachePeek('/identity')?.actors ?? [] }
@@ -1467,7 +1621,6 @@ react-is/cjs/react-is.production.js:
       const [today, setToday] = useState(null)
       // 「今日/昨日」切换：凌晨 0-5 点默认看昨天（刚过 0 点仍想回顾刚结束的一天）
       const [dayOffset, setDayOffset] = useState(() => (new Date().getHours() < 5 ? 1 : 0))
-      const [dt, setDt] = useState(null) // 横幅徽标：当日日程/到期待办/待我审批计数（与左列共用缓存）
       const t = new Date()
       const todayIso = `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`
       const focusIso = (() => {
@@ -1483,9 +1636,6 @@ react-is/cjs/react-is.production.js:
       useEffect(() => { void load() }, [load])
       useEffect(() => {
         api(`/calendar/day?date=${focusIso}&mine=1`).then(setToday).catch(() => setToday(null))
-      }, [focusIso])
-      useEffect(() => {
-        loadDingTalkToday(focusIso).then(setDt).catch(() => setDt(null))
       }, [focusIso])
       if (err) return h(Card, { title: '加载失败' }, h('div', { style: { color: 'var(--wh-bad)' } }, err))
       if (!stats) return h(Loading)
@@ -1582,7 +1732,7 @@ react-is/cjs/react-is.production.js:
                 : h('div', { className: 'wh-muted', style: { fontSize: 11.5 } }, '当日总结尚未生成 · 到「工作日历」选中该日可生成'),
               h('div', { style: { borderTop: '1px solid var(--dsw-alias-border-l1)', paddingTop: 8 } },
                 h('div', { className: 'wh-muted', style: { fontSize: 11, marginBottom: 4 } }, '待处理 · 钉钉日程 / 到期待办 / 待我审批'),
-                h('div', { style: { maxHeight: 200, overflowY: 'auto' } }, h(DingTalkToday)))))
+                h('div', { style: { maxHeight: 200, overflowY: 'auto' } }, h(DingTalkToday, { date: todayIso })))))
 
       // 右列周期统计：区间指标、手动项目投入、趋势与对比
       const periodTitle = range.preset === 'this_week' ? '本周工作' : '周期工作'
@@ -2664,14 +2814,25 @@ react-is/cjs/react-is.production.js:
       const [expanded, setExpanded] = useState(false)
       const [tab, setTab] = useState('summary')
       const [busyDay, setBusyDay] = useState(false)
-      const reload = useCallback(() => {
+      const requestGeneration = useRef(0)
+      const reload = useCallback(async () => {
+        const currentGeneration = ++requestGeneration.current
         setData(null); setErr(null)
         const q = new URLSearchParams({ date })
         if (projectId) q.set('projectId', projectId)
-        return api(`/calendar/day?${q}`).then(setData).catch((e) => setErr(String(e.message)))
+        try {
+          const result = await api(`/calendar/day?${q}`)
+          if (requestGeneration.current === currentGeneration) setData(result)
+          return result
+        } catch (error) {
+          if (requestGeneration.current === currentGeneration) setErr(String(error.message))
+          return null
+        }
       }, [date, projectId])
-      useEffect(() => { void reload() }, [reload])
-      useEffect(() => { if (refreshKey) void reload() }, [refreshKey])
+      useEffect(() => {
+        void reload()
+        return () => { requestGeneration.current += 1 }
+      }, [reload, refreshKey])
 
       /* 手动刷新单日：按需同步该日相关数据源（钉钉考勤+日程，考勤为近 5 天滚动窗口）。
        * 成功后经 onDataRefreshed 触发 refreshKey：日详情 / 月格 / 日程标记 / 今日待办统一重取
@@ -2707,6 +2868,8 @@ react-is/cjs/react-is.production.js:
       if (!data) return h(Loading)
       const s = data.summary
       const dayEvents = (data.events ?? []).filter((event) => DINGTALK_TYPES.has(event.sourceType))
+      const tlEvents = dayEvents
+      const SYSTEM_TODO_RE = /^\[HR\]|忘记打卡|绩效考核|审批/
       const byType = Object.fromEntries(Object.entries(data.metrics?.byType ?? {}).filter(([type]) => DINGTALK_TYPES.has(type)))
 
       const summaryBlock = s
@@ -2946,12 +3109,12 @@ react-is/cjs/react-is.production.js:
         title: d
           ? [
               date,
-              d.checkIn ? `打卡 ${d.checkIn}–${d.checkOut ?? '未打卡下班'}` : '无打卡记录',
+              d.checkIn ? `打卡 ${d.checkIn}–${d.checkOut ?? '未打卡下班'}` : '暂无考勤数据（WorkHub 未收到 DWS 打卡记录）',
               `${workEvents} 工作事件${chats ? ` + ${chats} 消息` : ''}`,
               d.agenda ? `日程 ${d.agenda} 场` : null,
               d.hasSummary ? '已有 AI 总结' : null,
             ].filter(Boolean).join('\n')
-          : date,
+          : `${date}\n暂无考勤数据（WorkHub 未收到 DWS 打卡记录）`,
       },
         h('div', { className: 'wh-cal-top' },
           h('span', { className: 'wh-cal-day' }, String(Number(date.slice(8)))),
@@ -2967,7 +3130,7 @@ react-is/cjs/react-is.production.js:
               d.attendanceComplete ? null : h('span', { className: 'wh-cal-att-warn', title: '仅一次打卡，可能缺卡' }, '单次'))
           : !loading && date <= todayIso && ![0, 6].includes(new Date(Number(date.slice(0, 4)), Number(date.slice(5, 7)) - 1, Number(date.slice(8, 10))).getDay())
             ? h('div', { className: 'wh-cal-att' },
-                h('span', { className: 'wh-cal-att-time', style: { opacity: 0.55 } }, '未打卡'))
+                h('span', { className: 'wh-cal-att-time', style: { opacity: 0.8, color: 'var(--dsw-alias-label-secondary)' } }, '暂无打卡数据'))
             : null,
         h('div', { className: 'wh-cal-strength', style: { background: barColor } }))
     }
@@ -2989,10 +3152,15 @@ react-is/cjs/react-is.production.js:
       const [dayRefresh, setDayRefresh] = useState(0) // 日详情「刷新该日」局部刷新信号（月格 + 日程标记 + 日详情联动）
       useEffect(() => { api('/projects').then((r) => setProjects((r.projects ?? []).filter((p) => !p.rules?.externalId))).catch(() => {}) }, [])
       useEffect(() => {
+        let alive = true
         const q = new URLSearchParams({ month })
         if (projectFilter) q.set('projectId', projectFilter)
+        setData(null)
         setCalErr(null)
-        api(`/calendar?${q}`).then((r) => { setData(r); setCalErr(null) }).catch((e) => { setData(null); setCalErr(String(e.message)) })
+        api(`/calendar?${q}`)
+          .then((result) => { if (alive) setData(result) })
+          .catch((error) => { if (alive) { setData(null); setCalErr(String(error.message)) } })
+        return () => { alive = false }
       }, [month, projectFilter, refreshKey, retryKey, dayRefresh])
       // 钉钉日程标记单独加载（不阻塞日历主体），到达后合并
       useEffect(() => {
@@ -3003,7 +3171,8 @@ react-is/cjs/react-is.production.js:
       }, [month, refreshKey, dayRefresh])
       // 周视图跨月时补拉邻月数据（否则邻月日期会误显示「未打卡」）
       useEffect(() => {
-        if (view !== 'week') { setExtraDays({}); return undefined }
+        setExtraDays({})
+        if (view !== 'week') return undefined
         const sel = new Date(Number(selected.slice(0, 4)), Number(selected.slice(5, 7)) - 1, Number(selected.slice(8, 10)))
         const monday = new Date(sel.getFullYear(), sel.getMonth(), sel.getDate() - ((sel.getDay() + 6) % 7))
         const need = new Set()
@@ -3012,7 +3181,7 @@ react-is/cjs/react-is.production.js:
           const mk = `${dd.getFullYear()}-${String(dd.getMonth() + 1).padStart(2, '0')}`
           if (mk !== month) need.add(mk)
         }
-        if (!need.size) { setExtraDays({}); return undefined }
+        if (!need.size) return undefined
         let alive = true
         Promise.all([...need].map((mk) => {
           const q = new URLSearchParams({ month: mk })
@@ -3025,7 +3194,7 @@ react-is/cjs/react-is.production.js:
           setExtraDays(m)
         })
         return () => { alive = false }
-      }, [view, month, selected, projectFilter])
+      }, [view, month, selected, projectFilter, refreshKey, retryKey, dayRefresh])
       const byDate = {}
       for (const d of data?.days ?? []) byDate[d.date] = d
       for (const k of Object.keys(extraDays)) if (!byDate[k]) byDate[k] = extraDays[k]
@@ -3082,7 +3251,7 @@ react-is/cjs/react-is.production.js:
               options: [{ value: '', label: '全部项目' }, ...projects.map((p) => ({ value: p.id, label: p.name }))],
             }))),
         h('div', { className: 'wh-muted', style: { marginTop: -6 } },
-          '✦ = 已有 AI 总结 · 卡片展示钉钉打卡时段与日程数'),
+          bridgeText('✦ = 已有 AI 总结 · 打卡时段仅显示 DWS 同步到的记录；“暂无打卡数据”不代表未打卡。', '✦ = AI summary · attendance shows only records synced from DWS; “no attendance data” does not confirm no check-in.')),
         calErr
           ? h(Card, { title: '日历数据加载失败', sub: month },
               h('div', { className: 'wh-toolbar', style: { gap: 8 } },
@@ -3826,6 +3995,9 @@ react-is/cjs/react-is.production.js:
       ['data', '数据管理', DataManager, '数据源、同步与凭证', '系统'],
       ['dingtalk-connection', bridgeText('钉钉连接', 'DingTalk connection'), DingTalkConnectionPage, bridgeText('授权、监听状态与诊断', 'Authorization, listener status, and diagnostics'), '系统'],
     ]
+    // 隐藏洞察入口，但保留页面实现供既有数据与内部能力继续使用。
+    const HIDDEN_PAGE_IDS = new Set(['chats', 'ai', 'efficiency'])
+    const NAV_PAGES = PAGES.filter(([id]) => !HIDDEN_PAGE_IDS.has(id))
 
     function WorkHubIcon({ size = 20 }) {
       const r = (x, y, o) => h('rect', { x, y, width: 8, height: 8, rx: 2, fill: 'currentColor', opacity: o })
@@ -3873,29 +4045,59 @@ react-is/cjs/react-is.production.js:
       return [...new Set((ids ?? []).map(String))].map(id => byId.get(id)).filter(Boolean)
     }
 
-    function DingTalkAttentionDialog({ notice, onOpenInbox, onDismiss }) {
+    function DingTalkAttentionDialog({ notice, onOpenInbox, onDismiss, onAction }) {
       const messages = Array.isArray(notice?.messages) ? notice.messages : []
+      const [drafts, setDrafts] = useState({})
+      const [manualIds, setManualIds] = useState(() => new Set())
+      const [busyIds, setBusyIds] = useState(() => new Set())
+      const [actionErrors, setActionErrors] = useState({})
       if (!messages.length) return null
       const buttonStyle = { border: '1px solid var(--dsw-alias-border-l1)', borderRadius: 7, background: 'var(--dsw-alias-bg-base, #fff)', color: 'var(--dsw-alias-label-primary)', padding: '8px 12px', cursor: 'pointer', fontSize: 13 }
+      const performAction = async (id, type, extra = {}) => {
+        const key = String(id)
+        if (busyIds.has(key)) return null
+        setBusyIds(current => new Set([...current, key]))
+        setActionErrors(current => ({ ...current, [key]: '' }))
+        try {
+          const result = await onAction?.({ type, id: key, ...extra })
+          if (!result || result.ok !== true) throw new Error(result?.error || bridgeText('操作未成功，请重试。', 'The action failed. Please try again.'))
+          if (type === 'manual-intervention') {
+            setManualIds(current => new Set([...current, key]))
+            const message = messages.find(item => String(item.id) === key)
+            setDrafts(current => ({ ...current, [key]: current[key] ?? String(message?.suggestion?.text ?? '') }))
+          }
+          if (type === 'send-popup-reply') setDrafts(current => ({ ...current, [key]: '' }))
+          return result
+        } catch (error) {
+          setActionErrors(current => ({ ...current, [key]: String(error?.message ?? error) }))
+          return null
+        } finally {
+          setBusyIds(current => { const next = new Set(current); next.delete(key); return next })
+        }
+      }
       return h('div', {
-        role: 'presentation', onClick: onDismiss,
-        style: { position: 'fixed', inset: 0, zIndex: 11000, display: 'grid', placeItems: 'center', padding: 20, background: 'rgba(15, 23, 42, .42)' },
+        role: 'presentation',
+        style: { position: 'fixed', inset: 0, zIndex: 11000, display: 'grid', placeItems: 'center', padding: 20, background: 'rgba(15, 23, 42, .48)', backdropFilter: 'blur(3px)' },
       },
         h('section', {
           role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'wh-dingtalk-attention-title',
           onClick: event => event.stopPropagation(),
-          style: { width: 'min(680px, calc(100vw - 32px))', maxHeight: 'min(82vh, 820px)', display: 'flex', flexDirection: 'column', overflow: 'hidden', border: '1px solid var(--dsw-alias-border-l1)', borderRadius: 14, background: 'var(--dsw-alias-bg-base, #fff)', color: 'var(--dsw-alias-label-primary)', boxShadow: '0 24px 70px rgba(0,0,0,.28)' },
+          style: { width: 'min(900px, calc(100vw - 40px))', maxHeight: 'min(88vh, 900px)', display: 'flex', flexDirection: 'column', overflow: 'hidden', border: '1px solid var(--dsw-alias-border-l1)', borderRadius: 18, background: 'var(--dsw-alias-bg-base, #fff)', color: 'var(--dsw-alias-label-primary)', boxShadow: '0 28px 90px rgba(0,0,0,.3)' },
         },
           h('div', { style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, padding: '18px 20px', borderBottom: '1px solid var(--dsw-alias-border-l1)' } },
             h('div', null,
               h('strong', { id: 'wh-dingtalk-attention-title', style: { fontSize: 17 } }, bridgeText('钉钉新消息', 'New DingTalk messages')),
               h('div', { className: 'wh-muted', style: { marginTop: 4 } }, `${messages.length} ${bridgeText('条消息；建议和发送结果会在此更新。', 'message(s); suggestions and send results update here.')}`)),
             h('button', { type: 'button', 'aria-label': bridgeText('关闭', 'Close'), style: buttonStyle, onClick: onDismiss }, '×')),
-          h('div', { style: { padding: 16, overflowY: 'auto', display: 'grid', gap: 12 } }, messages.map((message) => {
+          h('div', { style: { padding: 18, overflowY: 'auto', display: 'grid', gap: 14, background: 'var(--dsw-alias-bg-layer-2, #f7f8fa)' } }, messages.map((message) => {
             const confidence = Number(message.suggestion?.confidence)
             const confidenceText = Number.isFinite(confidence) ? ` · ${Math.round(confidence * 100)}%` : ''
             const channel = message.kind === 'group' ? bridgeText('群 @', 'Group mention') : bridgeText('私信', 'Direct message')
             const conversation = message.conversationTitle || message.sourceKey || ''
+            const id = String(message.id)
+            const manual = message.manualIntervention === true || message.autoReplyDecision?.code === 'manual-intervention' || manualIds.has(id)
+            const busy = busyIds.has(id)
+            const draft = String(drafts[id] ?? '')
             const result = message.reply?.ok
               ? h('div', { className: 'wh-dt-note', style: { marginTop: 9, borderLeftColor: 'var(--wh-ok)' } },
                   h('b', null, message.reply.auto ? bridgeText('已自动发送：', 'Auto-sent: ') : bridgeText('已发送：', 'Sent: ')), message.reply.text || '')
@@ -3904,16 +4106,47 @@ react-is/cjs/react-is.production.js:
                     h('b', null, `${bridgeText('回复建议', 'Suggested reply')}${confidenceText}：`), message.suggestion.text)
                 : h('div', { className: 'wh-muted', style: { marginTop: 9 } }, message.suggestion?.knowledgeStatus
                     ? `${bridgeText('建议状态', 'Suggestion status')}: ${message.suggestion.knowledgeStatus}`
-                    : bridgeText('正在生成建议…', 'Generating a suggestion…'))
-            return h('article', { key: message.id, style: { padding: 14, border: '1px solid var(--dsw-alias-border-l1)', borderRadius: 10, background: 'var(--dsw-alias-bg-surface, rgba(127,127,127,.04))' } },
+                    : message.status === 'suggesting' && !manual
+                      ? bridgeText('正在生成建议…', 'Generating a suggestion…')
+                      : bridgeText('暂无建议，请手动输入回复。', 'No suggestion; enter a reply manually.'))
+            const decision = message.autoReplyDecision?.code === 'popup-delay'
+              ? bridgeText('弹窗实际显示满 2 秒后再尝试自动发送', 'Auto-send will be considered after this popup has been visible for 2 seconds')
+              : message.autoReplyDecision?.code === 'manual-intervention'
+                ? bridgeText('已人工介入，自动发送已取消', 'Manual takeover is active; automatic sending is canceled')
+                : message.autoReplyDecision?.reason || message.autoReplyDecision?.code || ''
+            return h('article', { key: id, style: { padding: 18, border: '1px solid var(--dsw-alias-border-l1)', borderRadius: 14, background: 'var(--dsw-alias-bg-base, #fff)', boxShadow: '0 2px 8px rgba(15,23,42,.045)' } },
               h('div', { style: { display: 'flex', justifyContent: 'space-between', gap: 10, marginBottom: 8 } },
                 h('strong', null, message.sender || bridgeText('未知发送人', 'Unknown sender')),
                 h('span', { className: 'wh-muted' }, `${channel}${conversation ? ` · ${conversation}` : ''}${message.atText ? ` · ${message.atText}` : ''}`)),
-              h('div', { className: 'wh-dt-body', style: { whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' } }, message.text || bridgeText('（无文本内容）', '(No text content)')),
+              h('div', { className: 'wh-dt-body', style: { maxHeight: 190, overflowY: 'auto', padding: 11, border: '1px solid var(--dsw-alias-border-l1)', borderRadius: 9, background: 'var(--dsw-alias-bg-layer-2, #f8fafc)', whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' } }, message.text || bridgeText('（无文本内容）', '(No text content)')),
               message.quoted ? h('div', { className: 'wh-dt-quote', style: { marginTop: 8 } }, h('b', null, bridgeText('引用：', 'Quoted: ')), message.quoted) : null,
-              Array.isArray(message.images) && message.images.length ? h('div', { style: { display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 8 } }, message.images.map((image, index) => h(BridgeImage, { key: `${message.id}:${index}`, id: message.id, image, index: image.index ?? index }))) : null,
+              Array.isArray(message.images) && message.images.length ? h('div', { style: { display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 8 } }, message.images.map((image, index) => h(BridgeImage, { key: `${id}:${index}`, id, image, index: image.index ?? index }))) : null,
               result,
-              message.autoReplyDecision ? h('div', { className: 'wh-muted', style: { marginTop: 7 } }, `${bridgeText('自动回复判定', 'Auto-reply decision')}: ${message.autoReplyDecision.reason || message.autoReplyDecision.code || ''}`) : null)
+              decision ? h('div', { className: 'wh-muted', style: { marginTop: 7 } }, `${bridgeText('自动回复判定', 'Auto-reply decision')}: ${decision}`) : null,
+              !message.reply?.ok ? h('textarea', {
+                className: 'wh-dt-composer', value: draft, disabled: !manual || busy,
+                'aria-label': bridgeText('回复正文', 'Reply text'),
+                placeholder: manual ? bridgeText('输入回复内容…', 'Write a reply…') : bridgeText('点击“人工介入”后可输入回复', 'Take over manually to write a reply'),
+                onChange: event => setDrafts(current => ({ ...current, [id]: event.target.value })),
+              }) : null,
+              actionErrors[id] ? h('div', { role: 'alert', className: 'wh-muted', style: { color: 'var(--wh-bad)', marginTop: 7 } }, actionErrors[id]) : null,
+              !message.reply?.ok ? h('div', { style: { display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: 10, marginTop: 12 } },
+                h('button', {
+                  type: 'button',
+                  'aria-pressed': manual,
+                  style: { ...buttonStyle, minWidth: 112, padding: '10px 16px', fontWeight: 600 },
+                  disabled: busy || message.status === 'sending' || manual,
+                  onClick: () => void performAction(id, 'manual-intervention'),
+                },
+                  busy ? bridgeText('处理中…', 'Working…') : manual ? bridgeText('已人工介入', 'Manual takeover active') : bridgeText('人工介入', 'Take over manually')),
+                h('button', {
+                  type: 'button',
+                  'aria-label': bridgeText('发送回复', 'Send reply'),
+                  style: { ...buttonStyle, minWidth: 132, padding: '11px 24px', fontSize: 15, fontWeight: 800, letterSpacing: '.04em', background: 'var(--wh-accent, #1677ff)', color: '#fff', borderColor: 'var(--wh-accent, #1677ff)', borderWidth: 2, boxShadow: '0 4px 12px rgba(22,119,255,.32)' },
+                  disabled: busy || message.status === 'sending' || !(draft.trim() || message.suggestion?.text?.trim()),
+                  onClick: () => void performAction(id, 'send-popup-reply', { text: draft }),
+                },
+                  busy ? bridgeText('发送中…', 'Sending…') : bridgeText('发送', 'Send'))) : null)
           })),
           h('div', { style: { display: 'flex', justifyContent: 'flex-end', gap: 8, padding: '12px 20px', borderTop: '1px solid var(--dsw-alias-border-l1)' } },
             h('button', { type: 'button', style: { ...buttonStyle, background: 'var(--wh-accent)', color: '#fff', borderColor: 'var(--wh-accent)' }, onClick: onOpenInbox }, bridgeText('打开消息中心', 'Open message center')),
@@ -3923,6 +4156,7 @@ react-is/cjs/react-is.production.js:
     function WorkHubDingTalkAttention() {
       const [notice, setNotice] = useState(null)
       const knownIds = useRef(new Set())
+      const reportedShownIds = useRef(new Set())
       const initialized = useRef(false)
       useEffect(() => {
         if (typeof window === 'undefined' || typeof window.EventSource !== 'function') return
@@ -3948,15 +4182,43 @@ react-is/cjs/react-is.production.js:
         // EventSource reconnects itself; this stream only drives the popup and never refreshes the inbox.
         return () => source.close()
       }, [])
+      useEffect(() => {
+        if (!notice?.messages?.length) return
+        for (const message of notice.messages) {
+          const id = String(message?.id ?? '')
+          if (!id || reportedShownIds.current.has(id)) continue
+          reportedShownIds.current.add(id)
+          dingtalkBridgeRequest('/action', { method: 'POST', body: JSON.stringify({ type: 'popup-shown', id }) })
+            .catch(() => reportedShownIds.current.delete(id))
+        }
+      }, [notice])
       if (!notice?.ids?.length) return null
+      const updateNoticeFromState = (state) => setNotice(previous => {
+        if (!previous) return null
+        const ids = previous.ids.filter(id => state.messages?.some(message => String(message.id) === String(id) && message.popupPending === true))
+        const messages = popupMessagesById(state, ids)
+        return ids.length && messages.length ? { ids, messages } : null
+      })
+      const performPopupAction = async (payload) => {
+        const result = await dingtalkBridgeRequest('/action', { method: 'POST', body: JSON.stringify(payload) })
+        if (result.state) updateNoticeFromState(result.state)
+        return result
+      }
+      const dismiss = () => {
+        const ids = [...(notice?.ids ?? [])]
+        setNotice(null)
+        for (const id of ids) {
+          dingtalkBridgeRequest('/action', { method: 'POST', body: JSON.stringify({ type: 'dismiss-popup', id }) }).catch(() => {})
+        }
+      }
       const openInbox = () => {
         if (typeof window !== 'undefined') {
           window.__WORKHUB_PENDING_PAGE__ = 'dingtalk'
           try { window.dispatchEvent(new CustomEvent('workhub:navigate')) } catch {}
         }
-        setNotice(null)
+        // 跳转消息中心本身不取消弹窗；用户仍需显式点击关闭按钮。
       }
-      return h(DingTalkAttentionDialog, { notice, onOpenInbox: openInbox, onDismiss: () => setNotice(null) })
+      return h(DingTalkAttentionDialog, { notice, onOpenInbox: openInbox, onDismiss: dismiss, onAction: performPopupAction })
     }
 
     function WorkHubPanel() {
@@ -4001,9 +4263,7 @@ react-is/cjs/react-is.production.js:
         apiCacheClear()
         updateMem.data = null
         updateMem.at = 0
-        dtMem.date = null
-        dtMem.data = null
-        dtMem.at = 0
+        clearDingTalkTodayCache()
         setRefreshKey((k) => k + 1)
         toast('已刷新全部数据')
       }
@@ -4021,7 +4281,7 @@ react-is/cjs/react-is.production.js:
       }, [])
       const palResults = (() => {
         const q = String(pal?.q ?? '').trim().toLowerCase()
-        const pages = PAGES.filter(([, label]) => !q || label.toLowerCase().includes(q))
+        const pages = NAV_PAGES.filter(([, label]) => !q || label.toLowerCase().includes(q))
           .map(([id, label, , , group]) => ({ kind: 'page', id, label, sub: group }))
         return pages.slice(0, 12)
       })()
@@ -4043,7 +4303,7 @@ react-is/cjs/react-is.production.js:
 
       let lastGroup = null
       const nav = []
-      for (const [id, label, , , group] of PAGES) {
+      for (const [id, label, , , group] of NAV_PAGES) {
         if (group !== lastGroup) {
           nav.push(h('div', { key: `g-${group}`, className: 'wh-group' }, group))
           lastGroup = group
@@ -4177,7 +4437,7 @@ react-is/cjs/react-is.production.js:
     }
 
     // debug/testing hook: page components for smoke tests
-    window.__WORKHUB_DEBUG__ = { PAGES, Icons, TimeBar, SourcesSection, ProjectDetail, ProjectInsightCard, DayPanel, TopicsSection, ChatSummarySection, AiChatPage, AiMd, Heatmap, InsightCard, Stat, Card, Btn, DingTalkBridgePage, DingTalkConnectionPage, BridgeStatusChip, BridgeMessageDetail, BridgeArchivePanel, BridgeConversationNotes, WorkHubDingTalkAttention, DingTalkAttentionDialog, popupPendingIds, popupStateDelta, popupMessagesById, reportSections, dingtalkBridgeRequest, CSS }
+    window.__WORKHUB_DEBUG__ = { PAGES, NAV_PAGES, Icons, TimeBar, SourcesSection, ProjectDetail, ProjectInsightCard, DayPanel, TopicsSection, ChatSummarySection, AiChatPage, AiMd, Heatmap, InsightCard, Stat, Card, Btn, DingTalkToday, loadDingTalkToday, clearDingTalkTodayCache, WorkHubPanel, DingTalkBridgePage, DingTalkConnectionPage, CalCell, BridgeStatusChip, BridgeMessageDetail, BridgeArchivePanel, BridgeConversationNotes, WorkHubDingTalkAttention, DingTalkAttentionDialog, popupPendingIds, popupStateDelta, popupMessagesById, reportSections, dingtalkBridgeRequest, CSS }
 
     return {
       inject: ['slots'],

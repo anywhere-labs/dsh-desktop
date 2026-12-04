@@ -4,7 +4,7 @@ import { link, mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from
 import { searchKnowledge, buildKnowledgePrompt } from '../lib/dingtalk-bridge/knowledge.js'
 import { knowledgeSearchQueries, normalizeKnowledgeQuestion } from '../lib/dingtalk-bridge/knowledge-context.js'
 import { knowledgeConversationKey, normalizeKnowledgeConversations, senderPolicyKey } from '../lib/dingtalk-bridge/auto-reply-policy.js'
-import { COMPLETION_AUTO_ACK_TEXT, isFixedAutoAckCandidate } from '../lib/dingtalk-bridge/auto-ack.js'
+import { acknowledgementReply, COMPLETION_AUTO_ACK_TEXT, isAcknowledgementOnly, isFixedAutoAckCandidate, shouldClassifyAcknowledgement } from '../lib/dingtalk-bridge/auto-ack.js'
 import { internalGroupAudience } from '../lib/dingtalk-bridge/group-audience.js'
 import { existsSync } from 'node:fs'
 import { gzipSync } from 'node:zlib'
@@ -13,7 +13,7 @@ import { dirname, join } from 'node:path'
 
 import { DingTalkBridgeService, buildSendArgs, composeReplyBody, detectMessageKind, isAtAllEvent, extractEventText, extractImageRefs, buildInstallArgs, isDuplicateSendFailure, looksLikeJsonEnvelope, looksLikeMissingCommand, sniffImageMediaType, stripImageMarkers, planReplyParts } from '../lib/dingtalk-bridge/service.js'
 import { registerDingTalkBridgeHost } from '../lib/dingtalk-bridge/register.js'
-import { buildSuggestPrompt, buildStreamOptions, cleanReply, generateSuggestion, parseSuggestion } from '../lib/dingtalk-bridge/suggest.js'
+import { buildSuggestPrompt, buildStreamOptions, cleanReply, generateAcknowledgementSuggestion, generateSuggestion, parseSuggestion } from '../lib/dingtalk-bridge/suggest.js'
 import { createLineReader, describeFailure, parseLooseJson } from '../lib/dingtalk-bridge/dws.js'
 import { extractTarGz, tarballUrl } from '../lib/dingtalk-bridge/dws-tar.js'
 
@@ -1009,6 +1009,36 @@ test('换一条建议只更新建议，不触发自动发送', async () => {
   assert.equal(message.needsHuman, false)
 })
 
+test('普通确认回复识别引用请求和同会话进度，并避免回执循环', () => {
+  assert.equal(shouldClassifyAcknowledgement({
+    kind: 'group', groupMention: true, text: '@冯帅 Fate Feng(冯帅) 网络连着，晚点我去看看',
+    quoted: '冯帅：@李文玲 推送好了，帮忙联网后试试',
+  }), true)
+  assert.equal(shouldClassifyAcknowledgement({ kind: 'dm', text: '麻烦帮忙检查一下这个版本' }), true)
+  assert.equal(shouldClassifyAcknowledgement({ kind: 'dm', text: '收到，谢谢。' }), false)
+  assert.equal(shouldClassifyAcknowledgement({ kind: 'group', text: '麻烦帮忙看一下' }), false)
+  assert.equal(isAcknowledgementOnly('@冯帅 Fate Feng(冯帅) 收到，谢谢。'), true)
+  assert.equal(isAcknowledgementOnly('收到，麻烦继续检查'), false)
+  assert.equal(acknowledgementReply('acknowledge-update', '网络连着，晚点去看看'), '好的。')
+  assert.equal(acknowledgementReply('acknowledge-understanding', 'I understand'), 'Understood.')
+})
+
+test('确认建议只选择受控短句，并把高风险动作转成人工核实', async () => {
+  const llm = { async *stream() {
+    yield { type: 'text-delta', text: '{"intent":"acknowledge-update","confidence":0.98,"needsHuman":false}' }
+    yield { type: 'finish', reason: { kind: 'stop' } }
+  } }
+  const result = await generateAcknowledgementSuggestion({
+    llm, selection: { provider: 'github-copilot', model: 'gpt-6-luna' },
+    record: { kind: 'group', groupMention: true, text: '网络连着，晚点我去看看', quoted: '帮忙联网后试试' },
+    history: [], timeoutMs: 1000,
+  })
+  assert.equal(result.reply, '好的。')
+  assert.equal(result.replyKind, 'acknowledgement')
+  assert.equal(result.contextEvidence, true)
+  assert.equal(result.needsHuman, false)
+})
+
 test('只识别完成、授权确认及文件评审群 @ 通知作为固定“收到”回执', () => {
   const base = {
     kind: 'group', groupMention: true, senderId: 'employee-1', conversationId: 'cid123456789', images: [],
@@ -1023,6 +1053,66 @@ test('只识别完成、授权确认及文件评审群 @ 通知作为固定“�
   assert.equal(isFixedAutoAckCandidate({ ...base, kind: 'dm' }), false)
   assert.equal(isFixedAutoAckCandidate({ ...base, groupMention: false }), false)
   assert.equal(isFixedAutoAckCandidate({ ...base, images: [{ state: 'ready' }] }), false)
+})
+
+test('确认类回复先于 FateDocs 检索运行，符合高置信度策略时发送“好的”', async () => {
+  let sends = 0
+  let sentArgs = []
+  const service = new DingTalkBridgeService(makeCtx({ llmText: '{"intent":"acknowledge-update","confidence":0.98,"needsHuman":false}' }), {
+    autoSuggest: false, autoReply: true, acknowledgementReplies: true, minConfidence: 0.95,
+    knowledgeEnabled: true, knowledgeWholeLibrary: true, knowledgeRoot: '/must-not-be-read-for-ack',
+    knowledgeApprovedModel: 'github-copilot/gpt-6-luna', knowledgeAutoReplyCorpId: 'corp-a',
+    allowUnverifiedAutoReply: true, remoteContext: false,
+  })
+  service.state.profiles = [{ profile: 'corp-a:user-1', corpId: 'corp-a', status: 'active' }]
+  service.state.autoReply = true
+  service.state.autoReplyAt = 0
+  service.runReplyCommand = async args => { sends++; sentArgs = args; return { code: 0, stdout: '{}', stderr: '' } }
+  service.saveState = async () => {}
+  const record = {
+    id: 'ack-context-1', kind: 'group', groupMention: true, sender: '李文玲', senderId: 'employee-1',
+    conversationId: 'cid-ack-context', profile: 'corp-a:user-1', text: '@冯帅 Fate Feng(冯帅) 网络连着，晚点我去看看',
+    quoted: '冯帅：@李文玲 推送好了，帮忙联网后试试', at: Date.now(), receivedAt: Date.now(),
+    status: 'received', autoCancelled: false, suggestion: null, reply: null,
+  }
+  service.state.messages.push(record)
+
+  await service.refreshSuggestion(record.id)
+
+  assert.equal(record.suggestion.text, '好的。')
+  assert.equal(record.suggestion.replyKind, 'acknowledgement')
+  assert.equal(record.suggestion.knowledgeStatus, undefined)
+  assert.equal(record.autoReplyDecision, null)
+  assert.equal(record.reply?.text, '好的。')
+  assert.equal(record.reply?.auto, true)
+  assert.equal(record.status, 'auto-replied')
+  assert.equal(sends, 1)
+  assert.ok(sentArgs.some(arg => String(arg).includes('好的。')))
+
+  const manuallyRegenerated = {
+    ...record, id: 'ack-context-manual', conversationId: 'cid-ack-context-manual',
+    at: Date.now() + 1, receivedAt: Date.now() + 1, suggestion: null, reply: null, status: 'received',
+  }
+  service.state.messages.unshift(manuallyRegenerated)
+  await service.refreshSuggestion(manuallyRegenerated.id, { manual: true })
+  assert.equal(manuallyRegenerated.suggestion.text, '好的。')
+  assert.equal(manuallyRegenerated.autoReplyDecision.code, 'manual')
+  assert.equal(manuallyRegenerated.reply, null)
+  assert.equal(sends, 1, 'manual regeneration drafts the acknowledgement but never auto-sends it')
+})
+
+test('只收到“好的/收到/明白”时不再自动回复，避免确认循环', async () => {
+  const service = new DingTalkBridgeService(makeCtx({ llmText: '{"reply":"好的","confidence":1,"needsHuman":false}' }), {
+    autoSuggest: false, autoReply: true, acknowledgementReplies: true, knowledgeEnabled: true,
+  })
+  service.state.autoReply = true
+  const record = { ...dmEvent({ event_id: 'ack-loop', content: '收到，谢谢。' }),
+    id: 'ack-loop', kind: 'dm', profile: 'org-a:user-1', senderId: 'sender-a', text: '收到，谢谢。', status: 'received', suggestion: null, reply: null }
+  service.state.messages.push(record)
+  await service.refreshSuggestion(record.id)
+  assert.equal(record.suggestion.replyKind, 'no-reply')
+  assert.equal(record.autoReplyDecision.code, 'no-reply')
+  assert.equal(record.reply, null)
 })
 
 test('完成通知仅给组织内核验通过的群 @ 自动发送“收到”，不打开一般自动回复', async () => {
@@ -1669,6 +1759,113 @@ test('私信、邮箱助手和群 @ 到达均可弹窗，来源静默与自动�
   assert.equal((await action('send-popup-reply', record.id)).ok, false)
   assert.equal(service.snapshot().messages.find(m => m.id === record.id).popupPending, true)
   await service.saveState()
+})
+
+test('自动回复从弹窗实际显示起等待两秒；提前关闭弹窗不取消自动发送', async () => {
+  await useFreshHome()
+  const service = new DingTalkBridgeService(makeCtx({ llmText: '{"reply":"确认收到","confidence":0.99,"needsHuman":false}' }), {
+    autoReply: true, autoSuggest: false, minConfidence: 0.5, notifyModal: true,
+  })
+  service.state.autoReplyAt = 0
+  service.saveState = async () => {}
+  let sends = 0
+  service.runReplyCommand = async () => { sends += 1; return { code: 0, stdout: '{}', stderr: '' } }
+  service.ingest('profile-1', dmEvent({ event_id: 'popup-delay', create_time: Date.now() }))
+  const record = service.findMessage('popup-delay')
+  await service.refreshSuggestion(record.id)
+  assert.equal(record.status, 'suggested')
+  assert.equal(record.autoReplyDecision.code, 'popup-delay')
+  assert.equal(sends, 0, '尚未向宿主确认弹窗显示时不能自动发送')
+
+  await service.handleAction(makeCtx(), { type: 'popup-shown', id: record.id })
+  assert.equal(sends, 0, '弹窗显示后仍必须等满两秒')
+  await service.handleAction(makeCtx(), { type: 'dismiss-popup', id: record.id })
+  assert.equal(service.snapshot().messages.find(item => item.id === record.id).popupPending, false)
+  await new Promise(resolve => setTimeout(resolve, 2100))
+  assert.equal(sends, 1, '关闭只隐藏弹窗，不取消已开始的两秒等待')
+  assert.equal(record.status, 'auto-replied')
+})
+
+test('人工介入中止建议生成、取消自动发送并允许弹窗内直接手动发送', async () => {
+  await useFreshHome()
+  const { promise: started, resolve: enterModel } = Promise.withResolvers()
+  const ctx = { get(name) {
+    if (name === 'llm') return { async *stream(options) {
+      enterModel()
+      await new Promise(resolve => options.signal.addEventListener('abort', resolve, { once: true }))
+      yield { type: 'finish', reason: { kind: 'aborted' } }
+    } }
+    return null
+  } }
+  const service = new DingTalkBridgeService(ctx, { autoReply: true, autoSuggest: false, notifyModal: true })
+  service.state.autoReplyAt = 0
+  service.saveState = async () => {}
+  let sends = 0
+  service.runReplyCommand = async args => {
+    sends += 1
+    assert.ok(args.some(value => value.includes('人工回复内容')))
+    return { code: 0, stdout: '{}', stderr: '' }
+  }
+  service.ingest('profile-1', dmEvent({ event_id: 'manual-takeover' }))
+  const record = service.findMessage('manual-takeover')
+  const generating = service.refreshSuggestion(record.id)
+  await started
+  assert.equal(record.status, 'suggesting')
+
+  const action = await service.handleAction(makeCtx(), { type: 'manual-intervention', id: record.id })
+  assert.equal(action.ok, true)
+  assert.equal(record.manualIntervention, true)
+  assert.equal(record.autoCancelled, true)
+  assert.equal(service.snapshot().messages.find(item => item.id === record.id).popupPending, true)
+  await generating
+  assert.equal(record.suggestion, null, '已取消的模型结果不得覆盖人工介入状态')
+
+  const sent = await service.handleAction(makeCtx(), { type: 'send-popup-reply', id: record.id, text: '人工回复内容' })
+  assert.equal(sent.ok, true)
+  assert.equal(sends, 1)
+  assert.equal(record.reply.auto, false)
+  assert.equal(record.status, 'replied')
+
+  const ready = { ...record, id: 'manual-cancels-ready-auto', reply: null, status: 'suggested', autoCancelled: false,
+    manualIntervention: false, suggestion: { text: '自动回复', ok: true, confidence: 1, needsHuman: false } }
+  service.state.messages.unshift(ready)
+  service.pendingPopups.add(ready)
+  service.popupEligible.add(ready)
+  await service.handleAction(makeCtx(), { type: 'popup-shown', id: ready.id })
+  service.scheduleAutomaticReply(ready, { text: ready.suggestion.text, replies: [], imageCount: 0 })
+  assert.equal(service.automaticReplyTimerSet.size, 1)
+  assert.equal((await service.handleAction(makeCtx(), { type: 'manual-intervention', id: ready.id })).ok, true)
+  assert.equal(service.automaticReplyTimerSet.size, 0, '人工介入清除已排队的自动发送计时器')
+  assert.equal(sends, 1, '取消排队自动发送不能额外发送')
+})
+
+test('固定“收到”回执也必须等待弹窗显示满两秒', async () => {
+  await useFreshHome()
+  const service = new DingTalkBridgeService(makeCtx(), {
+    autoAckCompletion: true, knowledgeEnabled: true, knowledgeDirectories: ['fixture'],
+    knowledgeAutoReplyCorpId: 'corp-a', allowUnverifiedAutoReply: true, autoReply: false,
+  })
+  service.state.profiles = [{ profile: 'corp-a:user-1', corpId: 'corp-a', status: 'active' }]
+  service.verifyKnowledgeGroup = async () => true
+  service.saveState = async () => {}
+  let sends = 0
+  service.runReplyCommand = async () => { sends += 1; return { code: 0, stdout: '{}', stderr: '' } }
+  const record = {
+    id: 'fixed-ack-popup-delay', kind: 'group', groupMention: true, sender: '冯帅', senderId: 'employee-1',
+    conversationId: 'cid-auto-ack-delay', profile: 'corp-a:user-1', text: '@冯帅 已授权',
+    at: Date.now(), receivedAt: Date.now(), status: 'received', autoCancelled: false, suggestion: null, reply: null,
+  }
+  service.state.messages.push(record)
+  service.pendingPopups.add(record)
+  service.popupEligible.add(record)
+  await service.refreshSuggestion(record.id)
+  assert.equal(record.suggestion.text, '收到')
+  assert.equal(sends, 0)
+  await service.handleAction(makeCtx(), { type: 'popup-shown', id: record.id })
+  await new Promise(resolve => setTimeout(resolve, 2100))
+  assert.equal(sends, 1)
+  assert.equal(record.reply.text, '收到')
+  assert.equal(record.reply.auto, true)
 })
 
 test('发件人例外跨私聊和群，隔离同名与登录组织，恢复后不补发且重启保留', async () => {

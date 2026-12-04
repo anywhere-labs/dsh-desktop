@@ -456,7 +456,8 @@ async function main() {
     const popup = await render(function AttentionPopupPreview() {
       return ReactStub.createElement(D.DingTalkAttentionDialog, {
         notice: { ids: ['group-1', 'dm-1'], messages: [
-          { id: 'group-1', kind: 'group', sender: '示例群成员', atText: '2026/12/3 11:20', text: '@所有人 请查看本周评审材料。', quoted: '徐磊：文档下周评审', images: [], suggestion: { text: '收到，我会提前看完并整理问题。', confidence: 0.97 }, autoReplyDecision: null },
+          { id: 'group-1', kind: 'group', sender: '示例群成员', atText: '2026/12/3 11:20', text: '@所有人 请查看本周评审材料。', quoted: '徐磊：文档下周评审', images: [], suggestion: { text: '收到，我会提前看完并整理问题。', confidence: 0.97 },
+            autoReplyDecision: { code: 'manual-intervention' } },
           { id: 'dm-1', kind: 'dm', sender: '示例同事', atText: '2026/12/3 11:21', text: '部署已经完成，麻烦验证一下。', quoted: '', images: [], suggestion: { text: '收到，我现在检查。', confidence: 0.99 }, reply: { ok: true, auto: true, text: '收到，我现在检查。' }, autoReplyDecision: null },
         ] }, onOpenInbox: () => {}, onDismiss: () => {},
       })
@@ -464,6 +465,21 @@ async function main() {
     write('dingtalk-attention-popup', shell({
       title: '消息中心', sub: '弹窗预览 · 合成示例数据', navLabel: '消息中心', PAGES: D.PAGES, Icons: D.Icons, h: ReactStub.createElement,
       body: ReactStub.createElement('div', { className: 'wh-content' }, popup),
+    }))
+    return
+  }
+  if (process.argv.includes('--calendar-only')) {
+    const dayData = MOCK['/api/workhub/calendar/day?']
+    if (dayData) {
+      dayData.events = dayData.events.filter(event => event.sourceType !== 'attendance')
+      dayData.metrics = { ...dayData.metrics, byType: { ...dayData.metrics.byType, attendance: 0 }, checkIn: null, checkOut: null }
+      if (dayData.summary?.metrics) dayData.summary.metrics = { ...dayData.summary.metrics, checkIn: null, checkOut: null }
+    }
+    const calendarPage = D.PAGES.find(([id]) => id === 'calendar')?.[2]
+    const calendar = await render(calendarPage, {})
+    write('calendar-attendance-preview', shell({
+      title: '工作日历', sub: '打卡时段只显示 DWS 同步到的记录；无数据不代表未打卡', navLabel: '工作日历', PAGES: D.PAGES, Icons: D.Icons, h: ReactStub.createElement,
+      body: ReactStub.createElement('div', { className: 'wh-content' }, calendar),
     }))
     return
   }
