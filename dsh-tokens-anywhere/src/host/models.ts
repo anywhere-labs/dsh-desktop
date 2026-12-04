@@ -11,10 +11,10 @@ import { createHash } from 'node:crypto'
 import { credentialKey, type CredentialProvider } from '@deepseek-ai/dsh-credentials'
 import type { SettingsForms, SettingsPathOp } from '@deepseek-ai/dsh-settings'
 import {
-  anywhereRoutes, commonThinkingLevel, defaultPricedModels, geminiHasBothFormats, isAnywhereRoute, listedEndpointTypes,
-  nonChatModelIds, offeredAnywhereModels, planAnywhereModels, stableJson,
-  type AnywhereModelOverrides, type AnywhereModelView, type AnywhereOfferedModel, type AnywhereProblem, type PiAiRoute,
-  type TokensListedModel, type TokensModelProfile, type TokensPricedModel,
+  anywhereRoutes, commonThinkingLevel, defaultPricedModels, diffAnywhereModels, geminiHasBothFormats, isAnywhereRoute,
+  listedEndpointTypes, nonChatModelIds, offeredAnywhereModels, planAnywhereModels, stableJson,
+  type AnywhereModelOverrides, type AnywhereModelView, type AnywhereModelsUpdate, type AnywhereOfferedModel,
+  type AnywhereProblem, type PiAiRoute, type TokensListedModel, type TokensModelProfile, type TokensPricedModel,
 } from '../account.ts'
 import { AnywhereError, anywhereProblem } from './tokens-client.ts'
 
@@ -125,6 +125,7 @@ export class AnywhereModels {
   private inputs: CatalogInputs | undefined
   private origin: string | undefined
   private error: AnywhereProblem | undefined
+  private pendingUpdate: AnywhereModelsUpdate | undefined
 
   constructor(
     private readonly credentials: CredentialProvider,
@@ -203,15 +204,18 @@ export class AnywhereModels {
 
   /** What the page shows: the list if it was read, what the routes offer, and who manages them. */
   async view(): Promise<{
-    models?: AnywhereModelView[]; error?: AnywhereProblem; offered: AnywhereOfferedModel[]; custom: boolean; customEdited: boolean; geminiSwitchable?: boolean
+    models?: AnywhereModelView[]; error?: AnywhereProblem; modelsUpdate?: AnywhereModelsUpdate
+    offered: AnywhereOfferedModel[]; custom: boolean; customEdited: boolean; geminiSwitchable?: boolean
   }> {
     const { custom } = await this.record()
     const stored = this.storedRoutes()
     const models = await this.catalog()
     const planned = await this.plannedRoutes()
+    const modelsUpdate = this.writes() && !custom ? this.pendingUpdate : undefined
     return {
       ...(models === undefined ? {} : { models }),
       ...(this.error === undefined ? {} : { error: this.error }),
+      ...(modelsUpdate === undefined ? {} : { modelsUpdate }),
       offered: offeredAnywhereModels(stored),
       custom,
       customEdited: custom && planned !== undefined && fingerprint(stored) !== fingerprint(planned),
@@ -228,11 +232,40 @@ export class AnywhereModels {
       this.inputs = await readCatalogInputs(origin, apiKey, signal)
       this.origin = origin
       this.error = undefined
+      this.pendingUpdate = undefined
     } catch (error) {
       this.error = anywhereProblem(error)
       throw error
     }
     return this.follow()
+  }
+
+  /**
+   * Check Tokens Anywhere's latest model list against the currently loaded list without modifying Profile routes.
+   * Records `pendingUpdate` when models were added, removed, or changed so the page can prompt the user to refresh.
+   */
+  async checkUpdate(origin: string, apiKey: string, signal: AbortSignal): Promise<AnywhereModelsUpdate | undefined> {
+    const baseline = this.inputs
+    if (baseline === undefined) return undefined
+    const remote = await readCatalogInputs(origin, apiKey, signal)
+    // Discard stale results if `load()` or `clear()` changed the loaded catalog while checking.
+    if (this.inputs !== baseline) return this.pendingUpdate
+    const geminiNative = this.geminiNative()
+    const diff = diffAnywhereModels(
+      planAnywhereModels({ ...baseline, geminiNative }),
+      planAnywhereModels({ ...remote, geminiNative }),
+    )
+    if (diff === undefined) {
+      this.pendingUpdate = undefined
+      return undefined
+    }
+    const previous = this.pendingUpdate
+    const unchanged = previous !== undefined
+      && previous.added === diff.added
+      && previous.removed === diff.removed
+      && previous.updated === diff.updated
+    this.pendingUpdate = unchanged ? previous : { ...diff, detectedAt: new Date(Date.now()).toISOString() }
+    return this.pendingUpdate
   }
 
   /**
@@ -355,6 +388,7 @@ export class AnywhereModels {
     this.inputs = undefined
     this.origin = undefined
     this.error = undefined
+    this.pendingUpdate = undefined
   }
 
   /**

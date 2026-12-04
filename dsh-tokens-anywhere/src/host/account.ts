@@ -31,18 +31,27 @@ const ACCOUNT_RECORD = credentialKey('tokens-anywhere', 'account')
 /** The browser part of a sign-in, including signing up and signing in to Agents Anywhere on the way. */
 const ATTEMPT_TIMEOUT_MS = 10 * 60_000
 const BALANCE_MAX_AGE_MS = 30_000
+/** Minimum gap between page-enter / window-focus balance refreshes so rapid switches or multiple panes do not spam the server. */
+const FOCUS_BALANCE_COOLDOWN_MS = 5_000
 /** The day's yuan rate is kept an hour, as the Tokens Anywhere console keeps it; a failed read is tried again a minute on. */
 const RATE_MAX_AGE_MS = 3_600_000
 const RATE_RETRY_MS = 60_000
 /** What a Tokens Anywhere says of itself hardly changes: it is read again after an hour, and a minute after a failed read. */
 const SITE_MAX_AGE_MS = 3_600_000
 const SITE_RETRY_MS = 60_000
+/** Minimum gap between remote model checks triggered by entering the page, switching back to Models, or foregrounding the window. */
+const MODEL_CHECK_ENTER_COOLDOWN_MS = 10_000
+/** Minimum gap between passive background checks while the page stays open, and retry delay after a failed check. */
+const MODEL_CHECK_INTERVAL_MS = 60_000
+const MODEL_CHECK_RETRY_MS = 30_000
 /** Access tokens are renewed this long before Tokens Anywhere would refuse them. */
 const ACCESS_MARGIN_MS = 60_000
-/** How often a signed-in Host checks its key and the models again. */
+/** How often a signed-in Host checks its key and checks for model updates again. */
 const SYNC_INTERVAL_MS = 6 * 3_600_000
 /** How long a state read waits for the routes to settle after an edit elsewhere, before it answers anyway. */
 const SETTLE_WAIT_MS = 2_000
+/** Maximum time an enter/focus state read waits for an in-flight model check so slow networks never stall the reply. */
+const MODEL_CHECK_WAIT_MS = 2_000
 
 interface AccountRecord {
   readonly version: 3
@@ -222,6 +231,9 @@ export class AnywhereAccount {
   /** What a Tokens Anywhere said of itself, undefined in `site` while it could not be read. */
   private siteRead: { readonly origin: string; readonly site: AnywhereSite | undefined; readonly checkedAt: number } | undefined
   private sitePending: { readonly origin: string; readonly done: Promise<void> } | undefined
+  private modelsCheckedAt: number | undefined
+  private modelsCheckFailedAt: number | undefined
+  private modelsCheckPending: Promise<void> | undefined
   private notice: AnywhereProblem | undefined
   private syncing: Promise<void> | undefined
   /** The routes settling after an edit elsewhere, which a state read waits for so the page shows the outcome. */
@@ -293,7 +305,7 @@ export class AnywhereAccount {
 
   private schedule(): void {
     clearInterval(this.syncTimer)
-    this.syncTimer = setInterval(() => { void this.sync() }, SYNC_INTERVAL_MS)
+    this.syncTimer = setInterval(() => { void this.backgroundCheck() }, SYNC_INTERVAL_MS)
     this.syncTimer.unref()
   }
 
@@ -332,6 +344,9 @@ export class AnywhereAccount {
       && (this.balance === undefined || Date.now() - Date.parse(this.balance.checkedAt) > BALANCE_MAX_AGE_MS)) {
       void this.refreshBalance(account)
     }
+    if (account !== undefined && this.models.loaded && this.models.writes()) {
+      void this.checkModelsUpdate()
+    }
     const attempt = this.attempt
     const origin = account?.origin ?? attempt?.origin ?? this.origin
     // Read site metadata for a signed-in account or a fixed single origin; in two-edition mode before sign-in, neither site is chosen yet.
@@ -366,6 +381,7 @@ export class AnywhereAccount {
       ...(catalog === undefined ? {} : {
         ...(catalog.models === undefined ? {} : { models: catalog.models }),
         ...(catalog.error === undefined ? {} : { modelsError: catalog.error }),
+        ...(catalog.modelsUpdate === undefined ? {} : { modelsUpdate: catalog.modelsUpdate }),
         offered: catalog.offered, custom: catalog.custom, customEdited: catalog.customEdited,
         ...(catalog.geminiSwitchable === undefined ? {} : { geminiSwitchable: catalog.geminiSwitchable }),
       }),
@@ -474,6 +490,8 @@ export class AnywhereAccount {
 
       attempt.phase = 'configuring'
       await this.models.load(origin, key.secret, signal)
+      this.modelsCheckedAt = Date.now()
+      this.modelsCheckFailedAt = undefined
       // The user may have switched every model off before: that is no reason to refuse the sign-in.
       if (!this.models.listsModels()) throw new AnywhereError('no-models')
       if (this.local.storeKey()) await this.credentials.set(credentialRef(ANYWHERE_API_KEY_REF), key.secret)
@@ -549,8 +567,8 @@ export class AnywhereAccount {
   }
 
   /** Check the key (rotated in the console, say) and the models again, with the session if there still is one. */
-  sync(): Promise<void> {
-    this.syncing ??= this.serial(async () => {
+  sync(options?: { forceSite?: boolean }): Promise<void> {
+    const run = (): Promise<void> => this.serial(async () => {
       const account = await this.account()
       if (account === undefined) return
       const signal = this.lifetime.signal
@@ -571,11 +589,111 @@ export class AnywhereAccount {
         }
       }
       if (secret !== undefined) {
-        await this.readSite(account.origin)
-        await this.models.load(account.origin, secret, signal).catch(() => {})
+        await this.readSite(account.origin, options?.forceSite === true ? { force: true } : undefined)
+        const loaded = await this.models.load(account.origin, secret, signal).then(() => true, () => false)
+        if (loaded) {
+          this.modelsCheckedAt = Date.now()
+          this.modelsCheckFailedAt = undefined
+        }
       }
-    }).finally(() => { this.syncing = undefined })
+    })
+    if (options?.forceSite === true) return run()
+    this.syncing ??= run().finally(() => { this.syncing = undefined })
     return this.syncing
+  }
+
+  /**
+   * Periodic background check: keeps the managed key fresh automatically; loads models if none were loaded since
+   * startup, otherwise only checks for remote model list changes so the UI can prompt the user before applying them.
+   */
+  private async backgroundCheck(): Promise<void> {
+    if (!this.models.loaded) {
+      await this.sync()
+      return
+    }
+    const secret = await this.serial(async () => {
+      const account = await this.account()
+      if (account === undefined) return undefined
+      const signal = this.lifetime.signal
+      let currentSecret = await this.storedKey()
+      if (!this.local.storeKey() && currentSecret !== undefined) await this.credentials.unset(credentialRef(ANYWHERE_API_KEY_REF))
+      if (!this.sessionEnded) {
+        try {
+          const key = await this.api(account.origin).managedKey(signal)
+          if (this.local.storeKey() && key.secret !== currentSecret) await this.credentials.set(credentialRef(ANYWHERE_API_KEY_REF), key.secret)
+          currentSecret = key.secret
+          if (key.id !== account.key.id || key.prefix !== account.key.prefix) {
+            await this.updateAccount(current => ({ ...current, key: { id: key.id, prefix: key.prefix } }))
+          }
+        } catch (error) {
+          if (error instanceof TokensGrantError || (await this.account()) === undefined) return undefined
+        }
+      }
+      return currentSecret
+    })
+    if (secret !== undefined) await this.checkModelsUpdate({ force: true })
+  }
+
+  /**
+   * Check Tokens Anywhere's latest model list against the loaded catalog without modifying `llm-pi-ai` routes.
+   * Respects `minAgeMs` (defaulting to `MODEL_CHECK_INTERVAL_MS`) and `MODEL_CHECK_RETRY_MS` backoff after failures
+   * unless `force` is true.
+   */
+  checkModelsUpdate(options?: { force?: boolean; minAgeMs?: number }): Promise<void> {
+    if (!this.models.loaded || !this.models.writes()) return Promise.resolve()
+    const now = Date.now()
+    const cooldown = options?.minAgeMs ?? MODEL_CHECK_INTERVAL_MS
+    if (!options?.force) {
+      if (this.modelsCheckFailedAt !== undefined && now - this.modelsCheckFailedAt < MODEL_CHECK_RETRY_MS) {
+        return Promise.resolve()
+      }
+      if (this.modelsCheckedAt !== undefined && now - this.modelsCheckedAt < cooldown) {
+        return Promise.resolve()
+      }
+      if (this.modelsCheckPending !== undefined) return this.modelsCheckPending
+    }
+    const done: Promise<void> = (async () => {
+      const account = await this.account()
+      if (account === undefined) return
+      const secret = await this.storedKey()
+      if (secret === undefined) return
+      try {
+        await this.models.checkUpdate(account.origin, secret, this.lifetime.signal)
+        this.modelsCheckedAt = Date.now()
+        this.modelsCheckFailedAt = undefined
+      } catch {
+        this.modelsCheckFailedAt = Date.now()
+      }
+    })().finally(() => { if (this.modelsCheckPending === done) this.modelsCheckPending = undefined })
+    this.modelsCheckPending = done
+    return done
+  }
+
+  /** Force a fresh balance read when signed in, respecting an optional cooldown for enter/focus events. */
+  async refreshBalanceNow(options?: { minAgeMs?: number }): Promise<void> {
+    const account = await this.account()
+    if (account === undefined || this.sessionEnded) return
+    if (options?.minAgeMs !== undefined && this.balance !== undefined
+      && Date.now() - Date.parse(this.balance.checkedAt) < options.minAgeMs) {
+      return
+    }
+    await this.refreshBalance(account)
+  }
+
+  /** Optional refresh hooks on `GET /api/tokens-anywhere/state` (page entry, window focus, or explicit balance refresh). */
+  async onStateRequest(query: URLSearchParams): Promise<void> {
+    const waitModelCheck = async (check: Promise<void>): Promise<void> => {
+      let timer: NodeJS.Timeout | undefined
+      await Promise.race([check, new Promise<void>((resolve) => { timer = setTimeout(resolve, MODEL_CHECK_WAIT_MS) })])
+      clearTimeout(timer)
+    }
+    if (query.get('refresh') === 'balance') {
+      const check = this.checkModelsUpdate({ minAgeMs: MODEL_CHECK_ENTER_COOLDOWN_MS })
+      await Promise.all([this.refreshBalanceNow(), waitModelCheck(check)])
+    } else if (query.get('enter') === '1' || query.get('focus') === '1') {
+      const check = this.checkModelsUpdate({ minAgeMs: MODEL_CHECK_ENTER_COOLDOWN_MS })
+      await Promise.all([this.refreshBalanceNow({ minAgeMs: FOCUS_BALANCE_COOLDOWN_MS }), waitModelCheck(check)])
+    }
   }
 
   private refreshBalance(account: AccountRecord): Promise<void> {
@@ -598,7 +716,7 @@ export class AnywhereAccount {
       }).catch(() => {})
       try {
         const balance = await api.balance(signal)
-        this.balance = { ...balance, checkedAt: new Date().toISOString() }
+        this.balance = { ...balance, checkedAt: new Date(Date.now()).toISOString() }
         this.balanceError = undefined
       } catch (error) {
         this.balanceError = anywhereProblem(error)
@@ -614,10 +732,10 @@ export class AnywhereAccount {
   }
 
   /** Ask a Tokens Anywhere what it is, unless it was asked recently; a failed read keeps what it said before. Never fails. */
-  private readSite(origin: string): Promise<void> {
+  private readSite(origin: string, options?: { force?: boolean }): Promise<void> {
     const known = this.siteRead?.origin === origin ? this.siteRead : undefined
-    if (known !== undefined && Date.now() - known.checkedAt < SITE_MAX_AGE_MS) return Promise.resolve()
-    if (this.sitePending?.origin === origin) return this.sitePending.done
+    if (!options?.force && known !== undefined && Date.now() - known.checkedAt < SITE_MAX_AGE_MS) return Promise.resolve()
+    if (!options?.force && this.sitePending?.origin === origin) return this.sitePending.done
     const done: Promise<void> = readTokensSite(origin, this.lifetime.signal).then(
       (site) => { this.siteRead = { origin, site, checkedAt: Date.now() } },
       () => { this.siteRead = { origin, site: known?.site, checkedAt: Date.now() - SITE_MAX_AGE_MS + SITE_RETRY_MS } },
@@ -647,12 +765,12 @@ export class AnywhereAccount {
     await this.currency.save(change.localCurrency)
   }
 
-  /** Re-read the balance, the key and the model list. */
+  /** Re-read the site metadata, key, model list (applying any pending updates), and balance. */
   async refresh(): Promise<void> {
     const account = await this.account()
     if (account === undefined) return
     this.balance = undefined
-    await this.sync()
+    await this.sync({ forceSite: true })
     if (!this.sessionEnded) await this.refreshBalance(account)
   }
 
@@ -679,6 +797,9 @@ export class AnywhereAccount {
     this.balance = undefined
     this.balanceError = undefined
     this.localCurrency = undefined
+    this.modelsCheckedAt = undefined
+    this.modelsCheckFailedAt = undefined
+    this.modelsCheckPending = undefined
     this.notice = account === undefined ? undefined : notice
   }
 
@@ -738,7 +859,11 @@ export class AnywhereAccount {
         secret = (await this.api(account.origin).managedKey(this.lifetime.signal)).secret
         await this.credentials.set(ref, secret)
       }
-      if (this.models.writes() && !this.models.loaded && secret !== undefined) await this.models.load(account.origin, secret, this.lifetime.signal)
+      if (this.models.writes() && !this.models.loaded && secret !== undefined) {
+        await this.models.load(account.origin, secret, this.lifetime.signal)
+        this.modelsCheckedAt = Date.now()
+        this.modelsCheckFailedAt = undefined
+      }
       else await this.models.apply()
     })
   }
@@ -853,7 +978,7 @@ export function installAnywhereAccount(ctx: Context, settings: AnywhereSettings)
       }
     }
     const routes: [string, 'GET' | 'POST', (body: Record<string, unknown>, query: URLSearchParams) => Promise<unknown>][] = [
-      [ANYWHERE_ACCOUNT_ROUTES.state, 'GET', async () => undefined],
+      [ANYWHERE_ACCOUNT_ROUTES.state, 'GET', (_body, query) => current.onStateRequest(query)],
       [ANYWHERE_ACCOUNT_ROUTES.signIn, 'POST', body => current.begin(body.edition === 'cn' || body.edition === 'global' ? body.edition : undefined)],
       [ANYWHERE_ACCOUNT_ROUTES.cancel, 'POST', async (body) => { current.cancel(String(body.id ?? '')) }],
       [ANYWHERE_ACCOUNT_ROUTES.signOut, 'POST', () => current.signOut()],
