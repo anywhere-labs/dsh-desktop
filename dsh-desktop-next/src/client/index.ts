@@ -19,6 +19,7 @@ import './onboarding.css'
 import { registerPluginControls } from './plugin-controls.tsx'
 import { installPluginControlsStyles } from './plugin-controls-styles.ts'
 import { registerComputerUseCommandUi } from './computer-use-command-ui.tsx'
+import { registerSidechatGuide } from './sidechat-guide.tsx'
 import { installOfficialComputerUseStyles, registerDesktopSettingsIcon, registerServiceSettingsIcon } from './upstream-family.ts'
 import { desktopDirectoryPicker, registerDesktopDirectoryPicker, shadowsHostDirectoryFlow } from './directory-picker.ts'
 import { SettingsRequests } from './settings-requests.tsx'
@@ -54,6 +55,7 @@ export function apply(ctx: Context): void {
   if (installOfficialComputerUseStyles) ctx.effect(installOfficialComputerUseStyles, 'Official Computer Use row styles')
   registerPluginControls(ctx)
   registerComputerUseCommandUi(ctx)
+  registerSidechatGuide(ctx)
   // On macOS and Windows the Desktop window adds workspaces through the system folder dialog
   // like upstream Desktop, whatever directory flow the Host mounted. Linux keeps the Host's
   // flow, and ordinary browsers have no bridge.
