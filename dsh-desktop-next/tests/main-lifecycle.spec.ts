@@ -16,6 +16,8 @@ const realExecve = process.execve
 const fixture = vi.hoisted(() => ({
   windows: [] as any[], trays: [] as any[], handlers: new Map<string, (...args: any[]) => any>(), protocolHandlers: new Map<string, (request: Request) => Promise<Response> | Response>(),
   load: vi.fn(), report: vi.fn(), plugin: vi.fn(), pluginDone: vi.fn(), diagnosticAppend: vi.fn(), diagnosticSnapshot: vi.fn(() => 'fixture log'),
+  exportTo: vi.fn(async () => {}),
+  applyPreferences: vi.fn(async (_next?: unknown) => {}),
   terminalTarget: vi.fn(), openTerminal: vi.fn(), popup: vi.fn(), registerSchemes: vi.fn(),
   crashStart: vi.fn(), memory: { start: vi.fn(), stop: vi.fn(), settle: vi.fn(), incident: vi.fn(), hostMemory: vi.fn(), hostExited: vi.fn() },
   stop: vi.fn(async () => {}),
@@ -63,7 +65,7 @@ vi.mock('../src/desktop-runtime.ts', async () => { const { NextProfiles } = awai
   async injections() { return [] }
   profiles: NextProfiles
   recovery: import('../src/recovery.ts').NextRecovery
-  diagnostics = { file: '/fixture/logs/desktop-next.log', append: fixture.diagnosticAppend, flush: vi.fn(), hostChunk: vi.fn(), record: fixture.diagnosticAppend, operation: vi.fn(() => vi.fn()), begin: vi.fn(), end: vi.fn(), pendingOperations: vi.fn(() => []), snapshot: fixture.diagnosticSnapshot }
+  diagnostics = { file: '/fixture/logs/desktop-next.log', append: fixture.diagnosticAppend, flush: vi.fn(), hostChunk: vi.fn(), record: fixture.diagnosticAppend, operation: vi.fn(() => vi.fn()), begin: vi.fn(), end: vi.fn(), pendingOperations: vi.fn(() => []), snapshot: fixture.diagnosticSnapshot, exportTo: fixture.exportTo }
   memory = fixture.memory
   actionFailure = ''
   failureReportFile = fixture.failureReportFile
@@ -83,9 +85,10 @@ vi.mock('../src/desktop-runtime.ts', async () => { const { NextProfiles } = awai
   }
   initialize() { Object.assign(this.preferences, this.safeMode ? SAFE_MODE_PREFERENCES : fixture.storedPreferences) }
   writePreferences(next: typeof DEFAULT_PREFERENCES) { Object.assign(this.preferences, next) }
+  async applyPreferences(next: typeof DEFAULT_PREFERENCES) { Object.assign(this.preferences, next); await fixture.applyPreferences(next) }
   start = fixture.start
   close = fixture.close
-  async restart(change: () => Promise<void>) { await fixture.stop(); await change(); this.recoveryMode = false; await fixture.restart() }
+  async restart(change?: () => Promise<void>) { await fixture.stop(); await change?.(); this.recoveryMode = false; await fixture.restart() }
   terminalTarget = fixture.terminalTarget
   browserLinks() { return fixture.browserLinks }
   state() { return { selected: 'desktop', profiles: ['desktop'], unavailableProfiles: [], features: fixture.corruptProfile ? { remoteControl: false, market: true } : this.profiles.features(this.selected),
@@ -208,7 +211,7 @@ beforeEach(async () => {
   fixture.phase = 'ready'
   fixture.needsOnboarding = false; fixture.corruptProfile = false; fixture.restart.mockReset(); fixture.hostReady = false
   fixture.plugin.mockReset(); fixture.pluginDone.mockReset().mockResolvedValue({ exitCode: 0 });
-  fixture.load.mockReset(); fixture.report.mockReset(); fixture.diagnosticAppend.mockReset(); fixture.diagnosticSnapshot.mockClear();
+  fixture.load.mockReset(); fixture.report.mockReset(); fixture.diagnosticAppend.mockReset(); fixture.diagnosticSnapshot.mockClear(); fixture.exportTo.mockClear(); fixture.applyPreferences.mockReset().mockResolvedValue(undefined);
   fixture.saveAppIcon.mockReset(); fixture.dockIcon.mockReset()
   fixture.terminalTarget.mockReset(); fixture.openTerminal.mockClear(); fixture.popup.mockClear(); fixture.registerSchemes.mockClear()
   fixture.crashStart.mockReset(); for (const action of Object.values(fixture.memory)) action.mockReset()
@@ -897,6 +900,61 @@ it('restarts the Host a plugin asks for without a display, with no dialog, and p
       expect(written(write)).toContain('token=second')
     })
   } finally { write.mockRestore() }
+})
+
+it('handles browser Service settings actions in headless mode without native dialogs or exiting on command errors', async () => {
+  const home = mkdtempSync(join(tmpdir(), 'next-displayless-service-settings-'))
+  fixture.hostReady = true
+  fixture.browserLinks = { localUrl: 'http://127.0.0.1:41234/?token=' + 'B'.repeat(43), lanUrls: [] }
+  await launchWithoutDisplay(home, async () => {
+    const { app, dialog } = await import('electron')
+    vi.mocked(dialog.showMessageBox).mockClear()
+    await import('../src/main.ts')
+    await vi.waitFor(() => expect(fixture.start).toHaveBeenCalledOnce())
+    const handler = fixture.runtimeOptions?.onServiceSettings
+    expect(handler).toBeTypeOf('function')
+
+    const snapshot = await handler!({ action: 'state' }) as { available: boolean; displayless: boolean; state: { selected: string; profiles: string[] } }
+    expect(snapshot.available).toBe(true)
+    expect(snapshot.displayless).toBe(true)
+    expect(snapshot.state.selected).toBe('desktop')
+
+    // Preferences keep browserAccess enabled and apply without native confirmation dialogs.
+    await handler!({ action: 'command', command: { type: 'preferences', preferences: { networkExposure: 'lan', developerLogging: true, logLevel: 'debug', hostStartupTimeout: 180 } } })
+    expect(fixture.preferences).toMatchObject({ browserAccess: true, networkExposure: 'lan', developerLogging: true, logLevel: 'debug', hostStartupTimeout: 180 })
+    expect(fixture.applyPreferences).toHaveBeenCalledWith(expect.objectContaining({ browserAccess: true, networkExposure: 'lan', developerLogging: true, logLevel: 'debug', hostStartupTimeout: 180 }))
+    expect(dialog.showMessageBox).not.toHaveBeenCalled()
+
+    // Profile create and delete succeed without native dialogs; deleting the active profile rejects without terminating headless mode.
+    await handler!({ action: 'command', command: { type: 'create', name: 'work' } })
+    expect(new NextProfiles(home).list()).toContain('work')
+    await expect(handler!({ action: 'command', command: { type: 'delete', name: 'desktop' } })).rejects.toThrow()
+    expect(app.exit).not.toHaveBeenCalled()
+    expect(fixture.report).not.toHaveBeenCalled()
+
+    // Diagnostics export writes a temp file in logs/ for the Host to stream and unlink.
+    const exported = await handler!({ action: 'diagnostics' }) as { file: string; filename: string }
+    expect(fixture.exportTo).toHaveBeenCalledWith(exported.file, expect.objectContaining({ selected: 'desktop' }), undefined)
+    expect(exported.file).toMatch(/web-diagnostics-.*\.json$/u)
+    expect(exported.filename).toMatch(/^dsh-desktop-next-diagnostics-\d+\.json$/u)
+
+    // Deferred restart & profile switch schedule cleanly without native dialogs and preserve headless relaunch args.
+    vi.useFakeTimers({ shouldClearNativeTimers: true })
+    try {
+      const restarted = await handler!({ action: 'command', command: { type: 'restart' } })
+      expect(restarted).toEqual({ ok: true, restartRequired: true })
+      await vi.advanceTimersByTimeAsync(200)
+      expect(fixture.restart).toHaveBeenCalledOnce()
+
+      const switched = await handler!({ action: 'command', command: { type: 'switch', name: 'work' } })
+      expect(switched).toEqual({ ok: true, restartRequired: true })
+      await vi.advanceTimersByTimeAsync(200)
+      expect(app.relaunch).toHaveBeenCalledWith({ args: ['--ozone-platform=headless'] })
+      expect(dialog.showMessageBox).not.toHaveBeenCalled()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
 })
 
 it('still asks on a desktop before restarting the Host a plugin asks for', async () => {

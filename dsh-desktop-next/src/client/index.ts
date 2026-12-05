@@ -11,13 +11,15 @@ import { installDesktopSettingsStyles } from './desktop-settings-styles.ts'
 import { installSidebarFooterStyles, setSidebarFooterBalanced, setSidebarFooterCompat } from './sidebar-footer-styles.ts'
 import { NextSettingsAdapter } from './settings-adapter.ts'
 import { NextDesktopSettings, NextDesktopActions } from './settings.tsx'
+import { NextServiceSettings } from './service-settings.tsx'
+import { ServiceSettingsAdapter, ServiceSettingsClient } from './service-settings-client.ts'
 import { installWindowStyles } from './styles.ts'
 import { registerDesktopOnboarding } from './onboarding.tsx'
 import './onboarding.css'
 import { registerPluginControls } from './plugin-controls.tsx'
 import { installPluginControlsStyles } from './plugin-controls-styles.ts'
 import { registerComputerUseCommandUi } from './computer-use-command-ui.tsx'
-import { installOfficialComputerUseStyles, registerDesktopSettingsIcon } from './upstream-family.ts'
+import { installOfficialComputerUseStyles, registerDesktopSettingsIcon, registerServiceSettingsIcon } from './upstream-family.ts'
 import { desktopDirectoryPicker, registerDesktopDirectoryPicker, shadowsHostDirectoryFlow } from './directory-picker.ts'
 import { SettingsRequests } from './settings-requests.tsx'
 import type { DesktopSettingsLocaleKey } from '../../../dsh-plugin-desktop/src/client/desktop-settings-locales.ts'
@@ -27,8 +29,9 @@ import { installClientDiagnostics } from './client-diagnostics.ts'
 declare module '@deepseek-ai/dsh-client-ui-slots' {
   interface LocaleNamespaceMap {
     'desktop.settings': DesktopSettingsLocaleKey | 'sidebarFooterCompat' | 'sidebarFooterCompatBody' | 'sidebarFooterBalanced' | 'sidebarFooterBalancedBody'
+      | 'switchProfileTitle' | 'switchProfileBody' | 'switchProfileCancel' | 'switchProfileConfirm'
       | 'tabs' | 'tabGeneral' | 'tabProfiles' | 'tabAccess' | 'tabDiagnostics'
-    'desktop-next': 'settings' | 'language' | 'safeMode' | 'safeModeDetail' | 'recovery' | 'dismiss'
+    'desktop-next': 'settings' | 'serviceSettings' | 'language' | 'safeMode' | 'safeModeDetail' | 'recovery' | 'dismiss'
   }
 }
 
@@ -43,8 +46,8 @@ export function apply(ctx: Context): void {
   if (diagnostic) ctx.effect(() => installClientDiagnostics(ctx, diagnostic, Date.now,
     current && subscribe ? { current, subscribe } : undefined), 'Client failure reports')
   ctx.effect(() => ctx.locale.register('desktop-next', {
-    zh: { settings: '桌面设置', language: 'zh', safeMode: '安全模式', safeModeDetail: '当前使用临时环境。退出安全模式并重启后返回原 Profile，临时数据不会保留。', dismiss: '关闭提示', recovery: '打开恢复助手' },
-    en: { settings: 'Desktop settings', language: 'en', safeMode: 'Safe mode', safeModeDetail: 'You are using a temporary environment. Exiting Safe Mode and restarting returns to the original Profile and removes the temporary data.', dismiss: 'Dismiss notice', recovery: 'Open recovery assistant' },
+    zh: { settings: '桌面设置', serviceSettings: '服务设置', language: 'zh', safeMode: '安全模式', safeModeDetail: '当前使用临时环境。退出安全模式并重启后返回原 Profile，临时数据不会保留。', dismiss: '关闭提示', recovery: '打开恢复助手' },
+    en: { settings: 'Desktop settings', serviceSettings: 'Service settings', language: 'en', safeMode: 'Safe mode', safeModeDetail: 'You are using a temporary environment. Exiting Safe Mode and restarting returns to the original Profile and removes the temporary data.', dismiss: 'Dismiss notice', recovery: 'Open recovery assistant' },
   }), 'Next settings and recovery labels')
   ctx.effect(() => installDesktopSettingsStyles('dsh-desktop-next'), 'Shared Desktop settings styles')
   ctx.effect(installPluginControlsStyles, 'Plugin controls and permission dialog styles')
@@ -97,6 +100,45 @@ export function apply(ctx: Context): void {
     ctx.slots.inject('shell.overlay', () => ctx.slots.register({
       name: 'shell.overlay', id: 'desktop-next-safe-mode', order: 100, locale: 'desktop-next',
     }, SafeModeNotice))
+  } else {
+    const t = ctx.locale.bind('desktop-next')
+    const client = new ServiceSettingsClient()
+    ctx.effect(() => {
+      let disposed = false
+      let probing = false
+      let registered = false
+      let disposeSection: (() => void) | undefined
+      let disposeIcon: (() => void) | undefined
+      const probe = (): void => {
+        if (disposed || probing || registered) return
+        probing = true
+        void client.fetchState()
+          .then(result => {
+            if (disposed || registered || !result.available) return
+            registered = true
+            const adapter = new ServiceSettingsAdapter(client, result)
+            disposeSection = ctx.slots.inject('settings.section', () => ctx.slots.register({
+              name: 'settings.section',
+              id: 'desktop-service',
+              order: 100,
+              locale: 'desktop-next',
+              label: () => t('serviceSettings'),
+              inject: () => ({ adapter, openPlugins: () => ctx.layout.selectPanel('plugins' as MainPanelId) }),
+            }, ServiceSettings))
+            disposeIcon = registerServiceSettingsIcon?.(ctx, 'desktop-service')
+          })
+          .catch(() => {})
+          .finally(() => { probing = false })
+      }
+      probe()
+      const disposeReconnect = ctx.on('connection/reset' as never, () => { probe() })
+      return () => {
+        disposed = true
+        disposeReconnect()
+        disposeIcon?.()
+        disposeSection?.()
+      }
+    }, 'Browser service settings')
   }
   ctx.effect(installWindowStyles, 'Next native materials and recovery notice')
 }
@@ -126,6 +168,10 @@ function SafeModeNotice({ t }: PropsLocale<'desktop-next'>) {
 
 function DesktopSettings({ t, adapter, close, openPlugins }: PropsLocale<'desktop-next'> & PropsRuntime<'settings.section'> & { adapter: NextSettingsAdapter; openPlugins(): void }) {
   return createElement(NextDesktopSettings, { adapter, language: t('language'), onOpenPlugins: () => { openPlugins(); close() } })
+}
+
+function ServiceSettings({ t, adapter, close, openPlugins }: PropsLocale<'desktop-next'> & PropsRuntime<'settings.section'> & { adapter: ServiceSettingsAdapter; openPlugins(): void }) {
+  return createElement(NextServiceSettings, { adapter, language: t('language'), onOpenPlugins: () => { openPlugins(); close() } })
 }
 
 function SettingsActions({ t, adapter }: PropsLocale<'desktop-next'> & { adapter: NextSettingsAdapter }) {

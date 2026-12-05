@@ -5,7 +5,7 @@ import { cleanupDisposableTree } from '../../dsh-plugin-desktop/src/disposable-t
 import { dirname, join } from 'node:path'
 import type { PlatformSession } from '@deepseek-ai/dsh-deepseek-account'
 import { DesktopBackendController } from './backend-controller.ts'
-import { DesktopHostExitError, DesktopHostFatalError, DesktopHostProcess, type DesktopAnywhereBridge, type DesktopPlatformLoginRequest, type DesktopQuitInspection } from './host-process.ts'
+import { DesktopHostExitError, DesktopHostFatalError, DesktopHostProcess, type DesktopAnywhereBridge, type DesktopPlatformLoginRequest, type DesktopQuitInspection, type DesktopServiceSettingsHandler } from './host-process.ts'
 import { isDesktopAppIcon } from './app-icon.ts'
 import { DesktopPreferenceStore, parsePreferences } from './desktop-preferences.ts'
 import { DEFAULT_FEATURES, NextProfiles } from './profiles.ts'
@@ -63,6 +63,8 @@ interface RuntimeOptions {
   onPlatformLogin?(request: DesktopPlatformLoginRequest): void
   /** The Anywhere account's sign-in window and secret sealing. */
   anywhere?: DesktopAnywhereBridge
+  /** Browser-safe service settings operations forwarded by the Host over IPC. */
+  onServiceSettings?: DesktopServiceSettingsHandler
 }
 
 export class NextDesktopRuntime {
@@ -587,7 +589,8 @@ export class NextDesktopRuntime {
       { memory: (usage, pid) => { this.memory.hostMemory(usage, pid) }, exited: (exit, pid) => { this.memory.hostExited(exit, pid) },
         ...(this.operationHistory === undefined ? {} : { operation: this.operationHistory.host() }) },
       options.textures && { channel: options.textures.service.channel, receiver: options.textures.receiver },
-      options.anywhere)
+      options.anywhere,
+      options.onServiceSettings)
     this.hostProcess = host
     return {
       start: async (): Promise<void> => {

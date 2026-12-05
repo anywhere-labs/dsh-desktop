@@ -1,6 +1,6 @@
 /** Official Desktop boot in headless Chromium; simulated IPC/platform, no native window or user profile. */
 import assert from 'node:assert/strict'
-import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -28,9 +28,13 @@ manager.setFeatures('desktop', { market: true, remoteControl: false })
 // every browser it serves. Declare one here so the Host resolves `browse` on every
 // platform: the picker under test is Next's own Desktop occupant over the injected
 // `__DSH_DIRECTORY_PICKER__`, not the official native flow a trust-free Host would mount.
+const serviceCommands = []
+let serviceHandler = async () => ({ available: false })
 const host = new DesktopHostProcess(process.execPath, root, manager.directory('desktop'), undefined,
   { ...process.env, DSH_HOME: home, DSH_TELEMETRY_DISABLED: '1', DSH_NEXT_TRUSTED_HOSTS: JSON.stringify(['192.0.2.10']) },
-  undefined, undefined, undefined, join(root, 'lib', 'host.js'))
+  undefined, undefined, undefined, join(root, 'lib', 'host.js'),
+  undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined,
+  request => serviceHandler(request))
 const shortcutPreferences = desktopKeybindings(home, 'macos', () => {})
 let browser
 let page
@@ -1191,7 +1195,69 @@ try {
   assert.deepEqual(controlCommands.at(-1), { type: 'controls', page: 'recovery' })
   await page.locator('.dshNextSafeModeNotice').getByRole('button', { name: /关闭提示|Dismiss notice/ }).click()
   await page.locator('.dshNextSafeModeNotice').waitFor({ state: 'detached' })
-  // The marker-free Web frontend must not inherit any native Settings actions.
+  // The marker-free Web frontend must not inherit any native Settings actions,
+  // while exposing the browser-safe Service settings section over the Host HTTP bridge.
+  let serviceDiagFile = ''
+  const serviceState = {
+    ...structuredClone(controlState),
+    safeMode: false,
+    busy: false,
+    platform: 'linux',
+    trayAvailable: false,
+    notificationsAvailable: false,
+    browserUrl: `${streamBaseUrl}/`,
+    preferences: { ...controlState.preferences, browserAccess: true, networkExposure: 'loopback', developerLogging: false, logLevel: 'info' },
+    lan: null,
+    updates: { phase: 'available', version: '2.0.99-next', installable: false },
+  }
+  serviceHandler = async request => {
+    if (request.action === 'state') {
+      return {
+        available: true,
+        displayless: true,
+        state: structuredClone(serviceState),
+        browserLinks: {
+          localUrl: `${streamBaseUrl}/?token=${loginToken}`,
+          lanUrls: serviceState.lan?.state === 'ready'
+            ? serviceState.lan.addresses.map(address => `https://${address}:${serviceState.lan.actualPort}/?token=${loginToken}`)
+            : [],
+        },
+        canExportCa: serviceState.lan?.state === 'ready',
+      }
+    }
+    if (request.action === 'diagnostics') {
+      serviceDiagFile = join(home, `web-diagnostics-${Date.now()}.json`)
+      writeFileSync(serviceDiagFile, JSON.stringify({ version: serviceState.version, displayless: true }))
+      return { file: serviceDiagFile, filename: 'dsh-diagnostics-verify.json' }
+    }
+    if (request.action === 'ca') {
+      return {
+        certificate: serviceState.lan?.state === 'ready' ? '-----BEGIN CERTIFICATE-----\nVERIFY\n-----END CERTIFICATE-----\n' : null,
+        filename: 'dsh-desktop-ca.crt',
+      }
+    }
+    if (request.action === 'command') {
+      serviceCommands.push(request.command)
+      if (request.command.type === 'create') {
+        serviceState.profiles.push(request.command.name)
+      } else if (request.command.type === 'delete') {
+        serviceState.profiles = serviceState.profiles.filter(name => name !== request.command.name)
+      } else if (request.command.type === 'preferences') {
+        serviceState.preferences = { ...serviceState.preferences, ...request.command.preferences, browserAccess: true }
+        serviceState.lan = serviceState.preferences.networkExposure === 'lan'
+          ? { state: 'ready', actualPort: 43121, addresses: ['192.168.1.20'], caFingerprint: 'b'.repeat(64), errorCode: null }
+          : null
+      } else if (request.command.type === 'check-updates') {
+        serviceState.updates = { phase: 'current', installable: false }
+      }
+      return {
+        ok: true,
+        ...(request.command.type === 'switch' || request.command.type === 'restart' || request.command.type === 'restart-app'
+          ? { restartRequired: true } : {}),
+      }
+    }
+    return { available: false }
+  }
   const webContext = await browser.newContext({ locale: 'zh-CN', viewport: { width: 1280, height: 840 } })
   await webContext.addCookies([{ url: streamBaseUrl, name: cookie.slice(0, cookieSeparator), value: cookie.slice(cookieSeparator + 1) }])
   const webPage = await webContext.newPage()
@@ -1213,6 +1279,59 @@ try {
   assert.equal(await webPage.evaluate(() => globalThis.__DSH_TRANSPORT__?.ownsHost === true), false)
   assert.equal(await webPage.evaluate(() => window.dshDesktop === undefined), true)
   assert.equal(await webPage.locator('#dsh-desktop-sidebar-footer-styles').count(), 0)
+
+  // Verify the browser-side Service settings section works end-to-end over the Host HTTP routes.
+  const serviceNavButton = webPage.getByRole('button', { name: /^(服务设置|Service settings)$/ })
+  await serviceNavButton.waitFor({ state: 'visible' })
+  assert.equal(await serviceNavButton.locator('svg circle[cx="4.5"]').count(), 2)
+  await serviceNavButton.click()
+  const serviceSection = webPage.locator('[data-next-service-settings]')
+  await serviceSection.waitFor({ state: 'visible' })
+  assert.equal(await serviceSection.getByRole('tab').count(), 3)
+  assert.equal(await serviceSection.getByRole('tab', { name: /^(通用|General)$/ }).count(), 0)
+
+  // Profiles & data: create profile, verify in-page switch confirmation modal (cancel), and read-only data paths.
+  await serviceSection.getByLabel('Profile 名称').fill('server-box')
+  await serviceSection.getByRole('button', { name: '创建' }).click()
+  await serviceSection.getByRole('radio', { name: /server-box/ }).waitFor({ state: 'visible' })
+  await serviceSection.getByRole('radio', { name: /server-box/ }).click()
+  const switchDialog = webPage.getByRole('alertdialog')
+  await switchDialog.getByText(/切换到 Profile「server-box」/).waitFor({ state: 'visible' })
+  await switchDialog.getByRole('button', { name: '取消' }).click()
+  await switchDialog.waitFor({ state: 'hidden' })
+  assert.equal(await serviceSection.locator('[data-next-data-directory] button').count(), 0)
+  await serviceSection.locator('[data-next-profile-directory]').waitFor({ state: 'visible' })
+  await webPage.screenshot({ path: join(screenshots, 'service-settings.png'), animations: 'disabled' })
+
+  // Browser & LAN access: browser access toggle is locked ON; LAN toggle opens in-page confirmation modal & reveals CA download.
+  await serviceSection.getByRole('tab', { name: '浏览器与局域网' }).click()
+  const browserSwitch = serviceSection.getByRole('switch', { name: '允许在浏览器中打开' })
+  assert.equal(await browserSwitch.isDisabled(), true)
+  assert.equal(await browserSwitch.getAttribute('aria-checked'), 'true')
+  const lanSwitch = serviceSection.getByRole('switch', { name: '局域网访问（需要 HTTPS）' })
+  await lanSwitch.click()
+  await webPage.getByRole('alertdialog').getByRole('button', { name: '开启局域网访问' }).click()
+  const caLink = serviceSection.getByRole('link', { name: '导出 CA 证书' })
+  await caLink.waitFor({ state: 'visible' })
+  assert.ok((await caLink.getAttribute('href') ?? '').endsWith('/api/desktop-next/service-settings/ca'))
+
+  // Diagnostics & service: diagnostic level change, restart confirmation modal (cancel), diagnostics download with temp cleanup, and update badge.
+  await serviceSection.getByRole('tab', { name: '诊断与服务' }).click()
+  await serviceSection.getByText('无头模式', { exact: true }).waitFor({ state: 'visible' })
+  await serviceSection.getByRole('button', { name: '诊断级别' }).click()
+  await webPage.getByRole('menu').getByRole('menuitem', { name: '开发者', exact: true }).click()
+  assert.deepEqual(serviceCommands.at(-1), { type: 'preferences', preferences: { developerLogging: true, logLevel: 'debug' } })
+  await serviceSection.getByRole('button', { name: '重启插件服务' }).click()
+  await webPage.getByRole('alertdialog').getByText('重启插件服务？').waitFor({ state: 'visible' })
+  await webPage.getByRole('alertdialog').getByRole('button', { name: '取消' }).click()
+  const [download] = await Promise.all([
+    webPage.waitForEvent('download'),
+    serviceSection.getByRole('button', { name: '下载诊断信息' }).click(),
+  ])
+  assert.equal(download.suggestedFilename(), 'dsh-diagnostics-verify.json')
+  await download.delete().catch(() => {})
+  assert.equal(existsSync(serviceDiagFile), false)
+
   await webPage.getByRole('button', { name: /^(关闭|Close)$/ }).click()
   await webPage.getByRole('button', { name: /^(插件|Plugins)$/ }).click()
   await webPage.locator('[data-next-plugin-controls]').waitFor()

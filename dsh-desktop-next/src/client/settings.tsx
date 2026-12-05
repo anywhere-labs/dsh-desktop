@@ -24,6 +24,10 @@ export function desktopTranslate(language: string): (key: string) => string {
     if (key === 'sidebarFooterBalanced') return language.startsWith('zh') ? '多行图标均衡排列' : 'Balance multi-row icon layout'
     if (key === 'sidebarFooterBalancedBody') return language.startsWith('zh') ? '图标超出单行时自动均分每行数量并按列居中对齐；关闭后按顺序排满换行。' : 'Distribute icons evenly across rows and align columns when wrapping. Turn off to wrap greedily in order.'
     if (key === 'deleteProfileWarning') return language.startsWith('zh') ? '此 Profile 将移入恢复备份目录。共享的会话和设置会保留。' : 'Move this Profile to recovery backups. Shared sessions and settings are retained.'
+    if (key === 'switchProfileTitle') return language.startsWith('zh') ? '切换到 Profile「{name}」并重启服务？' : 'Switch to Profile “{name}” and restart?'
+    if (key === 'switchProfileBody') return language.startsWith('zh') ? '切换 Profile 会重启插件服务，当前浏览器连接将短暂断开，进行中的任务会中断。' : 'Switching Profiles restarts the plugin service. Your browser connection will briefly disconnect and running tasks will be interrupted.'
+    if (key === 'switchProfileCancel') return language.startsWith('zh') ? '取消' : 'Cancel'
+    if (key === 'switchProfileConfirm') return language.startsWith('zh') ? '切换并重启' : 'Switch and restart'
     if (key === 'presentationIntro') return language.startsWith('zh') ? '设置当前平台支持的窗口外观。' : 'Choose the window appearance supported on this platform.'
     if (key === 'browserCompatibilityNotice') return language.startsWith('zh') ? '开关即时生效；关闭访问会断开已有的浏览器连接。' : 'Changes take effect immediately. Disabling access disconnects existing browser connections.'
     if (key === 'tabs') return language.startsWith('zh') ? '桌面设置分类' : 'Desktop settings categories'
@@ -49,13 +53,17 @@ export function NextDesktopSettings({ adapter, language, onOpenPlugins }: { adap
     tabSections={{
       general: state && <NextGeneralOptions adapter={adapter} state={state} language={language} />,
       profiles: state && <NextDataOptions adapter={adapter} state={state} language={language} />,
-      access: <div className="dshDesktopSettingsNotice dshNextPluginSettingsNotice" data-next-plugin-settings-notice>
-        <span>{language.startsWith('zh') ? '插件市场和远程控制设置已移至插件页面。' : 'Plugin market and remote control settings have moved to the Plugins page.'}</span>
-        <Button variant="outline" size="sm" className="dshDesktopSettingsButton" onClick={onOpenPlugins}>{language.startsWith('zh') ? '前往插件页面' : 'Go to Plugins'}</Button>
-      </div>,
+      access: <NextPluginSettingsNotice language={language} onOpenPlugins={onOpenPlugins} />,
       diagnostics: state && <NextDiagnosticsOptions adapter={adapter} state={state} language={language} />,
     }}
   /></div>
+}
+
+export function NextPluginSettingsNotice({ language, onOpenPlugins }: { language: string; onOpenPlugins(): void }) {
+  return <div className="dshDesktopSettingsNotice dshNextPluginSettingsNotice" data-next-plugin-settings-notice>
+    <span>{language.startsWith('zh') ? '插件市场和远程控制设置已移至插件页面。' : 'Plugin market and remote control settings have moved to the Plugins page.'}</span>
+    <Button variant="outline" size="sm" className="dshDesktopSettingsButton" onClick={onOpenPlugins}>{language.startsWith('zh') ? '前往插件页面' : 'Go to Plugins'}</Button>
+  </div>
 }
 
 export function NextDesktopActions({ adapter, language }: { adapter: NextSettingsAdapter; language: string }) {
@@ -83,30 +91,46 @@ function NextBrowserActions({ adapter, state, language }: { adapter: NextSetting
  * The data directory in use and how it was chosen: a choice made in the app wins over
  * `DSH_DESKTOP_NEXT_HOME`, which wins over `~/.dsh`. Changing or backing up never moves data.
  */
-function NextDataDirectory({ state, language, unavailable, run }: { state: DesktopState; language: string; unavailable: boolean; run(command: DesktopCommand): void }) {
+export function NextDataDirectory({ state, language, unavailable = false, readOnly = false, run }: {
+  state: DesktopState
+  language: string
+  unavailable?: boolean
+  readOnly?: boolean
+  run?(command: DesktopCommand): void
+}) {
   const t = (cn: string, en: string): string => language.startsWith('zh') ? cn : en
   const source = state.dataDirectory?.source
   const environmentHome = state.dataDirectory?.environmentHome ?? null
   const label = source === 'desktop' ? t('应用内选择', 'Chosen in app') : source === 'environment' ? 'DSH_DESKTOP_NEXT_HOME' : source === 'default' ? t('默认', 'Default') : undefined
   const overridden = source === 'desktop' && environmentHome !== null
-  return <div className="dshDesktopSettingsUpdateRow" data-next-data-directory="">
-    <span className="dshDesktopSettingsToggleCopy">
-      <span className="dshDesktopSettingsToggleLabel">{t('数据目录', 'Data directory')}{label && <span className="dshDesktopSettingsBadge" title={t('优先级：应用内选择 > DSH_DESKTOP_NEXT_HOME > 默认目录', 'Precedence: chosen in app > DSH_DESKTOP_NEXT_HOME > default')}>{label}</span>}</span>
-      <code className="dshDesktopSettingsDataPath">{state.home}</code>
-      <p className="dshDesktopSettingsToggleDescription">
-        {overridden && t('应用内选择优先于 DSH_DESKTOP_NEXT_HOME。', 'The directory chosen in the app takes precedence over DSH_DESKTOP_NEXT_HOME. ')}
-        {t('如需重置当前数据目录，请先备份，再到恢复助手中操作。', 'To reset this data directory, back it up first, then use the recovery assistant.')}
-      </p>
-    </span>
-    <span className="dshDesktopSettingsRowActions">
-      <button type="button" className="dshDesktopSettingsButton dshDesktopSettingsButtonSecondary" disabled={unavailable} onClick={() => run({ type: 'change-data-directory' })}>{t('切换', 'Change')}</button>
-      <button type="button" className="dshDesktopSettingsButton dshDesktopSettingsButtonSecondary" disabled={unavailable} onClick={() => run({ type: 'backup-data-directory' })}>{t('备份', 'Back up')}</button>
-    </span>
-  </div>
+  return <>
+    <div className="dshDesktopSettingsUpdateRow" data-next-data-directory="">
+      <span className="dshDesktopSettingsToggleCopy">
+        <span className="dshDesktopSettingsToggleLabel">{t('数据目录', 'Data directory')}{label && <span className="dshDesktopSettingsBadge" title={t('优先级：应用内选择 > DSH_DESKTOP_NEXT_HOME > 默认目录', 'Precedence: chosen in app > DSH_DESKTOP_NEXT_HOME > default')}>{label}</span>}</span>
+        <code className="dshDesktopSettingsDataPath">{state.home}</code>
+        <p className="dshDesktopSettingsToggleDescription">
+          {overridden && t('应用内选择优先于 DSH_DESKTOP_NEXT_HOME。', 'The directory chosen in the app takes precedence over DSH_DESKTOP_NEXT_HOME. ')}
+          {readOnly
+            ? t('在浏览器中仅支持查看路径。如需切换、备份或重置数据目录，请通过启动环境（DSH_DESKTOP_NEXT_HOME）或桌面客户端操作。', 'Directory paths are read-only in the browser. To change, back up, or reset the data directory, configure DSH_DESKTOP_NEXT_HOME or use the Desktop app.')
+            : t('如需重置当前数据目录，请先备份，再到恢复助手中操作。', 'To reset this data directory, back it up first, then use the recovery assistant.')}
+        </p>
+      </span>
+      {!readOnly && run && <span className="dshDesktopSettingsRowActions">
+        <button type="button" className="dshDesktopSettingsButton dshDesktopSettingsButtonSecondary" disabled={unavailable} onClick={() => run({ type: 'change-data-directory' })}>{t('切换', 'Change')}</button>
+        <button type="button" className="dshDesktopSettingsButton dshDesktopSettingsButtonSecondary" disabled={unavailable} onClick={() => run({ type: 'backup-data-directory' })}>{t('备份', 'Back up')}</button>
+      </span>}
+    </div>
+    {readOnly && state.recovery?.profileDirectory && <div className="dshDesktopSettingsUpdateRow" data-next-profile-directory="">
+      <span className="dshDesktopSettingsToggleCopy">
+        <span className="dshDesktopSettingsToggleLabel">{t('当前 Profile 目录', 'Active Profile directory')}</span>
+        <code className="dshDesktopSettingsDataPath">{state.recovery.profileDirectory}</code>
+      </span>
+    </div>}
+  </>
 }
 
 /** One choice for what the Desktop log records; each level's description says what it adds. */
-function NextDiagnosticLevel({ state, language, save }: { state: DesktopState; language: string; save(developer: boolean): void }) {
+export function NextDiagnosticLevel({ state, language, save }: { state: DesktopState; language: string; save(developer: boolean): void }) {
   const t = (cn: string, en: string): string => language.startsWith('zh') ? cn : en
   const developer = state.preferences.developerLogging
   const title = t('诊断级别', 'Diagnostic level')
@@ -135,7 +159,7 @@ function NextDiagnosticLevel({ state, language, save }: { state: DesktopState; l
  * How long the Host may take to start before recovery opens (#1569). A limit saved outside the presets,
  * such as one edited by hand, stays listed. Safe Mode applies its own fixed limit.
  */
-function NextStartupLimit({ state, language, save }: { state: DesktopState; language: string; save(value: HostStartupTimeout): void }) {
+export function NextStartupLimit({ state, language, displayless = false, save }: { state: DesktopState; language: string; displayless?: boolean; save(value: HostStartupTimeout): void }) {
   const zh = language.startsWith('zh')
   const t = (cn: string, en: string): string => zh ? cn : en
   const value = state.preferences.hostStartupTimeout ?? DEFAULT_HOST_STARTUP_TIMEOUT
@@ -146,8 +170,11 @@ function NextStartupLimit({ state, language, save }: { state: DesktopState; lang
     <span className="dshDesktopSettingsToggleCopy">
       <span className="dshDesktopSettingsToggleLabel">{hostStartupLimitTitle(zh)}</span>
       <p className="dshDesktopSettingsToggleDescription">{state.safeMode ? t('安全模式固定使用 60 秒。', 'Safe Mode always allows 60 seconds.')
-        : t('插件服务需在此时间内就绪，否则打开恢复助手。插件较多或电脑较慢时可以延长。下次启动插件服务时生效。',
-          'The plugin service must be ready within this time, or the recovery assistant opens. Allow longer when many plugins are installed or the computer is slow. Applies the next time the plugin service starts.')}</p>
+        : displayless
+          ? t('插件服务需在此时间内就绪，否则无头启动会超时退出。插件较多或机器较慢时可以延长。下次启动插件服务时生效。',
+            'The plugin service must be ready within this time, or headless startup exits on timeout. Allow longer when many plugins are installed or the host is slow. Applies the next time the plugin service starts.')
+          : t('插件服务需在此时间内就绪，否则打开恢复助手。插件较多或电脑较慢时可以延长。下次启动插件服务时生效。',
+            'The plugin service must be ready within this time, or the recovery assistant opens. Allow longer when many plugins are installed or the computer is slow. Applies the next time the plugin service starts.')}</p>
     </span>
     <DesktopSettingsSelect
       ariaLabel={hostStartupLimitTitle(zh)}

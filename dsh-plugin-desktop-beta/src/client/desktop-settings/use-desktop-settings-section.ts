@@ -29,13 +29,14 @@ import {
 function useScope<T>(scope: Pick<DesktopSettingsForm<T>, 'getSnapshot' | 'subscribe'>) {
   const subscribe = useCallback((listener: () => void) => scope.subscribe(listener), [scope])
   const snapshot = useCallback(() => scope.getSnapshot(), [scope])
-  return useSyncExternalStore(subscribe, snapshot)
+  return useSyncExternalStore(subscribe, snapshot, snapshot)
 }
 
 /** State and handlers that the Desktop settings tabs share: the settings scopes, the Host view, busy and restart state. */
 export function useDesktopSettingsSection({
   t,
   api,
+  initialView,
   platform,
   version,
   initialMode,
@@ -50,15 +51,19 @@ export function useDesktopSettingsSection({
   const desktop = useScope(desktopSettings)
   const notifications = useScope(notificationSettings)
   const tabsId = useId()
-  const [tab, setTab] = useState<DesktopSettingsTab>('general')
-  const [view, setView] = useState<DesktopSettingsView>()
+  const visibleTabs: readonly [DesktopSettingsTab, ...DesktopSettingsTab[]] = capabilities?.tabs?.length
+    ? [capabilities.tabs[0]!, ...capabilities.tabs.slice(1)]
+    : ['general', 'profiles', 'access', 'diagnostics']
+  const [tab, setTab] = useState<DesktopSettingsTab>(() => visibleTabs[0])
+  const [view, setView] = useState<DesktopSettingsView | undefined>(initialView)
   const [profileName, setProfileName] = useState('')
-  const [busy, setBusy] = useState<BusyOperation | undefined>('load')
+  const [busy, setBusy] = useState<BusyOperation | undefined>(initialView ? undefined : 'load')
   const [loadFailed, setLoadFailed] = useState(false)
   const [operationFailed, setOperationFailed] = useState(false)
   const [aaStatus, setAaStatus] = useState<'idle' | 'saving' | 'failed' | 'saved'>('idle')
   const [restart, setRestart] = useState<RestartState>('none')
   const [pendingProfileDelete, setPendingProfileDelete] = useState<string>()
+  const [pendingProfileSwitch, setPendingProfileSwitch] = useState<string>()
   const [confirmLan, setConfirmLan] = useState(false)
   const [sidebarFooterOpen, setSidebarFooterOpen] = useState(false)
   const sidebarFooterRegionId = useId()
@@ -97,6 +102,19 @@ export function useDesktopSettingsSection({
 
   useEffect(() => { void load() }, [load])
   useEffect(() => () => { lanPoll.current?.abort() }, [])
+  useEffect(() => {
+    if (!confirmLan && pendingProfileSwitch === undefined) return
+    const onKeyDown = (event: KeyboardEvent): void => {
+      if (event.key === 'Escape') {
+        event.preventDefault()
+        event.stopPropagation()
+        setConfirmLan(false)
+        setPendingProfileSwitch(undefined)
+      }
+    }
+    document.addEventListener('keydown', onKeyDown)
+    return () => { document.removeEventListener('keydown', onKeyDown) }
+  }, [confirmLan, pendingProfileSwitch])
   useEffect(() => {
     if (restart !== 'restarting') return
     const timer = setTimeout(() => { setRestart('required') }, 8_000)
@@ -158,12 +176,21 @@ export function useDesktopSettingsSection({
     })
   }
 
-  const selectProfile = (name: string): void => {
+  const commitProfileSwitch = (name: string): void => {
+    setPendingProfileSwitch(undefined)
     void run('select-profile', async () => {
       const response = await api.selectProfile(name)
       if (response.restartRequired) requestRestart()
       else setView(await refreshView())
     })
+  }
+
+  const selectProfile = (name: string): void => {
+    if (capabilities?.confirmProfileSwitch === true && name !== view?.current) {
+      setPendingProfileSwitch(name)
+      return
+    }
+    commitProfileSwitch(name)
   }
 
   const deleteProfile = (name: string): void => {
@@ -267,11 +294,12 @@ export function useDesktopSettingsSection({
 
   return {
     t, api, platform, version, desktopSettings, capabilities, browserActions, presentationRows, tabSections, desktop,
-    notifications, tabsId, tab, setTab, view, profileName, setProfileName, busy, loadFailed, operationFailed,
-    aaStatus, restart, pendingProfileDelete, setPendingProfileDelete, confirmLan, setConfirmLan, sidebarFooterOpen,
+    notifications, tabsId, visibleTabs, tab, setTab, view, profileName, setProfileName, busy, loadFailed, operationFailed,
+    aaStatus, restart, pendingProfileDelete, setPendingProfileDelete, pendingProfileSwitch, setPendingProfileSwitch,
+    confirmLan, setConfirmLan, sidebarFooterOpen,
     setSidebarFooterOpen, sidebarFooterRegionId, notificationsOpen, setNotificationsOpen, notificationsRegionId,
     updateCheck, load, runPreference, profileBusy, settingsWritable, notificationsWritable, browserAccess, mode,
-    networkExposure, notificationValue, createProfile, selectProfile, deleteProfile, selectAa, selectMarket,
+    networkExposure, notificationValue, createProfile, selectProfile, commitProfileSwitch, deleteProfile, selectAa, selectMarket,
     openBrowser, setMode, setMaterial, setNotification, runUpdateCheck, setBrowserAccess, setNetworkExposure,
   }
 }
