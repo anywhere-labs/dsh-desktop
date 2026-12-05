@@ -15,6 +15,7 @@ import { RETIRED_SCHEDULE_BUNDLE, retiredSchedulePatch } from './profile-schedul
 import { removeLinkProjectionsSafely } from '../../dsh-plugin-desktop/src/link-projections.ts'
 import { insideArchive, unpackedPath } from './asar-archive-policy.ts'
 import { PROFILE_VERSIONED_BUNDLES, PROFILE_TEMPLATES, RETIRED_PROFILE_BUNDLES, profileOverlays } from './upstream-family.ts'
+import { OFFICIAL_IM_BUNDLE } from './upstream-family-labels.ts'
 
 export const NEXT_PACKAGE = fileURLToPath(new URL('../package.json', import.meta.url))
 export const WEB_BUNDLES = [...PROFILE_TEMPLATES.web!.bundles]
@@ -287,24 +288,33 @@ export class NextProfiles {
     const dir = this.directory(name)
     const declared = this.manifest(name).dependencies
     const dependencies = isRecord(declared) ? declared : {}
+    // Bundles that Desktop now ships as installation optionalBundles must leave the Profile's own
+    // dependencies so the Host loads the single bundled copy (avoiding duplicate im-core instances),
+    // while preserving the user's bundle enablement in `dsh.profile.bundles`.
+    const movedToBundled = OFFICIAL_IM_BUNDLE !== undefined && Object.hasOwn(dependencies, OFFICIAL_IM_BUNDLE)
+      ? [OFFICIAL_IM_BUNDLE]
+      : []
     const stale = PROFILE_VERSIONED_BUNDLES.filter((bundle) => {
-      if (!Object.hasOwn(dependencies, bundle)) return false
+      if (movedToBundled.includes(bundle) || !Object.hasOwn(dependencies, bundle)) return false
       // The installed copy decides; a dependency pnpm never placed keeps the exact version it was saved with.
       let version = dependencies[bundle]
       try { version = (JSON.parse(readFileSync(join(dir, 'node_modules', bundle, 'package.json'), 'utf8')) as { version?: unknown }).version }
       catch { /* not installed */ }
       return version !== runtimeVersion
     })
-    if (stale.length === 0) return []
-    const run = spawnSync(pnpm.command, [...pnpm.args, '--config.offline=true', 'remove', ...stale], {
+    const toRemove = [...movedToBundled, ...stale]
+    if (toRemove.length === 0) return []
+    const run = spawnSync(pnpm.command, [...pnpm.args, '--config.offline=true', 'remove', ...toRemove], {
       cwd: dir, env: { ...process.env, ...pnpm.env }, encoding: 'utf8', timeout: ON_DEMAND_REMOVAL_TIMEOUT_MS, windowsHide: true,
     })
     if (run.error !== undefined) throw run.error
     if (run.status !== 0) throw new Error(`pnpm remove exited with ${String(run.status)}: ${`${run.stdout}${run.stderr}`.trim().slice(-2_000)}`)
-    const manifest = this.manifest(name)
-    manifest.dsh.profile.bundles = manifest.dsh.profile.bundles.filter(bundle => !stale.includes(bundle))
-    atomicJson(join(dir, 'package.json'), manifest)
-    return stale
+    if (stale.length > 0) {
+      const manifest = this.manifest(name)
+      manifest.dsh.profile.bundles = manifest.dsh.profile.bundles.filter(bundle => !stale.includes(bundle))
+      atomicJson(join(dir, 'package.json'), manifest)
+    }
+    return toRemove
   }
   /**
    * Repair a Profile as upstream Desktop's plugin recovery does, after a complete backup: the Profile
