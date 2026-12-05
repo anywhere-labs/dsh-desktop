@@ -43,13 +43,15 @@ export interface DesktopPreferences {
   hostStartupTimeout: HostStartupTimeout
   /** The artwork in the Dock, window frames and tray; stored apart, see desktop-preferences.ts. */
   appIcon: DesktopAppIcon
+  /** Show the hot-reload and restart button in the top bar; stored apart, see desktop-preferences.ts. */
+  topbarRestart: boolean
 }
 
 export const DEFAULT_PREFERENCES: Readonly<DesktopPreferences> = Object.freeze({
   closeToTray: true, macosMaterial: 'transparent', windowsMaterial: 'off', linuxMaterial: 'off',
   browserAccess: false, networkExposure: 'loopback', port: 0, lanPort: 0, logLevel: 'info', developerLogging: false,
   sidebarFooterCompat: true, sidebarFooterBalanced: true, notifications: true, turnCompleted: true, turnFailed: true, jobCompleted: false, jobFailed: false,
-  scheduleCompleted: true, scheduleFailed: true, hostStartupTimeout: DEFAULT_HOST_STARTUP_TIMEOUT, appIcon: 'default',
+  scheduleCompleted: true, scheduleFailed: true, hostStartupTimeout: DEFAULT_HOST_STARTUP_TIMEOUT, appIcon: 'default', topbarRestart: true,
 })
 
 /** Fixed startup defaults matching Beta's disposable Safe Mode settings. */

@@ -21,10 +21,50 @@ index 3e63041ec15e853c14a36467349eb465477457fa..1401d8bfac3489302f60791911a0d5b7
  				if (!status || !status.updateAvailable || updatedNames.includes(self) || quietUpdateSet.has(self)) return null;
  				return {
 diff --git a/lib/routes.js b/lib/routes.js
-index 72bd5aa84a3878a8331eb1889562d3539dfc2bd1..1daba17b37e55bf9ead8e0dc557646991eb72aa7 100644
+index 72bd5aa84a3878a8331eb1889562d3539dfc2bd1..2aec90f8011c9e3a5c33ac8f69894f4a5c833928 100644
 --- a/lib/routes.js
 +++ b/lib/routes.js
-@@ -3032,7 +3032,7 @@ export function mountMarketRoutes(host, config, commandRuntime, agentsLookup, ho
+@@ -2456,6 +2456,39 @@ export function mountMarketRoutes(host, config, commandRuntime, agentsLookup, ho
+         return { ok: true, detail: null };
+     }
+     async function executeUpdateRollback(name, manifestBefore, source, preserveProfilePolicy = false) {
++        if (source.kind === 'host-provided') {
++            const profileCopy = join(activeProfileDir, 'node_modules', name);
++            if (lstatSync(profileCopy, { throwIfNoEntry: false }) !== undefined) {
++                const declared = readProfileManifestSnapshot(config.profile, activeProfileDir).dependencies[name] !== undefined;
++                if (declared) {
++                    const removed = await runPlugin(config.profile, ['remove', name], preserveProfilePolicy);
++                    if (removed.exitCode !== 0 || removed.timedOut || removed.cancelled) {
++                        restoreProfileManifest(config.profile, manifestBefore, activeProfileDir);
++                        restoreProfileLockfile(source.lockfileBefore);
++                        return { ok: false, detail: failureDetail(removed) };
++                    }
++                }
++                else {
++                    try {
++                        rmSync(profileCopy, { recursive: true, force: true });
++                    }
++                    catch (error) {
++                        restoreProfileManifest(config.profile, manifestBefore, activeProfileDir);
++                        restoreProfileLockfile(source.lockfileBefore);
++                        return { ok: false, detail: error instanceof Error ? error.message : String(error) };
++                    }
++                }
++            }
++            restoreProfileManifest(config.profile, manifestBefore, activeProfileDir);
++            const lockRestore = restoreProfileLockfile(source.lockfileBefore);
++            if (!lockRestore.ok)
++                return lockRestore;
++            if (lstatSync(profileCopy, { throwIfNoEntry: false }) !== undefined) {
++                return { ok: false, detail: `profile copy of ${name} still exists after rollback` };
++            }
++            logEvent('info', 'update-rollback', `${name}: restored host-bundled market state`);
++            return { ok: true, detail: null };
++        }
+         if (source.kind === 'npm') {
+             return rollbackNpmBuild(name, manifestBefore, source.beforeVersion, source.lockfileBefore, preserveProfilePolicy);
+         }
+@@ -3032,7 +3065,7 @@ export function mountMarketRoutes(host, config, commandRuntime, agentsLookup, ho
          // unreleased work.
          const channel = activeChannel();
          const installed = readInstalled(config.profile, activeProfileDir);
@@ -33,7 +73,7 @@ index 72bd5aa84a3878a8331eb1889562d3539dfc2bd1..1daba17b37e55bf9ead8e0dc55764699
              .filter(name => SELF_NAMES.has(name))
              .map(name => [name, channel]));
          const onlineSourceFor = new Map();
-@@ -3119,6 +3119,8 @@ export function mountMarketRoutes(host, config, commandRuntime, agentsLookup, ho
+@@ -3119,6 +3152,8 @@ export function mountMarketRoutes(host, config, commandRuntime, agentsLookup, ho
          },
          inventory: () => {
              const installed = readInstalled(config.profile, activeProfileDir);
@@ -42,7 +82,7 @@ index 72bd5aa84a3878a8331eb1889562d3539dfc2bd1..1daba17b37e55bf9ead8e0dc55764699
              const commits = readLockCommits(config.profile, activeProfileDir);
              const runtime = dshHostInfo();
              return {
-@@ -3160,6 +3162,8 @@ export function mountMarketRoutes(host, config, commandRuntime, agentsLookup, ho
+@@ -3160,6 +3195,8 @@ export function mountMarketRoutes(host, config, commandRuntime, agentsLookup, ho
          },
          check: async (force) => {
              const installed = readInstalled(config.profile, activeProfileDir);
@@ -51,7 +91,7 @@ index 72bd5aa84a3878a8331eb1889562d3539dfc2bd1..1daba17b37e55bf9ead8e0dc55764699
              if (Object.keys(installed).length === 0)
                  return { updates: {} };
              const { channelFor, onlineSourceFor, catalogNpmByRepo, releaseSources, sourceMigrationFor, lookupFailed } = await updateCheckInputs();
-@@ -3171,7 +3175,7 @@ export function mountMarketRoutes(host, config, commandRuntime, agentsLookup, ho
+@@ -3171,7 +3208,7 @@ export function mountMarketRoutes(host, config, commandRuntime, agentsLookup, ho
                          packages: corePackageNames(runtime.directory ?? null),
                          lookupVersion: async (name, version) => (await discoveryManifests.lookup([name], routesFor(region).npmRegistry, { record: false, versions: new Map([[name, version]]) }))[name] ?? null,
                      } }),
@@ -60,17 +100,20 @@ index 72bd5aa84a3878a8331eb1889562d3539dfc2bd1..1daba17b37e55bf9ead8e0dc55764699
              const updates = {};
              for (const [name, status] of Object.entries(checked)) {
                  const sourceMigration = sourceMigrationFor.get(name);
-@@ -6470,7 +6474,8 @@ export function mountMarketRoutes(host, config, commandRuntime, agentsLookup, ho
+@@ -6470,7 +6507,11 @@ export function mountMarketRoutes(host, config, commandRuntime, agentsLookup, ho
                              });
                              return;
                          }
 -                        let spec = manifestCapture.snapshot.dependencies[name];
++                        const hostProvidedMarket = name === 'dshmarket'
++                            && manifestCapture.snapshot.dependencies[name] === undefined
++                            && lstatSync(join(activeProfileDir, 'node_modules', name), { throwIfNoEntry: false }) === undefined;
 +                        let spec = manifestCapture.snapshot.dependencies[name]
 +                            ?? (name === 'dshmarket' ? marketVersion() : undefined);
                          if (spec === undefined || INBOX_BUNDLES.has(name)) {
                              sendJson(response, 400, { error: 'plugin is not installed' });
                              return;
-@@ -6704,7 +6709,8 @@ export function mountMarketRoutes(host, config, commandRuntime, agentsLookup, ho
+@@ -6704,7 +6745,8 @@ export function mountMarketRoutes(host, config, commandRuntime, agentsLookup, ho
                          // Desktop boundary; it is what turns a silent skip into a
                          // failure with a name.
                          if (usesNpmUpdateTarget) {
@@ -80,7 +123,7 @@ index 72bd5aa84a3878a8331eb1889562d3539dfc2bd1..1daba17b37e55bf9ead8e0dc55764699
                              if (compatVersion !== null && orgPin !== undefined && compatVersion !== orgPin) {
                                  const cmpPin = compareVersions(compatVersion, orgPin);
                                  if (cmpPin === null || cmpPin > 0) {
-@@ -6989,7 +6995,8 @@ export function mountMarketRoutes(host, config, commandRuntime, agentsLookup, ho
+@@ -6989,7 +7031,8 @@ export function mountMarketRoutes(host, config, commandRuntime, agentsLookup, ho
                          // one needs a refresh, not a restart.
                          const wasLive = verifyActivation(config.profile, name, liveNames(), activeProfileDir, disabled.has(name)).state === 'live'
                              && hasHostHalf(config.profile, name, activeProfileDir);
@@ -90,7 +133,7 @@ index 72bd5aa84a3878a8331eb1889562d3539dfc2bd1..1daba17b37e55bf9ead8e0dc55764699
                          // #874: on DSH Desktop a generation-managed plugin is materialised
                          // by the host and its `dependencies` entry is suspended while pnpm
                          // runs, so the profile lockfile never records it. Read here, before
-@@ -7092,6 +7099,7 @@ export function mountMarketRoutes(host, config, commandRuntime, agentsLookup, ho
+@@ -7092,6 +7135,7 @@ export function mountMarketRoutes(host, config, commandRuntime, agentsLookup, ho
                          // well as after.
                          const bundlesBefore = brokenClientBundles(config.profile, activeProfileDir);
                          const manifestBefore = manifestCapture.snapshot;
@@ -98,7 +141,36 @@ index 72bd5aa84a3878a8331eb1889562d3539dfc2bd1..1daba17b37e55bf9ead8e0dc55764699
                          const lockfileCapture = captureProfileLockfile();
                          const previousVersionZh = beforeVersion === null ? '更新前版本未知' : `更新前版本为 v${beforeVersion}`;
                          const previousVersionEn = beforeVersion === null ? 'the previous version is unknown' : `the previous version was v${beforeVersion}`;
-@@ -7785,14 +7793,16 @@ export function mountMarketRoutes(host, config, commandRuntime, agentsLookup, ho
+@@ -7099,7 +7143,9 @@ export function mountMarketRoutes(host, config, commandRuntime, agentsLookup, ho
+                             ? { available: true, source: { kind: 'manifest' } }
+                             : !lockfileCapture.ok
+                                 ? { available: false, detail: lockfileCapture.detail }
+-                                : isGit
++                                : hostProvidedMarket
++                                    ? { available: true, source: { kind: 'host-provided', lockfileBefore: lockfileCapture.snapshot } }
++                                    : isGit
+                                     ? hasGitSubpath && (repoKey === null || gitRollbackTarget === null || !supportsExactRollbackTarget(gitRollbackTarget))
+                                         ? {
+                                             available: false,
+@@ -7466,7 +7512,7 @@ export function mountMarketRoutes(host, config, commandRuntime, agentsLookup, ho
+                             // `restoreProfileManifest` above had ALREADY put the declaration
+                             // back. The next start failed composition, which is the exact
+                             // failure this branch exists to prevent.
+-                            if (!hasLoadableEntry(activeProfileDir, name)) {
++                            if (!(hostProvidedMarket && lstatSync(join(activeProfileDir, 'node_modules', name), { throwIfNoEntry: false }) === undefined) && !hasLoadableEntry(activeProfileDir, name)) {
+                                 const incomplete = 'the previous build is incomplete (package.json or its entry file is missing)';
+                                 return {
+                                     ok: false,
+@@ -7623,7 +7669,7 @@ export function mountMarketRoutes(host, config, commandRuntime, agentsLookup, ho
+                         // ran. The question it asks does not depend on how the run ended —
+                         // can this package still load? — so ask it here too. A cancel that
+                         // left the previous build intact (the common case) is untouched.
+-                        if (checkoutSource === null && cancelled && !hasLoadableEntry(activeProfileDir, name)) {
++                        if (checkoutSource === null && cancelled && !(hostProvidedMarket && lstatSync(join(activeProfileDir, 'node_modules', name), { throwIfNoEntry: false }) === undefined) && !hasLoadableEntry(activeProfileDir, name)) {
+                             const kept = keepLockedBuild();
+                             if (kept.missingEntry) {
+                                 dropBrokenDeclaration('the update was cancelled while pnpm was replacing the directory, and the previous build is incomplete', 'incomplete-build-cancelled');
+@@ -7785,14 +7831,16 @@ export function mountMarketRoutes(host, config, commandRuntime, agentsLookup, ho
                          if (ok) {
                              const stack = readBundleStack(activeProfileDir);
                              const trial = trialValidate(activeProfileDir, stack.community, hostAnchorOption);

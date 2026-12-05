@@ -46,6 +46,12 @@ process.on('message', message => {
     process.send({ type: 'quit-inspection', requestId: message.requestId, activeTasks: false, scheduledTasks: message.requestId % 2 === 1 })
     return
   }
+  if (message.type === 'hot-reload') {
+    if (message.requestId === 1) process.send({ type: 'hot-reload', requestId: message.requestId, applied: true, warnings: [], pendingCount: 0 })
+    else if (message.requestId === 2) process.send({ type: 'hot-reload', requestId: message.requestId, applied: true, warnings: ['inactive plugin'], pendingCount: 2, restartReason: 'package-moved' })
+    else process.send({ type: 'hot-reload', requestId: message.requestId, applied: false, warnings: [], pendingCount: 0, error: 'fixture hot-reload failure' })
+    return
+  }
   if (message.type !== 'shutdown') return
   server.close(() => {
     writeFileSync(join(process.argv[3], 'stopped'), '')
@@ -159,6 +165,17 @@ describe('desktop host process', () => {
       .toEqual([false, true, false])
     await host.stop(true)
     await expect(host.updateTasks('inspect')).rejects.toThrow('Host is unavailable')
+  })
+
+  it('correlates hot-reload requests over private IPC and rejects Host errors or unavailability', async () => {
+    const host = hostProcess(projectWithHost())
+    await expect(host.hotReload()).rejects.toThrow('Next Host is unavailable')
+    await host.start()
+    expect(await host.hotReload()).toEqual({ applied: true, warnings: [], pendingCount: 0 })
+    expect(await host.hotReload()).toEqual({ applied: true, warnings: ['inactive plugin'], pendingCount: 2, restartReason: 'package-moved' })
+    await expect(host.hotReload()).rejects.toThrow('fixture hot-reload failure')
+    await host.stop()
+    await expect(host.hotReload()).rejects.toThrow('Next Host is unavailable')
   })
 
   it('correlates quit inspections with task requests and fails an unanswered one at its own deadline', async () => {

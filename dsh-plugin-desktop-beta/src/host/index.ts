@@ -7,6 +7,7 @@ import * as textureHost from '#desktop-textures/host'
 import type {} from '@deepseek-ai/dsh-shared-texture'
 import { runProfile } from '@deepseek-ai/dsh/profile-boot'
 import type {} from '@deepseek-ai/dsh-client-connection'
+import type {} from '@deepseek-ai/dsh-hmr'
 import type {} from '@deepseek-ai/dsh-host-webserver'
 import { installOfficeSkillResolution, installOfficialCuaResolution, hostLaunchUrl, hostOperationDiagnostics, installHostFileDragResources, webIndexInjections } from '../upstream-family.ts'
 import { loadNextProfile, NEXT_PACKAGE, readNextProfilePatches } from '../profiles.ts'
@@ -157,6 +158,41 @@ export async function main(): Promise<void> {
             error: error instanceof Error ? error.message : String(error) })
         }
       })().catch(fatal)
+      return
+    }
+    if (typeof value === 'object' && value !== null && 'type' in value && value.type === 'hot-reload') {
+      const query = value as { requestId?: unknown }
+      if (!Number.isSafeInteger(query.requestId)) return
+      void application.then(async ({ ctx }) => {
+        if (stopping) throw new Error('Next Host is stopping')
+        const hmr = ctx.get('hmr')
+        if (hmr === undefined) {
+          await send({ type: 'hot-reload', requestId: query.requestId, applied: false, warnings: [], pendingCount: 0 })
+          return
+        }
+        const end = hostOperation('host', 'hot-reload')
+        try {
+          const reconciliation = await hmr.runExclusive(() => hmr.reconcileProfile())
+          const warnings = reconciliation.warnings.map(warning => maskSecrets(String(warning)))
+          const pendingCount = reconciliation.pending.length
+          const restartReason = reconciliation.restartReason
+          end(undefined, { warnings: warnings.length, pendingCount, restartReason: restartReason ?? null })
+          await send({
+            type: 'hot-reload',
+            requestId: query.requestId,
+            applied: true,
+            warnings,
+            pendingCount,
+            ...(restartReason === undefined ? {} : { restartReason }),
+          })
+        } catch (error) {
+          end(error)
+          throw error
+        }
+      }).catch(async error => {
+        const message = maskSecrets(error instanceof Error ? error.message : String(error))
+        await send({ type: 'hot-reload', requestId: query.requestId, applied: false, warnings: [], pendingCount: 0, error: message })
+      }).catch(fatal)
       return
     }
     if (typeof value === 'object' && value !== null && 'type' in value && value.type === 'injections') {

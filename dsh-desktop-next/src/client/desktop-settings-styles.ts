@@ -382,6 +382,115 @@ button.dshDesktopSettingsButton:disabled {
   font-size: 11px;
   line-height: 1.4;
 }
+.dshDesktopTopbarRestart {
+  position: absolute;
+  top: 11px;
+  right: 12px;
+  display: inline-flex;
+  align-items: center;
+  height: 28px;
+  pointer-events: auto;
+  -webkit-app-region: no-drag;
+}
+/* macOS: anchor at the left top strip right of traffic lights (88px) when expanded,
+   shifting right of shell.leading when collapsed/drawer and adapting in fullscreen. */
+html[data-platform='darwin'] .dshDesktopTopbarRestart {
+  left: 88px;
+  right: auto;
+}
+html[data-platform='darwin']:not([data-fullscreen]) :is([data-sidebar-collapsed], [data-sidebar-drawer]) .dshDesktopTopbarRestart {
+  left: 160px;
+}
+html[data-platform='darwin']:not([data-fullscreen]) :is([data-sidebar-collapsed], [data-sidebar-drawer]):has(> [data-shell-leading]):not(:has(> [data-shell-leading] button:nth-of-type(2))) .dshDesktopTopbarRestart {
+  left: 124px;
+}
+html[data-platform='darwin']:not([data-fullscreen]) :has(> [data-shell-overlay] [data-desktop-topbar-restart]):is([data-sidebar-collapsed], [data-sidebar-drawer]) {
+  --dsh-frame-leading-clearance: 196px;
+}
+html[data-platform='darwin']:not([data-fullscreen]) :has(> [data-shell-overlay] [data-desktop-topbar-restart]):is([data-sidebar-collapsed], [data-sidebar-drawer]):has(> [data-shell-leading]):not(:has(> [data-shell-leading] button:nth-of-type(2))) {
+  --dsh-frame-leading-clearance: 160px;
+}
+html[data-platform='darwin'][data-fullscreen] .dshDesktopTopbarRestart {
+  left: 48px;
+}
+html[data-platform='darwin'][data-fullscreen] :is([data-sidebar-collapsed], [data-sidebar-drawer]) .dshDesktopTopbarRestart {
+  left: 84px;
+}
+html[data-platform='darwin'][data-fullscreen] :is([data-sidebar-collapsed], [data-sidebar-drawer]):has(> [data-shell-leading]):not(:has(> [data-shell-leading] button:nth-of-type(2))) .dshDesktopTopbarRestart {
+  left: 48px;
+}
+html[data-platform='darwin'][data-fullscreen] :has(> [data-shell-overlay] [data-desktop-topbar-restart]):is([data-sidebar-collapsed], [data-sidebar-drawer]) {
+  --dsh-frame-leading-clearance: 120px;
+}
+html[data-platform='darwin'][data-fullscreen] :has(> [data-shell-overlay] [data-desktop-topbar-restart]):is([data-sidebar-collapsed], [data-sidebar-drawer]):has(> [data-shell-leading]):not(:has(> [data-shell-leading] button:nth-of-type(2))) {
+  --dsh-frame-leading-clearance: 84px;
+}
+html[data-windows-titlebar] .dshDesktopTopbarRestart {
+  top: 0;
+  left: auto;
+  right: clamp(12px, calc(100% - env(titlebar-area-x, 0px) - env(titlebar-area-width, calc(100% - 138px)) + 8px), 240px);
+  height: var(--dsh-windows-titlebar-height, 40px);
+}
+html[data-windows-titlebar][data-fullscreen] .dshDesktopTopbarRestart {
+  right: 12px;
+}
+.dshDesktopTopbarRestartButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--dsw-radius-sm, 6px);
+  background: transparent;
+  color: var(--dsw-alias-label-secondary);
+  cursor: pointer;
+  -webkit-app-region: no-drag;
+}
+.dshDesktopTopbarRestartButton:hover:not(:disabled),
+.dshDesktopTopbarRestartButton[aria-expanded="true"] {
+  background: var(--dsw-alias-interactive-bg-hover);
+  color: var(--dsw-alias-label-primary);
+}
+.dshDesktopTopbarRestartButton:focus-visible {
+  outline: var(--dsw-focus-ring-width, 2px) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
+  outline-offset: -2px;
+}
+html[data-input-modality='pointer'] .dshDesktopTopbarRestartButton:focus-visible {
+  outline-color: transparent;
+}
+.dshDesktopTopbarRestartButton:disabled {
+  cursor: default;
+  opacity: .45;
+}
+.dshDesktopTopbarRestartButton[data-busy] svg {
+  animation: dshDesktopTopbarSpin 1s linear infinite;
+}
+[role="menu"].dshDesktopTopbarRestartMenu {
+  --dsh-menu-window-top: 12px;
+}
+@keyframes dshDesktopTopbarSpin {
+  to { transform: rotate(360deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .dshDesktopTopbarRestartButton[data-busy] svg { animation: none; }
+}
+/* On Linux (no macOS top-left strip or dedicated Windows caption row), reserve room at
+   the top-right of whichever surface reaches the window's right edge so the topbar
+   restart button never overlaps ConversationHeader, SidebarRight, or Plugins controls. */
+html[data-platform='linux'] :has(> [data-shell-overlay] [data-desktop-topbar-restart]):not(:has([data-sidebar-right-session]:not([hidden]) [data-sidebar-right-open])) header:has([data-conversation-header-leading]) {
+  padding-right: 64px;
+}
+html[data-platform='linux'] :has(> [data-shell-overlay] [data-desktop-topbar-restart]):not(:has([data-sidebar-right-session]:not([hidden]) [data-sidebar-right-open])) header:has([data-conversation-header-leading]):has([data-conversation-header-corner]:empty) {
+  padding-right: 48px;
+}
+html[data-platform='linux'] :has(> [data-shell-overlay] [data-desktop-topbar-restart]):not([data-rightbar-fullscreen]) [data-sidebar-right-session]:not([hidden]) [data-sidebar-right-open] [data-dockkit-strip]:has([data-sidebar-right-toggle]) {
+  padding-right: 48px;
+}
+html[data-platform='linux'] :has(> [data-shell-overlay] [data-desktop-topbar-restart]) [data-plugin-bar] {
+  padding-right: max(var(--plugin-page-inset, 48px), 48px);
+}
 .dshDesktopSettingsIconChoices { display: flex; flex: 0 0 auto; gap: 8px; }
 .dshDesktopSettingsIconChoice,
 button.dshDesktopSettingsIconChoice {

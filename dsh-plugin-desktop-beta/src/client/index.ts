@@ -13,6 +13,7 @@ import { NextSettingsAdapter } from './settings-adapter.ts'
 import { NextDesktopSettings, NextDesktopActions } from './settings.tsx'
 import { NextServiceSettings } from './service-settings.tsx'
 import { ServiceSettingsAdapter, ServiceSettingsClient } from './service-settings-client.ts'
+import { NextDesktopTopbarRestart } from './topbar-restart.tsx'
 import { installWindowStyles } from './styles.ts'
 import { registerDesktopOnboarding } from './onboarding.tsx'
 import './onboarding.css'
@@ -31,6 +32,7 @@ declare module '@deepseek-ai/dsh-client-ui-slots' {
   interface LocaleNamespaceMap {
     'desktop.settings': DesktopSettingsLocaleKey | 'sidebarFooterCompat' | 'sidebarFooterCompatBody' | 'sidebarFooterBalanced' | 'sidebarFooterBalancedBody'
       | 'switchProfileTitle' | 'switchProfileBody' | 'switchProfileCancel' | 'switchProfileConfirm'
+      | 'topbarRestart' | 'topbarRestartBody'
       | 'tabs' | 'tabGeneral' | 'tabProfiles' | 'tabAccess' | 'tabDiagnostics'
     'desktop-next': 'settings' | 'serviceSettings' | 'language' | 'safeMode' | 'safeModeDetail' | 'recovery' | 'dismiss'
   }
@@ -96,6 +98,9 @@ export function apply(ctx: Context): void {
     ctx.slots.inject('settings.action', () => ctx.slots.register({
       name: 'settings.action', id: 'desktop-native-actions', order: 1, locale: 'desktop-next', inject: () => ({ adapter }),
     }, SettingsActions))
+    ctx.slots.inject('shell.overlay', () => ctx.slots.register({
+      name: 'shell.overlay', id: 'desktop-next-topbar-restart', order: 10, locale: 'desktop-next', inject: () => ({ adapter }),
+    }, TopbarRestart))
     ctx.slots.inject('shell.overlay', () => ctx.slots.register({
       name: 'shell.overlay', id: 'desktop-next-settings-requests', order: 90, locale: 'desktop-next',
     }, SettingsRequests))
@@ -178,4 +183,8 @@ function ServiceSettings({ t, adapter, close, openPlugins }: PropsLocale<'deskto
 
 function SettingsActions({ t, adapter }: PropsLocale<'desktop-next'> & { adapter: NextSettingsAdapter }) {
   return createElement(NextDesktopActions, { adapter, language: t('language') })
+}
+
+function TopbarRestart({ t, adapter }: PropsLocale<'desktop-next'> & { adapter: NextSettingsAdapter }) {
+  return createElement(NextDesktopTopbarRestart, { adapter, language: t('language') })
 }

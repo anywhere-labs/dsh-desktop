@@ -22,6 +22,7 @@ import { NativeThemeStore, isEffectiveDark, isThemeSource, resolveLoadingTheme, 
 import { createDesktopSharedTextures } from '#desktop-textures/main'
 import { unpackedPath } from './asar-archive-policy.ts'
 import { NextDesktopRuntime } from './desktop-runtime.ts'
+import type { DesktopHotReloadResult } from './host-process.ts'
 import { probeSystemProxy, type DesktopSystemProxyProbe } from './system-proxy.ts'
 import { readSystemProxyConfiguration } from './system-proxy-configuration.ts'
 import { resolveDesktopShellEnvironment, type DesktopShellEnvironmentResolution } from './shell-environment.ts'
@@ -1149,7 +1150,78 @@ async function performCommand(input: Record<string, unknown>, type: string, sour
     }
     if (type === 'reload') {
       if (runtime.recoveryMode || onboarding) { openMain(); return }
-      await reloadMain(); return
+      let hotReload: DesktopHotReloadResult | undefined
+      let hotReloadError: unknown
+      try {
+        hotReload = await runtime.hotReload()
+      } catch (error) {
+        hotReloadError = error
+        runtime.diagnostics.record({ source: 'desktop', event: 'hot-reload.failed', level: 'warn', error })
+      }
+      if (quitting) return
+      if (hotReload !== undefined) {
+        runtime.diagnostics.record({
+          source: 'desktop',
+          event: 'hot-reload.complete',
+          fields: {
+            applied: hotReload.applied,
+            warnings: hotReload.warnings.length,
+            pendingCount: hotReload.pendingCount,
+            restartReason: hotReload.restartReason ?? null,
+          },
+          ...(hotReload.warnings.length > 0 ? { data: { warnings: hotReload.warnings } } : {}),
+        })
+      }
+      await reloadMain()
+      if (quitting || displayless) return
+      if (hotReloadError !== undefined) {
+        const message = maskSecrets(hotReloadError instanceof Error ? hotReloadError.message : String(hotReloadError))
+        const owner = raiseDialogOwner()
+        const options = {
+          type: 'warning' as const,
+          title: 'DSH NEXT',
+          message: t('热重载未能完成', 'Hot reload did not complete'),
+          detail: t(
+            `界面已重新加载，但插件服务热重载失败：\n${message}\n\n如果问题仍存在，可以重启应用。`,
+            `The interface reloaded, but plugin service hot reload failed:\n${message}\n\nIf the problem persists, restart the application.`,
+          ),
+          buttons: [t('确定', 'OK'), t('重启应用', 'Restart app')],
+          defaultId: 0,
+          cancelId: 0,
+        }
+        const choice = await (owner === undefined ? dialog.showMessageBox(options) : dialog.showMessageBox(owner, options))
+        if (choice.response === 1 && !quitting && await quitConfirmation.confirm('restart') && !quitting) {
+          relaunch = relaunchArguments(process.argv.slice(1), false, runtime.safeMode)
+          quitWithoutConfirmation()
+        }
+        return
+      }
+      if (hotReload !== undefined && (hotReload.restartReason !== undefined || hotReload.pendingCount > 0)) {
+        const owner = raiseDialogOwner()
+        const detail = hotReload.restartReason === 'package-moved'
+          ? t('界面已热重载，但部分插件包路径已变更，重启应用后才能加载最新版本。',
+            'The interface hot-reloaded, but a plugin package moved on disk and requires a restart to load the new version.')
+          : hotReload.pendingCount > 0
+            ? t(`界面已热重载，但有 ${hotReload.pendingCount} 个已更改的模块无法热替换，重启应用后才会生效。`,
+              `The interface hot-reloaded, but ${hotReload.pendingCount} changed module(s) cannot be hot-replaced and will take effect after a restart.`)
+            : t('界面已热重载，但部分已加载模块无法与磁盘比较，建议重启应用以确保所有插件为最新。',
+              'The interface hot-reloaded, but some loaded modules could not be compared with disk. Restart the application to ensure all plugins are up to date.')
+        const options = {
+          type: 'info' as const,
+          title: 'DSH NEXT',
+          message: t('部分更改需要重启应用才能生效', 'Some changes require restarting the application'),
+          detail,
+          buttons: [t('立即重启', 'Restart now'), t('稍后', 'Later')],
+          defaultId: 0,
+          cancelId: 1,
+        }
+        const choice = await (owner === undefined ? dialog.showMessageBox(options) : dialog.showMessageBox(owner, options))
+        if (choice.response === 0 && !quitting && await quitConfirmation.confirm('restart') && !quitting) {
+          relaunch = relaunchArguments(process.argv.slice(1), false, runtime.safeMode)
+          quitWithoutConfirmation()
+        }
+      }
+      return
     }
     if (type === 'devtools') { openMain(); (runtime.recoveryMode || onboarding ? shellWindow : mainWindow)!.webContents.toggleDevTools(); return }
     if (type === 'recovery-action') {

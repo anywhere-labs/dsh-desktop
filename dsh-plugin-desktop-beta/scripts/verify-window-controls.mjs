@@ -73,7 +73,7 @@ try {
     selected: 'desktop', profiles: ['desktop', 'work', 'broken'], unavailableProfiles: ['broken'], features: { market: true, remoteControl: false },
     preferences: { closeToTray: true, macosMaterial: 'transparent', windowsMaterial: 'off', browserAccess: false,
       networkExposure: 'loopback', port: 0, lanPort: 0, logLevel: 'info', notifications: true,
-      turnCompleted: true, turnFailed: true, jobCompleted: false, jobFailed: false },
+      turnCompleted: true, turnFailed: true, jobCompleted: false, jobFailed: false, topbarRestart: true },
     phase: 'ready', busy: false, failure: '', safeMode: false, home: '[temporary test home]', platform: 'darwin',
     dataDirectory: { source: 'desktop', environmentHome: '[temporary variable home]' },
     version: '2.0.14-beta.1', updates: { phase: 'idle', installable: true }, trayAvailable: true, notificationsAvailable: true, browserUrl: null, lan: null,
@@ -787,11 +787,75 @@ try {
     await expand()
     await settleLayout(width, false)
   }
-  await page.getByRole('button', { name: /^(打开右侧边栏|Open right sidebar)$/ }).click()
+  // macOS anchors the topbar restart menu at the left top strip right of traffic lights when expanded,
+  // shifting right of shell.leading when collapsed and adapting cleanly in fullscreen.
+  const topbarRestart = page.locator('[data-desktop-topbar-restart] button[aria-haspopup="menu"]')
+  await topbarRestart.waitFor({ state: 'visible' })
+  await checkClickableRegion(topbarRestart)
+  const [collapseBox, macExpandedBox] = await Promise.all([collapse.boundingBox(), topbarRestart.boundingBox()])
+  assert.ok(collapseBox && macExpandedBox, 'macOS expanded sidebar controls must be measurable')
+  assert.equal(Math.round(macExpandedBox.x), 88, `macOS expanded topbar button must sit at x=88 beside traffic lights: ${JSON.stringify(macExpandedBox)}`)
+  assert.equal(Math.round(macExpandedBox.y), 11, `macOS expanded topbar button must sit at y=11: ${JSON.stringify(macExpandedBox)}`)
+  assert.ok(macExpandedBox.x + macExpandedBox.width + 8 <= collapseBox.x,
+    `macOS expanded topbar button must sit clear of the sidebar collapse toggle: ${JSON.stringify({ macExpandedBox, collapseBox })}`)
+  await topbarRestart.click()
+  const topbarMenu = page.getByRole('menu')
+  await topbarMenu.waitFor({ state: 'visible' })
+  assert.deepEqual(await topbarMenu.getByRole('menuitem').allTextContents(), ['热重载', '重启', '重启到恢复模式'])
+  const [triggerBox, menuBox] = await Promise.all([topbarRestart.boundingBox(), topbarMenu.boundingBox()])
+  assert.ok(triggerBox && menuBox && menuBox.y >= triggerBox.y + triggerBox.height
+    && menuBox.y - (triggerBox.y + triggerBox.height) <= 10
+    && Math.abs(menuBox.x - triggerBox.x) <= 2,
+    `macOS topbar restart menu must open start-aligned directly below the trigger: ${JSON.stringify({ triggerBox, menuBox })}`)
+  await page.screenshot({ path: join(screenshots, 'topbar-restart-macos-menu.png'), animations: 'disabled' })
+  await topbarMenu.press('Escape')
+  await topbarMenu.waitFor({ state: 'detached' })
+  assert.equal(await topbarRestart.evaluate(element => element === document.activeElement), true)
+  for (const [index, [label, expectedType]] of [
+    [/^(热重载|Hot reload)$/, 'reload'],
+    [/^(重启|Restart)$/, 'restart-app'],
+    [/^(重启到恢复模式|Restart in Recovery Mode)$/, 'restart-recovery'],
+  ].entries()) {
+    await page.waitForFunction(() => document.querySelector('[data-desktop-topbar-restart] button')?.disabled === false)
+    if (index === 0) await topbarRestart.press('ArrowDown')
+    else await topbarRestart.click()
+    await page.getByRole('menuitem', { name: label }).click()
+    assert.equal(controlCommands.at(-1).type, expectedType)
+  }
+  await page.waitForFunction(() => document.querySelector('[data-desktop-topbar-restart] button')?.disabled === false)
+
+  // Collapsing the sidebar on macOS shifts the button right of shell.leading and expands leading clearance.
+  await collapse.click()
+  await reopen.waitFor({ state: 'visible' })
+  await settleLayout(1280, true)
+  await checkClickableRegion(topbarRestart)
+  const macCollapsedBox = await topbarRestart.boundingBox()
+  assert.ok(macCollapsedBox && Math.round(macCollapsedBox.x) === 160 && Math.round(macCollapsedBox.y) === 11,
+    `macOS collapsed topbar button must sit at (160, 11) right of shell.leading: ${JSON.stringify(macCollapsedBox)}`)
+  assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector('[data-shell-overlay]').parentElement).getPropertyValue('--dsh-frame-leading-clearance').trim()), '196px')
+  await page.screenshot({ path: join(screenshots, 'topbar-restart-macos-collapsed.png'), animations: 'disabled' })
+
+  // macOS fullscreen hides traffic lights and shifts both collapsed and expanded positions left.
+  await page.evaluate(() => { document.documentElement.dataset.fullscreen = '' })
+  const macFullscreenCollapsedBox = await topbarRestart.boundingBox()
+  assert.ok(macFullscreenCollapsedBox && Math.round(macFullscreenCollapsedBox.x) === 84 && Math.round(macFullscreenCollapsedBox.y) === 11,
+    `macOS fullscreen collapsed topbar button must sit at (84, 11): ${JSON.stringify(macFullscreenCollapsedBox)}`)
+  assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector('[data-shell-overlay]').parentElement).getPropertyValue('--dsh-frame-leading-clearance').trim()), '120px')
+  await expand()
+  await settleLayout(1280, false)
+  const [fsCollapseBox, macFullscreenExpandedBox] = await Promise.all([collapse.boundingBox(), topbarRestart.boundingBox()])
+  assert.ok(fsCollapseBox && macFullscreenExpandedBox && Math.round(macFullscreenExpandedBox.x) === 48
+    && fsCollapseBox.x + fsCollapseBox.width + 4 <= macFullscreenExpandedBox.x,
+    `macOS fullscreen expanded topbar button must sit at x=48 clear of collapse toggle: ${JSON.stringify({ fsCollapseBox, macFullscreenExpandedBox })}`)
+  await page.evaluate(() => { delete document.documentElement.dataset.fullscreen })
+
+  const expandRight = page.getByRole('button', { name: /^(打开右侧边栏|Open right sidebar)$/ })
+  await expandRight.click()
   const paneStrip = page.locator('[data-dockkit-strip][data-window-drag]')
   await paneStrip.waitFor()
   await checkRowAboveScroller(paneStrip, '[data-dockkit-content][data-dockkit-pane] > :not(:first-child) > *')
-  await page.getByRole('button', { name: /^(收起右侧边栏|Collapse right sidebar)$/ }).click()
+  const collapseRight = page.getByRole('button', { name: /^(收起右侧边栏|Collapse right sidebar)$/ })
+  await collapseRight.click()
   await verifySidebarBrowser(page, nativeBrowser, screenshots)
 
   // Other platforms retain their own native chrome; no macOS drag region leaks through.
@@ -800,7 +864,25 @@ try {
     assert.notEqual(await dragRegion(), 'drag')
     await reopen.waitFor({ state: 'hidden' })
   }
-  await page.evaluate(() => { document.documentElement.dataset.platform = 'darwin' })
+  const linuxTopbarBox = await topbarRestart.boundingBox()
+  assert.ok(linuxTopbarBox && linuxTopbarBox.x > 1200 && Math.round(linuxTopbarBox.y) === 11,
+    `Linux topbar restart must sit at the top-right corner: ${JSON.stringify(linuxTopbarBox)}`)
+  // Simulated Windows titlebar places the topbar restart control inside the 40px caption strip, clear of native caption buttons.
+  await page.evaluate(() => {
+    document.documentElement.dataset.platform = 'win32'
+    document.documentElement.dataset.windowsTitlebar = ''
+    document.documentElement.style.setProperty('--dsh-windows-titlebar-height', '40px')
+  })
+  const windowsTopbarBox = await topbarRestart.boundingBox()
+  assert.ok(windowsTopbarBox && windowsTopbarBox.y >= 0 && windowsTopbarBox.y + windowsTopbarBox.height <= 40
+    && windowsTopbarBox.x + windowsTopbarBox.width <= 1280 - 138,
+    `Windows titlebar restart must stay inside the 40px caption bar before native window controls: ${JSON.stringify(windowsTopbarBox)}`)
+  await page.screenshot({ path: join(screenshots, 'topbar-restart-windows.png'), animations: 'disabled' })
+  await page.evaluate(() => {
+    delete document.documentElement.dataset.windowsTitlebar
+    document.documentElement.style.removeProperty('--dsh-windows-titlebar-height')
+    document.documentElement.dataset.platform = 'darwin'
+  })
   await openSettingsPanel()
   // Native shortcuts appear on every official Settings section, like the original Desktop.
   const actions = page.locator('.dshDesktopNativeActions[data-placement="settings"]')
@@ -991,6 +1073,18 @@ try {
   assert.equal(await settings.getByRole('radio', { name: /增强模式|扩展模式|Advanced mode|Extended mode/ }).count(), 0)
   assert.equal(await settings.locator('#dsh-desktop-market-title, #dsh-desktop-aa-title').count(), 0)
   await openSettingsTab('通用')
+  const topbarRestartToggle = settings.getByRole('switch', { name: /在顶部栏显示重载与重启按钮|Show reload and restart button in top bar/ })
+  assert.equal(await topbarRestartToggle.isChecked(), true)
+  assert.equal(await page.locator('[data-desktop-topbar-restart]').count(), 1)
+  await topbarRestartToggle.scrollIntoViewIfNeeded()
+  await page.screenshot({ path: join(screenshots, 'desktop-topbar-restart-setting.png'), animations: 'disabled' })
+  await topbarRestartToggle.click()
+  await settings.getByRole('switch', { name: /在顶部栏显示重载与重启按钮|Show reload and restart button in top bar/, checked: false }).waitFor()
+  assert.ok(controlCommands.some(command => command.type === 'preferences' && command.preferences.topbarRestart === false))
+  await page.locator('[data-desktop-topbar-restart]').waitFor({ state: 'detached' })
+  await topbarRestartToggle.click()
+  await settings.getByRole('switch', { name: /在顶部栏显示重载与重启按钮|Show reload and restart button in top bar/, checked: true }).waitFor()
+  await page.locator('[data-desktop-topbar-restart]').waitFor({ state: 'visible' })
   const closeToTray = settings.getByRole('switch', { name: /关闭窗口后保持后台运行|Keep running after closing the window/ })
   assert.equal(await closeToTray.isChecked(), true)
   await closeToTray.click()
@@ -1187,6 +1281,9 @@ try {
   assert.deepEqual(recoveryErrors, [])
   await recoveryPage.close()
   controlState.safeMode = true
+  // Real Host HMR reconciliation followed by a document reload must refresh injections cleanly.
+  const hotReload = await host.hotReload()
+  assert.deepEqual(hotReload, { applied: true, warnings: [], pendingCount: 0 }, `Host HMR reconciliation must succeed cleanly: ${JSON.stringify(hotReload)}`)
   // A reload re-runs the Desktop boot contract, which must pick up the Host's current boot table.
   await page.reload()
   await page.waitForFunction(() => globalThis.__NEXT_TEST_BOOT__.rendererStatus === 'healthy')
@@ -1278,12 +1375,12 @@ try {
   await webPage.locator('[aria-modal=true]').waitFor({ state: 'hidden' })
   await openSettingsPanel(webPage)
   assert.equal(await webPage.locator('.dshDesktopNativeActions').count(), 0)
+  assert.equal(await webPage.locator('[data-desktop-topbar-restart]').count(), 0)
   assert.equal(await webPage.getByRole('button', { name: /^(桌面设置|Desktop settings)$/ }).count(), 0)
   assert.equal(await webPage.evaluate(() => window.desktopNext === undefined), true)
   assert.equal(await webPage.evaluate(() => globalThis.__DSH_TRANSPORT__?.ownsHost === true), false)
   assert.equal(await webPage.evaluate(() => window.dshDesktop === undefined), true)
   assert.equal(await webPage.locator('#dsh-desktop-sidebar-footer-styles').count(), 0)
-
   // Verify the browser-side Service settings section works end-to-end over the Host HTTP routes.
   const serviceNavButton = webPage.getByRole('button', { name: /^(服务设置|Service settings)$/ })
   await serviceNavButton.waitFor({ state: 'visible' })
@@ -1335,7 +1432,6 @@ try {
   assert.equal(download.suggestedFilename(), 'dsh-diagnostics-verify.json')
   await download.delete().catch(() => {})
   assert.equal(existsSync(serviceDiagFile), false)
-
   await webPage.getByRole('button', { name: /^(关闭|Close)$/ }).click()
   await webPage.getByRole('button', { name: /^(插件|Plugins)$/ }).click()
   await webPage.locator('[data-next-plugin-controls]').waitFor()
