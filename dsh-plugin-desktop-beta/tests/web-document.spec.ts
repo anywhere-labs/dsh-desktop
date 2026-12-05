@@ -6,7 +6,7 @@ import { runInNewContext } from 'node:vm'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import type { WebContents } from 'electron'
-import { APP_BOOT_SCRIPT, appRequestHeaders, authenticateWebHost, forwardWebRequest, serveWebDocument } from '../src/web-document.ts'
+import { APP_BOOT_SCRIPT, appRequestHeaders, authenticateWebHost, forwardWebRequest, loadingStyle, serveWebDocument } from '../src/web-document.ts'
 import { NATIVE_ACCESS_HEADER } from '../src/desktop-contract.ts'
 
 const roots: string[] = []
@@ -54,6 +54,30 @@ it('installs the file-upload page carrier before the application entry', async (
   expect(carrier.fetch('api/session/uploadFileBinary?sessionId=s', init)).toBe(response)
   expect(page.fetch).toHaveBeenCalledWith('api/session/uploadFileBinary?sessionId=s', init)
   expect(await serveWebDocument(new Request('dsh-app://app/'), root, false).then(r => r.text())).not.toContain('__DSH_FILE_UPLOAD__')
+})
+
+it('styles the startup loading screen white for light, black for dark, and system-following with a light fallback by default', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'desktop-web-'))
+  roots.push(root)
+  await writeFile(join(root, 'index.html'), '<html><head></head><body><div id="root"></div></body></html>')
+
+  const systemHtml = await (await serveWebDocument(new Request('dsh-app://app/'), root)).text()
+  expect(systemHtml).toContain(loadingStyle('system'))
+  expect(systemHtml).toContain('color-scheme: light; background: #fff !important;')
+  expect(systemHtml).toContain('@media (prefers-color-scheme: dark)')
+  expect(systemHtml).toContain('color-scheme: dark; background: #000 !important;')
+
+  const lightHtml = await (await serveWebDocument(new Request('dsh-app://app/'), root, true, 'light')).text()
+  expect(lightHtml).toContain(loadingStyle('light'))
+  expect(lightHtml).toContain('color-scheme: light; background: #fff !important;')
+  expect(lightHtml).not.toContain('@media (prefers-color-scheme: dark)')
+  expect(lightHtml).not.toContain('html:not([data-ds-theme-source]):has(#root:empty)')
+  expect(lightHtml).toContain('body[data-ds-dark-theme] [data-dsh-boot]')
+
+  const darkHtml = await (await serveWebDocument(new Request('dsh-app://app/'), root, true, 'dark')).text()
+  expect(darkHtml).toContain(loadingStyle('dark'))
+  expect(darkHtml).not.toContain('@media (prefers-color-scheme: dark)')
+  expect(darkHtml).toContain('html:not([data-ds-theme-source]):has(#root:empty), html:not([data-ds-theme-source]):has([data-dsh-boot]) { color-scheme: dark; background: #000 !important; }')
 })
 
 it('requires the Host authentication exchange and retains only its cookie value', async () => {
