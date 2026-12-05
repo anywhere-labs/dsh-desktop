@@ -8,9 +8,10 @@
 import { RequestError, type AvailableCommand, type ContentBlock as AcpContent, type PromptResponse, type SessionConfigOption, type SessionUpdate, type ToolCallContent, type Usage } from '@agentclientprotocol/sdk'
 import type { Agent } from '@deepseek-ai/dsh-agent'
 import type {
-  ModelCatalog, ModelSelection, PromptContentPart, SessionAssistantStreamFrame, SessionFollowFrame, SessionPromptRequest,
+  ModelSelection, PromptContentPart, SessionAssistantStreamFrame, SessionFollowFrame, SessionPromptRequest,
   SessionUpdateQueueRequest, SessionWireEvent,
 } from '@deepseek-ai/dsh-api-session-controller'
+import type { ModelCatalog } from '@deepseek-ai/dsh-api-settings-controller'
 import type { SessionId } from '@deepseek-ai/dsh-session'
 import { randomUUID } from 'node:crypto'
 import { realpath } from 'node:fs/promises'

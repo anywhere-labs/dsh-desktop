@@ -4,7 +4,7 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, expect, it, vi } from 'vitest'
 import { composeEntries, createRuntimeResolution, getDshRuntimeVersion, loadOverlayPatches, loadProfileDirectory, resolveBundleDir, type ProfilePnpmInvocation } from '@deepseek-ai/dsh-app-boot'
-import { ON_DEMAND_BUNDLES } from '@deepseek-ai/dsh-official-bundles'
+import { OFFICIAL_ON_DEMAND_CATALOG, ON_DEMAND_BUNDLES } from '@deepseek-ai/dsh-official-bundles'
 import { OPTIONAL_BUNDLES } from '../src/upstream-family.ts'
 import { AA_PACKAGE, COMMUNITY_MARKET_PACKAGE, DSH_MARKET_PACKAGE, loadNextProfile, NEXT_PACKAGE, NextProfiles, OFFICIAL_MARKET_PACKAGE, profileName, readNextProfilePatches, WEB_BUNDLES } from '../src/profiles.ts'
 import { DEFAULT_OFFICIAL_MARKET_INDEX_URL } from '../src/profile-plugin-market.ts'
@@ -35,37 +35,8 @@ it('ships optional Office and resolves on-demand IM and sidechat from the active
     writeFileSync(join(dir, 'package.json'), JSON.stringify({ name }))
     expect(resolveBundleDir('dsh', name, NEXT_PACKAGE, profileDir)).toBe(dir)
   }
-})
-it('holds IM adapters until both credentials exist, recomputing after edits and respecting explicit switches', () => {
-  const manager = profiles()
-  const dir = manager.create('work')
-  const bundle = '@deepseek-ai/dsh-im-bundle'
-  const pkg = join(dir, 'node_modules', bundle)
-  mkdirSync(pkg, { recursive: true })
-  writeFileSync(join(pkg, 'package.json'), JSON.stringify({ name: bundle, dsh: { bundle: { patch: './cordis.patch.yml' } } }))
-  writeFileSync(join(pkg, 'cordis.patch.yml'), JSON.stringify([{ insert: [
-    { id: 'im-feishu', name: '@deepseek-ai/cordis-plugin-im-adapter-lark', config: {
-      appId: { __jsExpr: 'process.env.DSH_FEISHU_APP_ID' }, appSecret: { __jsExpr: 'process.env.DSH_FEISHU_APP_SECRET' },
-    } }, { id: 'im-qq', name: '@deepseek-ai/cordis-plugin-im-adapter-qq', disabled: true },
-  ] }]))
-  const manifest = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8'))
-  manifest.dsh.profile.bundles.push(bundle)
-  writeFileSync(join(dir, 'package.json'), JSON.stringify(manifest))
-  const active = (id: string, edits?: ProfileEdits) =>
-    composeEntries([readNextProfilePatches(dir, manager.home, [], edits)]).find(row => row.id === id)?.disabled !== true
-  type ProfileEdits = Parameters<typeof readNextProfilePatches>[3]
-  try {
-    vi.stubEnv('DSH_FEISHU_APP_ID', 'test-app')
-    vi.stubEnv('DSH_FEISHU_APP_SECRET', undefined)
-    expect(active('im-feishu')).toBe(false)
-    const config = { appId: 'test', appSecret: 'test-only' }
-    expect(active('im-feishu', [{ id: 'im-feishu', config }])).toBe(true)
-    vi.stubEnv('DSH_FEISHU_APP_SECRET', 'test-only')
-    expect(active('im-feishu')).toBe(true)
-    expect(active('im-feishu', [{ id: 'im-feishu', disabled: true }])).toBe(false)
-    expect(active('im-qq', [{ id: 'im-qq', disabled: false }])).toBe(false)
-    expect(active('im-qq', [{ id: 'im-qq', config: { appId: 'test', secret: 'test-only' } }])).toBe(false)
-  } finally { vi.unstubAllEnvs() }
+  const imEntry = OFFICIAL_ON_DEMAND_CATALOG.find(entry => entry.packageName === '@deepseek-ai/dsh-im-bundle')
+  expect(imEntry?.meta.icon).toMatch(/^data:image\/svg\+xml;base64,/u)
 })
 it('starts fresh homes with desktop and preserves an explicitly selected legacy Profile', () => {
   const manager = profiles()

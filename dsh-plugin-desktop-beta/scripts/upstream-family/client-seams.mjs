@@ -7,7 +7,7 @@ import { execFileSync } from 'node:child_process'
 import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
-import { join, resolve } from 'node:path'
+import { extname, join, resolve } from 'node:path'
 import { BETA_ON_DEMAND, OFFICIAL_OAR_SUBAGENTS } from '../../src/upstream-family-labels.ts'
 
 const root = resolve(import.meta.dirname, '../../..')
@@ -16,7 +16,7 @@ const require = createRequire(join(root, 'dsh-plugin-desktop-beta/package.json')
 const MagicString = require('magic-string')
 const remapping = require('@jridgewell/remapping')
 const ts = require('typescript')
-const version = '0.2.3-alpha.3'
+const version = '0.2.3-alpha.4'
 
 function onboarding() {
   function DesktopOnboardingNavigation({ busy, t, onBack, onSkip }) {
@@ -216,13 +216,19 @@ declare module '@deepseek-ai/dsh-client-ui-slots' {
 }`)
 })
 
-// Read localized package metadata from a vendored official package tarball.
+const ICON_MEDIA_TYPES = new Map([
+  ['.svg', 'image/svg+xml'], ['.png', 'image/png'], ['.jpg', 'image/jpeg'],
+  ['.jpeg', 'image/jpeg'], ['.webp', 'image/webp'],
+])
+
+// Read localized package metadata (and icon data URL when declared) from a vendored official package tarball.
 function readVendoredMeta(packageName) {
   const short = packageName.replace(/^@deepseek-ai\//u, '')
   const temp = mkdtempSync(join(tmpdir(), 'dsh-meta-'))
   try {
     execFileSync('tar', ['-xzf', join(root, `vendor/dsh-runtime/${version}/deepseek-ai-${short}-${version}.tgz`), '-C', temp])
-    const localeDir = join(temp, 'package', 'locale')
+    const pkgDir = join(temp, 'package')
+    const localeDir = join(pkgDir, 'locale')
     const title = {}
     const description = {}
     for (const file of readdirSync(localeDir).filter(name => name.endsWith('.json')).sort()) {
@@ -232,17 +238,22 @@ function readVendoredMeta(packageName) {
       if (typeof meta?.description === 'string') description[lang] = meta.description
     }
     assert.ok(title.zh && title.en && description.zh && description.en, `${packageName}: expected zh/en locale metadata`)
-    return { title, description }
+    const manifest = JSON.parse(readFileSync(join(pkgDir, 'package.json'), 'utf8'))
+    let icon
+    if (typeof manifest.icon === 'string' && manifest.icon.trim() !== '') {
+      const iconFile = resolve(pkgDir, manifest.icon)
+      const mediaType = ICON_MEDIA_TYPES.get(extname(iconFile).toLowerCase())
+      assert.ok(mediaType !== undefined, `${packageName}: unsupported icon media type ${manifest.icon}`)
+      icon = `data:${mediaType};base64,${readFileSync(iconFile).toString('base64')}`
+    }
+    return { title, description, ...icon === undefined ? {} : { icon } }
   } finally { rmSync(temp, { recursive: true, force: true }) }
 }
 
 // IM and sidechat install into the Profile. Office uses the upstream optional bundle and experimental group.
 patchPackage('dsh-official-bundles', ({ once }) => {
   const entries = [
-    { packageName: BETA_ON_DEMAND.im, meta: {
-      title: { zh: 'IM 即时通讯', en: 'Instant messaging' },
-      description: { zh: '在已配置的群聊和私聊中向智能体发送任务并接收回复。', en: 'Send tasks and receive agent replies in configured group and direct chats.' },
-    } },
+    { packageName: BETA_ON_DEMAND.im, meta: readVendoredMeta(BETA_ON_DEMAND.im) },
     { packageName: BETA_ON_DEMAND.sidechat, meta: readVendoredMeta(BETA_ON_DEMAND.sidechat) },
   ]
   const anchor = 'const OFFICIAL_CONNECTOR_CATALOG ='
@@ -257,34 +268,28 @@ patchPackage('dsh-plugin-manager', ({ once }) => {
 }, () => 'lib/index.js')
 
 patchPackage('dsh-client-ui-plugin-manager', ({ once, append }) => {
-  // In a Desktop group the outlined install action opens the same dialog as a Connectors row.
-  // Shipped and profile-installed members use the ordinary package switch.
-  once('function PackageCard({pkg,t,resolveText,busy,highlighted,newer,onOpen,onSetEnabled})',
-    'function PackageCard({pkg,t,resolveText,busy,highlighted,newer,onOpen,onSetEnabled,installFrom})')
-  once('PackageCard,{pkg,t,resolveText,busy:packageBusy(pkg)', 'PackageCard,{pkg,t,resolveText,installFrom:desktopGroupBundles.has(pkg.name)?props.installFrom:void 0,busy:packageBusy(pkg)')
-  once('end:(0,react_jsx_runtime.jsx)(EnableSwitch,{pkg,title,t,busy,onSetEnabled})',
-    'end:installFrom&&!pkg.installed&&pkg.availability===`missing`&&pkg.installTarget?(0,react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.Button,{variant:`outline`,size:`sm`,disabled:busy||!!pkg.error||!!pkg.readOnlyReason,onClick:()=>installFrom({...pkg.installTarget,title}),children:t(`installRun`)}):(0,react_jsx_runtime.jsx)(EnableSwitch,{pkg,title,t,busy,onSetEnabled})')
   once('const SLOTS=[', 'const SLOTS=[`plugins.group`,`plugins.bundle.hidden`,`plugins.item.hidden`,')
   once('let ledger={items:[],', 'let ledger={items:[],groups:[],hiddenBundles:new Set,hiddenItems:new Set,')
   // A Desktop group names its member bundles, in page order, through the face its registration injects.
   once('bundles:keysOf(`plugins.bundle.config`)', 'groups:ctx.slots.entries(`plugins.group`).map(entry=>({id:entry.options.id??``,label:(0,_deepseek_ai_dsh_client_ui_slots_client.resolveSlotLabel)(entry.options.label)??``,bundles:[...entry.inject?.().bundles??[]]})),hiddenBundles:keysOf(`plugins.bundle.hidden`),hiddenItems:keysOf(`plugins.item.hidden`),bundles:keysOf(`plugins.bundle.config`)')
-  once('const listed=state.packages.filter(pkg=>!HIDDEN_BUNDLES', 'const available=state.packages.filter(pkg=>!HIDDEN_BUNDLES')
-  once('const mine=listed.filter', 'const desktopGroupBundles=new Set(ledger.groups.flatMap(group=>group.bundles));const listed=available.filter(pkg=>!ledger.hiddenBundles.has(pkg.name));const mine=listed.filter')
+  once('const listed=state.packages.filter(pkg=>!HIDDEN_BUNDLES.has(pkg.name)', 'const desktopGroupBundles=new Set(ledger.groups.flatMap(group=>group.bundles));const available=state.packages.filter(pkg=>(!HIDDEN_BUNDLES.has(pkg.name)||desktopGroupBundles.has(pkg.name))')
+  once('const mine=listed.filter', 'const listed=available.filter(pkg=>!ledger.hiddenBundles.has(pkg.name));const mine=listed.filter')
   // Group members leave the official groups and More list; a group's own section and More page draw the official cards.
   once('const official=listed.filter(pkg=>pkg.official)', 'const official=listed.filter(pkg=>pkg.official&&!desktopGroupBundles.has(pkg.name))')
   once('?listed.find(pkg=>pkg.name===view.name)', '?available.find(pkg=>pkg.name===view.name)')
   once('const more=ordered;', 'const more=ordered;const desktopGroups=ledger.groups.map(group=>({...group,packages:group.bundles.flatMap(name=>listed.filter(pkg=>pkg.name===name))})).filter(group=>group.packages.length>0);const openGroup=view.group===void 0?void 0:desktopGroups.find(group=>group.id===view.group);')
-  // The main list shows a group like the official experimental group: its title, More, and the members the profile enabled.
-  once('return(0,react_jsx_runtime.jsxs)(`section`,{className:PluginManagerPage_module_css_default.page,', 'const renderDesktopGroup=group=>{const cards=group.packages.filter(pkg=>pkg.enabled).map(packageCard);return(0,react_jsx_runtime.jsxs)(`section`,{className:PluginManagerPage_module_css_default.group,"data-plugin-scope":`global`,"data-plugin-group":`desktop-${group.id}`,children:[(0,react_jsx_runtime.jsxs)(`div`,{className:PluginManagerPage_module_css_default.groupHead,children:[(0,react_jsx_runtime.jsx)(`h3`,{className:PluginManagerPage_module_css_default.groupTitle,children:group.label}),(0,react_jsx_runtime.jsxs)(_deepseek_ai_dsh_client_ui_primitives_client.Button,{size:`sm`,className:PluginManagerPage_module_css_default.groupMore,onClick:()=>{setView({kind:`more`,group:group.id})},children:[t(`moreAction`),(0,react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.IconChevronRightOutlineRegular,{size:14,"aria-hidden":`true`})]})]}),cards.length>0?(0,react_jsx_runtime.jsx)(`ul`,{className:PluginManagerPage_module_css_default.cards,children:cards}):null]},`desktop-group:${group.id}`)};return(0,react_jsx_runtime.jsxs)(`section`,{className:PluginManagerPage_module_css_default.page,')
+  // The main list shows up to 4 members of a Desktop group directly (enabled members first when overflowing),
+  // and only shows More when the group has more than 4 members.
+  once('return(0,react_jsx_runtime.jsxs)(`section`,{className:PluginManagerPage_module_css_default.page,', 'const renderDesktopGroup=group=>{const hasMore=group.packages.length>4;const visible=hasMore?[...group.packages.filter(pkg=>pkg.enabled),...group.packages.filter(pkg=>!pkg.enabled)].slice(0,4):group.packages;const cards=visible.map(packageCard);return(0,react_jsx_runtime.jsxs)(`section`,{className:PluginManagerPage_module_css_default.group,"data-plugin-scope":`global`,"data-plugin-group":`desktop-${group.id}`,children:[(0,react_jsx_runtime.jsxs)(`div`,{className:PluginManagerPage_module_css_default.groupHead,children:[(0,react_jsx_runtime.jsx)(`h3`,{className:PluginManagerPage_module_css_default.groupTitle,children:group.label}),hasMore?(0,react_jsx_runtime.jsxs)(_deepseek_ai_dsh_client_ui_primitives_client.Button,{size:`sm`,className:PluginManagerPage_module_css_default.groupMore,onClick:()=>{setView({kind:`more`,group:group.id})},children:[t(`moreAction`),(0,react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.IconChevronRightOutlineRegular,{size:14,"aria-hidden":`true`})]}):null]}),cards.length>0?(0,react_jsx_runtime.jsx)(`ul`,{className:PluginManagerPage_module_css_default.cards,children:cards}):null]},`desktop-group:${group.id}`)};return(0,react_jsx_runtime.jsxs)(`section`,{className:PluginManagerPage_module_css_default.page,')
   once('renderGroup(`basic`,t(`basicTitle`),basicCards)', 'desktopGroups.map(renderDesktopGroup),renderGroup(`basic`,t(`basicTitle`),basicCards)')
   // A group's More page is the official one with the group's title, its notice and its members.
   once('children:t(`moreTitle`)', 'children:openGroup!==void 0?openGroup.label:t(`moreTitle`)')
   once('children:(0,react_jsx_runtime.jsx)(`ul`,{className:PluginManagerPage_module_css_default.cards,children:more.map(packageCard)})', 'children:(0,react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment,{children:[openGroup===void 0?null:renderSlot(`plugins.group`,{group:openGroup.id},{only:openGroup.id}),(0,react_jsx_runtime.jsx)(`ul`,{className:PluginManagerPage_module_css_default.cards,children:(openGroup===void 0?more:openGroup.packages).map(packageCard)})]})')
   // A member's page and its rows return to the group's More page, which the breadcrumb names.
-  once('name:pkg.name,...showsMoreList?{from:`more`}:{}', 'name:pkg.name,...showsMoreList?{from:`more`,...openGroup===void 0?{}:{group:openGroup.id}}:{}')
+  once('name:pkg.name,...showsMoreList?{from:`more`}:{}})},[setView,showsMoreList])', 'name:pkg.name,...showsMoreList?{from:`more`,...openGroup===void 0?{}:{group:openGroup.id}}:{}})},[setView,showsMoreList,openGroup])')
   once('name:activated.name,...showsMoreList?{from:`more`}:{}', 'name:activated.name,...showsMoreList?{from:`more`,...openGroup===void 0?{}:{group:openGroup.id}}:{}')
   once('backToMore?{from:`more`}:{}', 'backToMore?{from:`more`,...openGroup===void 0?{}:{group:openGroup.id}}:{}')
-  once('setView({kind:backToMore?`more`:`list`})', 'setView({kind:backToMore?`more`:`list`,...backToMore&&openGroup!==void 0?{group:openGroup.id}:{}})')
+  once('setView({kind:backToMore?`more`:`list`})},[backToMore,returnTab,setTab,setView])', 'setView({kind:backToMore?`more`:`list`,...backToMore&&openGroup!==void 0?{group:openGroup.id}:{}})},[backToMore,returnTab,setTab,setView,openGroup])')
   once('inMore:backToMore,', 'inMore:backToMore,moreLabel:backToMore&&openGroup!==void 0?openGroup.label:void 0,')
   once('renderFactory,inMore,versions,detail,onBack', 'renderFactory,inMore,moreLabel,versions,detail,onBack')
   once('{name:t(`moreTitle`)}', '{name:moreLabel??t(`moreTitle`)}')
@@ -366,10 +371,14 @@ patchPackage('dsh-sandbox-windows-acl', ({ once, cwd }) => {
   once('const api = await win32();', 'await ensureConsoleHost();\n\tconst api = await win32();')
 }, () => 'lib/runner.js')
 
-// These master fixes remain necessary in rc.2; upstream has not absorbed them. Each edit only inserts lines.
+// These master fixes remain necessary; upstream has not absorbed them. Each edit only inserts lines.
+patchPackage('dsh-util-bwrap', ({ once }) => {
+  once('import { workspaceWritableRoots } from "@deepseek-ai/dsh-sandbox";',
+    'import { dirname } from "node:path";\nimport { workspaceWritableRoots } from "@deepseek-ai/dsh-sandbox";')
+  once('args.push("--tmpfs", "/tmp");',
+    'args.push("--tmpfs", "/tmp");\n\t\t// Preserve the read-only AppImage runner mount beneath the masked /tmp.\n\t\tconst executableDir = dirname(process.execPath);\n\t\tif (executableDir.startsWith("/tmp/")) args.push("--ro-bind", executableDir, executableDir);')
+}, () => 'lib/index.js')
 patchPackage('dsh-sandbox-local', ({ once }) => {
-  once('import { join } from "node:path";', 'import { join } from "node:path";\nimport { dirname } from "node:path";')
-  once('args.push("--tmpfs", "/tmp");', 'args.push("--tmpfs", "/tmp");\n\t\t// Preserve the read-only AppImage runner mount beneath the masked /tmp.\n\t\tconst executableDir = dirname(process.execPath);\n\t\tif (executableDir.startsWith("/tmp/")) args.push("--ro-bind", executableDir, executableDir);')
   // A removed private temp is recreated rather than handed out again; the upstream line becomes the else branch.
   once('const existing = this.tempCapabilities.get(key);\n\t\tif (existing !== void 0) return existing;',
     'const existing = this.tempCapabilities.get(key);\n\t\tif (existing !== void 0 && !existsSync(existing.dir)) {\n\t\t\tthis.tempCapabilities.delete(key);\n\t\t\tthis.ctx.logger.warn(`sandbox-local: windows-acl private temp ${existing.dir} was removed; creating a new one`);\n\t\t\ttry { existing.grant.dispose(); } catch (error) { this.ctx.logger.warn(error); }\n\t\t} else\n\t\tif (existing !== void 0) return existing;');

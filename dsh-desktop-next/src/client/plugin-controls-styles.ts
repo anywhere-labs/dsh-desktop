@@ -81,50 +81,7 @@ button.dshNextMarketRemoveBtn:hover:not(:disabled) { background: color-mix(in sr
 .dshNextMarketSourceNoticeCopy { display: flex; align-items: flex-start; gap: 8px; flex: 1; min-width: 0; }
 .dshNextMarketSourceNoticeCopy > svg { flex: none; margin-top: 2px; color: var(--dsw-alias-state-warn-primary); }
 .dshNextMarketSourceNotice > button { flex: none; }
-/* Section spacing and field dividers match the official Plugins detail sections on the page ground. */
-.dshImTabs { margin-top: 8px; }
-.dshImTabLabel { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
-.dshImSections, .dshImRouting { display: grid; min-width: 0; grid-template-columns: minmax(0, 1fr); gap: 24px; }
-.dshImSections { padding-top: 16px; }
-.dshImHeader, .dshImRow { display: flex; align-items: center; justify-content: space-between; gap: 8px 16px; flex-wrap: wrap; }
-.dshImHeader :is(h4, h5) { margin: 0; font-size: 14px; line-height: 20px; font-weight: 500; color: var(--dsw-alias-label-primary); }
-.dshImTitleGroup { display: inline-flex; align-items: center; gap: 8px; min-width: 0; flex-wrap: wrap; }
-.dshImHint { margin: 4px 0 0; color: var(--dsw-alias-label-tertiary); font-size: 12px; line-height: 1.5; }
-.dshImErrorText { margin: 6px 0 0; color: var(--dsw-alias-state-error-primary); font-size: 12px; line-height: 1.5; }
-.dshImPanel { display: flex; flex-direction: column; margin-top: 8px; }
-.dshImPanel > * + * { border-top: .5px solid var(--dsw-alias-border-l2); }
-.dshImPanel > .dshImHeader { padding: 12px 0; }
-.dshImRuleStack { display: grid; gap: 12px; margin-top: 12px; }
-.dshImRuleCard { display: flex; flex-direction: column; padding: 0 14px; border: .5px solid var(--dsw-alias-border-l2); border-radius: var(--dsw-radius-md); }
-.dshImRuleCard > * + * { border-top: .5px solid var(--dsw-alias-border-l2); }
-.dshImRuleCard > .dshImHeader { padding: 12px 0; }
-.dshImRow { padding: 12px 0; color: var(--dsw-alias-label-primary); font-size: 13px; line-height: 1.5; }
-.dshImRow > :first-child { flex: 1 1 10em; min-width: 0; }
-.dshImRow > :last-child { margin-inline-start: auto; max-width: 100%; }
-.dshImSections > .dshImPanel, .dshImSections > .dshImHint { margin-top: 0; }
-.dshImCodeRow { display: inline-flex; align-items: center; gap: 6px; min-width: 0; max-width: 100%; }
-.dshImCodeRow > code { padding: 2px 6px; border-radius: 4px; background: var(--dsw-alias-bg-module-platform); font-family: var(--dsw-font-mono, ui-monospace, SFMono-Regular, Menlo, monospace); font-size: 12px; overflow-wrap: anywhere; }
-.dshImPath { overflow-wrap: anywhere; }
-.dshImDisclosure .dshImDisclosureHeader { min-height: 36px; height: auto; }
-.dshImDisclosure + .dshImDisclosure { margin-top: -12px; }
-.dshImDisclosure .dshImPanel { margin-top: 8px; }
-.dshImRuleDisclosure { padding: 4px 0 8px; }
-.dshImRuleDisclosureBody { display: flex; flex-direction: column; }
-.dshImRuleDisclosureBody > * + * { border-top: .5px solid var(--dsw-alias-border-l2); }
-.dshImPrompt { display: grid; gap: 6px; padding-block: 12px; }
-.dshImPrompt .dshImHint { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
-.dshImDir { display: grid; gap: 6px; padding: 12px 0; color: var(--dsw-alias-label-primary); font-size: 13px; line-height: 1.5; }
-.dshImDir > label { font-weight: 500; }
-.dshImDirControl { display: flex; align-items: center; gap: 8px; min-width: 0; }
-.dshImDirInput { flex: 1 1 auto; min-width: 0; }
-.dshImDirControl > button { flex: none; height: 32px; }
-.dshImActions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
-.dshImNotice { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 12px; padding: 10px 12px; border-radius: var(--dsw-radius-md, 8px); background: var(--dsw-alias-state-warn-tertiary); font-size: 12px; line-height: 18px; color: var(--dsw-alias-label-secondary); }
-.dshImNoticeCopy { display: flex; align-items: flex-start; gap: 8px; flex: 1; min-width: 0; }
-.dshImNoticeCopy > svg { flex: none; margin-top: 2px; color: var(--dsw-alias-state-warn-primary); }
-.dshImNoticeCopy p { margin: 0; overflow-wrap: anywhere; }
-.dshImNotice > .dshImActions { flex: none; }
-@media(max-width: 560px) { .dshNextMarketChoices { grid-template-columns: 1fr; } .dshNextPluginCard { align-items: flex-start; flex-wrap: wrap; } .dshNextPluginCardMain { flex-basis: calc(100% - 68px); } .dshNextPluginCardActions { margin-left: 62px; } .dshNextPermissionRow, .dshNextMarketSourceSectionHeader, .dshNextMarketSourceHeader, .dshNextMarketSourceItem, .dshNextMarketSourceNotice, .dshImNotice { align-items: flex-start; flex-direction: column; gap: 12px; } .dshNextPermissionRow .dshNextPluginActions { max-width: none; } }
+@media(max-width: 560px) { .dshNextMarketChoices { grid-template-columns: 1fr; } .dshNextPluginCard { align-items: flex-start; flex-wrap: wrap; } .dshNextPluginCardMain { flex-basis: calc(100% - 68px); } .dshNextPluginCardActions { margin-left: 62px; } .dshNextPermissionRow, .dshNextMarketSourceSectionHeader, .dshNextMarketSourceHeader, .dshNextMarketSourceItem, .dshNextMarketSourceNotice { align-items: flex-start; flex-direction: column; gap: 12px; } .dshNextPermissionRow .dshNextPluginActions { max-width: none; } }
 `
 
 export function installPluginControlsStyles(): () => void {

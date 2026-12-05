@@ -13,7 +13,9 @@ import ComputerUseRegistry from '@deepseek-ai/dsh-computer-use'
 import type * as OfficialCua from '@deepseek-ai/dsh-cua'
 import { ToolCallId } from '@deepseek-ai/dsh-llm'
 import { createScope, scopeOf, type Scope, type ScopeKey } from '@deepseek-ai/dsh-scope'
-import SessionStore, { SessionId } from '@deepseek-ai/dsh-session'
+import { buildSessionHeader, SessionId, SessionLogOffset } from '@deepseek-ai/dsh-session'
+import { ArraySessionData } from '@deepseek-ai/dsh-session-data'
+import SessionStore from '@deepseek-ai/dsh-session-store'
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
 import ToolRuntime from '@deepseek-ai/dsh-tools'
@@ -79,7 +81,13 @@ async function createAgentInTest(
   id: string,
   options?: { preset?: string },
 ): Promise<{ agent: Agent; steer: ReturnType<typeof vi.fn> }> {
-  const session = ctx.sessions.create(SessionId(id))
+  const session = ctx.sessions.prepare(new ArraySessionData({
+    header: buildSessionHeader(SessionId(id)),
+    inheritedEventCount: SessionLogOffset(0),
+    events: [],
+  }), { mode: 'create' })
+  ctx.sessions.enter(session)
+  ctx.sessions.announce(session)
   const steer = vi.fn()
   let scope!: Scope
   const agent = {

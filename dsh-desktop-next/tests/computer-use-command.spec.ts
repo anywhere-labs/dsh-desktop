@@ -8,7 +8,9 @@ import CommandRuntime from '@deepseek-ai/dsh-commands'
 import ComputerUseRegistry from '@deepseek-ai/dsh-computer-use'
 import { ToolCallId } from '@deepseek-ai/dsh-llm'
 import { createScope, type Scope } from '@deepseek-ai/dsh-scope'
-import SessionStore, { SessionId } from '@deepseek-ai/dsh-session'
+import { buildSessionHeader, SessionId, SessionLogOffset, type SessionEvent } from '@deepseek-ai/dsh-session'
+import { appendInheritedSeedMarker, ArraySessionData } from '@deepseek-ai/dsh-session-data'
+import SessionStore from '@deepseek-ai/dsh-session-store'
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
 import ToolRuntime from '@deepseek-ai/dsh-tools'
@@ -75,12 +77,30 @@ interface RegisteredRoute {
   fetch: (request: Request) => Promise<Response> | Response
 }
 
+function createTestSession(
+  ctx: Context,
+  id: SessionId,
+  options?: { meta?: Parameters<typeof buildSessionHeader>[1]; seed?: readonly SessionEvent[] },
+) {
+  const seed = options?.seed ?? []
+  const log = {
+    header: buildSessionHeader(id, { ...options?.meta, isSeeded: seed.length > 0 }),
+    inheritedEventCount: SessionLogOffset(seed.length),
+    events: [...seed],
+  }
+  appendInheritedSeedMarker(log)
+  const session = ctx.sessions.prepare(new ArraySessionData(log), { mode: 'create' })
+  ctx.sessions.enter(session)
+  ctx.sessions.announce(session)
+  return session
+}
+
 async function createAgentInTest(
   ctx: Context,
   id: string,
   options?: { parentSession?: SessionId },
 ): Promise<{ agent: Agent; scope: Scope; steer: ReturnType<typeof vi.fn> }> {
-  const session = ctx.sessions.create(SessionId(id), {
+  const session = createTestSession(ctx, SessionId(id), {
     ...(options?.parentSession ? { meta: { parentSession: options.parentSession } } : {}),
   })
   const steer = vi.fn()
@@ -275,7 +295,7 @@ describe('installComputerUseCommand', () => {
 
     // Simulate a fresh session seeded with the prior session's events
     const seedEvents = agentA.session.snapshotEvents()
-    const resumedSession = ctx.sessions.create(SessionId('session-resumed-copy'), {
+    const resumedSession = createTestSession(ctx, SessionId('session-resumed-copy'), {
       seed: seedEvents,
     })
     expect(foldSessionComputerUseEnabled(resumedSession)).toBe(true)
