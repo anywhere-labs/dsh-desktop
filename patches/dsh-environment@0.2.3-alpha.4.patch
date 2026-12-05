@@ -1,0 +1,24 @@
+diff --git a/lib/index.js b/lib/index.js
+index 44697bb..a47480f 100644
+--- a/lib/index.js
++++ b/lib/index.js
+@@ -7,7 +7,18 @@ import "@deepseek-ai/dsh-util-bwrap";
+ import { brandString } from "@deepseek-ai/dsh-brand";
+ import { createHash } from "node:crypto";
+ import { types } from "node:util";
+-import { deserialize, serialize } from "node:v8";
++import { deserialize, serialize as v8Serialize } from "node:v8";
++// Electron 44 ships V8 15.2 (wire format version 16) while standalone Node 24/26
++// only deserialize up to version 15. V8 v16 only widens ArrayBuffer/TypedArray
++// lengths and offsets from uint32 to size_t LEB128 varints, which are byte-identical
++// to v15 for payloads below 4 GiB (enforced by maxMessageBytes). Downgrade the
++// version header from 16 to 15 so Electron hosts interoperate with Node 24/26
++// remote daemons without modifying lib/daemon.js.
++const serialize = (value) => {
++	const bytes = v8Serialize(value);
++	if (bytes.length >= 2 && bytes[0] === 255 && bytes[1] === 16) bytes[1] = 15;
++	return bytes;
++};
+ import { readFileSync } from "node:fs";
+ //#region lib/types/sandbox.js
+ /**
