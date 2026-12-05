@@ -1,7 +1,8 @@
 /** ACP session configuration options built from DSH's catalogs. Pure. */
 
 import type { SessionConfigOption, SessionConfigSelectGroup, SessionConfigSelectOption } from '@agentclientprotocol/sdk'
-import type { ModelCatalog, ModelSelection } from '@deepseek-ai/dsh-api-session-controller'
+import type { ModelSelection } from '@deepseek-ai/dsh-api-session-controller'
+import type { ModelCatalog } from '@deepseek-ai/dsh-api-settings-controller'
 import {
   carriedEffort, catalogEntry, DEFAULT_EFFORT, findModel, modelValue, OPTION, parseModelValue, switchValue,
   type Choice, type ConfigState, type Switch,

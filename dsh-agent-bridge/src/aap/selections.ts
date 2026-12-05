@@ -1,7 +1,8 @@
 /** Build AAP v0.1 Selections and Commands from DSH catalogs and session state. Pure. */
 
 import type { Command, Selection, SelectionOption, SelectionValue } from '@anywhere-labs/aap'
-import type { ModelCatalog, ModelSelection } from '@deepseek-ai/dsh-api-session-controller'
+import type { ModelSelection } from '@deepseek-ai/dsh-api-session-controller'
+import type { ModelCatalog } from '@deepseek-ai/dsh-api-settings-controller'
 import {
   carriedEffort, catalogEntry, DEFAULT_EFFORT, findModel, modelValue, OPTION, switchValue,
   type Choice,
