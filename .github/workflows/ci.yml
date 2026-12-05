@@ -225,7 +225,7 @@ jobs:
             yarn-${{ runner.os }}-${{ runner.arch }}-
       # Install only the selected channel and the shared packaging workspaces before hashing runtime inputs.
       - name: Install the packaging workspaces
-        run: yarn workspaces focus ${{ env.DSH_WINDOWS_WORKSPACE }} dsh-plugin-desktop dsh-community-market
+        run: yarn workspaces focus ${{ env.DSH_WINDOWS_WORKSPACE }} dsh-plugin-desktop dsh-community-market @agents-anywhere/dsh-tokens-anywhere
       - name: Resolve packaging cache inputs
         id: packaging-inputs
         run: |
@@ -365,7 +365,7 @@ jobs:
       # Packaging needs Beta, the Stable scripts Beta imports and the market build. Focusing on them
       # skips Next's dependency tree, about a third of a full install.
       - name: Install the packaging workspaces
-        run: yarn workspaces focus dsh-plugin-desktop-beta dsh-plugin-desktop dsh-community-market
+        run: yarn workspaces focus dsh-plugin-desktop-beta dsh-plugin-desktop dsh-community-market @agents-anywhere/dsh-tokens-anywhere
       - name: Resolve packaging cache inputs
         id: packaging-inputs
         run: |
@@ -449,7 +449,7 @@ jobs:
       # Packaging needs Beta, the Stable scripts Beta imports and the market build. Focusing on them
       # skips Next's dependency tree, about a third of a full install.
       - name: Install the packaging workspaces
-        run: yarn workspaces focus dsh-plugin-desktop-beta dsh-plugin-desktop dsh-community-market
+        run: yarn workspaces focus dsh-plugin-desktop-beta dsh-plugin-desktop dsh-community-market @agents-anywhere/dsh-tokens-anywhere
       - name: Resolve packaging cache inputs
         id: packaging-inputs
         run: |

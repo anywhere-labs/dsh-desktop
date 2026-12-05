@@ -93,8 +93,6 @@ export interface DesktopState {
   onboarding?: boolean
   /** Initial saved choice for setup; live state belongs to pluginManager. */
   onboardingComputerUse?: boolean
-  /** Initial saved choice for setup; live state belongs to pluginManager. */
-  onboardingTokensAnywhere?: boolean
   home: string
   /** How `home` was chosen: in the app (wins), by `DSH_DESKTOP_NEXT_HOME`, or by default. */
   dataDirectory?: { source: 'desktop' | 'environment' | 'default'; environmentHome: string | null }

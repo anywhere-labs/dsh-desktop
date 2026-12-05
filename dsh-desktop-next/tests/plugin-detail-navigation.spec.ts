@@ -105,7 +105,7 @@ function fixture(desktop = false) {
   const ledger = { items: [item], bundles: new Set([remote.name]), rows: new Set(), sections: [],
     groups: [] as { id: string; label: string; bundles: string[] }[],
     hiddenBundles: new Set([remote.name]), hiddenItems: new Set([item.id]) }
-  let overview: { onOpenBundle(name: string): void; onOpenItem(id: string): void; onSetBundleEnabled(name: string, enabled: boolean): void; busyBundles: readonly string[] }
+  let overview: { onOpenBundle(name: string): void; onOpenItem(id: string): void }
   let tab: { openPackage(name: string): void }
   // Tabs other plugins contribute through `plugins.tab`.
   const tabs: { id: string; label: string }[] = []
@@ -665,16 +665,17 @@ it('reads the dshmarket download region from its status route, so quick configur
   expect(nodes(Dialog(dialogProps)).filter(node => node.props.role === 'alert')).toEqual([])
 })
 
-it('keeps an uninstalled on-demand third-party bundle hidden from the lower list while overview can open its detail and toggle install', () => {
+it('keeps the built-in Tokens Anywhere bundle hidden from the lower list while overview can open its detail and toggle it', () => {
   const app = fixture()
   const tokens = {
     name: '@agents-anywhere/dsh-tokens-anywhere',
     enabled: false,
     installed: false,
-    optional: false,
-    official: false,
-    availability: 'missing',
-    installTarget: { spec: '@agents-anywhere/dsh-tokens-anywhere@latest', version: 'latest' },
+    optional: true,
+    official: true,
+    removable: false,
+    availability: 'installation',
+    version: '1.0.0',
     meta: { title: { zh: 'Tokens Anywhere', en: 'Tokens Anywhere' }, description: { zh: 'desc', en: 'desc' } },
     rows: [],
   }
@@ -685,17 +686,14 @@ it('keeps an uninstalled on-demand third-party bundle hidden from the lower list
   expect(groups(list)).toEqual(['extensions'])
   expect(cardCount(list)).toBe(1)
 
-  app.overview().onSetBundleEnabled(tokens.name, true)
-  expect(app.setEnabled).toHaveBeenCalledWith(tokens.name, true)
-
   app.overview().onOpenBundle(tokens.name)
   const detail = component(app.page(), 'PackageDetail')!
   expect(detail.props.pkg.name).toBe(tokens.name)
   const body = render(detail)
-  expect(nodes(body).some(node => node.props.children === 'statusNotInstalled')).toBe(true)
+  expect(nodes(body).some(node => node.props.children === 'statusNotInstalled')).toBe(false)
   const top = component(body, 'DetailTop')!
   const toggle = switchOf(component(top.props.actions, 'EnableSwitch')!)
   expect(toggle.props.disabled).toBe(false)
   toggle.props.onChange(true)
-  expect(app.setEnabled).toHaveBeenCalledTimes(2)
+  expect(app.setEnabled).toHaveBeenCalledWith(tokens.name, true)
 })

@@ -41,15 +41,16 @@
     "dist:win": "node scripts/package.ts win",
     "dist:win-portable": "node scripts/package.ts win-portable",
     "dist:linux": "node scripts/package.ts linux",
-    "check:mac-package:platform": "yarn workspace dsh-community-market build && yarn build && yarn verify:frontend",
-    "check:win-package:platform": "yarn workspace dsh-community-market build && yarn build && yarn verify:frontend",
-    "check:linux-package:platform": "yarn workspace dsh-community-market build && yarn build && yarn verify:frontend",
-    "check:mac-package": "yarn workspace dsh-community-market build && yarn build && yarn verify:frontend",
-    "check:win-package": "yarn workspace dsh-community-market build && yarn build && yarn verify:frontend",
-    "check:linux-package": "yarn workspace dsh-community-market build && yarn build && yarn verify:frontend"
+    "check:mac-package:platform": "yarn workspace dsh-community-market build && yarn workspace @agents-anywhere/dsh-tokens-anywhere build && yarn build && yarn verify:frontend",
+    "check:win-package:platform": "yarn workspace dsh-community-market build && yarn workspace @agents-anywhere/dsh-tokens-anywhere build && yarn build && yarn verify:frontend",
+    "check:linux-package:platform": "yarn workspace dsh-community-market build && yarn workspace @agents-anywhere/dsh-tokens-anywhere build && yarn build && yarn verify:frontend",
+    "check:mac-package": "yarn workspace dsh-community-market build && yarn workspace @agents-anywhere/dsh-tokens-anywhere build && yarn build && yarn verify:frontend",
+    "check:win-package": "yarn workspace dsh-community-market build && yarn workspace @agents-anywhere/dsh-tokens-anywhere build && yarn build && yarn verify:frontend",
+    "check:linux-package": "yarn workspace dsh-community-market build && yarn workspace @agents-anywhere/dsh-tokens-anywhere build && yarn build && yarn verify:frontend"
   },
   "dependencies": {
     "@agents-anywhere/dsh-bridge-next": "file:../vendor/agents-anywhere/agents-anywhere-dsh-bridge-next-2.2.0-desktop.c65aa2214d340.rb784f3f9.tgz",
+    "@agents-anywhere/dsh-tokens-anywhere": "1.0.0",
     "@deepseek-ai/cordis": "4.2.0-alpha.2",
     "@deepseek-ai/cordis-plugin-group": "1.2.0-alpha.2",
     "@deepseek-ai/cordis-plugin-include": "1.2.0-alpha.2",
@@ -335,31 +336,13 @@
     },
     "profileOnlyBundles": [
       "@deepseek-ai/dsh-im-bundle",
-      "@deepseek-ai/dsh-client-ui-sidechat",
-      "@agents-anywhere/dsh-tokens-anywhere"
-    ],
-    "onDemandBundles": [
-      {
-        "packageName": "@agents-anywhere/dsh-tokens-anywhere",
-        "spec": "@agents-anywhere/dsh-tokens-anywhere@latest",
-        "workspaceDir": "../dsh-tokens-anywhere",
-        "meta": {
-          "title": {
-            "zh": "Tokens Anywhere",
-            "en": "Tokens Anywhere"
-          },
-          "description": {
-            "zh": "登录 Tokens Anywhere 账户，自动配置模型，查看余额和用量。",
-            "en": "Sign in to your Tokens Anywhere account to get its models set up and see your balance and usage."
-          },
-          "icon": "data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iMzYiIGhlaWdodD0iMzYiIHZpZXdCb3g9IjAgMCAzNiAzNiIgZmlsbD0ibm9uZSIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj4KICA8cGF0aCBkPSJNOS41IDkuNkwxNi43IDE2LjNMOS41IDIzLjAiIHN0cm9rZT0idXJsKCN0b2tlbnMtYW55d2hlcmUtY2hldnJvbikiIHN0cm9rZS13aWR0aD0iNC41IiBzdHJva2UtbGluZWNhcD0icm91bmQiIHN0cm9rZS1saW5lam9pbj0icm91bmQiIC8+CiAgPHJlY3QgeD0iMTQuNSIgeT0iMjUuMyIgd2lkdGg9IjE0LjMiIGhlaWdodD0iMy41IiByeD0iMS40IiBmaWxsPSJ1cmwoI3Rva2Vucy1hbnl3aGVyZS1iYXIpIiAvPgogIDxkZWZzPgogICAgPGxpbmVhckdyYWRpZW50IGlkPSJ0b2tlbnMtYW55d2hlcmUtY2hldnJvbiIgeDE9IjgiIHkxPSI4IiB4Mj0iMTkiIHkyPSIyNSIgZ3JhZGllbnRVbml0cz0idXNlclNwYWNlT25Vc2UiPgogICAgICA8c3RvcCBzdG9wLWNvbG9yPSIjN0FDMkZGIiAvPgogICAgICA8c3RvcCBvZmZzZXQ9IjEiIHN0cm9wLWNvbG9yPSIjNEE2NUU4IiAvPgogICAgPC9saW5lYXJHcmFkaWVudD4KICAgIDxsaW5lYXJHcmFkaWVudCBpZD0idG9rZW5zLWFueXdoZXJlLWJhciIgeDE9IjE0LjUiIHkxPSIyNyIgeDI9IjI4LjgiIHkyPSIyNyIgZ3JhZGllbnRVbml0cz0idXNlclNwYWNlT25Vc2UiPgogICAgICA8c3RvcCBzdG9wLWNvbG9yPSIjNUNFMkVFIiAvPgogICAgICA8c3RvcCBvZmZzZXQ9IjEiIHN0cm9wLWNvbG9yPSIjMkJCNUQ2IiAvPgogICAgPC9saW5lYXJHcmFkaWVudD4KICA8L2RlZnM+Cjwvc3ZnPgo="
-        }
-      }
+      "@deepseek-ai/dsh-client-ui-sidechat"
     ],
     "optionalBundles": [
       "dsh-community-market",
       "dshmarket",
       "@agents-anywhere/dsh-bridge-next",
+      "@agents-anywhere/dsh-tokens-anywhere",
       "@deepseek-ai/dsh-experimental-subagent-oar"
     ],
     "exclusiveBundles": [

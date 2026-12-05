@@ -3,7 +3,7 @@ import { installComputerUseCommand } from './host/computer-use-command.ts'
 import { installImSettings } from './host/im-settings.ts'
 import { installLaunchPresets } from './host/launch-presets.ts'
 import { hostLog, installHostLogging } from './host/logging.ts'
-import { TokensAnywhereShell, installTokensAnywhereOnboardingAutoInstall, installTokensAnywhereUninstallCleanup } from './host/tokens-anywhere-shell.ts'
+import { TokensAnywhereShell, installTokensAnywhereUninstallCleanup } from './host/tokens-anywhere-shell.ts'
 import { spawn } from 'node:child_process'
 import { basename, dirname, isAbsolute, join } from 'node:path'
 import type { Context } from '@deepseek-ai/cordis'
@@ -42,7 +42,6 @@ export function apply(ctx: Context): void {
     ctx.effect(() => () => { tokensAnywhere.dispose() }, 'Next Tokens Anywhere sign-in bridge')
   }
   installTokensAnywhereUninstallCleanup(ctx)
-  installTokensAnywhereOnboardingAutoInstall(ctx)
   const profile = ctx.profileContext
   const invocation = profile.packageManager
   if (!invocation) throw new Error('Next requires its bundled pnpm invocation')

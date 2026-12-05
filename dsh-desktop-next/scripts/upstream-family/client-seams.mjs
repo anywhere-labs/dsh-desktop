@@ -249,56 +249,14 @@ patchPackage('dsh-official-bundles', ({ once }) => {
   once(anchor, `OFFICIAL_ON_DEMAND_CATALOG.push(...${JSON.stringify(entries, null, '\t')});\nON_DEMAND_BUNDLES.push(...${JSON.stringify(Object.values(BETA_ON_DEMAND))});\n${anchor}`)
 }, () => 'lib/index.js')
 
-// Desktop-declared on-demand bundles (e.g. Tokens Anywhere) install into the Profile on demand without sharing the
-// DSH runtime version: local checkouts resolve to link:<workspaceDir>, packaged apps resolve to the npm spec.
-function desktopOnDemandInstallTarget(entry, installAnchor) {
-	if (typeof entry.workspaceDir === "string") {
-		try {
-			const anchor = realpathSync(installAnchor);
-			if (!anchor.includes(".asar")) {
-				const candidate = resolve(dirname(anchor), entry.workspaceDir);
-				const manifestFile = join(candidate, "package.json");
-				if (existsSync(manifestFile)) {
-					const manifest = JSON.parse(readFileSync(manifestFile, "utf8"));
-					const directory = realpathSync(candidate);
-					const main = typeof manifest.main === "string" ? resolve(directory, manifest.main) : void 0;
-					if (manifest.name === entry.packageName && typeof manifest.version === "string"
-						&& manifest.dsh?.bundle !== void 0
-						&& main !== void 0 && existsSync(main) && statSync(main).isFile()
-						&& bundlePatchPaths(directory, manifest.dsh.bundle).every((patch) => existsSync(patch) && statSync(patch).isFile())) {
-						return { spec: `link:${directory}`, version: manifest.version };
-					}
-				}
-			}
-		} catch {}
-	}
-	return { spec: entry.spec, version: typeof entry.version === "string" && entry.version !== "" ? entry.version : "latest" };
-}
-
 patchPackage('dsh-plugin-manager', ({ once }) => {
-  once('const version = bundle.installTarget?.version;',
-    'if (bundle.installTarget?.spec.startsWith("link:")) return localFiles(bundle.installTarget.spec.slice("link:".length), String(bundle.installTarget.version));\n\tconst version = bundle.installTarget?.version;')
-  once('const catalog = new Map(OFFICIAL_ON_DEMAND_CATALOG.map((entry) => [entry.packageName, entry]));',
-    `${desktopOnDemandInstallTarget}\n\t\t\tconst catalog = new Map(OFFICIAL_ON_DEMAND_CATALOG.map((entry) => [entry.packageName, entry]));\n\t\t\tconst desktopCatalog = new Map((Array.isArray(installation.dsh?.onDemandBundles) ? installation.dsh.onDemandBundles : []).filter((entry) => entry && typeof entry.packageName === "string" && typeof entry.spec === "string" && !catalog.has(entry.packageName)).map((entry) => [entry.packageName, entry]));`)
-  once('...Object.keys(installation.dependencies ?? {}),\n\t\t\t\t...catalog.keys()',
-    '...Object.keys(installation.dependencies ?? {}),\n\t\t\t\t...catalog.keys(),\n\t\t\t\t...desktopCatalog.keys()')
   once('const optional = OPTIONAL_BUNDLES.includes(name);',
     'const optional = OPTIONAL_BUNDLES.includes(name) || (Array.isArray(installation.dsh?.optionalBundles) && installation.dsh.optionalBundles.includes(name) && Object.hasOwn(installation.dependencies ?? {}, name));')
-  once('const offered = catalog.get(name);',
-    'const offered = catalog.get(name);\n\t\t\t\tconst desktopOffered = desktopCatalog.get(name);')
-  once('const catalogMeta = offered === void 0 ? {} : { meta: offered.meta };',
-    'const catalogMeta = offered === void 0 ? (desktopOffered?.meta === void 0 ? {} : { meta: desktopOffered.meta }) : { meta: offered.meta };\n\t\t\t\tif (desktopOffered !== void 0 && !installed && !shipped) {\n\t\t\t\t\tlet platformError;\n\t\t\t\t\ttry {\n\t\t\t\t\t\tassertBundlePlatform(desktopOffered.platforms, process.platform);\n\t\t\t\t\t} catch (error) {\n\t\t\t\t\t\tplatformError = managementError(error);\n\t\t\t\t\t}\n\t\t\t\t\tconst error = platformError ?? (enabled ? { code: "not-bundle" } : void 0);\n\t\t\t\t\tbundles.push({\n\t\t\t\t\t\tname,\n\t\t\t\t\t\tofficial: false,\n\t\t\t\t\t\tavailability: "missing",\n\t\t\t\t\t\t...catalogMeta,\n\t\t\t\t\t\tinstallTarget: desktopOnDemandInstallTarget(desktopOffered, this.profile.installAnchor),\n\t\t\t\t\t\tenabled,\n\t\t\t\t\t\tinstalled,\n\t\t\t\t\t\toptional,\n\t\t\t\t\t\t...platformError?.code === "unsupported-platform" ? { listedByDefault: false } : {},\n\t\t\t\t\t\tremovable: enabled,\n\t\t\t\t\t\trows: [],\n\t\t\t\t\t\toverrides: [],\n\t\t\t\t\t\t...error === void 0 ? {} : { error }\n\t\t\t\t\t});\n\t\t\t\t\tcontinue;\n\t\t\t\t}')
   once('const bundles = enabled ? [...previous, ...previous.includes(name) ? [] : [name]] : previous.filter((item) => item !== name);',
     'const installation = JSON.parse(readFileSync(this.profile.installAnchor, "utf8"));\n\t\t\tconst exclusive = enabled && Array.isArray(installation.dsh?.exclusiveBundles) ? installation.dsh.exclusiveBundles.find((group) => Array.isArray(group) && group.includes(name)) ?? [] : [];\n\t\t\tconst displaced = previous.filter((item) => item !== name && exclusive.includes(item));\n\t\t\tif (displaced.some((item) => this.protectsManager(item))) throw new ManagementFailure("management-required");\n\t\t\tconst bundles = enabled ? [...previous.filter((item) => !displaced.includes(item)), ...previous.includes(name) ? [] : [name]] : previous.filter((item) => item !== name);')
 }, () => 'lib/index.js')
 
 patchPackage('dsh-client-ui-plugin-manager', ({ once, append }) => {
-  // Floating dist-tags (like `@latest`) resolve their exact version during install; omitting `version` on the
-  // pre-install subject avoids a `vlatest` badge and the version-mismatch warning once pnpm finishes.
-  once('const subject={status:`accepted`,kind:local?`path`:`registry`,name:pkg.name,version:target.version,bundle:true,',
-    'const subject={status:`accepted`,kind:local?`path`:`registry`,name:pkg.name,...target.version===`latest`?{}:{version:target.version},bundle:true,')
-  once('catalogSubject={status:`accepted`,kind:local?`path`:`registry`,name:listed.name,version:target.version,bundle:true,',
-    'catalogSubject={status:`accepted`,kind:local?`path`:`registry`,name:listed.name,...target.version===`latest`?{}:{version:target.version},bundle:true,')
   // In a Desktop group the outlined install action opens the same dialog as a Connectors row.
   // Shipped and profile-installed members use the ordinary package switch.
   once('function PackageCard({pkg,t,resolveText,busy,highlighted,newer,onOpen,onSetEnabled})',
@@ -311,7 +269,6 @@ patchPackage('dsh-client-ui-plugin-manager', ({ once, append }) => {
   // A Desktop group names its member bundles, in page order, through the face its registration injects.
   once('bundles:keysOf(`plugins.bundle.config`)', 'groups:ctx.slots.entries(`plugins.group`).map(entry=>({id:entry.options.id??``,label:(0,_deepseek_ai_dsh_client_ui_slots_client.resolveSlotLabel)(entry.options.label)??``,bundles:[...entry.inject?.().bundles??[]]})),hiddenBundles:keysOf(`plugins.bundle.hidden`),hiddenItems:keysOf(`plugins.item.hidden`),bundles:keysOf(`plugins.bundle.config`)')
   once('const listed=state.packages.filter(pkg=>!HIDDEN_BUNDLES', 'const available=state.packages.filter(pkg=>!HIDDEN_BUNDLES')
-  once('&&(pkg.installed||pkg.official||pkg.error!==void 0)', '&&(pkg.installed||pkg.official||pkg.installTarget!==void 0||pkg.error!==void 0)')
   once('const mine=listed.filter', 'const desktopGroupBundles=new Set(ledger.groups.flatMap(group=>group.bundles));const listed=available.filter(pkg=>!ledger.hiddenBundles.has(pkg.name));const mine=listed.filter')
   // Group members leave the official groups and More list; a group's own section and More page draw the official cards.
   once('const official=listed.filter(pkg=>pkg.official)', 'const official=listed.filter(pkg=>pkg.official&&!desktopGroupBundles.has(pkg.name))')
@@ -344,9 +301,7 @@ patchPackage('dsh-client-ui-plugin-manager', ({ once, append }) => {
     onOpenItem: id => {
       if (!ledger.items.some(item => item.id === id)) return;
       setActivation(null); setView({kind:'item',id});
-    },
-    onSetBundleEnabled: (name, enabled) => { setBundleEnabled(name, enabled); },
-    busyBundles: state.busy
+    }
   }):null,installedCards&&!loaded?`)
   // Stable markers keep native titlebar styling independent of upstream's CSS hash.
   once('className:PluginManagerPage_module_css_default.detailTop,', 'className:PluginManagerPage_module_css_default.detailTop,"data-plugin-page-header":"detail",')
@@ -361,8 +316,6 @@ patchPackage('dsh-client-ui-plugin-manager', ({ once, append }) => {
     'plugins.overview': { kind: 'list'; scope: 'root'; owner: {
       onOpenBundle(name: string): void;
       onOpenItem(id: string): void;
-      onSetBundleEnabled(name: string, enabled: boolean): void;
-      busyBundles: readonly string[];
     } };
     'plugins.bundle.hidden': { kind: 'keyed'; scope: 'root' };
     'plugins.item.hidden': { kind: 'keyed'; scope: 'root' };

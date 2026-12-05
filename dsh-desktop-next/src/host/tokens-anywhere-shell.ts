@@ -7,7 +7,6 @@
 import type { Context } from '@deepseek-ai/cordis'
 import { credentialKey, credentialRef, type CredentialProvider } from '@deepseek-ai/dsh-credentials'
 import type { SettingsForms, SettingsPathOp } from '@deepseek-ai/dsh-settings'
-import { consumePendingTokensAnywhereInstall } from '../profiles.ts'
 
 type Connection = Pick<NodeJS.Process, 'on' | 'off' | 'send' | 'connected'>
 
@@ -265,49 +264,4 @@ export function installTokensAnywhereUninstallCleanup(
   })
 
   ctx.effect(() => cancelAll, 'Next Tokens Anywhere uninstall cleanup')
-}
-
-interface OnboardingPluginManager {
-  listBundles(): Promise<readonly {
-    readonly name: string
-    readonly installed: boolean
-    readonly enabled: boolean
-    readonly installTarget?: { readonly spec: string; readonly version: string }
-  }[]>
-  installBundle(spec: string, options?: { readonly enabled?: boolean; readonly saveExact?: boolean }): Promise<unknown>
-  setBundleEnabled(name: string, enabled: boolean): Promise<unknown>
-}
-
-/**
- * When the user enabled Tokens Anywhere during initial onboarding while it was not yet installed,
- * install and enable it through the official pluginManager once the Host is ready.
- */
-export function installTokensAnywhereOnboardingAutoInstall(ctx: Context): void {
-  ctx.inject(['pluginManager', 'profileContext'], (inner) => {
-    const profileDir = inner.profileContext?.dir
-    if (typeof profileDir !== 'string' || !consumePendingTokensAnywhereInstall(profileDir)) return
-    let disposed = false
-    inner.effect(() => () => { disposed = true }, 'Next Tokens Anywhere onboarding auto-install')
-    const manager = (inner as unknown as { pluginManager: OnboardingPluginManager }).pluginManager
-    void (async () => {
-      try {
-        const bundles = await manager.listBundles()
-        if (disposed) return
-        const entry = bundles.find(item => item.name === TOKENS_ANYWHERE_PACKAGE)
-        if (!entry) return
-        if (entry.installed) {
-          if (!entry.enabled) await manager.setBundleEnabled(TOKENS_ANYWHERE_PACKAGE, true)
-          return
-        }
-        const spec = entry.installTarget?.spec
-        if (!spec) return
-        await manager.installBundle(spec, {
-          enabled: true,
-          ...(spec.startsWith('link:') ? {} : { saveExact: true }),
-        })
-      } catch (error) {
-        console.error('[desktop-tokens-anywhere] Failed to install Tokens Anywhere after onboarding', error)
-      }
-    })()
-  })
 }
