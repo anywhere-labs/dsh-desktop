@@ -5,6 +5,11 @@
 - insert:
     - id: desktop-next-capabilities
       name: dsh-plugin-desktop-beta
+    # Registers Telegram on `ctx.imConnector` inside the IM HTTP realm whenever the IM bundle is enabled.
+    - id: desktop-im-telegram
+      name: dsh-plugin-desktop-beta/im-telegram
+      isolate:
+        http: im
     # Computer Use (Next) keeps its registry in a realm of its own, so the
     # official Computer Use bundle can mount its registry beside it.
     - id: computer-use

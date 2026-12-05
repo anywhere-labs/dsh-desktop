@@ -173,12 +173,12 @@ try {
   const availableBundles = await rpc('listBundles')
   const office = availableBundles.find(row => row.name === '@deepseek-ai/dsh-office-frame-forwarding-bundle')
   assert.ok(office?.official && office.optional && office.availability === 'installation' && !office.enabled && !office.error, JSON.stringify(office))
-  for (const name of ['@deepseek-ai/dsh-im-bundle', '@deepseek-ai/dsh-client-ui-sidechat']) {
-    const bundle = availableBundles.find(row => row.name === name)
-    assert.ok(bundle?.official && !bundle.installed && !bundle.enabled && bundle.availability === 'missing', JSON.stringify(bundle))
-    assert.deepEqual(bundle.installTarget, { spec: `${bundle.name}@${upstreamVersion}`, version: upstreamVersion })
-    assert.ok(bundle.meta?.title?.zh && !bundle.error, JSON.stringify(bundle))
-  }
+  const imBundle = availableBundles.find(row => row.name === '@deepseek-ai/dsh-im-bundle')
+  assert.ok(imBundle?.official && imBundle.optional && imBundle.availability === 'installation' && !imBundle.enabled && !imBundle.error, JSON.stringify(imBundle))
+  const sidechat = availableBundles.find(row => row.name === '@deepseek-ai/dsh-client-ui-sidechat')
+  assert.ok(sidechat?.official && !sidechat.installed && !sidechat.enabled && sidechat.availability === 'missing', JSON.stringify(sidechat))
+  assert.deepEqual(sidechat.installTarget, { spec: `${sidechat.name}@${upstreamVersion}`, version: upstreamVersion })
+  assert.ok(sidechat.meta?.title?.zh && !sidechat.error, JSON.stringify(sidechat))
   const tokensAnywhere = availableBundles.find(row => row.name === '@agents-anywhere/dsh-tokens-anywhere')
   assert.ok(tokensAnywhere && tokensAnywhere.official && tokensAnywhere.optional && !tokensAnywhere.installed && !tokensAnywhere.enabled && !tokensAnywhere.removable && tokensAnywhere.availability === 'installation',
     JSON.stringify(tokensAnywhere))
@@ -238,6 +238,49 @@ try {
       assert.equal(plugin?.fiberPhase, 'active', `${name} row ${row.rowId}: ${JSON.stringify(plugin)}`)
     }
     if (name === '@deepseek-ai/dsh-deepseek-chat-import') assert.ok((await rpc('limits', {}, 'deepseekChatImport')).maxUploadBytes > 0)
+    if (name === '@deepseek-ai/dsh-im-bundle') {
+      const telegramRow = plugins.find(plugin => plugin.moduleName === 'dsh-plugin-desktop-beta/im-telegram')
+      assert.equal(telegramRow?.fiberPhase, 'active', `desktop-im-telegram row: ${JSON.stringify(telegramRow)}`)
+      const tryCreateTelegram = async () => {
+        const rpcId = crypto.randomUUID()
+        const response = await fetch(`${origin}/api/imConnector/create`, {
+          method: 'POST', headers: { cookie, origin, 'content-type': 'application/json' },
+          body: JSON.stringify({
+            type: 'client-request', rpcId, method: 'imConnector/create',
+            payload: {
+              args: {
+                request: {
+                  platform: 'telegram', label: 'Smoke Telegram', appId: '123456',
+                  secret: JSON.stringify({ apiHash: '0123456789abcdef0123456789abcdef', token: '123456:smoke_token' }),
+                  options: { apiId: 99999 }, enabled: false,
+                  access: { users: ['42'], chats: [], writable: true },
+                },
+              },
+            },
+          }),
+        })
+        return response.json()
+      }
+      let createdReply = await tryCreateTelegram()
+      for (const started = Date.now(); !createdReply.result.ok && createdReply.result.error?.code === 'imConnector/unavailable' && Date.now() - started < 5_000;) {
+        await new Promise(resolve => setTimeout(resolve, 50))
+        createdReply = await tryCreateTelegram()
+      }
+      assert.equal(createdReply.result.ok, true, JSON.stringify(createdReply))
+      const tgBot = createdReply.result.value
+      assert.equal(tgBot.platform, 'telegram')
+      assert.equal(tgBot.appId, '123456')
+      assert.equal(tgBot.options.apiId, 99999)
+      const updatedTg = await rpc('update', {
+        id: tgBot.id,
+        patch: { label: 'Smoke Telegram Renamed', options: { apiId: 99998 }, access: { users: ['42', '99'], chats: [], writable: true } },
+      }, 'imConnector')
+      assert.equal(updatedTg.options.apiId, 99998)
+      assert.deepEqual(updatedTg.access.users, ['42', '99'])
+      await rpc('setSecret', { id: tgBot.id, secret: '123456:rotated_token' }, 'imConnector')
+      await rpc('removeBot', { id: tgBot.id }, 'imConnector')
+      console.log('verify-host: Telegram IM connector platform create/update/setSecret/remove passed')
+    }
     // Rows with launch choices switch through the configuration editor; the shipped choice leaves no Profile override.
     const launchPresets = async (body) => {
       const response = await fetch(`${origin}/api/desktop-next/launch-presets`, body === undefined ? { headers: { cookie, origin } }

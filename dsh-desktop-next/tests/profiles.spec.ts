@@ -18,25 +18,28 @@ afterEach(() => { for (const root of roots.splice(0)) rmSync(root, { recursive: 
 it.each(['../outside', 'a/b', 'a\\b', 'node_modules', 'CON', '', 'a'.repeat(65)])('rejects invalid profile name %s', name => {
   expect(() => profileName(name)).toThrow()
 })
-it('ships optional Office and resolves on-demand IM and sidechat from the active Profile', async () => {
+it('ships optional Office and IM and resolves on-demand sidechat from the active Profile', async () => {
   const manager = profiles()
   const profileDir = manager.create('work')
   const runtime = await createRuntimeResolution({ installAnchor: NEXT_PACKAGE, home: manager.home })
   const office = '@deepseek-ai/dsh-office-frame-forwarding-bundle'
+  const im = '@deepseek-ai/dsh-im-bundle'
   expect(OPTIONAL_BUNDLES).toContain(office)
   expect(ON_DEMAND_BUNDLES).not.toContain(office)
+  expect(ON_DEMAND_BUNDLES).not.toContain(im)
   expect(runtime.entries.find(entry => entry.name === office)?.scope).toBe('installation')
-  for (const name of ['@deepseek-ai/dsh-im-bundle', '@deepseek-ai/dsh-client-ui-sidechat']) {
-    expect(ON_DEMAND_BUNDLES).toContain(name)
-    expect(runtime.entries.some(entry => entry.name === name)).toBe(false)
-    expect(() => resolveBundleDir('dsh', name, NEXT_PACKAGE, profileDir)).toThrow()
-    const dir = join(profileDir, 'node_modules', name)
-    mkdirSync(dir, { recursive: true })
-    writeFileSync(join(dir, 'package.json'), JSON.stringify({ name }))
-    expect(resolveBundleDir('dsh', name, NEXT_PACKAGE, profileDir)).toBe(dir)
-  }
-  const imEntry = OFFICIAL_ON_DEMAND_CATALOG.find(entry => entry.packageName === '@deepseek-ai/dsh-im-bundle')
-  expect(imEntry?.meta.icon).toMatch(/^data:image\/svg\+xml;base64,/u)
+  expect(runtime.entries.find(entry => entry.name === im)?.scope).toBe('installation')
+  expect(OFFICIAL_ON_DEMAND_CATALOG.some(entry => entry.packageName === im)).toBe(false)
+  const sidechat = '@deepseek-ai/dsh-client-ui-sidechat'
+  expect(ON_DEMAND_BUNDLES).toContain(sidechat)
+  expect(runtime.entries.some(entry => entry.name === sidechat)).toBe(false)
+  expect(() => resolveBundleDir('dsh', sidechat, NEXT_PACKAGE, profileDir)).toThrow()
+  const dir = join(profileDir, 'node_modules', sidechat)
+  mkdirSync(dir, { recursive: true })
+  writeFileSync(join(dir, 'package.json'), JSON.stringify({ name: sidechat }))
+  expect(resolveBundleDir('dsh', sidechat, NEXT_PACKAGE, profileDir)).toBe(dir)
+  const sidechatEntry = OFFICIAL_ON_DEMAND_CATALOG.find(entry => entry.packageName === sidechat)
+  expect(sidechatEntry?.meta.title.zh).toBeTruthy()
 })
 it('starts fresh homes with desktop and preserves an explicitly selected legacy Profile', () => {
   const manager = profiles()
@@ -715,6 +718,26 @@ it('leaves on-demand bundles of this DSH release alone and runs no pnpm', () => 
   loadNextProfile(dir, manager.home, NEXT_PACKAGE, pnpm.invocation)
   expect(pnpm.calls()).toEqual([])
   expect(readFileSync(join(dir, 'package.json'), 'utf8')).toBe(before)
+})
+
+it('migrates a Profile-installed IM bundle to Desktop’s bundled copy while preserving enablement', () => {
+  const manager = profiles()
+  const dir = manager.ensure('desktop')
+  const release = getDshRuntimeVersion()
+  const im = '@deepseek-ai/dsh-im-bundle'
+  saveOnDemand(dir, { [im]: release })
+  const pnpm = fakePnpm(manager.home)
+  const stderr = vi.spyOn(process.stderr, 'write').mockImplementation(() => true)
+  try {
+    const profile = loadNextProfile(dir, manager.home, NEXT_PACKAGE, pnpm.invocation)
+    expect(pnpm.calls()).toEqual([{ args: ['--config.offline=true', 'remove', im], cwd: realpathSync(dir) }])
+    const manifest = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8'))
+    expect(manifest.dependencies).toEqual({})
+    expect(manifest.dsh.profile.bundles).toContain(im)
+    expect(existsSync(join(dir, 'node_modules', im))).toBe(false)
+    expect(profile.layers.map(layer => layer.packageName)).toContain(im)
+    expect(stderr).toHaveBeenCalledWith(expect.stringContaining(`removed ${im} from Profile desktop`))
+  } finally { stderr.mockRestore() }
 })
 
 it('still loads the Profile when pnpm cannot remove on-demand bundles of another DSH release', () => {

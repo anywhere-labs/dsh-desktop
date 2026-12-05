@@ -8,7 +8,7 @@ import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSy
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { extname, join, resolve } from 'node:path'
-import { BETA_ON_DEMAND, OFFICIAL_OAR_SUBAGENTS } from '../../src/upstream-family-labels.ts'
+import { BETA_ON_DEMAND, OFFICIAL_IM_BUNDLE, OFFICIAL_OAR_SUBAGENTS } from '../../src/upstream-family-labels.ts'
 
 const root = resolve(import.meta.dirname, '../../..')
 const require = createRequire(join(root, 'dsh-plugin-desktop-beta/package.json'))
@@ -254,10 +254,9 @@ function readVendoredMeta(packageName) {
   } finally { rmSync(temp, { recursive: true, force: true }) }
 }
 
-// IM and sidechat install into the Profile. Office uses the upstream optional bundle and experimental group.
+// Sidechat installs into the Profile on demand. IM and Office use bundled optional bundles.
 patchPackage('dsh-official-bundles', ({ once }) => {
   const entries = [
-    { packageName: BETA_ON_DEMAND.im, meta: readVendoredMeta(BETA_ON_DEMAND.im) },
     { packageName: BETA_ON_DEMAND.sidechat, meta: readVendoredMeta(BETA_ON_DEMAND.sidechat) },
   ]
   const anchor = 'const OFFICIAL_CONNECTOR_CATALOG ='
@@ -298,8 +297,14 @@ patchPackage('dsh-client-ui-plugin-manager', ({ once, append }) => {
   once('renderFactory,inMore,versions,detail,onBack', 'renderFactory,inMore,moreLabel,versions,detail,onBack')
   once('{name:t(`moreTitle`)}', '{name:moreLabel??t(`moreTitle`)}')
   once('crumbText:t(inMore?`moreTitle`:`crumbRoot`)', 'crumbText:inMore&&moreLabel!==void 0?moreLabel:t(inMore?`moreTitle`:`crumbRoot`)')
-  // The OAR subagents Desktop lists among its Beta plugins keep the Experimental tag the official cards draw.
-  if (OFFICIAL_OAR_SUBAGENTS !== undefined) once('const EXPERIMENTAL_BUNDLES=new Set([', `const EXPERIMENTAL_BUNDLES=new Set([\`${OFFICIAL_OAR_SUBAGENTS.bundle}\`,`)
+  // Beta plugins bundled by Desktop (OAR subagents and IM bots) keep the Experimental tag the official cards draw.
+  const extraExperimental = [
+    ...OFFICIAL_OAR_SUBAGENTS === undefined ? [] : [OFFICIAL_OAR_SUBAGENTS.bundle],
+    ...OFFICIAL_IM_BUNDLE === undefined ? [] : [OFFICIAL_IM_BUNDLE],
+  ]
+  if (extraExperimental.length > 0) {
+    once('const EXPERIMENTAL_BUNDLES=new Set([', `const EXPERIMENTAL_BUNDLES=new Set([${extraExperimental.map(name => `\`${name}\``).join(',')},`)
+  }
   once('const basicCards=ledger.items.map(', 'const basicCards=ledger.items.filter(item=>!ledger.hiddenItems.has(item.id)).map(')
   once('children:{"plugins.add.actions":', 'children:{"plugins.overview":{kind:"list",scope:"root"},"plugins.group":{kind:"list",scope:"root"},"plugins.bundle.hidden":{kind:"keyed",scope:"root"},"plugins.item.hidden":{kind:"keyed",scope:"root"},"plugins.add.actions":')
   once('installedCards&&!loaded?', `onInstalled&&showsMainList&&loaded?renderSlot('plugins.overview', {
@@ -449,5 +454,281 @@ patchPackage('dsh-client-ui-directory-picker-browse', ({ once, replaceFunction }
   once(
     'onKeyDown:event=>{if(event.key===`Enter`&&!composingRef.current){event.preventDefault();if(pathDraft.trim()!==``){refocusEditZone.current=true;previewSuspended.current=true;navigate(pathDraft)}}}',
     'onKeyDown:event=>{if(event.key===`Tab`&&!event.shiftKey&&!composingRef.current&&crumbSource!==null&&typedPrefix!==null&&typedPrefix!==``){const matched=matchingEntries(crumbSource.entries,showHidden,typedPrefix);if(matched.length>0){event.preventDefault();const sep=separatorOf(crumbSource);const next=matched[0].path.endsWith(sep)?matched[0].path:`${matched[0].path}${sep}`;supersede();setLoading(false);previewSuspended.current=false;setPathDraft(next)}return}if(event.key===`Enter`&&!composingRef.current){event.preventDefault();if(pathDraft.trim()!==``){let target=pathDraft;if(crumbSource!==null&&typedPrefix!==null&&typedPrefix!==``){const sep=separatorOf(crumbSource);const fold=value=>sep===`\\\\`?value.toLowerCase():value;const exact=crumbSource.entries.find(entry=>fold(entry.name)===fold(typedPrefix));if(exact!==void 0){target=exact.path}else{const matched=matchingEntries(crumbSource.entries,showHidden,typedPrefix);if(matched.length===1||draftDirectory(crumbSource,pathDraft)===null&&matched.length>0)target=matched[0].path}}refocusEditZone.current=true;previewSuspended.current=true;navigate(target)}}}',
+  )
+})
+
+// Advertise Telegram alongside Feishu/Lark and QQ on the IM bundle card in Plugins.
+patchPackage('dsh-im-bundle', ({ once, editFile }) => {
+  once(
+    '"description": "扫码创建飞书/Lark 与 QQ 机器人，每个机器人把收到的消息交给各自的 agent 会话处理。"',
+    '"description": "扫码创建飞书/Lark、QQ 机器人，或接入 Telegram 机器人，每个机器人把收到的消息交给各自的 agent 会话处理。"',
+  )
+  const updates = [
+    ['locale/en.json',
+      '"description": "Create Feishu/Lark and QQ bots by scanning a QR code, and let each one hand the messages it receives to its own agent session."',
+      '"description": "Create Feishu/Lark and QQ bots by scanning a QR code or connect Telegram bots, and let each one hand the messages it receives to its own agent session."'],
+    ['locale/ja.json',
+      '"description": "QR コードをスキャンして Feishu/Lark と QQ のボットを作成し、各ボットが受け取ったメッセージをそれぞれのエージェントセッションに渡します。"',
+      '"description": "QR コードをスキャンして Feishu/Lark と QQ のボットを作成、または Telegram ボットを接続し、各ボットが受け取ったメッセージをそれぞれのエージェントセッションに渡します。"'],
+    ['locale/es.json',
+      '"description": "Crea bots de Feishu/Lark y QQ escaneando un código QR; cada bot entrega los mensajes que recibe a su propia sesión de agente."',
+      '"description": "Crea bots de Feishu/Lark y QQ escaneando un código QR o conecta bots de Telegram; cada bot entrega los mensajes que recibe a su propia sesión de agente."'],
+    ['locale/fr.json',
+      '"description": "Créez des bots Feishu/Lark et QQ en scannant un code QR ; chaque bot transmet les messages reçus à sa propre session d\'agent."',
+      '"description": "Créez des bots Feishu/Lark et QQ en scannant un code QR ou connectez des bots Telegram ; chaque bot transmet les messages reçus à sa propre session d\'agent."'],
+    ['locale/de.json',
+      '"description": "Feishu/Lark- und QQ-Bots per QR-Code erstellen; jeder Bot übergibt empfangene Nachrichten an seine eigene Agentensitzung."',
+      '"description": "Feishu/Lark- und QQ-Bots per QR-Code erstellen oder Telegram-Bots verbinden; jeder Bot übergibt empfangene Nachrichten an seine eigene Agentensitzung."'],
+    ['locale/ru.json',
+      '"description": "Создавайте ботов Feishu/Lark и QQ по QR-коду; каждый бот передаёт полученные сообщения своей сессии агента."',
+      '"description": "Создавайте ботов Feishu/Lark и QQ по QR-коду или подключайте ботов Telegram; каждый бот передаёт полученные сообщения своей сессии агента."'],
+    ['locale/pt.json',
+      '"description": "Crie bots do Feishu/Lark e do QQ lendo um código QR; cada bot entrega as mensagens que recebe à sua própria sessão de agente."',
+      '"description": "Crie bots do Feishu/Lark e do QQ lendo um código QR ou conecte bots do Telegram; cada bot entrega as mensagens que recebe à sua própria sessão de agente."'],
+  ]
+  for (const [file, before, after] of updates) {
+    editFile(file, ({ once: onceLocale }) => { onceLocale(before, after) })
+  }
+}, () => 'locale/zh.json')
+
+// Native Telegram platform presentation and credential dialogs on the official IM bots page.
+patchPackage('dsh-client-ui-im-connector', ({ once, replaceFunction }) => {
+  const telegramLocales = {
+    en: {
+      platformTelegram: 'Telegram',
+      issueTelegramMtproto: 'MTProto API ID or API Hash is missing. Obtain both at my.telegram.org/apps and update this bot.',
+      telegramBotToken: 'Bot Token',
+      telegramBotTokenPlaceholder: '123456789:AAH...',
+      telegramApiId: 'MTProto API ID',
+      telegramApiIdPlaceholder: '12345678',
+      telegramApiHash: 'MTProto API Hash',
+      telegramApiHashOptional: 'MTProto API Hash (optional, leave blank to keep current)',
+      telegramAllowedUsers: 'Allowed Telegram user IDs (optional)',
+      telegramAllowedUsersPlaceholder: 'e.g. 123456789 (leave blank to allow anyone)',
+      telegramCredentialsHint: 'Create a Bot Token via @BotFather, and get API ID & API Hash from my.telegram.org/apps.',
+      telegramInvalidToken: 'Bot Token must look like <numeric bot ID>:<secret>.',
+      telegramInvalidApiId: 'MTProto API ID must be a positive integer.',
+      telegramTokenMismatch: 'Bot Token must belong to bot ID {appId}.',
+    },
+    zh: {
+      platformTelegram: 'Telegram',
+      issueTelegramMtproto: '缺少 MTProto API ID 或 API Hash。请前往 my.telegram.org/apps 获取后更新此机器人配置。',
+      telegramBotToken: 'Bot Token',
+      telegramBotTokenPlaceholder: '123456789:AAH...',
+      telegramApiId: 'MTProto API ID',
+      telegramApiIdPlaceholder: '12345678',
+      telegramApiHash: 'MTProto API Hash',
+      telegramApiHashOptional: 'MTProto API Hash（可选，留空保持当前配置）',
+      telegramAllowedUsers: '允许对话的 Telegram 用户 ID（可选）',
+      telegramAllowedUsersPlaceholder: '例如 123456789，多个用逗号分隔（留空则允许所有人）',
+      telegramCredentialsHint: '通过 @BotFather 创建 Bot Token，并前往 my.telegram.org/apps 获取 MTProto API ID 与 API Hash。',
+      telegramInvalidToken: 'Bot Token 格式应为「数字 Bot ID:密钥」。',
+      telegramInvalidApiId: 'MTProto API ID 必须是正整数。',
+      telegramTokenMismatch: 'Bot Token 必须对应当前机器人 ID（{appId}）。',
+    },
+    ja: {
+      platformTelegram: 'Telegram',
+      issueTelegramMtproto: 'MTProto API ID または API Hash が未設定です。my.telegram.org/apps で取得して更新してください。',
+      telegramBotToken: 'Bot Token',
+      telegramBotTokenPlaceholder: '123456789:AAH...',
+      telegramApiId: 'MTProto API ID',
+      telegramApiIdPlaceholder: '12345678',
+      telegramApiHash: 'MTProto API Hash',
+      telegramApiHashOptional: 'MTProto API Hash（任意・空欄で現在の設定を維持）',
+      telegramAllowedUsers: '許可する Telegram ユーザー ID（任意）',
+      telegramAllowedUsersPlaceholder: '例: 123456789（空欄で全員を許可）',
+      telegramCredentialsHint: '@BotFather で Bot Token を作成し、my.telegram.org/apps で API ID と API Hash を取得してください。',
+      telegramInvalidToken: 'Bot Token は「数字の Bot ID:シークレット」の形式で入力してください。',
+      telegramInvalidApiId: 'MTProto API ID は正の整数で入力してください。',
+      telegramTokenMismatch: 'Bot Token は現在のボット ID（{appId}）と一致する必要があります。',
+    },
+    es: {
+      platformTelegram: 'Telegram',
+      issueTelegramMtproto: 'Falta MTProto API ID o API Hash. Obtén ambos en my.telegram.org/apps y actualiza este bot.',
+      telegramBotToken: 'Bot Token',
+      telegramBotTokenPlaceholder: '123456789:AAH...',
+      telegramApiId: 'MTProto API ID',
+      telegramApiIdPlaceholder: '12345678',
+      telegramApiHash: 'MTProto API Hash',
+      telegramApiHashOptional: 'MTProto API Hash (opcional, déjalo vacío para mantener el actual)',
+      telegramAllowedUsers: 'IDs de usuario de Telegram permitidos (opcional)',
+      telegramAllowedUsersPlaceholder: 'p. ej. 123456789 (vacío para permitir a cualquiera)',
+      telegramCredentialsHint: 'Crea un Bot Token con @BotFather y obtén API ID y API Hash en my.telegram.org/apps.',
+      telegramInvalidToken: 'El Bot Token debe tener el formato <ID numérico>:<secreto>.',
+      telegramInvalidApiId: 'MTProto API ID debe ser un entero positivo.',
+      telegramTokenMismatch: 'El Bot Token debe pertenecer al ID de bot {appId}.',
+    },
+    fr: {
+      platformTelegram: 'Telegram',
+      issueTelegramMtproto: 'MTProto API ID ou API Hash manquant. Obtenez-les sur my.telegram.org/apps et mettez à jour ce bot.',
+      telegramBotToken: 'Bot Token',
+      telegramBotTokenPlaceholder: '123456789:AAH...',
+      telegramApiId: 'MTProto API ID',
+      telegramApiIdPlaceholder: '12345678',
+      telegramApiHash: 'MTProto API Hash',
+      telegramApiHashOptional: 'MTProto API Hash (facultatif, laisser vide pour conserver)',
+      telegramAllowedUsers: 'IDs d’utilisateur Telegram autorisés (facultatif)',
+      telegramAllowedUsersPlaceholder: 'ex. 123456789 (vide pour autoriser tout le monde)',
+      telegramCredentialsHint: 'Créez un Bot Token via @BotFather et obtenez API ID et API Hash sur my.telegram.org/apps.',
+      telegramInvalidToken: 'Le Bot Token doit respecter le format <ID numérique>:<secret>.',
+      telegramInvalidApiId: 'MTProto API ID doit être un entier positif.',
+      telegramTokenMismatch: 'Le Bot Token doit correspondre à l’ID du bot {appId}.',
+    },
+    de: {
+      platformTelegram: 'Telegram',
+      issueTelegramMtproto: 'MTProto API ID oder API Hash fehlt. Holen Sie beides unter my.telegram.org/apps und aktualisieren Sie den Bot.',
+      telegramBotToken: 'Bot Token',
+      telegramBotTokenPlaceholder: '123456789:AAH...',
+      telegramApiId: 'MTProto API ID',
+      telegramApiIdPlaceholder: '12345678',
+      telegramApiHash: 'MTProto API Hash',
+      telegramApiHashOptional: 'MTProto API Hash (optional, leer lassen zum Beibehalten)',
+      telegramAllowedUsers: 'Erlaubte Telegram-Benutzer-IDs (optional)',
+      telegramAllowedUsersPlaceholder: 'z. B. 123456789 (leer für alle Benutzer)',
+      telegramCredentialsHint: 'Erstellen Sie ein Bot Token über @BotFather und holen Sie API ID & API Hash auf my.telegram.org/apps.',
+      telegramInvalidToken: 'Das Bot Token muss dem Format <numerische Bot-ID>:<Secret> entsprechen.',
+      telegramInvalidApiId: 'MTProto API ID muss eine positive ganze Zahl sein.',
+      telegramTokenMismatch: 'Das Bot Token muss zur Bot-ID {appId} gehören.',
+    },
+    ru: {
+      platformTelegram: 'Telegram',
+      issueTelegramMtproto: 'Отсутствует MTProto API ID или API Hash. Получите их на my.telegram.org/apps и обновите бота.',
+      telegramBotToken: 'Bot Token',
+      telegramBotTokenPlaceholder: '123456789:AAH...',
+      telegramApiId: 'MTProto API ID',
+      telegramApiIdPlaceholder: '12345678',
+      telegramApiHash: 'MTProto API Hash',
+      telegramApiHashOptional: 'MTProto API Hash (необязательно, оставьте пустым для сохранения)',
+      telegramAllowedUsers: 'Разрешённые ID пользователей Telegram (необязательно)',
+      telegramAllowedUsersPlaceholder: 'например 123456789 (пусто — разрешить всем)',
+      telegramCredentialsHint: 'Создайте Bot Token через @BotFather и получите API ID и API Hash на my.telegram.org/apps.',
+      telegramInvalidToken: 'Bot Token должен быть в формате <числовой ID бота>:<секрет>.',
+      telegramInvalidApiId: 'MTProto API ID должен быть положительным целым числом.',
+      telegramTokenMismatch: 'Bot Token должен принадлежать боту с ID {appId}.',
+    },
+    pt: {
+      platformTelegram: 'Telegram',
+      issueTelegramMtproto: 'Faltam MTProto API ID ou API Hash. Obtenha ambos em my.telegram.org/apps e atualize este bot.',
+      telegramBotToken: 'Bot Token',
+      telegramBotTokenPlaceholder: '123456789:AAH...',
+      telegramApiId: 'MTProto API ID',
+      telegramApiIdPlaceholder: '12345678',
+      telegramApiHash: 'MTProto API Hash',
+      telegramApiHashOptional: 'MTProto API Hash (opcional, deixe em branco para manter)',
+      telegramAllowedUsers: 'IDs de usuário do Telegram permitidos (opcional)',
+      telegramAllowedUsersPlaceholder: 'ex.: 123456789 (em branco para permitir todos)',
+      telegramCredentialsHint: 'Crie um Bot Token com @BotFather e obtenha API ID e API Hash em my.telegram.org/apps.',
+      telegramInvalidToken: 'O Bot Token deve seguir o formato <ID numérico>:<segredo>.',
+      telegramInvalidApiId: 'MTProto API ID deve ser um número inteiro positivo.',
+      telegramTokenMismatch: 'O Bot Token deve pertencer ao ID de bot {appId}.',
+    },
+  }
+  const localeAnchors = {
+    en: 'platformLark:`Feishu / Lark`,platformQq:`QQ`,stateStopped:`Off`',
+    zh: 'platformLark:`飞书 / Lark`,platformQq:`QQ`,stateStopped:`已关闭`',
+    ja: 'platformLark:`Feishu / Lark`,platformQq:`QQ`,stateStopped:`オフ`',
+    es: 'platformLark:`Feishu / Lark`,platformQq:`QQ`,stateStopped:`Desactivado`',
+    fr: 'platformLark:`Feishu / Lark`,platformQq:`QQ`,stateStopped:`Désactivé`',
+    de: 'platformLark:`Feishu / Lark`,platformQq:`QQ`,stateStopped:`Aus`',
+    ru: 'platformLark:`Feishu / Lark`,platformQq:`QQ`,stateStopped:`Выключен`',
+    pt: 'platformLark:`Feishu / Lark`,platformQq:`QQ`,stateStopped:`Desativado`',
+  }
+  for (const [lang, anchor] of Object.entries(localeAnchors)) {
+    const extra = Object.entries(telegramLocales[lang]).map(([k, v]) => `${k}:${JSON.stringify(v)}`).join(',')
+    once(anchor, anchor.replace('platformQq:`QQ`,', `platformQq:\`QQ\`,${extra},`))
+  }
+  once(
+    'case`qq`:return t(`platformQq`);default:return platform',
+    'case`qq`:return t(`platformQq`);case`telegram`:return t(`platformTelegram`);default:return platform',
+  )
+  once(
+    'case`unreadable`:return t(`issueUnreadable`);default:return issue.message',
+    'case`unreadable`:return t(`issueUnreadable`);case`telegram-mtproto`:return t(`issueTelegramMtproto`);default:return issue.message',
+  )
+  once(
+    'function PlatformMark({platform,size}){switch(platform){case`lark`:return(0,react_jsx_runtime.jsx)(LarkMark,{size});case`qq`:return(0,react_jsx_runtime.jsx)(QqMark,{size});default:return(0,react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.IconPaperPlaneOutlineRegular,{size})}}',
+    'function TelegramMark({size}){return(0,react_jsx_runtime.jsxs)(`svg`,{width:size,height:size,viewBox:`0 0 24 24`,fill:`none`,"aria-hidden":`true`,focusable:`false`,children:[(0,react_jsx_runtime.jsx)(`circle`,{cx:12,cy:12,r:12,fill:`#229ED9`}),(0,react_jsx_runtime.jsx)(`path`,{d:`M5.49 11.74c3.5-1.52 5.83-2.53 7-3.02 3.33-1.39 4.02-1.63 4.48-1.64.1 0 .32.02.46.14.12.1.15.23.17.33.02.1.04.31.02.48-.18 1.9-.96 6.5-1.36 8.63-.17.9-.5 1.2-.82 1.23-.7.06-1.22-.46-1.9-.9-1.06-.69-1.65-1.12-2.68-1.8-1.18-.78-.42-1.21.26-1.91.18-.18 3.25-2.98 3.31-3.23.01-.03.01-.15-.06-.21-.07-.06-.17-.04-.25-.02-.11.02-1.79 1.14-5.06 3.35-.48.33-.91.49-1.3.48-.43-.01-1.25-.24-1.87-.44-.75-.24-1.35-.37-1.3-.79.03-.22.33-.44.89-.67z`,fill:`#fff`})]})}'
+    + 'function parseTelegramToken(raw){const trimmed=raw.trim();const match=/^(\\d+):([\\w-]+)$/u.exec(trimmed);return match===null?void 0:{botId:match[1],token:trimmed}}'
+    + 'function parseTelegramApiId(raw){const trimmed=raw.trim();if(!/^\\d+$/u.test(trimmed))return void 0;const value=Number(trimmed);return Number.isSafeInteger(value)&&value>=1?value:void 0}'
+    + 'function parseTelegramUsers(raw){return[...new Set(raw.split(/[\\s,，;；]+/u).map(item=>item.trim()).filter(Boolean))]}'
+    + 'function PlatformMark({platform,size}){switch(platform){case`lark`:return(0,react_jsx_runtime.jsx)(LarkMark,{size});case`qq`:return(0,react_jsx_runtime.jsx)(QqMark,{size});case`telegram`:return(0,react_jsx_runtime.jsx)(TelegramMark,{size});default:return(0,react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.IconPaperPlaneOutlineRegular,{size})}}',
+  )
+  replaceFunction(
+    'AddBotDialog',
+    `function AddBotDialog({t,actions,platforms,workspaces,onClose}){`
+    + `const productId=(0,react.useId)();`
+    + `const[step,setStep]=(0,react.useState)(\`platform\`);`
+    + `const[platform,setPlatform]=(0,react.useState)(platforms[0]??\`\`);`
+    + `const[name,setName]=(0,react.useState)(\`\`);`
+    + `const[product,setProduct]=(0,react.useState)(\`feishu\`);`
+    + `const[method,setMethod]=(0,react.useState)(\`scan\`);`
+    + `const[admitOwner,setAdmitOwner]=(0,react.useState)(true);`
+    + `const[dispatch,setDispatch]=(0,react.useState)(()=>dispatchDraft(void 0));`
+    + `const[attempted,setAttempted]=(0,react.useState)(false);`
+    + `const[appId,setAppId]=(0,react.useState)(\`\`);`
+    + `const[secret,setSecret]=(0,react.useState)(\`\`);`
+    + `const[tgToken,setTgToken]=(0,react.useState)(\`\`);`
+    + `const[tgApiId,setTgApiId]=(0,react.useState)(\`\`);`
+    + `const[tgApiHash,setTgApiHash]=(0,react.useState)(\`\`);`
+    + `const[tgUsers,setTgUsers]=(0,react.useState)(\`\`);`
+    + `const[notice,setNotice]=(0,react.useState)();`
+    + `const[scanError,setScanError]=(0,react.useState)();`
+    + `const[creating,setCreating]=(0,react.useState)(false);`
+    + `const[createError,setCreateError]=(0,react.useState)();`
+    + `const[created,setCreated]=(0,react.useState)();`
+    + `const[check,startCheck]=useReadinessCheck(actions.check);`
+    + `const run=(0,react.useRef)(void 0);`
+    + `const stopScan=(0,react.useCallback)(()=>{const current=run.current;run.current=void 0;current?.cancel()},[]);`
+    + `(0,react.useEffect)(()=>stopScan,[stopScan]);`
+    + `const isTelegram=platform===\`telegram\`;`
+    + `const platformLabel=platformName(platform,t);`
+    + `const selectPlatform=(0,react.useCallback)(next=>{setPlatform(next);setCreateError(void 0)},[]);`
+    + `const finish=(0,react.useCallback)(bot=>{setCreated(bot);setStep(\`done\`);startCheck(bot.id)},[startCheck]);`
+    + `const startScan=(0,react.useCallback)(()=>{stopScan();setNotice(void 0);setScanError(void 0);setStep(\`scan\`);const started=actions.provision({platform,label:name.trim(),options:botOptions(platform,product),admitOwner,access:{users:[],chats:[],writable:true,dispatch:dispatchOf(dispatch)}},next=>{if(run.current===started)setNotice(next)});run.current=started;started.done.then(bot=>{if(run.current!==started)return;run.current=void 0;finish(bot)},error=>{if(run.current!==started)return;run.current=void 0;setScanError(error)})},[actions,admitOwner,dispatch,finish,name,platform,product,stopScan]);`
+    + `const submitCredentials=(0,react.useCallback)(async()=>{setCreating(true);setCreateError(void 0);try{if(isTelegram){const parsedToken=parseTelegramToken(tgToken);const parsedApiId=parseTelegramApiId(tgApiId);if(parsedToken===void 0||parsedApiId===void 0||tgApiHash.trim()===\`\`)return;finish(await actions.create({platform,label:name.trim(),appId:parsedToken.botId,secret:JSON.stringify({apiHash:tgApiHash.trim(),token:parsedToken.token}),options:{apiId:parsedApiId},access:{users:parseTelegramUsers(tgUsers),chats:[],writable:true,dispatch:dispatchOf(dispatch)}}))}else{finish(await actions.create({platform,label:name.trim(),appId:appId.trim(),secret,options:botOptions(platform,product),access:{users:[],chats:[],writable:true,dispatch:dispatchOf(dispatch)}}))}}catch(error){setCreateError(error)}finally{setCreating(false)}},[actions,appId,dispatch,finish,isTelegram,name,platform,product,secret,tgApiHash,tgApiId,tgToken,tgUsers]);`
+    + `const onSubmitCredentials=(0,react.useCallback)(()=>{submitCredentials()},[submitCredentials]);`
+    + `const close=(0,react.useCallback)(()=>{stopScan();onClose()},[onClose,stopScan]);`
+    + `const showPlatform=(0,react.useCallback)(()=>{setStep(\`platform\`)},[]);`
+    + `const showBasics=(0,react.useCallback)(()=>{setStep(\`basics\`)},[]);`
+    + `const continueBasics=(0,react.useCallback)(()=>{setAttempted(true);if(dispatchProblem(dispatch)!==void 0)return;if(!isTelegram&&method===\`scan\`)startScan();else setStep(\`credentials\`)},[dispatch,isTelegram,method,startScan]);`
+    + `const leaveScan=(0,react.useCallback)(()=>{stopScan();setStep(\`basics\`)},[stopScan]);`
+    + `switch(step){`
+    + `case\`platform\`:return(0,react_jsx_runtime.jsx)(DialogFrame,{title:t(\`addTitle\`),description:t(\`addDescription\`),closeLabel:t(\`close\`),onClose:close,footer:(0,react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment,{children:[(0,react_jsx_runtime.jsx)(SecondaryButton,{onClick:close,children:t(\`cancel\`)}),(0,react_jsx_runtime.jsx)(PrimaryButton,{disabled:platform===\`\`,onClick:showBasics,children:t(\`next\`)})]}),children:(0,react_jsx_runtime.jsx)(ChoiceCards,{label:t(\`platform\`),value:platform,onChange:selectPlatform,autofocus:true,cards:platforms.map(id=>({value:id,title:platformName(id,t),icon:(0,react_jsx_runtime.jsx)(PlatformMark,{platform:id,size:24})}))})});`
+    + `case\`basics\`:return(0,react_jsx_runtime.jsxs)(DialogFrame,{title:t(\`basicsTitle\`,{platform:platformLabel}),description:t(\`basicsDescription\`),closeLabel:t(\`close\`),onClose:close,footer:(0,react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment,{children:[(0,react_jsx_runtime.jsx)(SecondaryButton,{onClick:showPlatform,children:t(\`back\`)}),(0,react_jsx_runtime.jsx)(PrimaryButton,{disabled:name.trim()===\`\`,onClick:continueBasics,children:t(!isTelegram&&method===\`scan\`?\`showQr\`:\`next\`)})]}),children:[(0,react_jsx_runtime.jsx)(TextField,{label:t(\`name\`),value:name,onChange:setName,placeholder:t(\`namePlaceholder\`),autofocus:true}),platform===\`lark\`?(0,react_jsx_runtime.jsxs)(\`div\`,{className:Dialog_module_css_default.field,children:[(0,react_jsx_runtime.jsx)(\`span\`,{className:Dialog_module_css_default.label,children:t(\`product\`)}),(0,react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.SegmentedControl,{id:productId,label:t(\`product\`),value:product,onChange:setProduct,options:[{value:\`feishu\`,label:t(\`productFeishu\`)},{value:\`lark\`,label:t(\`productLark\`)}]})]}):null,(0,react_jsx_runtime.jsx)(DispatchFields,{t,draft:dispatch,onChange:setDispatch,loadChoices:actions.dispatchChoices,workspaces,showProblem:attempted}),isTelegram?null:(0,react_jsx_runtime.jsxs)(\`section\`,{className:Dialog_module_css_default.section,"aria-label":t(\`method\`),children:[(0,react_jsx_runtime.jsx)(\`h3\`,{className:Dialog_module_css_default.sectionTitle,children:t(\`method\`)}),(0,react_jsx_runtime.jsx)(ChoiceCards,{label:t(\`method\`),value:method,onChange:setMethod,cards:[{value:\`scan\`,title:t(\`methodScan\`),description:t(\`methodScanDescription\`)},{value:\`credentials\`,title:t(\`methodCredentials\`),description:t(\`methodCredentialsDescription\`)}]}),method===\`scan\`?(0,react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.Checkbox,{label:t(\`admitOwner\`),checked:admitOwner,onChange:setAdmitOwner}):null]})]});`
+    + `case\`scan\`:{const expired=provisionReason(scanError)===\`expired\`;return(0,react_jsx_runtime.jsx)(DialogFrame,{title:t(\`scanTitle\`),closeLabel:t(\`close\`),onClose:close,footer:(0,react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment,{children:[(0,react_jsx_runtime.jsx)(SecondaryButton,{onClick:leaveScan,children:t(\`back\`)}),(0,react_jsx_runtime.jsx)(PrimaryButton,{busy:scanError===void 0,busyLabel:t(\`waiting\`),onClick:startScan,children:t(expired?\`newCode\`:\`retry\`)})]}),children:(0,react_jsx_runtime.jsx)(ScanBody,{t,platform,notice,error:scanError})})}`
+    + `case\`credentials\`:{if(isTelegram){const parsedToken=parseTelegramToken(tgToken);const parsedApiId=parseTelegramApiId(tgApiId);const tokenProblem=tgToken.trim()!==\`\`&&parsedToken===void 0?t(\`telegramInvalidToken\`):void 0;const apiIdProblem=tgApiId.trim()!==\`\`&&parsedApiId===void 0?t(\`telegramInvalidApiId\`):void 0;const canSubmit=parsedToken!==void 0&&parsedApiId!==void 0&&tgApiHash.trim()!==\`\`;return(0,react_jsx_runtime.jsxs)(DialogFrame,{title:t(\`credentialsTitle\`),description:t(\`credentialsDescription\`,{platform:platformLabel}),closeLabel:t(\`close\`),onClose:close,footer:(0,react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment,{children:[(0,react_jsx_runtime.jsx)(SecondaryButton,{disabled:creating,onClick:showBasics,children:t(\`back\`)}),(0,react_jsx_runtime.jsx)(PrimaryButton,{disabled:!canSubmit,busy:creating,busyLabel:t(\`waiting\`),onClick:onSubmitCredentials,children:t(\`addBot\`)})]}),children:[(0,react_jsx_runtime.jsx)(TextField,{label:t(\`telegramBotToken\`),value:tgToken,onChange:setTgToken,placeholder:t(\`telegramBotTokenPlaceholder\`),problem:tokenProblem,disabled:creating,secret:true,autofocus:true}),(0,react_jsx_runtime.jsx)(TextField,{label:t(\`telegramApiId\`),value:tgApiId,onChange:setTgApiId,placeholder:t(\`telegramApiIdPlaceholder\`),problem:apiIdProblem,disabled:creating}),(0,react_jsx_runtime.jsx)(TextField,{label:t(\`telegramApiHash\`),value:tgApiHash,onChange:setTgApiHash,disabled:creating,secret:true}),(0,react_jsx_runtime.jsx)(TextField,{label:t(\`telegramAllowedUsers\`),value:tgUsers,onChange:setTgUsers,placeholder:t(\`telegramAllowedUsersPlaceholder\`),disabled:creating}),(0,react_jsx_runtime.jsx)(\`p\`,{className:Dialog_module_css_default.hint,children:t(\`telegramCredentialsHint\`)}),createError===void 0?null:(0,react_jsx_runtime.jsx)(Failure,{error:createError,t})]})}return(0,react_jsx_runtime.jsxs)(DialogFrame,{title:t(\`credentialsTitle\`),description:t(\`credentialsDescription\`,{platform:platformLabel}),closeLabel:t(\`close\`),onClose:close,footer:(0,react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment,{children:[(0,react_jsx_runtime.jsx)(SecondaryButton,{disabled:creating,onClick:showBasics,children:t(\`back\`)}),(0,react_jsx_runtime.jsx)(PrimaryButton,{disabled:appId.trim()===\`\`||secret===\`\`,busy:creating,busyLabel:t(\`waiting\`),onClick:onSubmitCredentials,children:t(\`addBot\`)})]}),children:[(0,react_jsx_runtime.jsx)(TextField,{label:t(\`appIdField\`),value:appId,onChange:setAppId,disabled:creating,autofocus:true}),(0,react_jsx_runtime.jsx)(TextField,{label:t(\`secretField\`),value:secret,onChange:setSecret,disabled:creating,secret:true}),(0,react_jsx_runtime.jsx)(\`p\`,{className:Dialog_module_css_default.hint,children:t(\`accessChoiceAnyoneDescription\`)}),createError===void 0?null:(0,react_jsx_runtime.jsx)(Failure,{error:createError,t})]})}`
+    + `case\`done\`:if(created===void 0||check===void 0)return null;return(0,react_jsx_runtime.jsxs)(DialogFrame,{title:t(\`doneTitle\`),description:t(\`doneDescription\`,{name:created.label}),closeLabel:t(\`close\`),onClose,footer:(0,react_jsx_runtime.jsx)(PrimaryButton,{onClick:onClose,children:t(\`done\`)}),children:[(0,react_jsx_runtime.jsxs)(\`div\`,{className:Dialog_module_css_default.botCard,children:[(0,react_jsx_runtime.jsxs)(\`span\`,{className:Dialog_module_css_default.botTitle,children:[created.label,(0,react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.Tag,{tone:\`neutral\`,className:Dialog_module_css_default.platformTag,children:botPlatformName(created,t)})]}),(0,react_jsx_runtime.jsx)(\`span\`,{className:Dialog_module_css_default.botMeta,children:t(\`appIdValue\`,{appId:created.appId})})]}),(0,react_jsx_runtime.jsx)(Readiness,{check,t})]})}}`,
+  )
+  replaceFunction(
+    'EditBotDialog',
+    `function EditBotDialog({t,bot,onClose,save,loadChoices,workspaces}){`
+    + `const isTelegram=bot.platform===\`telegram\`;`
+    + `const[name,setName]=(0,react.useState)(bot.label);`
+    + `const[access,setAccess]=(0,react.useState)(()=>accessKind(bot));`
+    + `const[tgApiId,setTgApiId]=(0,react.useState)(()=>typeof bot.options.apiId===\`number\`?String(bot.options.apiId):\`\`);`
+    + `const[tgUsers,setTgUsers]=(0,react.useState)(()=>bot.access.users.join(\`, \`));`
+    + `const[dispatch,setDispatch]=(0,react.useState)(()=>dispatchDraft(bot.access.dispatch));`
+    + `const[attempted,setAttempted]=(0,react.useState)(false);`
+    + `const[saving,setSaving]=(0,react.useState)(false);`
+    + `const parsedApiId=parseTelegramApiId(tgApiId);`
+    + `const apiIdProblem=isTelegram&&tgApiId.trim()!==\`\`&&parsedApiId===void 0?t(\`telegramInvalidApiId\`):void 0;`
+    + `const closeUnlessSaving=(0,react.useCallback)(()=>{if(!saving)onClose()},[onClose,saving]);`
+    + `const submit=(0,react.useCallback)(async()=>{setAttempted(true);if(dispatchProblem(dispatch)!==void 0)return;if(isTelegram&&parsedApiId===void 0)return;setSaving(true);const patch=isTelegram?{label:name.trim(),access:{users:parseTelegramUsers(tgUsers),chats:bot.access.chats,writable:true,dispatch:dispatchOf(dispatch)},...parsedApiId!==bot.options.apiId?{options:{...bot.options,apiId:parsedApiId}}:{}}: {label:name.trim(),access:{...accessOf(bot,access),dispatch:dispatchOf(dispatch)}};const saved=await save(bot.id,patch);setSaving(false);if(saved)onClose()},[access,bot,dispatch,isTelegram,name,onClose,parsedApiId,save,tgUsers]);`
+    + `const saveEdit=(0,react.useCallback)(()=>{submit()},[submit]);`
+    + `return(0,react_jsx_runtime.jsxs)(DialogFrame,{title:t(\`editTitle\`),closeLabel:t(\`close\`),onClose:closeUnlessSaving,footer:(0,react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment,{children:[(0,react_jsx_runtime.jsx)(SecondaryButton,{disabled:saving,onClick:onClose,children:t(\`cancel\`)}),(0,react_jsx_runtime.jsx)(PrimaryButton,{disabled:name.trim()===\`\`||isTelegram&&parsedApiId===void 0,busy:saving,busyLabel:t(\`waiting\`),onClick:saveEdit,children:t(\`save\`)})]}),children:[(0,react_jsx_runtime.jsx)(TextField,{label:t(\`name\`),value:name,onChange:setName,autofocus:true}),isTelegram?(0,react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment,{children:[(0,react_jsx_runtime.jsx)(TextField,{label:t(\`telegramApiId\`),value:tgApiId,onChange:setTgApiId,placeholder:t(\`telegramApiIdPlaceholder\`),problem:apiIdProblem}),(0,react_jsx_runtime.jsx)(TextField,{label:t(\`telegramAllowedUsers\`),value:tgUsers,onChange:setTgUsers,placeholder:t(\`telegramAllowedUsersPlaceholder\`)})]}):(0,react_jsx_runtime.jsxs)(\`section\`,{className:Dialog_module_css_default.section,"aria-label":t(\`access\`),children:[(0,react_jsx_runtime.jsx)(\`h3\`,{className:Dialog_module_css_default.sectionTitle,children:t(\`access\`)}),(0,react_jsx_runtime.jsx)(ChoiceCards,{label:t(\`access\`),value:access,onChange:setAccess,cards:accessCards(bot,t)})]}),(0,react_jsx_runtime.jsx)(DispatchFields,{t,draft:dispatch,onChange:setDispatch,loadChoices,workspaces,showProblem:attempted})]})}`,
+  )
+  replaceFunction(
+    'SecretDialog',
+    `function SecretDialog({t,bot,onClose,replaceSecret}){`
+    + `const isTelegram=bot.platform===\`telegram\`;`
+    + `const[secret,setSecret]=(0,react.useState)(\`\`);`
+    + `const[tgApiHash,setTgApiHash]=(0,react.useState)(\`\`);`
+    + `const[saving,setSaving]=(0,react.useState)(false);`
+    + `const parsedToken=isTelegram?parseTelegramToken(secret):void 0;`
+    + `const tokenProblem=isTelegram&&secret.trim()!==\`\`?(parsedToken===void 0?t(\`telegramInvalidToken\`):parsedToken.botId!==bot.appId?t(\`telegramTokenMismatch\`,{appId:bot.appId}):void 0):void 0;`
+    + `const canSave=isTelegram?parsedToken!==void 0&&parsedToken.botId===bot.appId:secret!==\`\`;`
+    + `const closeUnlessSaving=(0,react.useCallback)(()=>{if(!saving)onClose()},[onClose,saving]);`
+    + `const submit=(0,react.useCallback)(()=>{if(!canSave)return;setSaving(true);const payload=isTelegram?(tgApiHash.trim()!==\`\`?JSON.stringify({apiHash:tgApiHash.trim(),token:parsedToken.token}):parsedToken.token):secret;replaceSecret(bot.id,payload).then(saved=>{setSaving(false);if(saved)onClose()})},[bot.id,canSave,isTelegram,onClose,parsedToken,replaceSecret,secret,tgApiHash]);`
+    + `return(0,react_jsx_runtime.jsx)(DialogFrame,{title:t(\`secretTitle\`),description:t(\`secretDescription\`),closeLabel:t(\`close\`),onClose:closeUnlessSaving,footer:(0,react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment,{children:[(0,react_jsx_runtime.jsx)(SecondaryButton,{disabled:saving,onClick:onClose,children:t(\`cancel\`)}),(0,react_jsx_runtime.jsx)(PrimaryButton,{disabled:!canSave,busy:saving,busyLabel:t(\`waiting\`),onClick:submit,children:t(\`save\`)})]}),children:isTelegram?(0,react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment,{children:[(0,react_jsx_runtime.jsx)(TextField,{label:t(\`telegramBotToken\`),value:secret,onChange:setSecret,placeholder:t(\`telegramBotTokenPlaceholder\`),problem:tokenProblem,secret:true,autofocus:true}),(0,react_jsx_runtime.jsx)(TextField,{label:t(\`telegramApiHashOptional\`),value:tgApiHash,onChange:setTgApiHash,secret:true})]}):(0,react_jsx_runtime.jsx)(TextField,{label:t(\`secretField\`),value:secret,onChange:setSecret,secret:true,autofocus:true})})}`,
   )
 })

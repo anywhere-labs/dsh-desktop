@@ -1,0 +1,104 @@
+diff --git a/locale/de.json b/locale/de.json
+index edef82b..e8b0bde 100644
+--- a/locale/de.json
++++ b/locale/de.json
+@@ -1,7 +1,7 @@
+ {
+   "meta": {
+     "title": "IM-Bots",
+-    "description": "Feishu/Lark- und QQ-Bots per QR-Code erstellen; jeder Bot übergibt empfangene Nachrichten an seine eigene Agentensitzung.",
++    "description": "Feishu/Lark- und QQ-Bots per QR-Code erstellen oder Telegram-Bots verbinden; jeder Bot übergibt empfangene Nachrichten an seine eigene Agentensitzung.",
+     "detail": "docs/DETAIL.md"
+   }
+ }
+diff --git a/locale/en.json b/locale/en.json
+index af8a217..6b6cadf 100644
+--- a/locale/en.json
++++ b/locale/en.json
+@@ -1,7 +1,7 @@
+ {
+   "meta": {
+     "title": "IM bots",
+-    "description": "Create Feishu/Lark and QQ bots by scanning a QR code, and let each one hand the messages it receives to its own agent session.",
++    "description": "Create Feishu/Lark and QQ bots by scanning a QR code or connect Telegram bots, and let each one hand the messages it receives to its own agent session.",
+     "detail": "docs/DETAIL.md"
+   }
+ }
+diff --git a/locale/es.json b/locale/es.json
+index 00cbe49..7194b2f 100644
+--- a/locale/es.json
++++ b/locale/es.json
+@@ -1,7 +1,7 @@
+ {
+   "meta": {
+     "title": "Bots de IM",
+-    "description": "Crea bots de Feishu/Lark y QQ escaneando un código QR; cada bot entrega los mensajes que recibe a su propia sesión de agente.",
++    "description": "Crea bots de Feishu/Lark y QQ escaneando un código QR o conecta bots de Telegram; cada bot entrega los mensajes que recibe a su propia sesión de agente.",
+     "detail": "docs/DETAIL.md"
+   }
+ }
+diff --git a/locale/fr.json b/locale/fr.json
+index b3d3ef2..b4f3343 100644
+--- a/locale/fr.json
++++ b/locale/fr.json
+@@ -1,7 +1,7 @@
+ {
+   "meta": {
+     "title": "Bots de messagerie",
+-    "description": "Créez des bots Feishu/Lark et QQ en scannant un code QR ; chaque bot transmet les messages reçus à sa propre session d'agent.",
++    "description": "Créez des bots Feishu/Lark et QQ en scannant un code QR ou connectez des bots Telegram ; chaque bot transmet les messages reçus à sa propre session d'agent.",
+     "detail": "docs/DETAIL.md"
+   }
+ }
+diff --git a/locale/ja.json b/locale/ja.json
+index 0d8d87b..30aec34 100644
+--- a/locale/ja.json
++++ b/locale/ja.json
+@@ -1,7 +1,7 @@
+ {
+   "meta": {
+     "title": "IM ボット",
+-    "description": "QR コードをスキャンして Feishu/Lark と QQ のボットを作成し、各ボットが受け取ったメッセージをそれぞれのエージェントセッションに渡します。",
++    "description": "QR コードをスキャンして Feishu/Lark と QQ のボットを作成、または Telegram ボットを接続し、各ボットが受け取ったメッセージをそれぞれのエージェントセッションに渡します。",
+     "detail": "docs/DETAIL.md"
+   }
+ }
+diff --git a/locale/pt.json b/locale/pt.json
+index e1ec556..39c5fe4 100644
+--- a/locale/pt.json
++++ b/locale/pt.json
+@@ -1,7 +1,7 @@
+ {
+   "meta": {
+     "title": "Bots de IM",
+-    "description": "Crie bots do Feishu/Lark e do QQ lendo um código QR; cada bot entrega as mensagens que recebe à sua própria sessão de agente.",
++    "description": "Crie bots do Feishu/Lark e do QQ lendo um código QR ou conecte bots do Telegram; cada bot entrega as mensagens que recebe à sua própria sessão de agente.",
+     "detail": "docs/DETAIL.md"
+   }
+ }
+diff --git a/locale/ru.json b/locale/ru.json
+index fd815a0..37a90c8 100644
+--- a/locale/ru.json
++++ b/locale/ru.json
+@@ -1,7 +1,7 @@
+ {
+   "meta": {
+     "title": "IM-боты",
+-    "description": "Создавайте ботов Feishu/Lark и QQ по QR-коду; каждый бот передаёт полученные сообщения своей сессии агента.",
++    "description": "Создавайте ботов Feishu/Lark и QQ по QR-коду или подключайте ботов Telegram; каждый бот передаёт полученные сообщения своей сессии агента.",
+     "detail": "docs/DETAIL.md"
+   }
+ }
+diff --git a/locale/zh.json b/locale/zh.json
+index 1215b0a..4218a0b 100644
+--- a/locale/zh.json
++++ b/locale/zh.json
+@@ -1,7 +1,7 @@
+ {
+   "meta": {
+     "title": "IM 机器人",
+-    "description": "扫码创建飞书/Lark 与 QQ 机器人，每个机器人把收到的消息交给各自的 agent 会话处理。",
++    "description": "扫码创建飞书/Lark、QQ 机器人，或接入 Telegram 机器人，每个机器人把收到的消息交给各自的 agent 会话处理。",
+     "detail": "docs/DETAIL.zh.md"
+   }
+ }
