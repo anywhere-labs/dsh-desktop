@@ -3380,6 +3380,15 @@ __metadata:
   languageName: node
   linkType: hard
 
+"@deepseek-ai/dsh-client-ui-directory-picker-browse@patch:@deepseek-ai/dsh-client-ui-directory-picker-browse@file%3Avendor/dsh-runtime/0.2.3-alpha.4/deepseek-ai-dsh-client-ui-directory-picker-browse-0.2.3-alpha.4.tgz#./patches/dsh-client-ui-directory-picker-browse@0.2.3-alpha.4.patch::locator=deepseek-harness-desktop%40workspace%3A.":
+  version: 0.2.3-alpha.4
+  resolution: "@deepseek-ai/dsh-client-ui-directory-picker-browse@patch:@deepseek-ai/dsh-client-ui-directory-picker-browse@file%3Avendor/dsh-runtime/0.2.3-alpha.4/deepseek-ai-dsh-client-ui-directory-picker-browse-0.2.3-alpha.4.tgz%23vendor/dsh-runtime/0.2.3-alpha.4/deepseek-ai-dsh-client-ui-directory-picker-browse-0.2.3-alpha.4.tgz%3A%3Ahash=b04c60&locator=deepseek-harness-desktop%2540workspace%253A.#./patches/dsh-client-ui-directory-picker-browse@0.2.3-alpha.4.patch::version=0.2.3-alpha.4&hash=c056b5&locator=deepseek-harness-desktop%40workspace%3A."
+  peerDependencies:
+    "@deepseek-ai/cordis": ~4.2.0-alpha.3
+  checksum: 10c0/f30ae5ff2840c4fab2e3f2c081e9ab1b5696d25d6ba36499538ea48d97e90d250057ce34bb3684b6dd9d823015dde379801893b9dd41d89e26b8b0b02a7480b4
+  languageName: node
+  linkType: hard
+
 "@deepseek-ai/dsh-client-ui-directory-picker-native@file:vendor/dsh-runtime/0.2.1-rc.3/deepseek-ai-dsh-client-ui-directory-picker-native-0.2.1-rc.3.tgz::locator=deepseek-harness-desktop%40workspace%3A.":
   version: 0.2.1-rc.3
   resolution: "@deepseek-ai/dsh-client-ui-directory-picker-native@file:vendor/dsh-runtime/0.2.1-rc.3/deepseek-ai-dsh-client-ui-directory-picker-native-0.2.1-rc.3.tgz#vendor/dsh-runtime/0.2.1-rc.3/deepseek-ai-dsh-client-ui-directory-picker-native-0.2.1-rc.3.tgz::hash=bc4d46&locator=deepseek-harness-desktop%40workspace%3A."
@@ -3440,6 +3449,24 @@ __metadata:
     "@deepseek-ai/cordis": ~4.2.0-alpha.3
     "@deepseek-ai/dsh-error": 0.2.3-alpha.4
   checksum: 10c0/461fdb0d3d752a34d97b964d662e9736dd408440dba94d31f3a67e57543708a34732a9c50880b1dbc7f36a6bd82d53958059c236e5f59667661b6a9303449e7b
+  languageName: node
+  linkType: hard
+
+"@deepseek-ai/dsh-client-ui-environment@patch:@deepseek-ai/dsh-client-ui-environment@file%3Avendor/dsh-runtime/0.2.3-alpha.4/deepseek-ai-dsh-client-ui-environment-0.2.3-alpha.4.tgz#./patches/dsh-client-ui-environment@0.2.3-alpha.4.patch::locator=deepseek-harness-desktop%40workspace%3A.":
+  version: 0.2.3-alpha.4
+  resolution: "@deepseek-ai/dsh-client-ui-environment@patch:@deepseek-ai/dsh-client-ui-environment@file%3Avendor/dsh-runtime/0.2.3-alpha.4/deepseek-ai-dsh-client-ui-environment-0.2.3-alpha.4.tgz%23vendor/dsh-runtime/0.2.3-alpha.4/deepseek-ai-dsh-client-ui-environment-0.2.3-alpha.4.tgz%3A%3Ahash=437c4b&locator=deepseek-harness-desktop%2540workspace%253A.#./patches/dsh-client-ui-environment@0.2.3-alpha.4.patch::version=0.2.3-alpha.4&hash=adae66&locator=deepseek-harness-desktop%40workspace%3A."
+  dependencies:
+    "@deepseek-ai/dsh-environment": "npm:0.2.3-alpha.4"
+    "@deepseek-ai/dsh-environment-ssh": "npm:0.2.3-alpha.4"
+    "@deepseek-ai/dsh-environment-ssh-config": "npm:0.2.3-alpha.4"
+    "@deepseek-ai/dsh-fs-env": "npm:0.2.3-alpha.4"
+    "@deepseek-ai/dsh-tool-environment": "npm:0.2.3-alpha.4"
+    "@deepseek-ai/dsh-typert-protocol": "npm:0.2.3-alpha.4"
+    zod: "npm:4.6.6"
+  peerDependencies:
+    "@deepseek-ai/cordis": ~4.2.0-alpha.3
+    "@deepseek-ai/dsh-error": 0.2.3-alpha.4
+  checksum: 10c0/7ae29391b3436333aeaba59bf5ef4d4f39d0630c23b8c1738f995a4d576537bd83ff905b65810c441752a39b8b54e3ee8a05816e11766d4d69d097e15cd9bb39
   languageName: node
   linkType: hard
 
