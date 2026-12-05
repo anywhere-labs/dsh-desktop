@@ -157,33 +157,37 @@ function patchPackage(name, edit, entry = () => 'lib/client.js') {
     const git = (...args) => execFileSync('git', args, { cwd, encoding: 'utf8', maxBuffer: 32 * 1024 * 1024 })
     git('init', '-q')
     git('add', '.')
-    const file = entry(cwd)
-    const source = readFileSync(join(cwd, file), 'utf8')
-    const code = new MagicString(source)
-    const once = (before, after) => {
-      const at = source.indexOf(before)
-      assert.ok(at >= 0 && source.indexOf(before, at + before.length) === -1, `${name}: expected unique ${before}`)
-      code.overwrite(at, at + before.length, after)
-    }
-    const replaceFunction = (name, replacement) => {
-      const nodes = []
-      const visit = node => {
-        if (ts.isFunctionDeclaration(node) && node.name?.text === name) nodes.push(node)
-        ts.forEachChild(node, visit)
+    const editFile = (file, run) => {
+      const source = readFileSync(join(cwd, file), 'utf8')
+      const code = new MagicString(source)
+      const once = (before, after) => {
+        const at = source.indexOf(before)
+        assert.ok(at >= 0 && source.indexOf(before, at + before.length) === -1, `${name} (${file}): expected unique ${before}`)
+        code.overwrite(at, at + before.length, after)
       }
-      const parsed = ts.createSourceFile('client.js', source, ts.ScriptTarget.Latest, true, ts.ScriptKind.JS)
-      visit(parsed)
-      assert.equal(nodes.length, 1, name)
-      code.overwrite(nodes[0].getStart(parsed), nodes[0].end, replacement)
+      const replaceFunction = (fnName, replacement) => {
+        const nodes = []
+        const visit = node => {
+          if (ts.isFunctionDeclaration(node) && node.name?.text === fnName) nodes.push(node)
+          ts.forEachChild(node, visit)
+        }
+        const parsed = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true, ts.ScriptKind.JS)
+        visit(parsed)
+        assert.equal(nodes.length, 1, fnName)
+        code.overwrite(nodes[0].getStart(parsed), nodes[0].end, replacement)
+      }
+      run({ once, replaceFunction, source })
+      if (existsSync(join(cwd, `${file}.map`))) {
+        const map = remapping([JSON.parse(code.generateMap({ file, source: file, hires: true }).toString()),
+          JSON.parse(readFileSync(join(cwd, `${file}.map`), 'utf8'))], () => null)
+        writeFileSync(join(cwd, `${file}.map`), JSON.stringify(map))
+      }
+      writeFileSync(join(cwd, file), code.toString())
     }
     const append = (file, text) => writeFileSync(join(cwd, file), `${readFileSync(join(cwd, file), 'utf8')}\n${text}\n`)
-    edit({ once, replaceFunction, append, cwd })
-    if (existsSync(join(cwd, `${file}.map`))) {
-      const map = remapping([JSON.parse(code.generateMap({ file, source: file, hires: true }).toString()),
-        JSON.parse(readFileSync(join(cwd, `${file}.map`), 'utf8'))], () => null)
-      writeFileSync(join(cwd, `${file}.map`), JSON.stringify(map))
-    }
-    writeFileSync(join(cwd, file), code.toString())
+    editFile(entry(cwd), ({ once, replaceFunction }) => {
+      edit({ once, replaceFunction, append, editFile, cwd })
+    })
     const diff = git('diff', '--no-ext-diff', '--binary')
     assert.ok(diff.length > 0)
     writeFileSync(join(root, `patches/${name}@${version}.patch`), diff)
@@ -395,4 +399,55 @@ patchPackage('dsh-client-ui-schedule', ({ once }) => {
 patchPackage('dsh-client-ui-open-in-app', ({ once }) => {
   once('gnometerminal:`app.gnometerminal`,', 'gnometerminal:`app.gnometerminal`,ptyxis:`app.ptyxis`,gnomeconsole:`app.gnomeconsole`,')
   once('"app.gnometerminal":`GNOME Terminal`,', '"app.gnometerminal":`GNOME Terminal`,"app.ptyxis":`Ptyxis`,"app.gnomeconsole":`GNOME Console`,')
+})
+
+// When opening a remote SSH environment whose filesystem does not contain the local Session directory
+// (e.g. macOS local path on a Linux SSH host), fall back to the remote environment's default cwd instead
+// of opening a blank error dialog. Explicit navigation keeps reporting missing directories.
+patchPackage('dsh-client-ui-environment', ({ once, editFile }) => {
+  once(
+    'const answer=await listDirectories(browsing.handle,path??startDirectory,call);if(!answer.ok)throw Object.assign(new Error(answer.error.message),{rpcError:{message:answer.error.message}});return browserListing(answer.value)},[browsing,listDirectories,startDirectory]);',
+    'const preferred=selection!==null&&selection.host===browsing.handle?selection.cwd:startDirectory;let answer=await listDirectories(browsing.handle,path??preferred,call);if(!answer.ok&&path===void 0&&answer.error.code===`environmentOption/not-a-directory`)answer=await listDirectories(browsing.handle,``,call);if(!answer.ok)throw Object.assign(new Error(answer.error.message),{rpcError:{message:answer.error.message}});return browserListing(answer.value)},[browsing,listDirectories,selection,startDirectory]);',
+  )
+  editFile('lib/index.js', ({ once: onceHost }) => {
+    onceHost(
+      '\t\t\tconst files = this.filesOf(environments).files(environments.handle(handle));\n\t\t\ttry {\n\t\t\t\tconst target = await files.resolve(path, { signal });',
+      '\t\t\tconst envHandle = environments.handle(handle);\n\t\t\tconst files = this.filesOf(environments).files(envHandle);\n\t\t\tlet requested = path;\n\t\t\ttry {\n\t\t\t\tif (requested === "") requested = (await environments.capabilities(envHandle, { signal })).cwd;\n\t\t\t\tconst target = await files.resolve(requested, { signal });',
+    )
+    onceHost(
+      '\t\t\t\tthrow readFailure(handle, path, error);',
+      '\t\t\t\tthrow readFailure(handle, requested, error);',
+    )
+  })
+})
+
+// Make the directory-browser path input auto-search smoothly: follow drafts even from an empty view,
+// rank prefix matches ahead of substring matches, support bare relative filtering and Tab completion,
+// and resolve unique matches (or preview the parent directory) on Enter instead of requiring exact paths.
+patchPackage('dsh-client-ui-directory-picker-browse', ({ once, replaceFunction }) => {
+  once('const DRAFT_PREVIEW_DEBOUNCE_MS=250;', 'const DRAFT_PREVIEW_DEBOUNCE_MS=150;')
+  replaceFunction(
+    'readDraft',
+    `function draftDirectoryFallback(draft){const cut=/^[A-Za-z]:[\\\\/]|^\\\\\\\\/.test(draft)?Math.max(draft.lastIndexOf(\`\\\\\`),draft.lastIndexOf(\`/\`)):draft.lastIndexOf(\`/\`);return cut===-1?null:draft.slice(0,cut+1)}function matchingEntries(entries,showHidden,filterPrefix){const needle=filterPrefix===null?\`\`:filterPrefix.toLowerCase();if(needle===\`\`)return[];const displayable=entry=>showHidden||!entry.hidden||needle.startsWith(\`.\`);const prefix=[];const contains=[];for(const entry of entries){if(!displayable(entry))continue;const lower=entry.name.toLowerCase();if(lower.startsWith(needle))prefix.push(entry);else if(lower.includes(needle))contains.push(entry)}return[...prefix,...contains]}function readDraft(listing,draft,scanned){const directory=draftDirectory(listing,draft);if(directory===null){if(draft===\`\`||/^[A-Za-z]:$/.test(draft))return{directory:null,tail:null};return{directory:levelDirectory(listing),tail:draft}}return{directory,tail:directory===levelDirectory(listing)||scanned!==null&&scanned.directory===directory&&scanned.landed===listing.path?draft.slice(directory.length):null}}`,
+  )
+  replaceFunction(
+    'visibleEntries',
+    `function visibleEntries(entries,selectedPath,showHidden,filterPrefix){const matched=matchingEntries(entries,showHidden,filterPrefix);if(matched.length>0){if(selectedPath===null||matched.some(entry=>entry.path===selectedPath))return matched;const anchor=entries.find(entry=>entry.path===selectedPath);return anchor===void 0?matched:[anchor,...matched]}return entries.filter(entry=>entry.path===selectedPath||showHidden||!entry.hidden)}`,
+  )
+  once(
+    'const[showHidden,setShowHidden]=(0,react.useState)(false);',
+    'const[showHidden,setShowHidden]=(0,react.useState)(false);const showHiddenRef=(0,react.useRef)(false);showHiddenRef.current=showHidden;',
+  )
+  once(
+    '},reason=>{if(seq!==requestSeq.current)return;setLoading(false);if(options.announce)setError(failureText(reason))})},[launchListing,continueScan]);',
+    '},reason=>{if(seq!==requestSeq.current)return;const fallbackDir=options.closeEditor&&options.allowFallback!==false&&path!==void 0?draftDirectoryFallback(path):null;const fallbackTail=fallbackDir!==null&&fallbackDir!==path?path.slice(fallbackDir.length):``;if(fallbackDir!==null&&fallbackTail!==``){continueScan(fallbackDir).then(dirLevel=>{if(seq!==requestSeq.current)return;scanned.current={directory:fallbackDir,landed:dirLevel.path};const matched=matchingEntries(dirLevel.entries,showHiddenRef.current,fallbackTail);if(matched.length===1&&matched[0].path!==path){land(matched[0].path,{closeEditor:true,announce:true,allowFallback:false});return}setParent(dirLevel);setSelected(null);setChild(null);setLoading(false);setError(matched.length>0?null:failureText(reason));refocusPathInput.current=true},()=>{if(seq!==requestSeq.current)return;setLoading(false);if(options.announce)setError(failureText(reason))});return}setLoading(false);if(options.announce)setError(failureText(reason))})},[launchListing,continueScan]);',
+  )
+  once(
+    'const current=viewRef.current.child??viewRef.current.parent;if(current===null)return;const{directory,tail}=readDraft(current,pathDraft,scanned.current);if(directory===null||tail!==null)return;previewDraftLevel(directory)',
+    'const current=viewRef.current.child??viewRef.current.parent;if(current===null){const directory=draftDirectoryFallback(pathDraft);if(directory!==null)previewDraftLevel(directory);return}const{directory,tail}=readDraft(current,pathDraft,scanned.current);if(directory===null||tail!==null)return;previewDraftLevel(directory)',
+  )
+  once(
+    'onKeyDown:event=>{if(event.key===`Enter`&&!composingRef.current){event.preventDefault();if(pathDraft.trim()!==``){refocusEditZone.current=true;previewSuspended.current=true;navigate(pathDraft)}}}',
+    'onKeyDown:event=>{if(event.key===`Tab`&&!event.shiftKey&&!composingRef.current&&crumbSource!==null&&typedPrefix!==null&&typedPrefix!==``){const matched=matchingEntries(crumbSource.entries,showHidden,typedPrefix);if(matched.length>0){event.preventDefault();const sep=separatorOf(crumbSource);const next=matched[0].path.endsWith(sep)?matched[0].path:`${matched[0].path}${sep}`;supersede();setLoading(false);previewSuspended.current=false;setPathDraft(next)}return}if(event.key===`Enter`&&!composingRef.current){event.preventDefault();if(pathDraft.trim()!==``){let target=pathDraft;if(crumbSource!==null&&typedPrefix!==null&&typedPrefix!==``){const sep=separatorOf(crumbSource);const fold=value=>sep===`\\\\`?value.toLowerCase():value;const exact=crumbSource.entries.find(entry=>fold(entry.name)===fold(typedPrefix));if(exact!==void 0){target=exact.path}else{const matched=matchingEntries(crumbSource.entries,showHidden,typedPrefix);if(matched.length===1||draftDirectory(crumbSource,pathDraft)===null&&matched.length>0)target=matched[0].path}}refocusEditZone.current=true;previewSuspended.current=true;navigate(target)}}}',
+  )
 })
