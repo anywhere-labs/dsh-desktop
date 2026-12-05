@@ -1,6 +1,7 @@
 /** Protocol-agnostic DSH session option identifiers, model catalog helpers and switch parsing. Pure. */
 
-import type { ModelCatalog, ModelCatalogModel, ModelSelection } from '@deepseek-ai/dsh-api-session-controller'
+import type { ModelSelection } from '@deepseek-ai/dsh-api-session-controller'
+import type { ModelCatalog, ModelCatalogModel } from '@deepseek-ai/dsh-api-settings-controller'
 
 export const OPTION = {
   model: 'model',

@@ -4,14 +4,11 @@ import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSy
 import { createRequire } from 'node:module'
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { composeEntries, getDshRuntimeVersion, initProfile, loadOverlayPatches, loadProfileDirectory, readProfilePatches, sanitizeProfile, type Profile, type ProfileContext, type ProfilePnpmInvocation } from '@deepseek-ai/dsh-app-boot'
+import { getDshRuntimeVersion, initProfile, loadOverlayPatches, loadProfileDirectory, readProfilePatches, sanitizeProfile, type Profile, type ProfileContext, type ProfilePnpmInvocation } from '@deepseek-ai/dsh-app-boot'
 import { withFileLock } from '@deepseek-ai/dsh-atomic-write'
 import { atomicJson, atomicText, readPrivateFile, removePrivateFileBom } from './private-files.ts'
 import { NextRecovery } from './recovery.ts'
 import { DEFAULT_PROFILE } from './desktop-contract.ts'
-import { hasImCredential } from './im-credentials.ts'
-import { IM_ROWS } from './im-settings.ts'
-import { BETA_ON_DEMAND } from './upstream-family-labels.ts'
 import { computerUsePatch } from './profile-computer-use.ts'
 import { pluginMarketPatch } from './profile-plugin-market.ts'
 import { RETIRED_SCHEDULE_BUNDLE, retiredSchedulePatch } from './profile-schedule.ts'
@@ -469,19 +466,5 @@ export function readNextProfilePatches(projectDir: string, home: string, overlay
     installAnchor: NEXT_PACKAGE, cwd: process.cwd(), home, startedBundles: profile.layers.map(layer => layer.packageName),
     ...profileOverlays('dsh-desktop-next', overlays),
     telemetryDisabledEnv: process.env.DSH_TELEMETRY_DISABLED }
-  const patches = readProfilePatches('dsh-desktop-next', context, profile)
-  if (profile.layers.some(layer => layer.packageName === BETA_ON_DEMAND.im)) {
-    // Gate the effective adapter after all overrides, without persisting a disabled switch.
-    // Saving credentials recomposes this same view and restores the operator's enablement.
-    for (const row of composeEntries([patches])) {
-      if (row.id !== 'im-feishu' && row.id !== 'im-qq') continue
-      if (row.name !== IM_ROWS[row.id] || row.disabled === true) continue
-      const config = row.config ?? {}
-      if (typeof config !== 'object' || Array.isArray(config) || '__jsExpr' in config) continue
-      if (!hasImCredential(config.appId) || !hasImCredential(config[row.id === 'im-qq' ? 'secret' : 'appSecret'])) {
-        patches.push({ id: row.id, name: row.name, disabled: true })
-      }
-    }
-  }
-  return patches
+  return readProfilePatches('dsh-desktop-next', context, profile)
 }

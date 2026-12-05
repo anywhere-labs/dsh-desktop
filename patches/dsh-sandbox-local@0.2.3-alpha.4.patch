@@ -1,0 +1,16 @@
+diff --git a/lib/index.js b/lib/index.js
+index 151a609..1ed78af 100644
+--- a/lib/index.js
++++ b/lib/index.js
+@@ -421,6 +421,11 @@ var LocalSandboxProvider = class extends SandboxProvider {
+ 		}
+ 		const key = JSON.stringify([String(sessionId), workspaceRoot]);
+ 		const existing = this.tempCapabilities.get(key);
++		if (existing !== void 0 && !existsSync(existing.dir)) {
++			this.tempCapabilities.delete(key);
++			this.ctx.logger.warn(`sandbox-local: windows-acl private temp ${existing.dir} was removed; creating a new one`);
++			try { existing.grant.dispose(); } catch (error) { this.ctx.logger.warn(error); }
++		} else
+ 		if (existing !== void 0) return existing;
+ 		let tempDir;
+ 		try {

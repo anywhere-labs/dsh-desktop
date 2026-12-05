@@ -1,0 +1,65 @@
+diff --git a/lib/index.js b/lib/index.js
+index ee2c672..51c06d6 100644
+--- a/lib/index.js
++++ b/lib/index.js
+@@ -230,6 +230,60 @@ const OFFICIAL_ON_DEMAND_CATALOG = [{
+ 	}
+ }];
+ /** Official connector entries in `CONNECTOR_BUNDLES` order, independent of installed packages and registry availability. */
++OFFICIAL_ON_DEMAND_CATALOG.push(...[
++	{
++		"packageName": "@deepseek-ai/dsh-im-bundle",
++		"meta": {
++			"title": {
++				"de": "IM-Bots",
++				"en": "IM bots",
++				"es": "Bots de IM",
++				"fr": "Bots de messagerie",
++				"ja": "IM ボット",
++				"pt": "Bots de IM",
++				"ru": "IM-боты",
++				"zh": "IM 机器人"
++			},
++			"description": {
++				"de": "Feishu/Lark- und QQ-Bots per QR-Code erstellen; jeder Bot übergibt empfangene Nachrichten an seine eigene Agentensitzung.",
++				"en": "Create Feishu/Lark and QQ bots by scanning a QR code, and let each one hand the messages it receives to its own agent session.",
++				"es": "Crea bots de Feishu/Lark y QQ escaneando un código QR; cada bot entrega los mensajes que recibe a su propia sesión de agente.",
++				"fr": "Créez des bots Feishu/Lark et QQ en scannant un code QR ; chaque bot transmet les messages reçus à sa propre session d'agent.",
++				"ja": "QR コードをスキャンして Feishu/Lark と QQ のボットを作成し、各ボットが受け取ったメッセージをそれぞれのエージェントセッションに渡します。",
++				"pt": "Crie bots do Feishu/Lark e do QQ lendo um código QR; cada bot entrega as mensagens que recebe à sua própria sessão de agente.",
++				"ru": "Создавайте ботов Feishu/Lark и QQ по QR-коду; каждый бот передаёт полученные сообщения своей сессии агента.",
++				"zh": "扫码创建飞书/Lark 与 QQ 机器人，每个机器人把收到的消息交给各自的 agent 会话处理。"
++			},
++			"icon": "data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iMzYiIGhlaWdodD0iMzYiIHZpZXdCb3g9IjAgMCAzNiAzNiIgZmlsbD0ibm9uZSIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj4KICA8cGF0aCBkPSJNMTYuNSAxMy41SDI3LjVDMjkuMTYgMTMuNSAzMC41IDE0Ljg0IDMwLjUgMTYuNVYyM0MzMC41IDI0LjY2IDI5LjE2IDI2IDI3LjUgMjZIMjdWMjguNkMyNyAyOS4wMiAyNi41MiAyOS4yNSAyNi4xOSAyOC45OUwyMi42IDI2SDE2LjVDMTQuODQgMjYgMTMuNSAyNC42NiAxMy41IDIzVjE2LjVDMTMuNSAxNC44NCAxNC44NCAxMy41IDE2LjUgMTMuNVoiIGZpbGw9IiM0NUQ5RTciIC8+CiAgPHBhdGggZD0iTTguNSA3LjVIMjEuNUMyMy4xNiA3LjUgMjQuNSA4Ljg0IDI0LjUgMTAuNVYxOEMyNC41IDE5LjY2IDIzLjE2IDIxIDIxLjUgMjFIMTMuNEw5LjgxIDIzLjk5QzkuNDggMjQuMjUgOSAyNC4wMiA5IDIzLjZWMjFIOC41QzYuODQgMjEgNS41IDE5LjY2IDUuNSAxOFYxMC41QzUuNSA4Ljg0IDYuODQgNy41IDguNSA3LjVaIiBmaWxsPSJ1cmwoI2ltLWJ1bmRsZS1hKSIgZmlsbC1vcGFjaXR5PSIwLjkiIC8+CiAgPGNpcmNsZSBjeD0iMTAuNSIgY3k9IjE0LjI1IiByPSIxLjQiIGZpbGw9IiNGRkZGRkYiIC8+CiAgPGNpcmNsZSBjeD0iMTUiIGN5PSIxNC4yNSIgcj0iMS40IiBmaWxsPSIjRkZGRkZGIiAvPgogIDxjaXJjbGUgY3g9IjE5LjUiIGN5PSIxNC4yNSIgcj0iMS40IiBmaWxsPSIjRkZGRkZGIiAvPgogIDxkZWZzPgogICAgPGxpbmVhckdyYWRpZW50IGlkPSJpbS1idW5kbGUtYSIgeDE9IjE1IiB5MT0iNy41IiB4Mj0iMTUiIHkyPSIyNC4xIiBncmFkaWVudFVuaXRzPSJ1c2VyU3BhY2VPblVzZSI+CiAgICAgIDxzdG9wIHN0b3AtY29sb3I9IiM3Q0I3RkYiIC8+CiAgICAgIDxzdG9wIG9mZnNldD0iMSIgc3RvcC1jb2xvcj0iIzE0NUFGMyIgLz4KICAgIDwvbGluZWFyR3JhZGllbnQ+CiAgPC9kZWZzPgo8L3N2Zz4K"
++		}
++	},
++	{
++		"packageName": "@deepseek-ai/dsh-client-ui-sidechat",
++		"meta": {
++			"title": {
++				"de": "Seitengespräche",
++				"en": "Side conversations",
++				"es": "Conversaciones laterales",
++				"fr": "Conversations latérales",
++				"ja": "サイド会話",
++				"pt": "Conversas laterais",
++				"ru": "Боковые разговоры",
++				"zh": "侧栏对话"
++			},
++			"description": {
++				"de": "Verzweige das Gespräch an seinem aktuellen Punkt und setze es in der rechten Seitenleiste fort.",
++				"en": "Branch the conversation at its current point and continue it in the right sidebar.",
++				"es": "Crea una rama de la conversación desde su punto actual y continúa en la barra lateral derecha.",
++				"fr": "Créez une branche de la conversation à partir de son point actuel et poursuivez-la dans la barre latérale droite.",
++				"ja": "会話を現在の位置から分岐し、右サイドバーで続けます。",
++				"pt": "Crie uma ramificação da conversa a partir do ponto atual e continue na barra lateral direita.",
++				"ru": "Создайте ветку разговора от его текущей точки и продолжите её в правой боковой панели.",
++				"zh": "从当前对话位置创建分支对话，并在右侧栏中继续。"
++			}
++		}
++	}
++]);
++ON_DEMAND_BUNDLES.push(...["@deepseek-ai/dsh-im-bundle","@deepseek-ai/dsh-client-ui-sidechat"]);
+ const OFFICIAL_CONNECTOR_CATALOG = [
+ 	{
+ 		packageName: "@deepseek-ai/dsh-feishu",

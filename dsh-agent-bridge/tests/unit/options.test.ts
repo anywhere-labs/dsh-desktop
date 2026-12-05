@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import type { SessionConfigOption } from '@agentclientprotocol/sdk'
-import type { ModelCatalog } from '@deepseek-ai/dsh-api-session-controller'
+import type { ModelCatalog } from '@deepseek-ai/dsh-api-settings-controller'
 import { carriedEffort, configOptions, findModel, modelValue, switchValue } from '../../src/acp/options.js'
 import { launcherScript } from '../../src/launcher.js'
 import { endpointProof, parseRecord, validProof } from '../../src/endpoint.js'

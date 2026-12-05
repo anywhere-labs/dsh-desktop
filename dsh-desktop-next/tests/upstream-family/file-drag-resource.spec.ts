@@ -5,8 +5,9 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Context } from '@deepseek-ai/cordis'
 import { LocalFileSystem } from '@deepseek-ai/dsh-fs-local'
-import SessionStore from '@deepseek-ai/dsh-session'
-import { SessionId } from '@deepseek-ai/dsh-session/types'
+import { buildSessionHeader, SessionId, SessionLogOffset } from '@deepseek-ai/dsh-session'
+import { ArraySessionData } from '@deepseek-ai/dsh-session-data'
+import SessionStore from '@deepseek-ai/dsh-session-store'
 import { sessionFileAddress } from '@deepseek-ai/dsh-util-workspace-path'
 import { afterEach, expect, it, onTestFinished, vi } from 'vitest'
 import { installHostFileDragResources, localDragResource } from '../../src/upstream-family/file-drag-resource.ts'
@@ -19,9 +20,18 @@ async function fixture() {
   onTestFinished(async () => { await ctx.fiber.dispose(); await rm(root, { recursive: true, force: true }) })
   await ctx.plugin(LocalFileSystem, { cwd: root })
   await ctx.plugin(SessionStore)
-  ctx.provide('sandboxPolicy', { workspaceRoot: root } as never)
   const id = SessionId('file-drag-test')
-  ctx.sessions.create(id, { meta: { cwd: root, origin: 'subagent' } })
+  const session = ctx.sessions.prepare(new ArraySessionData({
+    header: buildSessionHeader(id, { cwd: root, origin: 'subagent' }),
+    inheritedEventCount: SessionLogOffset(0),
+    events: [],
+  }), { mode: 'create' })
+  ctx.sessions.enter(session)
+  ctx.sessions.announce(session)
+  ctx.provide('workspaceFiles', {
+    scopeOf: (sessionId: SessionId) =>
+      Promise.resolve(ctx.sessions.get(sessionId) === undefined ? undefined : { sessionId, workspaceRoot: root }),
+  } as never)
   const path = join(root, '报告.pdf')
   const bytes = Buffer.from('%PDF-1.4\n原始内容\n%%EOF')
   await writeFile(path, bytes)

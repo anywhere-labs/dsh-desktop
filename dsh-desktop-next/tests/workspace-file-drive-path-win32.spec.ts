@@ -27,17 +27,20 @@ vi.mock('node:fs/promises', async importOriginal => ({
   },
 }))
 
+const { Context } = await import('@deepseek-ai/cordis')
 const { LocalFileSystem } = await import('@deepseek-ai/dsh-fs-local')
 const platform = Object.getOwnPropertyDescriptor(process, 'platform')!
+let ctx: InstanceType<typeof Context>
 let fs: InstanceType<typeof LocalFileSystem>
 
 beforeEach(() => {
   fixture.probed.length = 0
-  // Only the two methods under test run, so the provider needs its config and no Cordis context.
-  fs = Object.assign(Object.create(LocalFileSystem.prototype), { config: { cwd: fixture.workspace } })
   Object.defineProperty(process, 'platform', { ...platform, value: 'win32' })
+  ctx = new Context()
+  fs = new LocalFileSystem(ctx, { cwd: fixture.workspace, diffBasisMaxBytes: 10 * 1024 * 1024 })
 })
-afterEach(() => {
+afterEach(async () => {
+  await ctx.fiber.dispose()
   Object.defineProperty(process, 'platform', platform)
 })
 

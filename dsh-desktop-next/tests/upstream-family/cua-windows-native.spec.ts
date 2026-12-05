@@ -16,7 +16,7 @@ afterEach(() => {
 
 const BUNDLE = '@deepseek-ai/dsh-cua-bundle'
 const PROVIDER = '@deepseek-ai/dsh-cua-windows'
-const HELPER_FILES = ['dsh-cua-windows.exe', 'dsh-cua-windows.runtimeconfig.json', 'dsh-cua-windows.deps.json']
+const HELPER_FILES = ['dsh-cua-windows.exe']
 
 function temporary(prefix: string): string {
   const root = realpathSync(mkdtempSync(join(tmpdir(), prefix)))
@@ -33,10 +33,10 @@ function write(path: string, content: string | Buffer): void {
 function desktop(options: { bundle?: boolean; provider?: boolean } = {}): string {
   const root = temporary('desktop-cua-windows-')
   const bundle = options.bundle ?? true
-  write(join(root, 'package.json'), JSON.stringify({ name: 'dsh-desktop-next', dependencies: bundle ? { [BUNDLE]: '0.2.3-alpha.3' } : {} }))
-  if (bundle) write(join(root, 'node_modules', BUNDLE, 'package.json'), JSON.stringify({ name: BUNDLE, version: '0.2.3-alpha.3' }))
+  write(join(root, 'package.json'), JSON.stringify({ name: 'dsh-desktop-next', dependencies: bundle ? { [BUNDLE]: '0.2.3-alpha.4' } : {} }))
+  if (bundle) write(join(root, 'node_modules', BUNDLE, 'package.json'), JSON.stringify({ name: BUNDLE, version: '0.2.3-alpha.4' }))
   if (bundle && (options.provider ?? true)) {
-    write(join(root, 'node_modules', PROVIDER, 'package.json'), JSON.stringify({ name: PROVIDER, version: '0.2.3-alpha.3' }))
+    write(join(root, 'node_modules', PROVIDER, 'package.json'), JSON.stringify({ name: PROVIDER, version: '0.2.3-alpha.4' }))
     write(join(root, 'node_modules', PROVIDER, 'src', 'index.ts'), 'export const name = "cua-windows"\n')
   }
   return root
@@ -45,7 +45,7 @@ function desktop(options: { bundle?: boolean; provider?: boolean } = {}): string
 /** The provider's copy in an upstream checkout: the same release, plus the helper sources the package omits. */
 function checkout(options: { version?: string; index?: string } = {}): string {
   const root = temporary('upstream-cua-windows-')
-  write(join(root, 'package.json'), JSON.stringify({ name: PROVIDER, version: options.version ?? '0.2.3-alpha.3' }))
+  write(join(root, 'package.json'), JSON.stringify({ name: PROVIDER, version: options.version ?? '0.2.3-alpha.4' }))
   write(join(root, 'src', 'index.ts'), options.index ?? 'export const name = "cua-windows"\n')
   write(join(root, 'native', 'Directory.Build.props'), '<Project />\n')
   write(join(root, 'native', 'protocol.schema.json'), '{}\n')
@@ -138,11 +138,11 @@ it('asks for the submodule when the upstream checkout lacks the provider', () =>
     .toThrow('git submodule update --init --recursive')
 })
 
-it('fails when the publish leaves out a file the self-contained helper needs, and publishes again next time', () => {
+it('fails when the publish leaves out the helper executable, and publishes again next time', () => {
   const root = desktop()
   const source = checkout()
-  const incomplete = vi.fn<RunDotnet>((args) => { write(join(args[args.indexOf('--output') + 1]!, 'dsh-cua-windows.exe'), 'helper') })
-  expect(() => prepareCuaWindowsNative(root, ['x64'], incomplete, source)).toThrow('dsh-cua-windows.runtimeconfig.json, dsh-cua-windows.deps.json')
+  const incomplete = vi.fn<RunDotnet>((args) => { write(join(args[args.indexOf('--output') + 1]!, 'CuaProtocol.dll'), 'lib') })
+  expect(() => prepareCuaWindowsNative(root, ['x64'], incomplete, source)).toThrow('dsh-cua-windows.exe')
   const run = publisher()
   prepareCuaWindowsNative(root, ['x64'], run, source)
   expect(run).toHaveBeenCalledOnce()
@@ -194,8 +194,6 @@ function unpacked(files: Record<string, Buffer | string>): string {
   const root = temporary('app-asar-unpacked-')
   const helper = join(cuaWindowsHelperRoot(root), 'win-x64')
   write(join(helper, 'dsh-cua-windows.exe'), pe(0x8664, { pe32Plus: true }))
-  write(join(helper, 'dsh-cua-windows.runtimeconfig.json'), '{}')
-  write(join(helper, 'dsh-cua-windows.deps.json'), '{}')
   for (const [path, content] of Object.entries(files)) write(join(root, path), content)
   return root
 }
@@ -234,8 +232,8 @@ it('requires the helper of the package CPU alone, with the files its runtime rea
   const other = unpacked({ 'node_modules/@deepseek-ai/dsh-cua-windows/native/bin/win-arm64/dsh-cua-windows.exe': pe(0xaa64, { pe32Plus: true }) })
   expect(() => verifyCuaWindowsHelper(other, 'x64', desktop(), refusing)).toThrow('found win-arm64, win-x64')
   const incomplete = unpacked({})
-  rmSync(join(incomplete, HELPER, 'dsh-cua-windows.deps.json'))
-  expect(() => verifyCuaWindowsHelper(incomplete, 'x64', desktop(), refusing)).toThrow('lacks dsh-cua-windows.deps.json')
+  rmSync(join(incomplete, HELPER, 'dsh-cua-windows.exe'))
+  expect(() => verifyCuaWindowsHelper(incomplete, 'x64', desktop(), refusing)).toThrow('lacks dsh-cua-windows.exe')
 })
 
 it('rejects a packaged helper that does not start its runtime', () => {

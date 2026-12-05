@@ -21,9 +21,9 @@ const NATIVE_INPUTS = ['Directory.Build.props', 'protocol.schema.json', 'entry',
 /** Build outputs and editor state that the provider's `native/.gitignore` keeps out of those inputs. */
 const BUILD_OUTPUTS = new Set(['.build', 'bin', 'obj', '.vs'])
 /** Changes whenever the build below produces something else from the same sources, so earlier output is not reused. */
-const BUILD_FORMAT = 'dsh-desktop-cua-windows-1'
-/** The executable and the files the self-contained .NET host reads beside it. */
-const HELPER_FILES = [OFFICIAL_CUA_WINDOWS_EXECUTABLE, 'dsh-cua-windows.runtimeconfig.json', 'dsh-cua-windows.deps.json'] as const
+const BUILD_FORMAT = 'dsh-desktop-cua-windows-2'
+/** The helper executable produced by the net48 publish (`CuaWindows.csproj`). */
+const HELPER_FILES = [OFFICIAL_CUA_WINDOWS_EXECUTABLE] as const
 
 /** Runs `dotnet` with these arguments and throws when it cannot start or fails. */
 export type RunDotnet = (args: readonly string[]) => void
