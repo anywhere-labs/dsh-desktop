@@ -7,6 +7,7 @@
 // before it could launch. The dsh-subprocess-local patch scopes the flag to the
 // runner child alone.
 
+import { createAppSuspensionGuard } from './app-suspension-guard.ts'
 import { formatUnexpectedHostExit, startIsolatedDesktopHost } from './host-process.ts'
 import * as desktopOffice from './desktop-office.ts'
 import { desktopPrimaryRuntime, resolveDesktopOfficeConfig } from './desktop-office.ts'
@@ -1637,6 +1638,10 @@ async function start(): Promise<void> {
     if (process.env.DSH_DESKTOP_ISOLATED_HOST !== '0') {
       startupStage = 'host-boot'
       lifecycleRecorder.transitionStartupStage(startupStage)
+      // While the Host is live it runs agent work that must survive a macOS
+      // lock screen; the guard (released when the Host exits) keeps the
+      // whole application from being App-Napped behind one.
+      const hostSuspensionGuard = createAppSuspensionGuard()
       await startIsolatedDesktopHost({
         host: { prepared, profilePreferences, homeDir, activeProfileName, pluginManagementStatePath,
           selectionStatePath, marketUserDataDir, releaseUserDataLocations, desktopLaunchEnvironment,
@@ -1644,6 +1649,7 @@ async function start(): Promise<void> {
           desktopPnpmBootstrap, primaryRuntime, diagnosticRunId: diagnosticRunId(), logDirectory: join(desktopUserDataDir, 'logs', 'host') },
         runtime, rendererToken: browserAccess.rendererHeader.value,
         prepareCertificate: prepareHostCertificate,
+        guard: hostSuspensionGuard,
         bindHost: host => generation.bindHost(host), requestQuit,
         onFailure: (error, exit) => {
           electronLogger.error(formatUnexpectedHostExit(error, exit))
