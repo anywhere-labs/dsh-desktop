@@ -8,7 +8,7 @@ import { createRequire } from 'node:module'
 import { freemem, totalmem } from 'node:os'
 import { dirname, isAbsolute, join, resolve } from 'node:path'
 import { app, BrowserWindow, clipboard, crashReporter, dialog, ipcMain, Menu, nativeImage, nativeTheme, net, Notification, powerMonitor, protocol, safeStorage, screen, session, shell, type IpcMainInvokeEvent, type MenuItemConstructorOptions, type OpenDialogOptions } from 'electron'
-import { appRequestHeaders, forwardWebRequest, serveWebDocument } from './web-document.ts'
+import { appRequestHeaders, forwardWebRequest, serveWebDocument, type LoadingTheme } from './web-document.ts'
 import { installAppDownloads } from './app-downloads.ts'
 import { installDesktopFileDrag, installFileActions } from './upstream-family.ts'
 import { claimDesktopSingleInstance } from './single-instance.ts'
@@ -18,6 +18,7 @@ import { clientDiagnosticRecord, parseClientDiagnostic } from './client-diagnost
 import { WINDOWS_TITLEBAR_HEIGHT } from './windows-layout.ts'
 import { preferredDesktopLocale, resolveDesktopLocale, roleApplicationMenuTemplate } from './menu-locale.ts'
 import { NativeLocaleStore } from './native-locale.ts'
+import { NativeThemeStore, isEffectiveDark, isThemeSource, resolveLoadingTheme, safeNativeThemeDark, type ThemeSource } from './native-theme.ts'
 import { createDesktopSharedTextures } from '#desktop-textures/main'
 import { unpackedPath } from './asar-archive-policy.ts'
 import { NextDesktopRuntime } from './desktop-runtime.ts'
@@ -138,6 +139,7 @@ if (ownsInstance) {
 }
 const electronData = ownsInstance && safeModeRequested ? safeElectronData : normalElectronData
 const nativeLocale = new NativeLocaleStore(safeModeRequested ? electronData : home)
+const nativeThemeStore = new NativeThemeStore(safeModeRequested ? electronData : home)
 const mainWindowState = new FileMainWindowStateStore(safeModeRequested ? electronData : home)
 app.setPath('userData', electronData)
 app.setPath('sessionData', electronData)
@@ -196,6 +198,8 @@ let confirmingDataDirectory = false
 let systemProxy: DesktopSystemProxyProbe = {}
 let hostEnvironmentReady: Promise<void> | undefined
 let windowsLanguage = 'en'
+let liveThemeSource: { readonly profile: string; readonly source: ThemeSource } | undefined
+let nativeThemeSynced = true
 const require = createRequire(NEXT_PACKAGE)
 const webRoot = dirname(require.resolve('@deepseek-ai/dsh-web-frontend/dist/index.html'))
 const manifest = JSON.parse(readFileSync(NEXT_PACKAGE, 'utf8')) as { version: string; desktopName?: string }
@@ -345,7 +349,7 @@ const runtime = new NextDesktopRuntime({
 if (ownsInstance) runtime.diagnostics.crashDumps = crashDumps
 const platformLogin = new PlatformLoginWindow({
   BrowserWindow, session: partition => session.fromPartition(partition), host: () => runtime.auth,
-  parent: () => mainWindow, title: () => t('登录 DeepSeek', 'Sign in to DeepSeek'), dark: () => nativeTheme.shouldUseDarkColors,
+  parent: () => mainWindow, title: () => t('登录 DeepSeek', 'Sign in to DeepSeek'), dark: () => currentThemeDark(),
   warn: error => runtime.diagnostics.append(String(error), 'warn'),
 })
 /** The Tokens Anywhere attempt the sign-in window serves: its redirect URI, and whether its pages are local. */
@@ -353,7 +357,7 @@ let anywhereCallback: string | undefined
 let anywhereLocal = false
 const anywhereLogin = new PlatformLoginWindow({
   BrowserWindow, session: partition => session.fromPartition(partition), host: () => runtime.auth,
-  parent: () => mainWindow, title: () => t('登录 Tokens Anywhere', 'Sign in to Tokens Anywhere'), dark: () => nativeTheme.shouldUseDarkColors,
+  parent: () => mainWindow, title: () => t('登录 Tokens Anywhere', 'Sign in to Tokens Anywhere'), dark: () => currentThemeDark(),
   warn: error => runtime.diagnostics.append(String(error), 'warn'),
   partition: ANYWHERE_LOGIN_PARTITION,
   classify: (url, resourceType) => classifyAnywhereLoginRequest(url, resourceType, anywhereCallback, anywhereLocal),
@@ -445,8 +449,44 @@ const updates = new NextUpdates({ version, platform: process.platform, packaged:
  * follows is dark, which is the system's unless the app has a theme of its own. macOS needs no help.
  */
 function systemDark(): boolean {
-  if (process.platform === 'win32') return nativeTheme.shouldUseDarkColorsForSystemIntegratedUI
-  return process.platform === 'linux' && nativeTheme.shouldUseDarkColors
+  try {
+    if (process.platform === 'win32') return nativeTheme.shouldUseDarkColorsForSystemIntegratedUI === true
+    return process.platform === 'linux' && safeNativeThemeDark(nativeTheme)
+  } catch {
+    return false
+  }
+}
+
+function currentThemeSource(): ThemeSource {
+  if (liveThemeSource?.profile === runtime.selected) return liveThemeSource.source
+  if (runtime.safeMode) return 'system'
+  return nativeThemeStore.resolve(runtime.selected)
+}
+
+function applyNativeThemeSource(source: ThemeSource): boolean {
+  try {
+    nativeTheme.themeSource = source
+    nativeThemeSynced = true
+    return true
+  } catch (error) {
+    nativeThemeSynced = false
+    runtime.diagnostics.append(`failed to apply native theme ${source}: ${error instanceof Error ? error.message : String(error)}`, 'warn')
+    return false
+  }
+}
+
+function syncStartupTheme(): ThemeSource {
+  const source = currentThemeSource()
+  applyNativeThemeSource(source)
+  return source
+}
+
+function currentLoadingTheme(): LoadingTheme {
+  return resolveLoadingTheme(currentThemeSource(), nativeTheme, nativeThemeSynced)
+}
+
+function currentThemeDark(): boolean {
+  return isEffectiveDark(currentThemeSource(), nativeTheme)
 }
 
 /**
@@ -534,7 +574,7 @@ function assertDesktopSender(event: Pick<IpcMainInvokeEvent, 'sender' | 'senderF
  */
 function platformLoginUrl(authorizeUrl: string): string {
   const url = new URL(authorizeUrl)
-  url.searchParams.set('theme', nativeTheme.shouldUseDarkColors ? 'dark' : 'light')
+  url.searchParams.set('theme', currentThemeDark() ? 'dark' : 'light')
   return url.href
 }
 const windowHide = new WindowHideController()
@@ -546,8 +586,9 @@ function show(window: BrowserWindow): void {
 }
 
 function updateWindowMaterials(preferences: DesktopPreferences): void {
+  const dark = currentThemeDark()
   for (const window of [mainWindow, shellWindow]) {
-    if (window && !window.isDestroyed()) applyWindowMaterial(window, preferences)
+    if (window && !window.isDestroyed()) applyWindowMaterial(window, preferences, dark)
   }
   // Only the application preload listens for material changes. It reads the current value on load.
   const contents = mainWindow && !mainWindow.isDestroyed() ? mainWindow.webContents : undefined
@@ -609,6 +650,7 @@ function scheduleMainWindowState(window: BrowserWindow): void {
 function createWindow(preload: string, primary = false): BrowserWindow {
   const restored = primary ? restoreMainWindowState() : undefined
   if (primary) settledMainWindowState = restored
+  const dark = currentThemeDark()
   const window = new BrowserWindow({ width: MAIN_WINDOW_WIDTH, height: MAIN_WINDOW_HEIGHT, minWidth: MAIN_WINDOW_MIN_WIDTH, minHeight: MAIN_WINDOW_MIN_HEIGHT,
     ...(restored?.bounds ?? {}),
     show: false, title: 'DSH NEXT',
@@ -616,10 +658,10 @@ function createWindow(preload: string, primary = false): BrowserWindow {
     ...(!primary ? auxiliaryWindowChromeOptions() : {}),
     ...(process.platform === 'win32' && primary ? {
       // Match the official initial canvas before the renderer paints its theme.
-      backgroundColor: nativeTheme.shouldUseDarkColors ? '#1b1b1c' : '#f9fafb',
+      backgroundColor: dark ? '#1b1b1c' : '#f9fafb',
       titleBarStyle: 'hidden' as const,
       titleBarOverlay: { height: WINDOWS_TITLEBAR_HEIGHT, color: WINDOWS_CAPTION_FILL,
-        symbolColor: nativeTheme.shouldUseDarkColors ? '#f9fafb' : '#0f1115' },
+        symbolColor: dark ? '#f9fafb' : '#0f1115' },
     } : {}),
     ...(process.platform === 'darwin' ? {
       ...(primary ? { titleBarStyle: 'hiddenInset' as const, trafficLightPosition: { x: 16, y: 18 } } : {}),
@@ -667,7 +709,7 @@ function createWindow(preload: string, primary = false): BrowserWindow {
     show(window)
     if (maximize && process.platform === 'darwin') window.maximize()
   })
-  applyWindowMaterial(window, runtime.preferences)
+  applyWindowMaterial(window, runtime.preferences, dark)
   // Shutdown, restart and log-off must not wait on a quit confirmation. query-session-end is only a question
   // that another application can veto without any follow-up message, so it does not count.
   if (process.platform === 'win32') window.on('session-end', () => { sessionEnding = true })
@@ -1224,6 +1266,10 @@ async function performCommand(input: Record<string, unknown>, type: string, sour
       return
     }
     await runtime.restart(change)
+    if (type === 'rollback' || type === 'repair-global' || type === 'restart') {
+      liveThemeSource = undefined
+      syncStartupTheme()
+    }
     await reloadMain()
     if (!runtime.safeMode && mainWindow) shellWindow?.close()
   } catch (error) {
@@ -1574,7 +1620,7 @@ async function main(): Promise<void> {
     }
     if (url.hostname !== 'app') return new Response(null, { status: 404 })
     if (url.pathname === '/' || url.pathname === '/index.html' || url.pathname.startsWith('/assets/')
-      || ['/favicon.svg', '/manifest.webmanifest'].includes(url.pathname)) return serveWebDocument(request, webRoot)
+      || ['/favicon.svg', '/manifest.webmanifest'].includes(url.pathname)) return serveWebDocument(request, webRoot, true, currentLoadingTheme())
     const auth = runtime.auth
     if (!runtime.backend.host || !auth) return new Response(null, { status: 503 })
     return forwardWebRequest(request, auth.url, auth.cookie, auth.token)
@@ -1754,7 +1800,12 @@ async function main(): Promise<void> {
   })
   ipcMain.on(IPC.nativeThemeSet, (event, source: unknown) => {
     try { assertSender(event, mainWindow, APP_URL) } catch { return }
-    if (source === 'light' || source === 'dark' || source === 'system') nativeTheme.themeSource = source
+    if (!isThemeSource(source)) return
+    liveThemeSource = { profile: runtime.selected, source }
+    if (!runtime.safeMode) {
+      try { nativeThemeStore.remember(runtime.selected, source) } catch (error) { runtime.diagnostics.append(String(error), 'warn') }
+    }
+    applyNativeThemeSource(source)
   })
   ipcMain.on(IPC.locale, (event, language: unknown) => {
     try { assertSender(event, mainWindow, APP_URL) } catch { return }
@@ -1778,6 +1829,7 @@ async function main(): Promise<void> {
   runtime.safeMode = safeModeRequested
   runtime.recoveryMode = process.argv.includes(RECOVERY_ARGUMENT)
   runtime.initialize()
+  syncStartupTheme()
   runtime.memory.start()
   void prepareHostEnvironment()
   if (dataLocation.error && !runtime.safeMode) { runtime.recoveryMode = true; runtime.report(dataLocation.error, 'runtime-bootstrap') }

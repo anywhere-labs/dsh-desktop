@@ -12,13 +12,18 @@ const require = createRequire(import.meta.url)
 const upstreamVersion = require('@deepseek-ai/dsh/package.json').version
 const webRoot = dirname(require.resolve('@deepseek-ai/dsh-web-frontend/dist/index.html'))
 const official = readFileSync(join(webRoot, 'index.html'), 'utf8')
-const local = await serveWebDocument(new Request('dsh-app://app/'), webRoot)
-const html = await local.text()
-assert.equal(local.status, 200)
-assert.ok(html.includes('<style id="dsh-next-loading-style">'), 'Next must style the document before the official boot page loads')
-assert.equal(html.replace(/<style id="dsh-next-loading-style">[\s\S]*?<\/style>/u, '')
-  .replace(APP_BOOT_SCRIPT, ''), official)
-assert.ok(html.includes('/assets/'), 'Official production frontend must carry built assets')
+for (const theme of [undefined, 'system', 'light', 'dark']) {
+  const local = await serveWebDocument(new Request('dsh-app://app/'), webRoot, true, theme)
+  const html = await local.text()
+  assert.equal(local.status, 200)
+  assert.ok(html.includes('<style id="dsh-next-loading-style">'), 'Next must style the document before the official boot page loads')
+  assert.equal(html.replace(/<style id="dsh-next-loading-style">[\s\S]*?<\/style>/u, '')
+    .replace(APP_BOOT_SCRIPT, ''), official)
+  assert.ok(html.includes('/assets/'), 'Official production frontend must carry built assets')
+  if (theme === 'light') assert.ok(!html.includes('@media (prefers-color-scheme: dark)'), 'Explicit light loading theme must stay white regardless of OS color scheme')
+  if (theme === 'dark') assert.ok(html.includes('html:not([data-ds-theme-source]):has(#root:empty)'), 'Explicit dark loading theme must stay black before Host boot')
+  if (theme === undefined || theme === 'system') assert.ok(html.includes('@media (prefers-color-scheme: dark)'), 'System loading theme must follow OS color scheme with a light fallback')
+}
 
 // Electron hides custom-protocol Worker requests from webRequest, so the upload
 // plugin's default Worker transport can never authenticate. The boot script

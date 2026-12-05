@@ -14,7 +14,7 @@ afterEach(() => { for (const listener of process.listeners('uncaughtExceptionMon
 const realExecve = process.execve
 
 const fixture = vi.hoisted(() => ({
-  windows: [] as any[], trays: [] as any[], handlers: new Map<string, (...args: any[]) => any>(),
+  windows: [] as any[], trays: [] as any[], handlers: new Map<string, (...args: any[]) => any>(), protocolHandlers: new Map<string, (request: Request) => Promise<Response> | Response>(),
   load: vi.fn(), report: vi.fn(), plugin: vi.fn(), pluginDone: vi.fn(), diagnosticAppend: vi.fn(), diagnosticSnapshot: vi.fn(() => 'fixture log'),
   terminalTarget: vi.fn(), openTerminal: vi.fn(), popup: vi.fn(), registerSchemes: vi.fn(),
   crashStart: vi.fn(), memory: { start: vi.fn(), stop: vi.fn(), settle: vi.fn(), incident: vi.fn(), hostMemory: vi.fn(), hostExited: vi.fn() },
@@ -182,7 +182,7 @@ vi.mock('electron', async () => {
     nativeImage: { createFromPath: (path: string) => ({ path, isEmpty: () => false, setTemplateImage() {} }), createEmpty: () => ({ path: '', isEmpty: () => true }) },
     // Templates stay plain arrays for tray assertions; the popup spy is non-enumerable.
     Menu: { buildFromTemplate: (items: any) => Object.defineProperty(items, 'popup', { value: (options: unknown) => fixture.popup(items, options), configurable: true }), setApplicationMenu() {} },
-    protocol: { registerSchemesAsPrivileged: fixture.registerSchemes, handle() {} },
+    protocol: { registerSchemesAsPrivileged: fixture.registerSchemes, handle: (scheme: string, handler: (request: Request) => Promise<Response> | Response) => fixture.protocolHandlers.set(scheme, handler) },
     session: { defaultSession: { webRequest: { onBeforeSendHeaders() {} }, setPermissionCheckHandler() {}, setPermissionRequestHandler() {}, setDisplayMediaRequestHandler() {}, on() {} } },
     systemPreferences: { getMediaAccessStatus: () => 'not-determined', askForMediaAccess: vi.fn(async () => false), isTrustedAccessibilityClient: () => false },
     screen: { getDisplayMatching: () => ({ workArea: { x: 0, y: 25, width: 1728, height: 1092 } }) },
@@ -194,7 +194,7 @@ vi.mock('electron', async () => {
 
 beforeEach(async () => {
   vi.resetModules()
-  fixture.windows.length = 0; fixture.trays.length = 0; fixture.handlers.clear()
+  fixture.windows.length = 0; fixture.trays.length = 0; fixture.handlers.clear(); fixture.protocolHandlers.clear()
   fixture.appPaths.clear(); fixture.lockPaths.length = 0; fixture.ownsInstance = true; fixture.runtimeOptions = undefined
   fixture.runtime = undefined; fixture.failureReportFile.mockReset().mockResolvedValue(undefined)
   fixture.dragResource.mockReset().mockResolvedValue(null)
@@ -219,7 +219,7 @@ beforeEach(async () => {
   app.removeAllListeners()
   nativeTheme.removeAllListeners()
   powerMonitor.removeAllListeners()
-  Object.assign(nativeTheme, { shouldUseDarkColorsForSystemIntegratedUI: false })
+  Object.assign(nativeTheme, { shouldUseDarkColors: true, shouldUseDarkColorsForSystemIntegratedUI: false, themeSource: 'system' })
   vi.mocked(app.relaunch).mockClear()
   vi.mocked(app.quit).mockClear()
   vi.mocked(app.exit).mockClear()
@@ -1727,7 +1727,7 @@ it.each(['darwin', 'win32'] as const)('shows the app icon chosen during setup at
       Object.assign(nativeTheme, { shouldUseDarkColorsForSystemIntegratedUI: true })
       nativeTheme.emit('updated')
       expect(window.setIcon).toHaveBeenLastCalledWith(expect.stringMatching(/[\\/]build[\\/]app-icon-dark\.ico$/))
-      Object.assign(nativeTheme, { shouldUseDarkColorsForSystemIntegratedUI: false })
+      Object.assign(nativeTheme, { shouldUseDarkColors: true, shouldUseDarkColorsForSystemIntegratedUI: false, themeSource: 'system' })
       nativeTheme.emit('updated')
       expect(window.setIcon).toHaveBeenLastCalledWith(expect.stringMatching(/[\\/]build[\\/]app-icon\.ico$/))
     }
@@ -2776,6 +2776,108 @@ it('leaves macOS fullscreen before hiding on close, cancels hiding when activate
     expect(window.hide).toHaveBeenCalledTimes(2)
     expect(window.visible).toBe(false)
   } finally {
+    Object.defineProperty(process, 'platform', platform)
+    vi.unstubAllEnvs(); rmSync(home, { recursive: true, force: true })
+  }
+})
+
+it('follows system theme on first startup and persists live theme changes for reloads', async () => {
+  const home = mkdtempSync(join(tmpdir(), 'next-theme-fresh-'))
+  vi.stubEnv('DSH_DESKTOP_NEXT_HOME', home)
+  try {
+    const { nativeTheme } = await import('electron')
+    await import('../src/main.ts')
+    await vi.waitFor(() => expect(fixture.windows).toHaveLength(1))
+    expect(nativeTheme.themeSource).toBe('system')
+    const handle = fixture.protocolHandlers.get('dsh-app')!
+    const html = await (await handle(new Request('dsh-app://app/'))).text()
+    expect(html).toContain('color-scheme: light; background: #fff !important;')
+    expect(html).toContain('@media (prefers-color-scheme: dark)')
+
+    // Live theme changes from the renderer update nativeTheme, persist for the profile, and govern reloads.
+    const main = fixture.windows[0]
+    const sender = { sender: main.webContents, senderFrame: main.webContents.mainFrame }
+    fixture.handlers.get('dsh-next:native-theme-set')!(sender, 'dark')
+    expect(nativeTheme.themeSource).toBe('dark')
+    const darkReload = await (await handle(new Request('dsh-app://app/'))).text()
+    expect(darkReload).not.toContain('@media (prefers-color-scheme: dark)')
+    expect(darkReload).toContain('html:not([data-ds-theme-source]):has(#root:empty)')
+    expect(JSON.parse(readFileSync(join(home, 'desktop-theme.json'), 'utf8'))).toEqual({ desktop: 'dark' })
+  } finally { vi.unstubAllEnvs(); rmSync(home, { recursive: true, force: true }) }
+})
+
+it('honors a saved light theme at startup even when the OS reports dark', async () => {
+  const home = mkdtempSync(join(tmpdir(), 'next-theme-light-'))
+  mkdirSync(join(home, 'profiles', 'desktop'), { recursive: true })
+  writeFileSync(join(home, 'profiles', 'desktop', 'cordis.patch.yml'), '- id: ui-theme\n  config:\n    preference: light\n')
+  vi.stubEnv('DSH_DESKTOP_NEXT_HOME', home)
+  const platform = Object.getOwnPropertyDescriptor(process, 'platform')!
+  Object.defineProperty(process, 'platform', { ...platform, value: 'win32' })
+  try {
+    const { nativeTheme } = await import('electron')
+    Object.assign(nativeTheme, { shouldUseDarkColors: true, themeSource: 'system' })
+    await import('../src/main.ts')
+    await vi.waitFor(() => expect(fixture.windows).toHaveLength(1))
+    expect(nativeTheme.themeSource).toBe('light')
+    expect(fixture.windows[0].options.backgroundColor).toBe('#f9fafb')
+    expect(fixture.windows[0].options.titleBarOverlay.symbolColor).toBe('#0f1115')
+    const html = await (await fixture.protocolHandlers.get('dsh-app')!(new Request('dsh-app://app/'))).text()
+    expect(html).toContain('color-scheme: light; background: #fff !important;')
+    expect(html).not.toContain('@media (prefers-color-scheme: dark)')
+    expect(html).not.toContain('html:not([data-ds-theme-source]):has(#root:empty)')
+  } finally {
+    Object.defineProperty(process, 'platform', platform)
+    vi.unstubAllEnvs(); rmSync(home, { recursive: true, force: true })
+  }
+})
+
+it('honors a saved dark theme at startup even when the OS reports light', async () => {
+  const home = mkdtempSync(join(tmpdir(), 'next-theme-dark-'))
+  mkdirSync(join(home, 'profiles', 'desktop'), { recursive: true })
+  writeFileSync(join(home, 'profiles', 'desktop', 'cordis.patch.yml'), '- id: ui-theme\n  config:\n    preference: dark\n')
+  vi.stubEnv('DSH_DESKTOP_NEXT_HOME', home)
+  const platform = Object.getOwnPropertyDescriptor(process, 'platform')!
+  Object.defineProperty(process, 'platform', { ...platform, value: 'win32' })
+  try {
+    const { nativeTheme } = await import('electron')
+    Object.assign(nativeTheme, { shouldUseDarkColors: false, themeSource: 'system' })
+    await import('../src/main.ts')
+    await vi.waitFor(() => expect(fixture.windows).toHaveLength(1))
+    expect(nativeTheme.themeSource).toBe('dark')
+    expect(fixture.windows[0].options.backgroundColor).toBe('#1b1b1c')
+    expect(fixture.windows[0].options.titleBarOverlay.symbolColor).toBe('#f9fafb')
+    const html = await (await fixture.protocolHandlers.get('dsh-app')!(new Request('dsh-app://app/'))).text()
+    expect(html).not.toContain('@media (prefers-color-scheme: dark)')
+    expect(html).toContain('html:not([data-ds-theme-source]):has(#root:empty), html:not([data-ds-theme-source]):has([data-dsh-boot]) { color-scheme: dark; background: #000 !important; }')
+  } finally {
+    Object.defineProperty(process, 'platform', platform)
+    vi.unstubAllEnvs(); rmSync(home, { recursive: true, force: true })
+  }
+})
+
+it('falls back to light on startup when system theme detection fails', async () => {
+  const home = mkdtempSync(join(tmpdir(), 'next-theme-detect-fail-'))
+  vi.stubEnv('DSH_DESKTOP_NEXT_HOME', home)
+  const platform = Object.getOwnPropertyDescriptor(process, 'platform')!
+  Object.defineProperty(process, 'platform', { ...platform, value: 'win32' })
+  const { nativeTheme } = await import('electron')
+  const originalDarkDescriptor = Object.getOwnPropertyDescriptor(nativeTheme, 'shouldUseDarkColors')
+  try {
+    Object.defineProperty(nativeTheme, 'shouldUseDarkColors', {
+      configurable: true,
+      get() { throw new Error('theme portal unavailable') },
+    })
+    await import('../src/main.ts')
+    await vi.waitFor(() => expect(fixture.windows).toHaveLength(1))
+    expect(fixture.windows[0].options.backgroundColor).toBe('#f9fafb')
+    expect(fixture.windows[0].options.titleBarOverlay.symbolColor).toBe('#0f1115')
+    const html = await (await fixture.protocolHandlers.get('dsh-app')!(new Request('dsh-app://app/'))).text()
+    expect(html).toContain('color-scheme: light; background: #fff !important;')
+    expect(html).not.toContain('@media (prefers-color-scheme: dark)')
+    expect(html).not.toContain('html:not([data-ds-theme-source]):has(#root:empty)')
+  } finally {
+    if (originalDarkDescriptor) Object.defineProperty(nativeTheme, 'shouldUseDarkColors', originalDarkDescriptor)
+    else Object.assign(nativeTheme, { shouldUseDarkColors: true })
     Object.defineProperty(process, 'platform', platform)
     vi.unstubAllEnvs(); rmSync(home, { recursive: true, force: true })
   }
