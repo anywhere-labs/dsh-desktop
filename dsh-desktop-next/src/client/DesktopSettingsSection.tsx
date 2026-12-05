@@ -63,7 +63,9 @@ export function DesktopSettingsSection(
 ) {
   const model = useDesktopSettingsSection(props)
   const {
-    t, tabsId, tab, setTab, operationFailed, aaStatus, restart, confirmLan, setConfirmLan, setNetworkExposure,
+    t, tabsId, visibleTabs, tab, setTab, operationFailed, aaStatus, restart,
+    confirmLan, setConfirmLan, setNetworkExposure,
+    pendingProfileSwitch, setPendingProfileSwitch, commitProfileSwitch,
   } = model
 
   const tabItem = (value: DesktopSettingsTab): SegmentedTab<DesktopSettingsTab> => ({
@@ -72,6 +74,12 @@ export function DesktopSettingsSection(
     id: `${tabsId}-${value}`,
     panelId: `${tabsId}-${value}-panel`,
   })
+
+  const [firstTab, ...restTabs] = visibleTabs
+  const tabItems: readonly [SegmentedTab<DesktopSettingsTab>, ...SegmentedTab<DesktopSettingsTab>[]] = [
+    tabItem(firstTab),
+    ...restTabs.map(tabItem),
+  ]
 
   return (
     <div className="dshDesktopSettings">
@@ -93,24 +101,57 @@ export function DesktopSettingsSection(
         label={t('tabs')}
         value={tab}
         onChange={setTab}
-        items={[tabItem('general'), tabItem('profiles'), tabItem('access'), tabItem('diagnostics')]}
+        items={tabItems}
       />
 
-      <DesktopSettingsTabPanel tabsId={tabsId} value="general" active={tab === 'general'}>
-        <DesktopSettingsGeneralTab model={model} />
-      </DesktopSettingsTabPanel>
+      {visibleTabs.includes('general') && (
+        <DesktopSettingsTabPanel tabsId={tabsId} value="general" active={tab === 'general'}>
+          <DesktopSettingsGeneralTab model={model} />
+        </DesktopSettingsTabPanel>
+      )}
 
-      <DesktopSettingsTabPanel tabsId={tabsId} value="profiles" active={tab === 'profiles'}>
-        <DesktopSettingsProfilesTab model={model} />
-      </DesktopSettingsTabPanel>
+      {visibleTabs.includes('profiles') && (
+        <DesktopSettingsTabPanel tabsId={tabsId} value="profiles" active={tab === 'profiles'}>
+          <DesktopSettingsProfilesTab model={model} />
+        </DesktopSettingsTabPanel>
+      )}
 
-      <DesktopSettingsTabPanel tabsId={tabsId} value="access" active={tab === 'access'}>
-        <DesktopSettingsAccessTab model={model} />
-      </DesktopSettingsTabPanel>
+      {visibleTabs.includes('access') && (
+        <DesktopSettingsTabPanel tabsId={tabsId} value="access" active={tab === 'access'}>
+          <DesktopSettingsAccessTab model={model} />
+        </DesktopSettingsTabPanel>
+      )}
 
-      <DesktopSettingsTabPanel tabsId={tabsId} value="diagnostics" active={tab === 'diagnostics'}>
-        <DesktopSettingsDiagnosticsTab model={model} />
-      </DesktopSettingsTabPanel>
+      {visibleTabs.includes('diagnostics') && (
+        <DesktopSettingsTabPanel tabsId={tabsId} value="diagnostics" active={tab === 'diagnostics'}>
+          <DesktopSettingsDiagnosticsTab model={model} />
+        </DesktopSettingsTabPanel>
+      )}
+
+      {pendingProfileSwitch !== undefined && (
+        <div className="dshDesktopSettingsDialogBackdrop" role="presentation">
+          <div className="dshDesktopSettingsDialog" role="alertdialog" aria-modal="true" aria-labelledby="dsh-desktop-profile-switch-title" aria-describedby="dsh-desktop-profile-switch-body">
+            <h3 id="dsh-desktop-profile-switch-title">{t('switchProfileTitle').replace('{name}', pendingProfileSwitch)}</h3>
+            <p id="dsh-desktop-profile-switch-body">{t('switchProfileBody')}</p>
+            <div className="dshDesktopSettingsDialogActions">
+              <button
+                type="button"
+                className="dshDesktopSettingsButton dshDesktopSettingsButtonSecondary"
+                onClick={() => { setPendingProfileSwitch(undefined) }}
+              >
+                {t('switchProfileCancel')}
+              </button>
+              <button
+                type="button"
+                className="dshDesktopSettingsButton dshDesktopSettingsButtonDanger"
+                onClick={() => { commitProfileSwitch(pendingProfileSwitch) }}
+              >
+                {t('switchProfileConfirm')}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {confirmLan && (
         <div className="dshDesktopSettingsDialogBackdrop" role="presentation">

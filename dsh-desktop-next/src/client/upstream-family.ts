@@ -10,7 +10,7 @@ export { installOfficialComputerUseStyles, useOfficialComputerUse } from '../ups
 
 // The settings shell of dsh 0.2.2 takes section icons from plugins, so Desktop settings shows its display glyph
 // without patching the shell. The module lives below src/upstream-family/.
-export { registerDesktopSettingsIcon } from '../upstream-family/desktop-settings-icon.tsx'
+export { registerDesktopSettingsIcon, registerServiceSettingsIcon } from '../upstream-family/desktop-settings-icon.tsx'
 
 // The Client primitives of dsh 0.2.3-alpha.3 draw their icons from the document sprite ui-theme mounts, which the
 // Desktop native pages do not run; those pages mount the sprite themselves. The module lives below src/upstream-family/.

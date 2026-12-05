@@ -65,11 +65,12 @@ export function DesktopSettingsAccessTab({ model }: { model: DesktopSettingsMode
       <DesktopSettingsGroup aria-labelledby="dsh-desktop-web-title" heading={t('webTitle')} description={t('webIntro')}>
         <DesktopSettingsToggleRow
           label={t('openBrowser')}
+          description={capabilities?.browserAccessLockedReason}
           checked={browserAccess}
-          disabled={!desktopBrowserAccessAvailable(mode) || !settingsWritable}
+          disabled={capabilities?.browserAccessLocked === true || !desktopBrowserAccessAvailable(mode) || !settingsWritable}
           onChange={setBrowserAccess}
         />
-        <p className="dshDesktopSettingsNotice">{t('browserCompatibilityNotice')}</p>
+        {capabilities?.browserAccessLocked !== true && <p className="dshDesktopSettingsNotice">{t('browserCompatibilityNotice')}</p>}
         <DesktopSettingsToggleRow
           label={t('lanAccess')}
           badge={t('beta')}

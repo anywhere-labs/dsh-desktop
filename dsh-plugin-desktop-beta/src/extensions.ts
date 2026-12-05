@@ -3,6 +3,7 @@ import { installComputerUseCommand } from './host/computer-use-command.ts'
 import { installImSettings } from './host/im-settings.ts'
 import { installLaunchPresets } from './host/launch-presets.ts'
 import { hostLog, installHostLogging } from './host/logging.ts'
+import { installServiceSettings } from './host/service-settings.ts'
 import { TokensAnywhereShell, installTokensAnywhereUninstallCleanup } from './host/tokens-anywhere-shell.ts'
 import { spawn } from 'node:child_process'
 import { basename, dirname, isAbsolute, join } from 'node:path'
@@ -54,6 +55,7 @@ export function apply(ctx: Context): void {
   ctx.provide('desktopPnpm', recordPluginCommands?.(ctx, runner, hostLog) ?? runner)
   installComputerUseCommand(ctx, profile.dir)
   installImSettings(ctx)
+  installServiceSettings(ctx)
   if (OAR_LAUNCH_PRESETS !== undefined) installLaunchPresets(ctx, OAR_LAUNCH_PRESETS)
   if (process.send) ctx.provide('desktopActions', {
     ...(process.platform === 'darwin' || process.platform === 'win32' ? { openTerminal: () => {

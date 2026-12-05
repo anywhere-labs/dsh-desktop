@@ -3,7 +3,7 @@ import { installDesktopShortcuts } from './keyboard.ts'
 import { spawn } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { readFileSync, rmSync } from 'node:fs'
-import { access, writeFile } from 'node:fs/promises'
+import { access, unlink, writeFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { freemem, totalmem } from 'node:os'
 import { dirname, isAbsolute, join, resolve } from 'node:path'
@@ -28,6 +28,14 @@ import { resolveDesktopShellEnvironment, type DesktopShellEnvironmentResolution 
 import { ensureUtf8Locale } from './shell-locale.ts'
 import type { DesktopAppIcon } from './app-icon.ts'
 import { DEFAULT_PROFILE, NATIVE_ACCESS_HEADER, type DesktopCommand, type DesktopPreferences, type DesktopState, type DesktopSettingsPage, type DiagnosticLevel } from './desktop-contract.ts'
+import {
+  parseServiceSettingsCommand,
+  type ServiceSettingsCaExport,
+  type ServiceSettingsCommandResult,
+  type ServiceSettingsDiagnosticsExport,
+  type ServiceSettingsHostAction,
+  type ServiceSettingsSnapshot,
+} from './service-settings-contract.ts'
 import { portsChanged, parsePreferences } from './desktop-preferences.ts'
 import { hostStartupLimitTitle, hostStartupTimeoutFromId, hostStartupTimeoutLabel } from './host-startup-limit.ts'
 import { NativeDesktop, appWindowIcon, applyWindowMaterial } from './native-desktop.ts'
@@ -173,6 +181,8 @@ let diagnosticsFile: string | undefined
 let recoveryNotice: NonNullable<DesktopState['recovery']>['notice']
 let recoveryStopping: Promise<void> | undefined
 let recoveryRequest: Promise<boolean | void> | undefined
+/** Short delay so browser-initiated restarts reply over IPC/HTTP before the Host stops. */
+let deferredServiceRestart: ReturnType<typeof setTimeout> | undefined
 let pendingSettings: DesktopSettingsPage | undefined
 let quitting = false
 let onboarding = false
@@ -344,6 +354,7 @@ const runtime = new NextDesktopRuntime({
     }
     return snapshot
   },
+  onServiceSettings: request => handleServiceSettings(request),
 })
 if (ownsInstance) runtime.diagnostics.crashDumps = crashDumps
 const platformLogin = new PlatformLoginWindow({
@@ -1009,7 +1020,9 @@ async function promptAvailableUpdate(): Promise<void> {
 }
 async function openPath(path: string): Promise<void> { const error = await shell.openPath(path); if (error) throw new Error(error) }
 
-async function command(value: unknown, source: 'app' | 'shell' | 'native' = 'app'): Promise<boolean | void> {
+type CommandSource = 'app' | 'shell' | 'native' | 'web'
+
+async function command(value: unknown, source: CommandSource = 'app'): Promise<boolean | void> {
   if (!value || typeof value !== 'object' || !('type' in value)) throw new Error('Invalid Next command')
   const input = value as Record<string, unknown>
   const type = input.type
@@ -1027,14 +1040,15 @@ async function command(value: unknown, source: 'app' | 'shell' | 'native' = 'app
   return loggedCommand(input, type, source)
 }
 
-async function loggedCommand(input: Record<string, unknown>, type: string, source: 'app' | 'shell' | 'native'): Promise<boolean | void> {
+async function loggedCommand(input: Record<string, unknown>, type: string, source: CommandSource): Promise<boolean | void> {
   // Each action replaces the previous action's failure notice; the failure recovery shows stays.
   runtime.actionFailure = ''
   const end = runtime.diagnostics.operation('electron.commands', type, { caller: source }, true)
   try { const result = await performCommand(input, type, source); end(); return result } catch (error) { end(error); throw error }
 }
 
-async function performCommand(input: Record<string, unknown>, type: string, source: 'app' | 'shell' | 'native'): Promise<boolean | void> {
+async function performCommand(input: Record<string, unknown>, type: string, source: CommandSource): Promise<boolean | void> {
+  const web = source === 'web'
   if (type === 'confirm-lan') return confirmLanAccess()
   // Setup offers the choice before the Host starts; the change notification shows the icon at once.
   if (type === 'app-icon') { runtime.saveAppIcon(input.appIcon); return }
@@ -1047,6 +1061,10 @@ async function performCommand(input: Record<string, unknown>, type: string, sour
   if (['check-updates', 'download-update', 'install-update'].includes(type)) {
     if (!['darwin', 'win32', 'linux'].includes(process.platform) || quitting || runtime.busy) return
     if (type === 'check-updates') {
+      if (web) {
+        await updates.check().catch(error => runtime.diagnostics.append(String(error), 'warn'))
+        return
+      }
       void updates.check().then(async () => {
         if (source !== 'native' || quitting) return
         const snapshot = updates.snapshot()
@@ -1069,7 +1087,7 @@ async function performCommand(input: Record<string, unknown>, type: string, sour
     }
     return
   }
-  if (runtime.busy || quitting) throw new Error(t('另一项操作正在进行，请稍候。', 'Another operation is in progress.'))
+  if (runtime.busy || deferredServiceRestart !== undefined || quitting) throw new Error(t('另一项操作正在进行，请稍候。', 'Another operation is in progress.'))
   runtime.busy = true; native.refresh()
   try {
     if (type === 'onboarding-complete' || type === 'onboarding-skip') {
@@ -1103,6 +1121,14 @@ async function performCommand(input: Record<string, unknown>, type: string, sour
       return
     }
     if (type === 'restart-app' || type === 'restart-recovery') {
+      if (web) {
+        if (type !== 'restart-app') throw new Error('Invalid Next command')
+        scheduleDeferredServiceRestart(() => {
+          relaunch = relaunchArguments(process.argv.slice(1), false, runtime.safeMode)
+          quitWithoutConfirmation()
+        })
+        return
+      }
       // Quit and Restart asks as quitting does; the recovery restart explains itself in its own dialog.
       if (!await (type === 'restart-recovery'
         ? confirmed(t('重启应用并进入恢复模式？', 'Restart the application in recovery mode?'),
@@ -1116,7 +1142,7 @@ async function performCommand(input: Record<string, unknown>, type: string, sour
     if (type === 'delete') {
       const name = profileName(input.name)
       if (name === runtime.selected || name === DEFAULT_PROFILE) throw new Error(t('不能移除当前或默认 Profile。', 'Cannot remove the active or default Profile.'))
-      if (await confirmed(t(`移除 Profile「${name}」？`, `Remove Profile “${name}”?`), t('其文件将移入恢复备份目录。共享的会话和设置会保留。', 'Its files move to recovery backups. Shared sessions and settings are retained.'))) runtime.recovery.removeProfile(name, runtime.selected)
+      if (web || await confirmed(t(`移除 Profile「${name}」？`, `Remove Profile “${name}”?`), t('其文件将移入恢复备份目录。共享的会话和设置会保留。', 'Its files move to recovery backups. Shared sessions and settings are retained.'))) runtime.recovery.removeProfile(name, runtime.selected)
       return
     }
     if (type === 'reload') {
@@ -1193,7 +1219,7 @@ async function performCommand(input: Record<string, unknown>, type: string, sour
         await runtime.restart(() => runtime.writePreferences(preferences))
         if (mainWindow) await reloadMain()
       } else {
-        if (preferences.browserAccess && preferences.networkExposure === 'lan'
+        if (!web && preferences.browserAccess && preferences.networkExposure === 'lan'
           && (!runtime.preferences.browserAccess || runtime.preferences.networkExposure !== 'lan')
           && !await confirmLanAccess()) return
         await runtime.applyPreferences(preferences)
@@ -1216,11 +1242,18 @@ async function performCommand(input: Record<string, unknown>, type: string, sour
       'normal-mode': t('退出安全模式并重启原 Profile？', 'Exit Safe Mode and restart the original Profile?'),
     }
     // Without a display only a Host plugin can ask for a restart, on behalf of the user in the browser, and no
-    // native dialog could answer it; the restarted Host prints its new browser link.
-    const unattended = displayless && type === 'restart'
+    // native dialog could answer it; browser service settings already confirmed in-page.
+    const unattended = web || (displayless && type === 'restart')
     if (!unattended && !await confirmed(messages[String(type)] ?? t('重启工作环境以应用更改？', 'Restart the environment to apply this change?'))) return
     if (type === 'switch') {
       runtime.profiles.select(next)
+      if (web) {
+        scheduleDeferredServiceRestart(() => {
+          relaunch = relaunchArguments(process.argv.slice(1), false, false)
+          quitWithoutConfirmation()
+        })
+        return
+      }
       relaunch = relaunchArguments(process.argv.slice(1), false, false)
       quitWithoutConfirmation()
       return
@@ -1263,6 +1296,28 @@ async function performCommand(input: Record<string, unknown>, type: string, sour
       quitWithoutConfirmation()
       return
     }
+    if (web && type === 'restart') {
+      scheduleDeferredServiceRestart(() => {
+        void (async () => {
+          if (quitting || runtime.busy) return
+          runtime.busy = true; native.refresh()
+          try {
+            rendererRecovery?.stop()
+            onboarding = false
+            await recoveryStopping
+            await runtime.restart()
+            liveThemeSource = undefined
+            syncStartupTheme()
+            if (mainWindow && !mainWindow.isDestroyed()) await reloadMain()
+          } catch (error) {
+            runtime.report(error)
+          } finally {
+            runtime.busy = false; native.refresh()
+          }
+        })()
+      })
+      return
+    }
     await runtime.restart(change)
     if (type === 'rollback' || type === 'repair-global' || type === 'restart') {
       liveThemeSource = undefined
@@ -1271,11 +1326,77 @@ async function performCommand(input: Record<string, unknown>, type: string, sour
     await reloadMain()
     if (!runtime.safeMode && mainWindow) shellWindow?.close()
   } catch (error) {
-    // A refused directory or a full disk is shown where the user acted; it is not a Host failure.
-    if (['recovery-action', 'change-data-directory', 'backup-data-directory'].includes(type) || onboarding && (type === 'onboarding-complete' || type === 'onboarding-skip')) runtime.diagnostics.append(String(error), 'error')
+    // A refused directory, a full disk, or a rejected browser service command is shown where the user acted; it is not a Host failure.
+    if (web || ['recovery-action', 'change-data-directory', 'backup-data-directory'].includes(type) || onboarding && (type === 'onboarding-complete' || type === 'onboarding-skip')) runtime.diagnostics.append(String(error), 'error')
     else runtime.report(error)
     throw error
   } finally { runtime.busy = false; native.refresh() }
+}
+
+const SERVICE_RESTART_DELAY_MS = 150
+
+function scheduleDeferredServiceRestart(action: () => void): void {
+  if (deferredServiceRestart !== undefined) return
+  deferredServiceRestart = setTimeout(() => {
+    deferredServiceRestart = undefined
+    if (!quitting) action()
+  }, SERVICE_RESTART_DELAY_MS)
+  deferredServiceRestart.unref()
+}
+
+/** Answer browser-originated service settings queries and allowlisted commands through the shared command path. */
+async function handleServiceSettings(request: ServiceSettingsHostAction): Promise<unknown> {
+  if (request.action === 'state') {
+    const snapshot: ServiceSettingsSnapshot = {
+      available: true,
+      displayless,
+      state: state(false),
+      browserLinks: runtime.browserLinks(),
+      canExportCa: runtime.lan?.caCertificate !== undefined,
+    }
+    return snapshot
+  }
+  if (request.action === 'ca') {
+    const exported: ServiceSettingsCaExport = {
+      certificate: runtime.lan?.caCertificate ?? null,
+      filename: 'dsh-plugin-desktop-beta-ca.crt',
+    }
+    return exported
+  }
+  if (request.action === 'diagnostics') {
+    if (quitting) throw new Error('Desktop is shutting down')
+    const renderer = mainWindow && !mainWindow.isDestroyed() ? await collectRendererDiagnostics(mainWindow.webContents) : undefined
+    if (renderer !== undefined) {
+      runtime.diagnostics.record({ source: 'renderer', event: 'export.snapshot', fields: rendererDiagnosticsFields(renderer) })
+    }
+    const tempFile = join(dirname(runtime.diagnostics.file), `web-diagnostics-${randomUUID()}.json`)
+    try {
+      await runtime.diagnostics.exportTo(tempFile, state(), renderer)
+    } catch (error) {
+      await unlink(tempFile).catch(() => {})
+      throw error
+    }
+    if (quitting) {
+      await unlink(tempFile).catch(() => {})
+      throw new Error('Desktop is shutting down')
+    }
+    const exported: ServiceSettingsDiagnosticsExport = {
+      file: tempFile,
+      filename: `dsh-plugin-desktop-beta-diagnostics-${Date.now()}.json`,
+    }
+    return exported
+  }
+  const parsed = parseServiceSettingsCommand(request.command)
+  if (quitting) throw new Error('Desktop is shutting down')
+  if (parsed.type === 'preferences') {
+    // Browser clients can never disable browser access, which would lock out headless launches and cut off their own session.
+    await command({ type: 'preferences', preferences: { ...runtime.preferences, ...parsed.preferences, browserAccess: true } }, 'web')
+    return { ok: true } satisfies ServiceSettingsCommandResult
+  }
+  const switchingSame = parsed.type === 'switch' && parsed.name === runtime.selected && !runtime.safeMode && !runtime.recoveryMode && runtime.backend.state.phase === 'ready'
+  await command(parsed, 'web')
+  const restartRequired = parsed.type === 'restart' || parsed.type === 'restart-app' || (parsed.type === 'switch' && !switchingSame)
+  return { ok: true, ...(restartRequired ? { restartRequired: true } : {}) } satisfies ServiceSettingsCommandResult
 }
 
 async function restoreCheckpoint(id?: string): Promise<void> {
@@ -1987,6 +2108,8 @@ function keepRunning(): void {
 /** Hide the windows and stop the Host within the shutdown bound, then exit, relaunch or hand over to the update installer. */
 function shutDown(): void {
   quitting = true
+  clearTimeout(deferredServiceRestart)
+  deferredServiceRestart = undefined
   quitConfirmation.dispose()
   rendererRecovery?.stop()
   rendererEvidence.stop()
