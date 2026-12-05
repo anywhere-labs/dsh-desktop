@@ -23,6 +23,7 @@ export interface DesktopShellSettings {
   readonly developerLogging?: boolean
   readonly sidebarFooterCompat?: boolean
   readonly sidebarFooterBalanced?: boolean
+  readonly topbarRestart?: boolean
   readonly logLevel: 'debug' | 'info' | 'warn' | 'error'
 }
 

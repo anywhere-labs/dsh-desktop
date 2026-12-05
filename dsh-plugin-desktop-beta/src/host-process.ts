@@ -102,13 +102,33 @@ type QuitInspectionEvent = { readonly type: 'quit-inspection'; readonly requestI
 
 export type { DesktopQuitInspection }
 
+/** Profile-wide reason an HMR reconciliation still requires a full restart. */
+export type DesktopHotReloadRestartReason = 'module-comparison' | 'package-moved'
+
+/** Summary of one Host HMR profile reconciliation (`ctx.hmr.reconcileProfile`). */
+export interface DesktopHotReloadResult {
+  readonly applied: boolean
+  readonly warnings: readonly string[]
+  readonly pendingCount: number
+  readonly restartReason?: DesktopHotReloadRestartReason
+}
+
+interface HotReloadEvent extends DesktopHotReloadResult {
+  readonly type: 'hot-reload'
+  readonly requestId: number
+  readonly error?: string
+}
+
 /** Quit inspection deadline; a slower Host counts as unknown work and the shell asks before quitting. */
 export const QUIT_INSPECTION_DEADLINE_MS = 2_000
+
+/** Hot-reload deadline; reconciling changed plugins and profile patches should complete within this budget. */
+export const HOT_RELOAD_DEADLINE_MS = 30_000
 
 /** Handles browser-safe service settings queries and commands forwarded from the Host over IPC. */
 export type DesktopServiceSettingsHandler = (request: ServiceSettingsHostAction) => Promise<unknown>
 
-type DesktopHostEvent = ReadyEvent | FatalEvent | PlatformSessionEvent | PlatformLoginEvent | AnywhereLoginEvent | AnywhereRevealEvent | InjectionsEvent | StartupEntriesEvent | QuitInspectionEvent | ({ readonly type: 'memory' } & HostMemoryUsage) | { type: 'permission'; requestId: number; action: DesktopPermissionAction; permission: DesktopPermission } | ({ readonly type: 'service-settings'; readonly requestId: number } & ServiceSettingsHostAction) | { type: 'logging-config'; requestId: number; error?: string } | { type: 'browser-access'; requestId: number; error?: string } | { type: 'notification'; notification: DesktopNotification } | { readonly type: 'shutdown-complete' } | { readonly type: 'desktop-action'; readonly action: 'restart' | 'terminal' } | {
+type DesktopHostEvent = ReadyEvent | FatalEvent | PlatformSessionEvent | PlatformLoginEvent | AnywhereLoginEvent | AnywhereRevealEvent | InjectionsEvent | StartupEntriesEvent | QuitInspectionEvent | HotReloadEvent | ({ readonly type: 'memory' } & HostMemoryUsage) | { type: 'permission'; requestId: number; action: DesktopPermissionAction; permission: DesktopPermission } | ({ readonly type: 'service-settings'; readonly requestId: number } & ServiceSettingsHostAction) | { type: 'logging-config'; requestId: number; error?: string } | { type: 'browser-access'; requestId: number; error?: string } | { type: 'notification'; notification: DesktopNotification } | { readonly type: 'shutdown-complete' } | { readonly type: 'desktop-action'; readonly action: 'restart' | 'terminal' } | {
   readonly type: 'update-tasks'
   readonly requestId: number
   readonly active: boolean
@@ -187,6 +207,12 @@ function isDesktopHostEvent(message: unknown): message is DesktopHostEvent {
     case 'quit-inspection':
       return Number.isSafeInteger(candidate.requestId) && typeof candidate.activeTasks === 'boolean'
         && typeof candidate.scheduledTasks === 'boolean' && (candidate.error === undefined || typeof candidate.error === 'string')
+    case 'hot-reload':
+      return Number.isSafeInteger(candidate.requestId) && typeof candidate.applied === 'boolean'
+        && Array.isArray(candidate.warnings) && candidate.warnings.every(item => typeof item === 'string')
+        && Number.isSafeInteger(candidate.pendingCount) && (candidate.pendingCount as number) >= 0
+        && (candidate.restartReason === undefined || candidate.restartReason === 'module-comparison' || candidate.restartReason === 'package-moved')
+        && (candidate.error === undefined || typeof candidate.error === 'string')
     default:
       return false
   }
@@ -331,6 +357,7 @@ export class DesktopHostProcess {
   private readonly injectionRequests = new Map<number, { resolve: (injections: readonly unknown[]) => void; reject: (error: Error) => void }>()
   private readonly startupQueries = new Map<number, { resolve: (entries: readonly DesktopStartupEntry[]) => void; reject: (error: Error) => void }>()
   private readonly quitQueries = new Map<number, { resolve: (inspection: DesktopQuitInspection) => void; reject: (error: Error) => void }>()
+  private readonly hotReloadRequests = new Map<number, { resolve: (result: DesktopHotReloadResult) => void; reject: (error: Error) => void }>()
   /** Authorizes the workspace files native file drags borrow, where the followed DSH release drags files natively. */
   readonly dragResources = createFileDragAuthorization?.(message => new Promise<void>((resolve, reject) => {
     const child = this.child
@@ -518,6 +545,17 @@ export class DesktopHostProcess {
         if (message.error === undefined) query?.resolve({ activeTasks: message.activeTasks, scheduledTasks: message.scheduledTasks })
         else query?.reject(new Error(message.error))
       }
+      else if (message.type === 'hot-reload') {
+        const request = this.hotReloadRequests.get(message.requestId)
+        if (message.error === undefined) {
+          request?.resolve({
+            applied: message.applied,
+            warnings: message.warnings,
+            pendingCount: message.pendingCount,
+            ...(message.restartReason === undefined ? {} : { restartReason: message.restartReason }),
+          })
+        } else request?.reject(new Error(message.error))
+      }
       else {
         const query = this.taskQueries.get(message.requestId)
         if (message.error === undefined) query?.resolve(message.active)
@@ -668,6 +706,28 @@ export class DesktopHostProcess {
   }
 
   /**
+   * Reconcile profile patches and changed plugin modules on disk through the Host's official HMR service.
+   * @param timeoutMs - Maximum milliseconds to wait for reconciliation before failing.
+   * @returns Whether HMR ran, any inactive-entry warnings, and whether pending modules require a full restart.
+   */
+  async hotReload(timeoutMs = HOT_RELOAD_DEADLINE_MS): Promise<DesktopHotReloadResult> {
+    const child = this.child
+    if (child === undefined || !child.connected || this.failureReported || this.stopping) {
+      throw new Error('Next Host is unavailable')
+    }
+    const requestId = this.nextControlId++
+    const end = this.controlOperation('hot-reload', requestId)
+    let timer: ReturnType<typeof setTimeout> | undefined
+    try {
+      return await new Promise<DesktopHotReloadResult>((resolve, reject) => {
+        this.hotReloadRequests.set(requestId, { resolve, reject })
+        timer = setTimeout(() => { reject(new Error('Host hot reload timed out')) }, timeoutMs)
+        child.send({ type: 'hot-reload', requestId }, (error) => { if (error !== null) reject(error) })
+      }).catch(error => { end(error); throw error })
+    } finally { end(); clearTimeout(timer); this.hotReloadRequests.delete(requestId) }
+  }
+
+  /**
    * Ask the Host what quitting now would interrupt.
    * @returns Active tasks and armed scheduled reminders; rejects when the Host is unavailable or misses
    * {@link QUIT_INSPECTION_DEADLINE_MS}, and the shell then asks before quitting.
@@ -735,6 +795,8 @@ export class DesktopHostProcess {
     this.startupQueries.clear()
     for (const query of this.quitQueries.values()) query.reject(error)
     this.quitQueries.clear()
+    for (const request of this.hotReloadRequests.values()) request.reject(error)
+    this.hotReloadRequests.clear()
     this.dragResources?.fail(error)
     if (!this.failureReported && !this.stopping) {
       this.failureReported = true

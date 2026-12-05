@@ -20279,7 +20279,7 @@ __metadata:
 
 "dshmarket@patch:dshmarket@npm%3A1.86.1#./.yarn/patches/dshmarket-desktop.patch::locator=deepseek-harness-desktop%40workspace%3A.":
   version: 1.86.1
-  resolution: "dshmarket@patch:dshmarket@npm%3A1.86.1#./.yarn/patches/dshmarket-desktop.patch::version=1.86.1&hash=6624d2&locator=deepseek-harness-desktop%40workspace%3A."
+  resolution: "dshmarket@patch:dshmarket@npm%3A1.86.1#./.yarn/patches/dshmarket-desktop.patch::version=1.86.1&hash=24d786&locator=deepseek-harness-desktop%40workspace%3A."
   dependencies:
     js-yaml: "npm:^4.3.2"
     undici: "npm:^7.30.2"
@@ -20292,7 +20292,7 @@ __metadata:
       optional: true
     "@deepseek-ai/schemastery":
       optional: true
-  checksum: 10c0/54fa3363ca35867e73da98f1a99b70287192373d8d870dcc133b1c36bf8d21d6ec6c64915fc1ebe3f1aa88085a80a07a35df98e04b897fe37b5f3b76772bce1a
+  checksum: 10c0/bec8d8793da539e3d7b4ec48eb0395713074e211ebc908b008488d5b97e4ebb6467efab13e21fddbdd63cab655db8f76df57ca239dd212297d3033c3de839e46
   languageName: node
   linkType: hard
 

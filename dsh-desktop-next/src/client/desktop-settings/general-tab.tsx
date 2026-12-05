@@ -87,6 +87,13 @@ export function DesktopSettingsGeneralTab({ model }: { model: DesktopSettingsMod
             </div>
           )}
         </div>
+        <DesktopSettingsToggleRow
+          label={t('topbarRestart')}
+          description={t('topbarRestartBody')}
+          checked={desktop.value?.topbarRestart !== false}
+          disabled={!settingsWritable || restart !== 'none'}
+          onChange={checked => { void runPreference(async () => { await desktopSettings.set('topbarRestart', checked) }) }}
+        />
       </DesktopSettingsGroup>
 
       <DesktopSettingsGroup aria-labelledby="dsh-desktop-notifications-title" heading={t('notificationsTitle')}>

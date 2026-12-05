@@ -33,6 +33,7 @@ const fixture = vi.hoisted(() => ({
   failureReportFile: vi.fn(async (): Promise<string | undefined> => undefined),
   dragResource: vi.fn(async (_address: string, _signal: AbortSignal): Promise<null> => null),
   inspectQuit: vi.fn((): Promise<{ activeTasks: boolean, scheduledTasks: boolean }> | undefined => undefined),
+  hotReload: vi.fn((): Promise<import('../src/host-process.ts').DesktopHotReloadResult> | undefined => undefined),
   saveStartupTimeout: vi.fn(),
   saveAppIcon: vi.fn(),
   dockIcon: vi.fn(),
@@ -71,6 +72,7 @@ vi.mock('../src/desktop-runtime.ts', async () => { const { NextProfiles } = awai
   failureReportFile = fixture.failureReportFile
   dragResource = fixture.dragResource
   inspectQuit = fixture.inspectQuit
+  hotReload = fixture.hotReload
   saveStartupTimeout = fixture.saveStartupTimeout
   saveAppIcon(value: 'default' | 'classic') { fixture.saveAppIcon(value); this.preferences.appIcon = value; fixture.runtimeOptions!.onChange() }
   constructor(options: ConstructorParameters<typeof NextDesktopRuntime>[0]) {
@@ -202,6 +204,8 @@ beforeEach(async () => {
   fixture.runtime = undefined; fixture.failureReportFile.mockReset().mockResolvedValue(undefined)
   fixture.dragResource.mockReset().mockResolvedValue(null)
   fixture.inspectQuit.mockReset().mockReturnValue(undefined)
+  fixture.hotReload.mockReset().mockReturnValue(undefined)
+  fixture.exportTo.mockReset().mockResolvedValue(undefined)
   fixture.locationRoot = mkdtempSync(join(tmpdir(), 'next-location-root-'))
   fixture.browserLinks = { localUrl: null, lanUrls: [] }; fixture.storedPreferences = {}
   // These mocks model a graphical session; launchWithoutDisplay clears both display variables.
@@ -1008,6 +1012,7 @@ it('keeps this data directory without a dialog when a launch without a display f
     })
   } finally { error.mockRestore(); rmSync(previous, { recursive: true, force: true }) }
 })
+
 
 it('explains the first Windows GPU launch failure in a native dialog, records it and quits', async () => {
   const home = mkdtempSync(join(tmpdir(), 'next-sandbox-gpu-'))
@@ -2837,6 +2842,51 @@ it('leaves macOS fullscreen before hiding on close, cancels hiding when activate
     Object.defineProperty(process, 'platform', platform)
     vi.unstubAllEnvs(); rmSync(home, { recursive: true, force: true })
   }
+})
+
+it('runs Host HMR before reloading on reload command and prompts to restart when modules stay pending or fail', async () => {
+  const home = mkdtempSync(join(tmpdir(), 'next-hot-reload-'))
+  vi.stubEnv('DSH_DESKTOP_NEXT_HOME', home)
+  fixture.hostReady = true
+  try {
+    await import('../src/main.ts')
+    await vi.waitFor(() => expect(fixture.windows).toHaveLength(1))
+    const { app, dialog } = await import('electron')
+    const main = fixture.windows[0]
+    const sender = { sender: main.webContents, senderFrame: main.webContents.mainFrame }
+    const runCommand = fixture.handlers.get('dsh-next:command')!
+
+    // Clean hot reload: reconciles Host, reloads renderer, shows no dialog.
+    fixture.hotReload.mockResolvedValueOnce({ applied: true, warnings: [], pendingCount: 0 })
+    await runCommand(sender, { type: 'reload' })
+    expect(fixture.hotReload).toHaveBeenCalledTimes(1)
+    expect(main.loadedUrls).toHaveLength(2)
+    expect(dialog.showMessageBox).not.toHaveBeenCalled()
+
+    // Pending modules: reloads renderer and asks whether to restart; clicking Later keeps the process running.
+    fixture.hotReload.mockResolvedValueOnce({ applied: true, warnings: [], pendingCount: 2 })
+    vi.mocked(dialog.showMessageBox).mockResolvedValueOnce({ response: 1, checkboxChecked: false })
+    await runCommand(sender, { type: 'reload' })
+    expect(main.loadedUrls).toHaveLength(3)
+    expect(dialog.showMessageBox).toHaveBeenCalledTimes(1)
+    expect((vi.mocked(dialog.showMessageBox).mock.calls[0] as unknown[]).at(-1)).toMatchObject({
+      type: 'info',
+      message: '部分更改需要重启应用才能生效',
+    })
+    expect(app.quit).not.toHaveBeenCalled()
+
+    // Hot-reload failure: still reloads renderer, warns user, and restarts when Restart app is chosen.
+    fixture.hotReload.mockRejectedValueOnce(new Error('plugin patch syntax error'))
+    vi.mocked(dialog.showMessageBox).mockResolvedValueOnce({ response: 1, checkboxChecked: false })
+    await runCommand(sender, { type: 'reload' })
+    expect(main.loadedUrls).toHaveLength(4)
+    expect(dialog.showMessageBox).toHaveBeenCalledTimes(2)
+    expect((vi.mocked(dialog.showMessageBox).mock.calls[1] as unknown[]).at(-1)).toMatchObject({
+      type: 'warning',
+      message: '热重载未能完成',
+    })
+    expect(app.quit).toHaveBeenCalledOnce()
+  } finally { vi.unstubAllEnvs(); rmSync(home, { recursive: true, force: true }) }
 })
 
 it('follows system theme on first startup and persists live theme changes for reloads', async () => {
