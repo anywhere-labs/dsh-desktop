@@ -10,7 +10,8 @@ import {
   type ClientSessionView,
   type WatchEvent,
 } from '@anywhere-labs/aap'
-import type { ModelCatalog, SessionWireEvent } from '@deepseek-ai/dsh-api-session-controller'
+import type { SessionWireEvent } from '@deepseek-ai/dsh-api-session-controller'
+import type { ModelCatalog } from '@deepseek-ai/dsh-api-settings-controller'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { buildAgentCapabilities, buildSessionCapabilities } from '../../src/aap/capabilities.js'

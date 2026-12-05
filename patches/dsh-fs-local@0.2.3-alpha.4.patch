@@ -1,0 +1,37 @@
+diff --git a/lib/index.js b/lib/index.js
+index d453430..3e56383 100644
+--- a/lib/index.js
++++ b/lib/index.js
+@@ -121,7 +121,24 @@ function stagingFileName(path) {
+ * @returns the operation's result.
+ * @throws FsError for every filesystem failure; defects reject unchanged.
+ */
++/**
++* DSH Desktop (#1419): drop the slash a file-URL pathname leaves before a Windows
++* drive (`/C:/a` -> `C:/a`). Win32 resolves `/C:/a` against the current drive
++* root as `C:\C:\a`, which no Windows filesystem can name; POSIX keeps it literal.
++* @param path - requested path or provider base directory.
++* @returns the native drive spelling on Windows, otherwise `path` unchanged.
++*/
++function windowsDrivePath(path) {
++	return process.platform === "win32" ? path.replace(/^[\\/](?=[A-Za-z]:[\\/])/u, "") : path;
++}
+ async function localFileOperation(request, signal, hooks = {}) {
++	if (request.op === "resolve" || request.op === "lstat") {
++		request = {
++			...request,
++			path: windowsDrivePath(request.path),
++			...request.cwd === void 0 ? {} : { cwd: windowsDrivePath(request.cwd) }
++		};
++	}
+ 	try {
+ 		return await fileOperation(request, {
+ 			fs,
+@@ -340,6 +357,7 @@ var LocalFileSystem = class extends FileSystem {
+ 		return String(target.targetKey);
+ 	}
+ 	processPathFromHostPath(hostPath) {
++		hostPath = windowsDrivePath(hostPath);
+ 		return isAbsolute(hostPath) ? resolve(hostPath) : void 0;
+ 	}
+ 	fileUrl(target) {

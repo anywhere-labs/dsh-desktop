@@ -59,6 +59,8 @@ function fixture(desktop = false) {
         if (!(index in hookState)) hookState[index] = typeof initial === 'function' ? (initial as () => unknown)() : initial
         return [hookState[index], (value: unknown) => { hookState[index] = value }]
       },
+      useCallback: <T,>(fn: T) => fn,
+      useMemo: <T,>(fn: () => T) => fn(),
       useEffect() {}, useId: () => 'description', useRef: () => ({ current: null }),
       useLayoutEffect(effect: () => void) { layoutEffects.push(effect) },
     }
@@ -207,7 +209,7 @@ it('preserves ordinary official cards and their navigation when no overview entr
   expect(groups(list)).toEqual(['basic', 'extensions'])
   expect(cardCount(list)).toBe(3)
   const card = nodes(list).find(node => typeof node.type === 'function' && node.type.name === 'PackageCard' && node.props.pkg.name === 'official-team')!
-  card.props.onOpen()
+  card.props.onOpen(card.props.pkg)
   expect(component(app.page(), 'PackageDetail')?.props.pkg.name).toBe('official-team')
 })
 
@@ -247,7 +249,7 @@ it('keeps an official optional bundle in the extensions group with its artwork, 
   voiceInput.enabled = true
   const activeHead = component(render(findCard()), 'CardHead')!
   expect(switchOf(component(activeHead.props.end, 'EnableSwitch')!).props.checked).toBe(true)
-  card.props.onOpen()
+  card.props.onOpen(card.props.pkg)
   const detail = render(component(app.page(), 'PackageDetail')!)
   expect(component(detail, 'RowsSection')?.props.rows).toEqual(voiceInput.rows)
   const top = component(detail, 'DetailTop')!
@@ -271,55 +273,97 @@ it('offers Office in the official experimental More page and pins it after enabl
   expect(officeCard()).toBeDefined()
 })
 
-it('draws a Desktop bundle group like the official experimental group, with its own More page, notice and member pages', () => {
+it('draws up to 4 Desktop group members directly with official cards and shows More only above 4', () => {
   const app = fixture()
   const shipped = { ...app.remote, name: 'shipped-member', enabled: false, rows: [] }
   const onDemand = { ...app.remote, name: 'on-demand-member', enabled: false, installed: false, availability: 'missing', installTarget: { spec: 'on-demand-member@1.0.0', version: '1.0.0' }, rows: [] }
-  app.state.packages.push(shipped, onDemand)
-  app.ledger.groups.push({ id: 'beta', label: 'Beta plugins', bundles: [shipped.name, onDemand.name] })
+  const third = { ...app.remote, name: 'third-member', enabled: false, rows: [] }
+  const fourth = { ...app.remote, name: 'fourth-member', enabled: false, rows: [] }
+  const fifth = { ...app.remote, name: 'fifth-member', enabled: false, rows: [] }
+  app.state.packages.push(shipped, onDemand, third, fourth, fifth)
+  app.ledger.groups.push({ id: 'beta', label: 'Beta plugins', bundles: [shipped.name, onDemand.name, third.name, fourth.name] })
   const packageCards = (tree: unknown): Node[] => nodes(tree).filter(node => typeof node.type === 'function' && node.type.name === 'PackageCard')
   const section = (tree: unknown): Node => nodes(tree).find(node => node.props['data-plugin-group'] === 'desktop-beta')!
-  // The members leave the official experimental group; the group's section comes first, with its title and More.
-  const list = app.page()
-  expect(groups(list)).toEqual(['desktop-beta', 'extensions'])
-  expect(nodes(section(list)).some(node => node.type === 'h3' && node.props.children === 'Beta plugins')).toBe(true)
-  expect(packageCards(section(list))).toEqual([])
-  expect(packageCards(list).map(card => card.props.pkg.name)).toEqual(['official-team'])
-  nodes(section(list)).find(node => typeof node.props.onClick === 'function')!.props.onClick()
-  // Its More page is the official one, with the group's title, its notice and its members in group order.
+  const moreButton = (tree: unknown): Node | undefined => nodes(section(tree)).find(node => typeof node.props.onClick === 'function' && node.props.children?.[0] === 'moreAction')
+  // Up to 4 members show directly on the main list with no More button, leaving official groups untouched.
+  const list4 = app.page()
+  expect(groups(list4)).toEqual(['desktop-beta', 'extensions'])
+  expect(nodes(section(list4)).some(node => node.type === 'h3' && node.props.children === 'Beta plugins')).toBe(true)
+  expect(moreButton(list4)).toBeUndefined()
+  expect(packageCards(section(list4)).map(card => card.props.pkg.name)).toEqual([shipped.name, onDemand.name, third.name, fourth.name])
+  // Shipped and uninstalled on-demand members both use the official PackageCard (not-installed tag when missing + EnableSwitch).
+  const shippedHead = component(render(packageCards(section(list4))[0]!), 'CardHead')!
+  expect(nodes(shippedHead.props.tags).some(node => node.props.children === 'statusNotInstalled')).toBe(false)
+  expect(switchOf(shippedHead.props.end).props.checked).toBe(false)
+  switchOf(shippedHead.props.end).props.onChange(true)
+  expect(app.setEnabled).toHaveBeenCalledWith(shipped.name, true)
+  const missingHead = component(render(packageCards(section(list4))[1]!), 'CardHead')!
+  expect(nodes(missingHead.props.tags).some(node => node.props.children === 'statusNotInstalled')).toBe(true)
+  expect(switchOf(missingHead.props.end).props.checked).toBe(false)
+  switchOf(missingHead.props.end).props.onChange(true)
+  expect(app.setEnabled).toHaveBeenCalledWith(onDemand.name, true)
+  // Beyond 4 members, the main list caps at 4 (enabled members first) and shows the group's More button.
+  app.ledger.groups[0]!.bundles.push(fifth.name)
+  fifth.enabled = true
+  const list5 = app.page()
+  expect(packageCards(section(list5)).map(card => card.props.pkg.name)).toEqual([fifth.name, shipped.name, onDemand.name, third.name])
+  moreButton(list5)!.props.onClick()
+  // Its More page shows the group's title, its notice and all members in group order.
   const more = app.page()
   expect(nodes(more).some(node => node.type === 'h1' && node.props.children === 'Beta plugins')).toBe(true)
   const notice = nodes(more).find(node => node.props.name === 'plugins.group')!
   expect([notice.props.owner, notice.props.options]).toEqual([{ group: 'beta' }, { only: 'beta' }])
-  expect(packageCards(more).map(card => card.props.pkg.name)).toEqual([shipped.name, onDemand.name])
-  const missing = component(render(packageCards(more)[1]!), 'CardHead')!.props.end
-  expect([missing.props.variant, missing.props.size, missing.props.children]).toEqual(['outline', 'sm', 'installRun'])
-  missing.props.onClick()
-  expect(app.installFrom).toHaveBeenCalledExactlyOnceWith({ ...onDemand.installTarget, title: expect.any(String) })
+  expect(packageCards(more).map(card => card.props.pkg.name)).toEqual([shipped.name, onDemand.name, third.name, fourth.name, fifth.name])
+  const moreMissing = component(render(packageCards(more)[1]!), 'CardHead')!
+  expect(nodes(moreMissing.props.tags).some(node => node.props.children === 'statusNotInstalled')).toBe(true)
+  expect(switchOf(moreMissing.props.end).props.checked).toBe(false)
   onDemand.installed = true
   onDemand.availability = 'profile'
-  const installed = component(render(packageCards(app.page())[1]!), 'CardHead')!.props.end
-  expect(switchOf(installed).props.checked).toBe(false)
-  switchOf(installed).props.onChange(true)
+  const installedHead = component(render(packageCards(app.page())[1]!), 'CardHead')!
+  expect(nodes(installedHead.props.tags).some(node => node.props.children === 'statusNotInstalled')).toBe(false)
+  expect(switchOf(installedHead.props.end).props.checked).toBe(false)
+  switchOf(installedHead.props.end).props.onChange(true)
   expect(app.setEnabled).toHaveBeenCalledWith(onDemand.name, true)
   // A member's page names the group in its breadcrumb and returns to the group's More page.
-  packageCards(more)[0]!.props.onOpen()
+  const firstMember = packageCards(more)[0]!
+  firstMember.props.onOpen(firstMember.props.pkg)
   const detail = component(app.page(), 'PackageDetail')!
   expect([detail.props.inMore, detail.props.moreLabel]).toEqual([true, 'Beta plugins'])
   const top = component(render(detail), 'DetailTop')!
   expect(top.props.crumbText).toBe('Beta plugins')
   top.props.onBack()
-  expect(packageCards(app.page()).map(card => card.props.pkg.name)).toEqual([shipped.name, onDemand.name])
-  // A member the profile enabled joins the group's section on the main list, as an enabled experimental bundle does.
-  shipped.enabled = true
+  expect(packageCards(app.page()).map(card => card.props.pkg.name)).toEqual([shipped.name, onDemand.name, third.name, fourth.name, fifth.name])
   nodes(app.page()).find(node => node.props['aria-label'] === 'backToList')!.props.onClick()
-  expect(packageCards(section(app.page())).map(card => card.props.pkg.name)).toEqual([shipped.name])
   // Without a group the official More page keeps its own title and list.
   app.ledger.groups.length = 0
   nodes(app.page()).find(node => typeof node.props.onClick === 'function' && node.props.children?.[0] === 'moreAction')!.props.onClick()
   const official = app.page()
   expect(nodes(official).some(node => node.type === 'h1' && node.props.children === 'moreTitle')).toBe(true)
   expect(nodes(official).some(node => node.props.name === 'plugins.group')).toBe(false)
+})
+
+it('surfaces an upstream-hidden bundle (Environment) only when a Desktop group claims it', () => {
+  const app = fixture()
+  const environment = { ...app.remote, name: '@deepseek-ai/dsh-client-ui-environment', enabled: false, rows: [] }
+  app.state.packages.push(environment)
+  const packageCards = (tree: unknown): Node[] => nodes(tree).filter(node => typeof node.type === 'function' && node.type.name === 'PackageCard')
+  // Outside any Desktop group, upstream HIDDEN_BUNDLES keeps it off both the main list and More.
+  expect(packageCards(app.page()).some(card => card.props.pkg.name === environment.name)).toBe(false)
+  app.actions.setView({ kind: 'more' })
+  expect(packageCards(app.page()).some(card => card.props.pkg.name === environment.name)).toBe(false)
+  // Claimed by Desktop's Beta plugins group, it appears directly on the main list with the official card (Experimental tag + switch).
+  app.ledger.groups.push({ id: 'beta', label: 'Beta plugins', bundles: [environment.name] })
+  app.actions.setView({ kind: 'list' })
+  const card = packageCards(app.page()).find(node => node.props.pkg.name === environment.name)!
+  expect(card).toBeDefined()
+  const head = component(render(card), 'CardHead')!
+  expect(nodes(head.props.tags).some(node => node.props.children === 'statusBeta')).toBe(true)
+  expect(nodes(head.props.tags).some(node => node.props.children === 'statusNotInstalled')).toBe(false)
+  expect(switchOf(head.props.end).props.checked).toBe(false)
+  switchOf(head.props.end).props.onChange(true)
+  expect(app.setEnabled).toHaveBeenCalledWith(environment.name, true)
+  card.props.onOpen(card.props.pkg)
+  expect(component(app.page(), 'PackageDetail')?.props.pkg.name).toBe(environment.name)
 })
 
 it('returns from item, plugin and row pages, a More list and a contributed tab to the scroll position each was left at', () => {
@@ -348,7 +392,8 @@ it('returns from item, plugin and row pages, a More list and a contributed tab t
   expect(body.scrollTop).toBe(0)
   // The main list, a plugin's page opened from it, and back; opening a page leaves the position to the browser.
   scroll(480)
-  card(app.page(), 'official-team').props.onOpen()
+  const officialCard = card(app.page(), 'official-team')
+  officialCard.props.onOpen(officialCard.props.pkg)
   const official = app.page()
   expect(body.scrollTop).toBe(480)
   scroll(0)
@@ -361,7 +406,8 @@ it('returns from item, plugin and row pages, a More list and a contributed tab t
   const more = app.page()
   scroll(0)
   scroll(150)
-  card(more, app.remote.name).props.onOpen()
+  const remoteCard = card(more, app.remote.name)
+  remoteCard.props.onOpen(remoteCard.props.pkg)
   const remote = app.page()
   scroll(0)
   scroll(90)

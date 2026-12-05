@@ -9,6 +9,9 @@ export const BETA_ON_DEMAND = {
   sidechat: '@deepseek-ai/dsh-client-ui-sidechat',
 } as const
 
+/** Official experimental Environment bundle (SSH remote execution), surfaced in Desktop's Beta plugins group. */
+export const OFFICIAL_ENVIRONMENT_BUNDLE = '@deepseek-ai/dsh-client-ui-environment'
+
 /** How the official `@deepseek-ai/dsh-experimental-plugin-market-bundle` presents itself in its locale files. */
 export const OFFICIAL_PLUGIN_INDEX = {
   title: { zh: '自定义插件索引', en: 'Custom plugin indexes' },

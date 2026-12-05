@@ -16,6 +16,7 @@ import TeamService from '@deepseek-ai/dsh-agent-team'
 import Gateway from '@deepseek-ai/dsh-api-gateway'
 import * as Remotes from '@deepseek-ai/dsh-api-remotes'
 import SessionController from '@deepseek-ai/dsh-api-session-controller'
+import { ModelController } from '@deepseek-ai/dsh-api-settings-controller'
 import Attachments from '@deepseek-ai/dsh-attachment-local'
 import { ConnectionAuthentication, HostConnectionService } from '@deepseek-ai/dsh-client-connection'
 import FileUploads from '@deepseek-ai/dsh-client-file-upload'
@@ -23,7 +24,8 @@ import Commands from '@deepseek-ai/dsh-commands'
 import LocalFileSystem from '@deepseek-ai/dsh-fs-local'
 import LlmRuntime, { LlmAdapter, ReasoningEffortId, ToolCallId, type GenerateOptions, type ModelModality, type StreamChunk } from '@deepseek-ai/dsh-llm'
 import PermissionPresets from '@deepseek-ai/dsh-permission-presets'
-import SessionStore from '@deepseek-ai/dsh-session'
+import { PersistedSessionDataService } from '@deepseek-ai/dsh-session-data-persisted'
+import SessionStore from '@deepseek-ai/dsh-session-store'
 import * as JsonlPersistence from '@deepseek-ai/dsh-session-persistence-jsonl'
 import SessionProjection from '@deepseek-ai/dsh-session-projection'
 import SqliteQuery from '@deepseek-ai/dsh-session-query-sqlite'
@@ -336,6 +338,7 @@ export async function startHost(options: HostOptions = {}): Promise<Host> {
   try {
     await ctx.plugin(SessionStore).await()
     await ctx.plugin(Reflect.get(JsonlPersistence, 'default') ?? JsonlPersistence, { root: join(root, 'sessions'), compression: 'none' }).await()
+    await ctx.plugin(PersistedSessionDataService).await()
     await ctx.plugin(SqliteQuery, { path: ':memory:', openAt: 'never' }).await()
     await ctx.plugin(Storage).await()
     await ctx.plugin(StorageJson, { root: join(root, 'storage') }).await()
@@ -387,7 +390,8 @@ export async function startHost(options: HostOptions = {}): Promise<Host> {
       await ctx.plugin(SubagentTool, { provider: 'spawn', toolName: 'subagent' }).await()
     }
     if (options.agentTeams) await ctx.plugin(TeamService).await()
-    await ctx.plugin(SessionController, { nativeOpen: false }).await()
+    await ctx.plugin(ModelController).await()
+    await ctx.plugin(SessionController).await()
     await ctx.plugin(UserQuestionService).await()
     await ctx.plugin(AskUserTool).await()
     await ctx.plugin(Remotes).await()

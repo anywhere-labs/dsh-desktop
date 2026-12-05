@@ -666,6 +666,8 @@ function createWindow(preload: string, primary = false): BrowserWindow {
       ...(primary ? { titleBarStyle: 'hiddenInset' as const, trafficLightPosition: { x: 16, y: 18 } } : {}),
       vibrancy: runtime.preferences.macosMaterial === 'transparent' ? 'sidebar' as const : undefined,
       visualEffectState: 'active' as const, backgroundColor: '#00000000',
+      // A click on an inactive window also reaches the page, so one click both activates and acts.
+      acceptFirstMouse: true,
     } : {}),
     // `webviewTag` only on the application document: every attachment is still refused unless
     // `DesktopBrowserGuests` issued the lease, and the guest itself never gets the tag.

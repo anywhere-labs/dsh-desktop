@@ -38,11 +38,15 @@ let recoveryPage
 const diagnostics = []
 try {
   const ready = await host.start()
-  // The trusted authority above made the Host compose the browse interaction; the Desktop
-  // document below must still adopt the injected path through Next's own occupant.
+  // The trusted authority above made the Host resolve `browse` (both surface Factories are always
+  // registered in 0.2.3-alpha.4+, and the Host advertises the chosen backend through
+  // `__DSH_DIRECTORY_PICKER_BACKEND__`); the Desktop document below must still adopt the injected
+  // path through Next's own occupant.
   const roster = JSON.stringify(ready.injections)
-  assert.ok(roster.includes('@deepseek-ai/dsh-client-ui-directory-picker-browse'), 'the Host mounted the browse directory flow')
-  assert.ok(!roster.includes('@deepseek-ai/dsh-client-ui-directory-picker-native'), 'the Host left the native directory flow unmounted')
+  assert.ok(roster.includes('@deepseek-ai/dsh-client-ui-directory-picker-browse'), 'the Host registered the browse directory Factory')
+  assert.ok(roster.includes('@deepseek-ai/dsh-client-ui-directory-picker-native'), 'the Host registered the native directory Factory')
+  const backend = ready.injections.find(entry => entry.kind === 'global' && entry.name === '__DSH_DIRECTORY_PICKER_BACKEND__')
+  assert.deepEqual(backend?.value, { kind: 'browse' }, 'the Host advertised the browse directory backend')
   const streamBaseUrl = new URL(ready.url).origin
   const cookie = await authenticateWebHost(ready.url)
   const cookieSeparator = cookie.indexOf('=')

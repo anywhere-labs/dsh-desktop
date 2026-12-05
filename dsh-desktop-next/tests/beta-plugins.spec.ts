@@ -70,8 +70,13 @@ function overview(packages: Record<string, any>[]) {
   return { configs, hidden, groups, locale, onOpenBundle, setBundleEnabled, tree: () => { hooks.cursor = 0; return View!(props) } }
 }
 
-it('lists OAR subagents followed by on-demand IM and sidechat in Beta plugins', () => {
-  expect(BETA_PLUGIN_BUNDLES).toEqual([OFFICIAL_OAR_SUBAGENTS.bundle, '@deepseek-ai/dsh-im-bundle', '@deepseek-ai/dsh-client-ui-sidechat'])
+it('lists OAR subagents, Environment and on-demand IM and sidechat in Beta plugins', () => {
+  expect(BETA_PLUGIN_BUNDLES).toEqual([
+    OFFICIAL_OAR_SUBAGENTS.bundle,
+    '@deepseek-ai/dsh-client-ui-environment',
+    '@deepseek-ai/dsh-im-bundle',
+    '@deepseek-ai/dsh-client-ui-sidechat',
+  ])
   const page = overview(BASE_BUNDLES.map(name => ({ name, enabled: false })))
   expect(page.hidden).toEqual(BASE_BUNDLES)
   expect(page.groups).toHaveLength(1)
@@ -125,11 +130,7 @@ it('says on the Beta plugins page that the official plugins are optional and may
   expect(en.props.children).toBe('These plugins come from the official DeepSeek Harness releases. Download, configure and enable them as you need them; they may still be incomplete.')
 })
 
-it('opens Feishu/Lark, QQ and routing forms from the official IM bundle detail slot', () => {
+it('leaves the official IM bundle detail slot to the official IM connector UI', () => {
   const page = overview([])
-  const config = page.configs.get('@deepseek-ai/dsh-im-bundle')!
-  const sections = named(config({ t: () => 'zh', view: 'page' }), 'ImSection')
-  expect(sections.map(section => [section.props.row, section.props.title])).toEqual([
-    ['im', '会话与规则'], ['im-feishu', '飞书 / Lark 机器人'], ['im-qq', 'QQ 机器人'], ['im-session-commands', '会话命令'],
-  ])
+  expect(page.configs.has('@deepseek-ai/dsh-im-bundle')).toBe(false)
 })
