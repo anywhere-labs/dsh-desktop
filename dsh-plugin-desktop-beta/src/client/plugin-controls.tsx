@@ -118,7 +118,7 @@ function BetaPluginsNotice({ t }: PropsLocale<'desktop-next'> & PropsRuntime<'pl
   </p>
 }
 
-function PluginControls({ context, t: translate, onOpenBundle, onOpenItem, onSetBundleEnabled, busyBundles }: PropsLocale<'desktop-next'> & PropsRuntime<'plugins.overview'> & { context: Context }) {
+function PluginControls({ context, t: translate, onOpenBundle, onOpenItem }: PropsLocale<'desktop-next'> & PropsRuntime<'plugins.overview'> & { context: Context }) {
   const zh = translate('language') === 'zh'
   const t = (cn: string, en: string): string => zh ? cn : en
   const desktopCopy = zh ? desktopZh : desktopEn
@@ -229,13 +229,9 @@ function PluginControls({ context, t: translate, onOpenBundle, onOpenItem, onSet
           onChanged={() => { refresh(value => value + 1) }} />
       </PluginCard>
       <PluginCard title="Tokens Anywhere" description={tokensAnywhereDescription(t)}
-        tags={tokensRow?.availability === 'missing'
-          ? <Tag>{tokensRow.installed ? t('缺少文件', 'Missing files') : t('未安装', 'Not installed')}</Tag>
-          : undefined}
         icon={<TokensAnywherePluginArtwork size={36} />} onOpen={() => { onOpenBundle(TOKENS_ANYWHERE) }}>
-        <TokensAnywhereSettings t={t} row={tokensRow} loading={loading}
-          busy={busyBundles?.includes(TOKENS_ANYWHERE) ?? false}
-          onSetEnabled={enabled => { onSetBundleEnabled?.(TOKENS_ANYWHERE, enabled) }} />
+        <TokensAnywhereSettings context={context} t={t} row={tokensRow} loading={loading}
+          onChanged={() => { refresh(value => value + 1) }} />
       </PluginCard>
       <PluginCard title={t('Computer Use（Next）', 'Computer Use (Next)')} description={computerDescription(t)}
         icon={<ComputerUsePluginArtwork size={36} />} onOpen={() => { onOpenItem(COMPUTER_ITEM) }}>
@@ -564,15 +560,14 @@ function ComputerUseActions({ context, t, subject }: PropsLocale<'desktop-next'>
   return <ComputerUseSettings context={context} zh={t('language') === 'zh'} mode="actions" />
 }
 
-function PluginCard({ title, description, icon, tags, onOpen, children }: {
-  title: string; description: string; icon: ReactNode; tags?: ReactNode; onOpen(): void; children: ReactNode
+function PluginCard({ title, description, icon, onOpen, children }: {
+  title: string; description: string; icon: ReactNode; onOpen(): void; children: ReactNode
 }) {
   return <div className="dshNextPluginCard" data-next-plugin-card>
     <span className="dshNextPluginIcon" aria-hidden="true">{icon}</span>
     <div className="dshNextPluginCardMain">
       <div className="dshNextPluginCardTitle">
         <button type="button" className="dshNextPluginCardOpen" aria-label={`${title} — ${description}`} onClick={onOpen}>{title}</button>
-        {tags}
       </div>
       <span className="dshNextPluginCardDescription">{description}</span>
     </div>
@@ -580,22 +575,37 @@ function PluginCard({ title, description, icon, tags, onOpen, children }: {
   </div>
 }
 
-function TokensAnywhereSettings({ t, row, loading, busy, onSetEnabled }: {
+function TokensAnywhereSettings({ context, t, row, loading, onChanged }: {
+  context: Context
   t: Translate
   row: BundleInfo | undefined
   loading: boolean
-  busy: boolean
-  onSetEnabled(enabled: boolean): void
+  onChanged(): void
 }) {
-  const blocked = row === undefined || row.readOnlyReason !== undefined || (!row.enabled && row.error !== undefined
-    && (row.error.code === 'unsupported-platform' || !(row.availability === 'missing' && row.installTarget !== undefined)))
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const [notice, setNotice] = useState('')
+  const change = async (enabled: boolean): Promise<void> => {
+    if (busy || loading || !row) return
+    setBusy(true); setError(''); setNotice('')
+    try {
+      const result = await context.remote.pluginManager.setBundleEnabled(TOKENS_ANYWHERE, enabled)
+      if (!result.ok) throw new Error(result.error.message)
+      const change = result.value
+      if (change.application === 'failed' || change.application === 'cancelled') throw new Error(change.error?.diagnostic ?? t('无法更改插件状态。', 'Could not change the plugin state.'))
+      if (change.application === 'restart-required') setNotice(t('已保存，请重启后台服务以应用。', 'Saved. Restart the background service to apply.'))
+      if (change.application === 'overridden') setNotice(t('已保存，但当前配置覆盖了此选择。', 'Saved, but another configuration overrides this choice.'))
+    } catch (failure) { setError(failure instanceof Error ? failure.message : String(failure)) }
+    finally { setBusy(false); onChanged() }
+  }
   return <div className="dshNextPluginDetail" data-next-tokens-anywhere>
     <div className="dshNextPluginActions">
-      {busy ? <StateDot state="ongoing" /> : null}
       <Switch label={t('启用 Tokens Anywhere', 'Enable Tokens Anywhere')} checked={row?.enabled ?? false}
-        disabled={loading || busy || blocked}
-        onChange={enabled => { onSetEnabled(enabled) }} />
+        disabled={loading || busy || !row || row.readOnlyReason !== undefined || row.error !== undefined}
+        onChange={enabled => { void change(enabled) }} />
     </div>
+    {notice && <span role="status" className="dshDesktopSettingsHint">{notice}</span>}
+    {error && <span role="alert" className="dshDesktopSettingsError">{error}</span>}
   </div>
 }
 

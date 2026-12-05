@@ -30,8 +30,8 @@ export const COMMUNITY_MARKET_PACKAGE = 'dsh-community-market'
 export const DSH_MARKET_PACKAGE = 'dshmarket'
 export const OFFICIAL_MARKET_PACKAGE = '@deepseek-ai/dsh-experimental-plugin-market-bundle'
 /** Legacy shell shape, now projected from the standard Profile bundle selection. */
-export interface Features { remoteControl: boolean; market: boolean; dshMarket?: boolean; officialMarket?: boolean }
-export interface OnboardingChoices { features: Features; computerUse: boolean; tokensAnywhere?: boolean }
+export interface Features { remoteControl: boolean; market: boolean; dshMarket?: boolean; officialMarket?: boolean; tokensAnywhere?: boolean }
+export interface OnboardingChoices { features: Features; computerUse: boolean }
 export const DEFAULT_FEATURES: Readonly<Features> = { remoteControl: false, market: false }
 
 interface ProfileManifest {
@@ -42,17 +42,18 @@ interface ProfileManifest {
      * rc.2 optional bundle, 2 retired that bundle once upstream removed it.
      */
     desktopNextScheduleBundle?: number
-    desktopNextOnboarding?: { version: number; outcome: 'completed' | 'skipped'; accountPending?: boolean; tokensAnywherePending?: boolean }
+    desktopNextOnboarding?: { version: number; outcome: 'completed' | 'skipped'; accountPending?: boolean }
     profile: { bundles: string[] }
   }
   [key: string]: unknown
 }
 
 function applyFeatures(manifest: ProfileManifest, features: Features): void {
-  const optional = [AA_PACKAGE, COMMUNITY_MARKET_PACKAGE, DSH_MARKET_PACKAGE, OFFICIAL_MARKET_PACKAGE]
+  const optional = [AA_PACKAGE, TOKENS_ANYWHERE_PACKAGE, COMMUNITY_MARKET_PACKAGE, DSH_MARKET_PACKAGE, OFFICIAL_MARKET_PACKAGE]
   manifest.dsh.profile.bundles = [...manifest.dsh.profile.bundles.filter(name => !optional.includes(name)),
     ...(features.market ? [COMMUNITY_MARKET_PACKAGE] : []), ...(features.dshMarket ? [DSH_MARKET_PACKAGE] : []),
-    ...(features.officialMarket ? [OFFICIAL_MARKET_PACKAGE] : []), ...(features.remoteControl ? [AA_PACKAGE] : [])]
+    ...(features.officialMarket ? [OFFICIAL_MARKET_PACKAGE] : []), ...(features.remoteControl ? [AA_PACKAGE] : []),
+    ...(features.tokensAnywhere ? [TOKENS_ANYWHERE_PACKAGE] : [])]
   manifest.dsh.desktopNextPlugins = 1
 }
 
@@ -70,12 +71,14 @@ export function parseFeatures(value: unknown): Features {
   if (typeof features.remoteControl !== 'boolean' || typeof features.market !== 'boolean'
     || (features.dshMarket !== undefined && typeof features.dshMarket !== 'boolean')
     || (features.officialMarket !== undefined && typeof features.officialMarket !== 'boolean')
-    || Object.keys(features).some(key => !['remoteControl', 'market', 'dshMarket', 'officialMarket'].includes(key))) throw new Error('Invalid Next features')
+    || (features.tokensAnywhere !== undefined && typeof features.tokensAnywhere !== 'boolean')
+    || Object.keys(features).some(key => !['remoteControl', 'market', 'dshMarket', 'officialMarket', 'tokensAnywhere'].includes(key))) throw new Error('Invalid Next features')
   return {
     remoteControl: features.remoteControl,
     market: features.market,
     ...(features.dshMarket ? { dshMarket: true } : {}),
     ...(features.officialMarket ? { officialMarket: true } : {}),
+    ...(features.tokensAnywhere ? { tokensAnywhere: true } : {}),
   }
 }
 
@@ -168,7 +171,8 @@ export class NextProfiles {
       const bundles = manifest.dsh.profile.bundles
       return { remoteControl: bundles.includes(AA_PACKAGE), market: bundles.includes(COMMUNITY_MARKET_PACKAGE),
         ...(bundles.includes(DSH_MARKET_PACKAGE) ? { dshMarket: true } : {}),
-        ...(bundles.includes(OFFICIAL_MARKET_PACKAGE) ? { officialMarket: true } : {}) }
+        ...(bundles.includes(OFFICIAL_MARKET_PACKAGE) ? { officialMarket: true } : {}),
+        ...(bundles.includes(TOKENS_ANYWHERE_PACKAGE) ? { tokensAnywhere: true } : {}) }
     }
     const file = join(this.directory(name), 'desktop-next.features.json')
     const text = readPrivateFile(file)
@@ -197,47 +201,26 @@ export class NextProfiles {
   computerUseEnabled(name: string): boolean {
     return computerUsePatch(readPrivateFile(join(this.directory(name), 'cordis.patch.yml')) ?? '[]\n').enabled
   }
-  /** Read whether the on-demand Tokens Anywhere bundle is installed and selected in this Profile. */
-  tokensAnywhereEnabled(name: string): boolean {
-    const manifest = this.manifest(name)
-    const dependencies = isRecord(manifest.dependencies) ? manifest.dependencies : {}
-    return Object.hasOwn(dependencies, TOKENS_ANYWHERE_PACKAGE)
-      && manifest.dsh.profile.bundles.includes(TOKENS_ANYWHERE_PACKAGE)
-  }
   /** Save choices before completion. Skip preserves both bundles and the user's patch verbatim. */
   finishOnboarding(name: string, value?: unknown): void {
     const manifest = this.manifest(name)
     const patchPath = join(this.directory(name), 'cordis.patch.yml')
     let originalPatch: string | undefined
     let nextPatch: string | undefined
-    let tokensAnywherePending = false
     if (value !== undefined) {
       if (!value || typeof value !== 'object' || Array.isArray(value)
-        || Object.keys(value).some(key => !['features', 'computerUse', 'tokensAnywhere'].includes(key))) throw new Error('Invalid onboarding choices')
+        || Object.keys(value).some(key => !['features', 'computerUse'].includes(key))) throw new Error('Invalid onboarding choices')
       const choices = value as Record<string, unknown>
       const features = parseFeatures(choices.features)
       if (features.market && features.dshMarket) throw new Error('Select only one plugin market')
       if (typeof choices.computerUse !== 'boolean') throw new Error('Invalid Computer Use choice')
-      if (choices.tokensAnywhere !== undefined && typeof choices.tokensAnywhere !== 'boolean') throw new Error('Invalid Tokens Anywhere choice')
       originalPatch = readPrivateFile(patchPath)
       nextPatch = computerUsePatch(originalPatch ?? '[]\n', choices.computerUse).text
       if (features.officialMarket) nextPatch = pluginMarketPatch(nextPatch, true).text
       applyFeatures(manifest, features)
-      const dependencies = isRecord(manifest.dependencies) ? manifest.dependencies : {}
-      const tokensInstalled = Object.hasOwn(dependencies, TOKENS_ANYWHERE_PACKAGE)
-      if (choices.tokensAnywhere === true) {
-        if (tokensInstalled) {
-          if (!manifest.dsh.profile.bundles.includes(TOKENS_ANYWHERE_PACKAGE)) manifest.dsh.profile.bundles.push(TOKENS_ANYWHERE_PACKAGE)
-        } else {
-          tokensAnywherePending = true
-        }
-      } else if (choices.tokensAnywhere === false) {
-        manifest.dsh.profile.bundles = manifest.dsh.profile.bundles.filter(bundle => bundle !== TOKENS_ANYWHERE_PACKAGE)
-      }
     }
     manifest.dsh.desktopNextOnboarding = { version: 1, outcome: value === undefined ? 'skipped' : 'completed',
-      ...(value === undefined ? {} : { accountPending: true }),
-      ...(tokensAnywherePending ? { tokensAnywherePending: true } : {}) }
+      ...(value === undefined ? {} : { accountPending: true }) }
     const patchChanged = nextPatch !== undefined && nextPatch !== originalPatch
     if (patchChanged && nextPatch !== undefined) atomicText(patchPath, nextPatch)
     try {
@@ -259,6 +242,7 @@ export class NextProfiles {
       ...this.features(name),
       dshMarket: manifest.dsh.profile.bundles.includes(DSH_MARKET_PACKAGE),
       officialMarket: manifest.dsh.profile.bundles.includes(OFFICIAL_MARKET_PACKAGE),
+      tokensAnywhere: manifest.dsh.profile.bundles.includes(TOKENS_ANYWHERE_PACKAGE),
     })
   }
   /**
@@ -500,21 +484,4 @@ export function readNextProfilePatches(projectDir: string, home: string, overlay
     }
   }
   return patches
-}
-
-/**
- * Consume the one-shot onboarding flag requesting automatic on-demand installation of Tokens Anywhere.
- * Clears the flag atomically before returning `true` so a failed or offline install never loops on restart.
- */
-export function consumePendingTokensAnywhereInstall(profileDir: string): boolean {
-  const file = join(profileDir, 'package.json')
-  const raw = readPrivateFile(file)
-  if (raw === undefined) return false
-  let parsed: unknown
-  try { parsed = JSON.parse(raw) } catch { return false }
-  if (!isRecord(parsed) || !isRecord(parsed.dsh) || !isRecord(parsed.dsh.desktopNextOnboarding)) return false
-  if (parsed.dsh.desktopNextOnboarding.tokensAnywherePending !== true) return false
-  delete parsed.dsh.desktopNextOnboarding.tokensAnywherePending
-  atomicJson(file, parsed)
-  return true
 }

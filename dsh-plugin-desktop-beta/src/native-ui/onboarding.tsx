@@ -21,7 +21,7 @@ type Market = 'community' | 'dsh'
 // Keep official dialog dependencies out of recovery and the earlier setup pages.
 const DesktopPermissionsButton = lazy(() => import('../client/permissions.tsx').then(module => ({ default: module.DesktopPermissionsButton })))
 
-export function Onboarding({ state, locale, bridge }: { state: Pick<DesktopState, 'selected' | 'features' | 'onboardingComputerUse' | 'onboardingTokensAnywhere'> & { platform?: string; preferences?: Pick<DesktopPreferences, 'browserAccess' | 'networkExposure'> & Partial<Pick<DesktopPreferences, 'macosMaterial' | 'appIcon'>> }; locale: 'zh' | 'en'; bridge: Pick<DesktopBridge, 'command' | 'permissions'> }) {
+export function Onboarding({ state, locale, bridge }: { state: Pick<DesktopState, 'selected' | 'features' | 'onboardingComputerUse'> & { platform?: string; preferences?: Pick<DesktopPreferences, 'browserAccess' | 'networkExposure'> & Partial<Pick<DesktopPreferences, 'macosMaterial' | 'appIcon'>> }; locale: 'zh' | 'en'; bridge: Pick<DesktopBridge, 'command' | 'permissions'> }) {
   const t = (zh: string, en: string) => locale === 'zh' ? zh : en
   const platform = state.platform ?? document.documentElement.dataset.platform ?? new URLSearchParams(location.search).get('platform') ?? undefined
   const material = platform === 'darwin' ? (state.preferences?.macosMaterial ?? (document.documentElement.dataset.material === 'off' ? 'off' : 'transparent')) : 'off'
@@ -35,7 +35,7 @@ export function Onboarding({ state, locale, bridge }: { state: Pick<DesktopState
   const [officialMarket, setOfficialMarket] = useState(Boolean(state.features.officialMarket))
   const [remote, setRemote] = useState(state.features.remoteControl)
   const [computerUse, setComputerUse] = useState(state.onboardingComputerUse ?? false)
-  const [tokensAnywhere, setTokensAnywhere] = useState(state.onboardingTokensAnywhere ?? false)
+  const [tokensAnywhere, setTokensAnywhere] = useState(Boolean(state.features.tokensAnywhere))
   const [browserAccess, setBrowserAccess] = useState(state.preferences?.browserAccess ?? false)
   const [networkExposure, setNetworkExposure] = useState<'loopback' | 'lan'>(state.preferences?.browserAccess && state.preferences?.networkExposure === 'lan' ? 'lan' : 'loopback')
   const [appIcon, setAppIcon] = useState<DesktopAppIcon>(state.preferences?.appIcon ?? 'default')
@@ -65,7 +65,7 @@ export function Onboarding({ state, locale, bridge }: { state: Pick<DesktopState
   ]
   const tokensAnywhereFeatures = [
     { icon: KeyRound, title: t('统一接入', 'Unified access'), detail: t('单密钥调用主流领先模型，余额全模型通用。', 'Call leading models with a single key and one shared balance.') },
-    { icon: Zap, title: t('一键配置', 'One-click setup'), detail: t('授权登录后自动签发 DSH 专用密钥并一键配置对话模型，退出或卸载自动清理。', 'Sign in to issue a dedicated DSH key and configure chat models automatically; cleaned up on sign-out or uninstall.') },
+    { icon: Zap, title: t('一键配置', 'One-click setup'), detail: t('授权登录后自动签发 DSH 专用密钥并一键配置对话模型，退出登录自动清理。', 'Sign in to issue a dedicated DSH key and configure chat models automatically; cleaned up on sign-out.') },
     { icon: ArrowLeftRight, title: t('双协议兼容', 'Dual-protocol API'), detail: t('兼容 OpenAI 与 Anthropic 接口，替换 Base URL 和 Key 即可迁移。', 'Compatible with OpenAI and Anthropic APIs — swap the Base URL and Key to migrate.') },
     { icon: Receipt, title: t('计费透明', 'Transparent billing'), detail: t('在线充值即时到账，按量明码标价，每笔调用均有明细可查。', 'Instant top-ups, clear pay-as-you-go pricing, and itemized usage for every call.') },
   ] as const
@@ -114,8 +114,8 @@ export function Onboarding({ state, locale, bridge }: { state: Pick<DesktopState
     setBusy(true); setFailure('')
     try {
       await bridge.command(skip ? { type: 'onboarding-skip', profile: state.selected }
-        : { type: 'onboarding-complete', profile: state.selected, browserAccess, networkExposure: browserAccess ? networkExposure : 'loopback', computerUse, tokensAnywhere, features: {
-          market: marketEnabled && market === 'community', dshMarket: marketEnabled && market === 'dsh', ...(officialMarket ? { officialMarket: true } : {}), remoteControl: remote,
+        : { type: 'onboarding-complete', profile: state.selected, browserAccess, networkExposure: browserAccess ? networkExposure : 'loopback', computerUse, features: {
+          market: marketEnabled && market === 'community', dshMarket: marketEnabled && market === 'dsh', ...(officialMarket ? { officialMarket: true } : {}), remoteControl: remote, ...(tokensAnywhere ? { tokensAnywhere: true } : {}),
         } })
     } catch (error) {
       if (!mounted.current) return
@@ -181,7 +181,7 @@ export function Onboarding({ state, locale, bridge }: { state: Pick<DesktopState
           </div>}
           {page === 6 && <div className="next-onboarding-option next-onboarding-reveal">
             <div className="next-onboarding-toggle"><label htmlFor="onboarding-tokens-anywhere">{t('启用 Tokens Anywhere', 'Enable Tokens Anywhere')}</label><Switch id="onboarding-tokens-anywhere" checked={tokensAnywhere} disabled={disabled} onCheckedChange={setTokensAnywhere} /></div>
-            <p>{t('开启后将在进入应用时按需安装并启用，完成后可在侧边栏登录使用；也可以稍后在插件页面安装。', 'When enabled, it installs and enables on demand as you enter the app so you can sign in from the sidebar; you can also install it later in Plugins.')}</p>
+            <p>{t('完成后，可在侧边栏的“Tokens Anywhere”中登录使用；也可以稍后在插件页面开启或关闭。', 'After setup, sign in from “Tokens Anywhere” in the sidebar; you can also enable or disable it later in Plugins.')}</p>
           </div>}
         </section>
         <aside className="next-onboarding-panel next-onboarding-reveal" aria-label={steps[page]}>

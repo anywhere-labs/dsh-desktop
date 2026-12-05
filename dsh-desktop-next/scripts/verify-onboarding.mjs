@@ -256,8 +256,7 @@ try {
     browserAccess: true,
     networkExposure: 'lan',
     computerUse: true,
-    tokensAnywhere: true,
-    features: { market: false, dshMarket: true, remoteControl: true },
+    features: { market: false, dshMarket: true, remoteControl: true, tokensAnywhere: true },
   })
   // After standalone setup finishes, the main window opens and runs the account continuation.
   await page.goto(origin); await surface.waitFor()
