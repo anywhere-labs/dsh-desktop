@@ -75,12 +75,12 @@
   },
   "dependencies": {
     "@agentclientprotocol/sdk": "1.4.0",
-    "@anywhere-labs/aap": "0.1.0",
     "meshcall": "0.5.0",
     "ws": "^8.18.0",
     "zod": "^4.1.0"
   },
   "devDependencies": {
+    "@anywhere-labs/aap": "0.1.0",
     "@deepseek-ai/cordis": "4.2.0-alpha.3",
     "@deepseek-ai/cordis-plugin-group": "1.2.0-alpha.3",
     "@deepseek-ai/cordis-plugin-include": "1.2.0-alpha.3",

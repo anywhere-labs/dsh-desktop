@@ -28,7 +28,7 @@ import { CONTRACT_VERSION, parseInfo, PROTOCOL, RPC_SERVICE, TOKEN_METADATA, typ
 import { processAlive, readRecords, validProof, type EndpointRecord } from './endpoint.js'
 import { defaultHome, type LocalEndpoint } from './paths.js'
 
-export { CONTRACT_VERSION, defaultHome, PROTOCOL, RPC_SERVICE, TOKEN_METADATA }
+export { AapError, CONTRACT_VERSION, defaultHome, PROTOCOL, RPC_SERVICE, TOKEN_METADATA }
 export type { AapClient, AapEndpointInfo, BridgeInfo, EndpointRecord, LocalEndpoint }
 
 /** One ACP JSON-RPC message as the RPC carries it: a JSON object, never rewritten. */
