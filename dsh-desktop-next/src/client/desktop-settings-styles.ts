@@ -392,37 +392,52 @@ button.dshDesktopSettingsButton:disabled {
   pointer-events: auto;
   -webkit-app-region: no-drag;
 }
-/* macOS: anchor at the left top strip right of traffic lights (88px) when expanded,
-   shifting right of shell.leading when collapsed/drawer and adapting in fullscreen. */
-html[data-platform='darwin'] .dshDesktopTopbarRestart {
+/* macOS: dock inside the expanded sidebar's top strip beside the sidebar toggle
+   (to its left outside fullscreen, to its right in fullscreen), and fall back to
+   shell.overlay right of shell.leading when collapsed or in a closed drawer. */
+html[data-platform='darwin'] .dshDesktopTopbarRestart[data-placement='sidebar'] {
+  position: static;
+  top: auto;
+  right: auto;
+  left: auto;
+  flex: none;
+  order: -1;
+  margin-right: 4px;
+}
+html[data-platform='darwin'][data-fullscreen] .dshDesktopTopbarRestart[data-placement='sidebar'] {
+  order: 1;
+  margin-right: 0;
+  margin-left: 8px;
+}
+html[data-platform='darwin'] .dshDesktopTopbarRestart:not([data-placement='sidebar']) {
   left: 88px;
   right: auto;
 }
-html[data-platform='darwin']:not([data-fullscreen]) :is([data-sidebar-collapsed], [data-sidebar-drawer]) .dshDesktopTopbarRestart {
+html[data-platform='darwin']:not([data-fullscreen]) :is([data-sidebar-collapsed], [data-sidebar-drawer]) .dshDesktopTopbarRestart:not([data-placement='sidebar']) {
   left: 160px;
 }
-html[data-platform='darwin']:not([data-fullscreen]) :is([data-sidebar-collapsed], [data-sidebar-drawer]):has(> [data-shell-leading]):not(:has(> [data-shell-leading] button:nth-of-type(2))) .dshDesktopTopbarRestart {
+html[data-platform='darwin']:not([data-fullscreen]) :is([data-sidebar-collapsed], [data-sidebar-drawer]):has(> [data-shell-leading]):not(:has(> [data-shell-leading] button:nth-of-type(2))) .dshDesktopTopbarRestart:not([data-placement='sidebar']) {
   left: 124px;
 }
-html[data-platform='darwin']:not([data-fullscreen]) :has(> [data-shell-overlay] [data-desktop-topbar-restart]):is([data-sidebar-collapsed], [data-sidebar-drawer]) {
+html[data-platform='darwin']:not([data-fullscreen]) :has(> [data-shell-overlay]):has([data-desktop-topbar-restart]):is([data-sidebar-collapsed], [data-sidebar-drawer]) {
   --dsh-frame-leading-clearance: 196px;
 }
-html[data-platform='darwin']:not([data-fullscreen]) :has(> [data-shell-overlay] [data-desktop-topbar-restart]):is([data-sidebar-collapsed], [data-sidebar-drawer]):has(> [data-shell-leading]):not(:has(> [data-shell-leading] button:nth-of-type(2))) {
+html[data-platform='darwin']:not([data-fullscreen]) :has(> [data-shell-overlay]):has([data-desktop-topbar-restart]):is([data-sidebar-collapsed], [data-sidebar-drawer]):has(> [data-shell-leading]):not(:has(> [data-shell-leading] button:nth-of-type(2))) {
   --dsh-frame-leading-clearance: 160px;
 }
-html[data-platform='darwin'][data-fullscreen] .dshDesktopTopbarRestart {
+html[data-platform='darwin'][data-fullscreen] .dshDesktopTopbarRestart:not([data-placement='sidebar']) {
   left: 48px;
 }
-html[data-platform='darwin'][data-fullscreen] :is([data-sidebar-collapsed], [data-sidebar-drawer]) .dshDesktopTopbarRestart {
+html[data-platform='darwin'][data-fullscreen] :is([data-sidebar-collapsed], [data-sidebar-drawer]) .dshDesktopTopbarRestart:not([data-placement='sidebar']) {
   left: 84px;
 }
-html[data-platform='darwin'][data-fullscreen] :is([data-sidebar-collapsed], [data-sidebar-drawer]):has(> [data-shell-leading]):not(:has(> [data-shell-leading] button:nth-of-type(2))) .dshDesktopTopbarRestart {
+html[data-platform='darwin'][data-fullscreen] :is([data-sidebar-collapsed], [data-sidebar-drawer]):has(> [data-shell-leading]):not(:has(> [data-shell-leading] button:nth-of-type(2))) .dshDesktopTopbarRestart:not([data-placement='sidebar']) {
   left: 48px;
 }
-html[data-platform='darwin'][data-fullscreen] :has(> [data-shell-overlay] [data-desktop-topbar-restart]):is([data-sidebar-collapsed], [data-sidebar-drawer]) {
+html[data-platform='darwin'][data-fullscreen] :has(> [data-shell-overlay]):has([data-desktop-topbar-restart]):is([data-sidebar-collapsed], [data-sidebar-drawer]) {
   --dsh-frame-leading-clearance: 120px;
 }
-html[data-platform='darwin'][data-fullscreen] :has(> [data-shell-overlay] [data-desktop-topbar-restart]):is([data-sidebar-collapsed], [data-sidebar-drawer]):has(> [data-shell-leading]):not(:has(> [data-shell-leading] button:nth-of-type(2))) {
+html[data-platform='darwin'][data-fullscreen] :has(> [data-shell-overlay]):has([data-desktop-topbar-restart]):is([data-sidebar-collapsed], [data-sidebar-drawer]):has(> [data-shell-leading]):not(:has(> [data-shell-leading] button:nth-of-type(2))) {
   --dsh-frame-leading-clearance: 84px;
 }
 html[data-windows-titlebar] .dshDesktopTopbarRestart {
