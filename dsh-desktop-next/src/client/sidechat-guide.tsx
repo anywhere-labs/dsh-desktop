@@ -256,13 +256,13 @@ export class SidechatGuideControl {
 
   private async create(sessionId: SessionId, replaceTab?: TabId): Promise<boolean> {
     const sourceTitle = clientSessions(this.ctx).list.getSnapshot().byId[sessionId]?.title
-    const sidechatRemote = (this.ctx.remote as unknown as { readonly sidechat?: SidechatForkRemote }).sidechat
-    if (sidechatRemote === undefined) {
-      this.notice.set({ serial: ++this.serial, key: 'createFailed' })
-      return false
-    }
     let result: Awaited<ReturnType<SidechatForkRemote['fork']>>
     try {
+      const sidechatRemote = (this.ctx.remote as unknown as { readonly sidechat?: SidechatForkRemote }).sidechat
+      if (sidechatRemote === undefined) {
+        this.notice.set({ serial: ++this.serial, key: 'createFailed' })
+        return false
+      }
       result = await sidechatRemote.fork({ sessionId })
     } catch (error: unknown) {
       if (this.closed) return false
@@ -452,7 +452,7 @@ function mountSidechatGuide(ctx: Context): () => void {
  */
 export function registerSidechatGuide(ctx: Context): void {
   ctx.inject(
-    ['remote.sidechat' as never, 'remote.session', 'sidebarRight', 'sidebarRightTabs', 'sessions', 'slots', 'locale'],
+    ['remote', 'remote.sidechat' as never, 'remote.session', 'sidebarRight', 'sidebarRightTabs', 'sessions', 'slots', 'locale'],
     (inner) => {
       inner.effect(() => {
         let disposeGuide: (() => void) | undefined
