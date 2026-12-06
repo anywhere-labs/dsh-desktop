@@ -145,7 +145,6 @@ export class DshHost {
   /** The model catalog, cached for a minute and refreshed when DSH's providers change. */
   async catalog(): Promise<ModelCatalog | undefined> {
     if (!this.catalogTask || Date.now() - this.catalogAt > 60_000) {
-      this.catalogAt = Date.now()
       // DSH 0.2.3-alpha.4 moved modelCatalog() from sessionController to modelController.catalog();
       // read structurally so 0.2.2 and 0.2.3 hosts both work.
       const models = (this.ctx as unknown as { get(name: string): unknown }).get('modelController') as
@@ -155,9 +154,15 @@ export class DshHost {
         ? models.catalog()
         : typeof legacy.modelCatalog === 'function'
           ? legacy.modelCatalog()
-          : Promise.resolve(undefined)
+          : undefined
+      // Do not cache when neither service is mounted yet (modelController may start after sessionController).
+      if (!task) return undefined
+      this.catalogAt = Date.now()
       this.catalogTask = task
-      task.catch(() => { if (this.catalogTask === task) this.catalogTask = undefined })
+      task.then(
+        value => { if (value === undefined && this.catalogTask === task) this.catalogTask = undefined },
+        () => { if (this.catalogTask === task) this.catalogTask = undefined },
+      )
     }
     try { return await this.catalogTask } catch (error) {
       this.log.warn('agent-bridge: model catalog unavailable', error)
