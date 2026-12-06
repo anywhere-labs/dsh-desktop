@@ -6,7 +6,7 @@ import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots
 import type {} from '@deepseek-ai/dsh-client-ui-plugin-manager/client'
 import type {} from '@deepseek-ai/dsh-plugin-market/types'
 import {
-  Button, IconWarningOutlineRegular, Modal, PluginArtworkDefault, StateDot, Switch, Tag,
+  Button, IconWarningOutlineRegular, Modal, StateDot, Switch, Tag,
 } from '@deepseek-ai/dsh-client-ui-primitives'
 import { Choice, MARKET_OPTIONS, marketBody, marketTitle } from './DesktopSettingsSection.tsx'
 import { en as desktopEn, zh as desktopZh, type DesktopSettingsLocaleKey } from './desktop-settings-locales.ts'
@@ -193,7 +193,7 @@ export function PluginControls({
     </section>
     <div className="dshNextPluginSections">
       <PluginCard title={t('远程控制', 'Remote Control')} description={remoteDescription(t)}
-        icon={<PluginArtworkDefault size={36} />} onOpen={() => { onOpenBundle(REMOTE) }}>
+        icon={<BundleArtwork key={remoteRow?.meta?.icon} src={remoteRow?.meta?.icon} fallback={<RemoteControlPluginArtwork size={36} />} />} onOpen={() => { onOpenBundle(REMOTE) }}>
         <RemoteControlSettings context={context} t={t} row={remoteRow} loading={loading}
           onChanged={() => { refresh(value => value + 1) }} />
       </PluginCard>
@@ -497,6 +497,36 @@ const remoteDescription = (t: Translate): string => t(
   '通过 Agents Anywhere 从手机或其他设备连接。启用后，在侧边栏的“远程控制”中完成配对。',
   'Connect from your phone or another device with Agents Anywhere. After enabling, pair it from Remote Control in the sidebar.',
 )
+
+function BundleArtwork({ src, fallback, size = 36 }: {
+  readonly src: string | undefined
+  readonly fallback: ReactNode
+  readonly size?: number
+}) {
+  const [failedSource, setFailedSource] = useState<string>()
+  return src === undefined || src === failedSource
+    ? fallback
+    : <img className="dshNextPluginIconImage" src={src} width={size} height={size} alt="" onError={() => { setFailedSource(src) }} />
+}
+
+function RemoteControlPluginArtwork({ size }: { size: number }) {
+  return <svg width={size} height={size} viewBox="0 0 36 36" fill="none" aria-hidden="true">
+    <path d="M18 6.5C20.6 6.5 22.1 7.6 22.1 10.2V16.9A2.8 2.8 0 0 0 24.9 19.7H29.374A11.5 11.5 0 1 1 18 6.5Z" fill="url(#dsh-remote-control-overview-body)" fillOpacity="0.85" />
+    <path d="M23.7 10.3L28.9 18.1H24.9A1.2 1.2 0 0 1 23.7 16.9V10.3Z" fill="url(#dsh-remote-control-overview-flap)" />
+    <path d="M12.2 12.6L16.3 16L12.2 19.4" fill="none" stroke="#FFFFFF" strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round" />
+    <path d="M15.8 21.5H20.8" fill="none" stroke="#FFFFFF" strokeWidth="2.3" strokeLinecap="round" />
+    <defs>
+      <linearGradient id="dsh-remote-control-overview-body" x1="18" y1="6.5" x2="18" y2="29.5" gradientUnits="userSpaceOnUse">
+        <stop stopColor="#7AC2FF" />
+        <stop offset="1" stopColor="#4A65E8" />
+      </linearGradient>
+      <linearGradient id="dsh-remote-control-overview-flap" x1="23.7" y1="10.3" x2="28.9" y2="18.1" gradientUnits="userSpaceOnUse">
+        <stop stopColor="#5CE2EE" />
+        <stop offset="1" stopColor="#2BB5D6" />
+      </linearGradient>
+    </defs>
+  </svg>
+}
 
 function PluginCard({ title, description, icon, onOpen, children }: {
   title: string; description: string; icon: ReactNode; onOpen(): void; children: ReactNode

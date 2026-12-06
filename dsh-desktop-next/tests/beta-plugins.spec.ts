@@ -100,8 +100,16 @@ it('keeps Remote Control, Computer Use (Next) and Plugin Organize as the cards a
   ])
   const cards = named(page.tree(), 'PluginCard')
   expect(cards.map(node => node.props.title)).toEqual(['远程控制', 'Computer Use（Next）', '插件整理'])
-  const organizeCard = cards[2]!
-  organizeCard.props.onOpen()
+  const [remoteCard, , organizeCard] = cards
+  expect(typeof remoteCard!.props.icon.type === 'function' && remoteCard!.props.icon.type.name).toBe('BundleArtwork')
+  expect(typeof organizeCard!.props.icon.type === 'function' && organizeCard!.props.icon.type.name).toBe('BundleArtwork')
+  hooks.states = []; hooks.cursor = 0
+  const remoteFallback = (remoteCard!.props.icon.type as (props: any) => Node)(remoteCard!.props.icon.props)
+  expect(typeof remoteFallback.type === 'function' && remoteFallback.type.name).toBe('RemoteControlPluginArtwork')
+  hooks.states = []; hooks.cursor = 0
+  const organizeFallback = (organizeCard!.props.icon.type as (props: any) => Node)(organizeCard!.props.icon.props)
+  expect(typeof organizeFallback.type === 'function' && organizeFallback.type.name).toBe('OrganizePluginArtwork')
+  organizeCard!.props.onOpen()
   expect(page.onOpenBundle).toHaveBeenCalledWith('@agents-anywhere/dsh-organize')
   const organizeSettings = named(organizeCard, 'OrganizeSettings')[0]!
   const renderedOrganize = (organizeSettings.type as (props: any) => Node)(organizeSettings.props)
@@ -142,4 +150,35 @@ it('says on the Beta plugins page that the official plugins are optional and may
 it('leaves the official IM bundle detail slot to the official IM connector UI', () => {
   const page = overview([])
   expect(page.configs.has('@deepseek-ai/dsh-im-bundle')).toBe(false)
+})
+
+it('renders Remote Control and Plugin Organize card icons from bundle meta.icon and falls back on load error', () => {
+  const iconDataUrl = 'data:image/svg+xml;base64,PHN2Zz48L3N2Zz4='
+  const page = overview([
+    { name: '@agents-anywhere/dsh-bridge-next', enabled: true, meta: { icon: iconDataUrl } },
+    { name: '@agents-anywhere/dsh-organize', enabled: false },
+  ])
+  const cards = named(page.tree(), 'PluginCard')
+  const remoteCard = cards.find(node => node.props.title === '远程控制')!
+  const organizeCard = cards.find(node => node.props.title === '插件整理')!
+
+  hooks.states = []; hooks.cursor = 0
+  const renderRemoteIcon = () => {
+    hooks.cursor = 0
+    return (remoteCard.props.icon.type as (props: any) => Node)(remoteCard.props.icon.props)
+  }
+  const remoteImg = renderRemoteIcon()
+  expect(remoteImg.type).toBe('img')
+  expect(remoteImg.props.className).toBe('dshNextPluginIconImage')
+  expect(remoteImg.props.src).toBe(iconDataUrl)
+  expect(remoteImg.props.width).toBe(36)
+  expect(remoteImg.props.height).toBe(36)
+
+  remoteImg.props.onError()
+  const remoteAfterError = renderRemoteIcon()
+  expect(typeof remoteAfterError.type === 'function' && remoteAfterError.type.name).toBe('RemoteControlPluginArtwork')
+
+  hooks.states = []; hooks.cursor = 0
+  const organizeFallback = (organizeCard.props.icon.type as (props: any) => Node)(organizeCard.props.icon.props)
+  expect(typeof organizeFallback.type === 'function' && organizeFallback.type.name).toBe('OrganizePluginArtwork')
 })

@@ -4,7 +4,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it, vi } from 'vitest'
 import type { Context as ClientContext } from '@deepseek-ai/cordis'
 import type { MainPanelId, PanelInfo } from '@deepseek-ai/dsh-client-ui-layout/client'
-import { apply } from '../src/client/index.ts'
+import { apply, PluginControls } from '../src/client/index.ts'
 import { AdvancedFrame, type AdvancedFrameProps } from '../src/client/AdvancedFrame.tsx'
 import { applyAdvancedShell } from '../src/client/advanced-shell.ts'
 import { installDesktopLayout } from '../src/client/layout-service.ts'
@@ -775,5 +775,41 @@ describe('sidebar footer stacking', () => {
     finally {
       vi.unstubAllGlobals()
     }
+  })
+
+  it('renders the Remote Control overview card icon from bundle meta.icon with a matching fallback SVG', () => {
+    const renderControls = (packages: readonly Record<string, unknown>[]) => {
+      const ctx = {
+        get: (key: string) => key === 'slots' ? ctx.slots : undefined,
+        on: () => () => {},
+        remote: { $on: () => () => {}, pluginManager: { listBundles: vi.fn() } },
+        slots: {
+          _core: {
+            entries: (name: string) => name === 'main' ? [{
+              options: { key: 'plugins' },
+              inject: () => ({ hooks: { pluginManager: { getSnapshot: () => ({ status: 'ready', packages }) } } }),
+            }] : [],
+          },
+        },
+      } as unknown as ClientContext
+      return renderToStaticMarkup(createElement(PluginControls, {
+        context: ctx,
+        t: (key: string) => key === 'language' ? 'zh' : key,
+        onOpenBundle: vi.fn(),
+        onOpenItem: vi.fn(),
+      } as unknown as Parameters<typeof PluginControls>[0]))
+    }
+
+    const fallbackHtml = renderControls([{ name: '@agents-anywhere/dsh-bridge-next', enabled: true }])
+    expect(fallbackHtml).toContain('dsh-remote-control-overview-body')
+
+    const iconUrl = 'data:image/svg+xml;base64,PHN2Zz48L3N2Zz4='
+    const imageHtml = renderControls([{
+      name: '@agents-anywhere/dsh-bridge-next',
+      enabled: true,
+      meta: { icon: iconUrl },
+    }])
+    expect(imageHtml).toContain('class="dshNextPluginIconImage"')
+    expect(imageHtml).toContain(`src="${iconUrl}"`)
   })
 })
