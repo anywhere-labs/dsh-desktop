@@ -405,9 +405,9 @@ export class AnywhereAccount {
     const origin = await this.resolveSignInOrigin(edition)
     const current = this.attempt
     if (current?.phase === 'waiting-browser' && current.origin === origin && current.authorizeUrl !== undefined && current.callback !== undefined) {
-      // Asking again for the same site shows the window again, as the official sign-in does.
+      // Asking again for the same site opens the sign-in page again, as the official sign-in does.
       const opened = this.shell.openLogin(current.authorizeUrl, current.callback.redirectUri) === true
-      current.openedInWindow = opened
+      current.openedInWindow = opened && this.shell.opensLoginInWindow
       return { id: current.id, authorizeUrl: current.authorizeUrl, opened }
     }
     if (current !== undefined && (current.phase === 'exchanging' || current.phase === 'configuring')) throw new AnywhereError('busy')
@@ -425,7 +425,7 @@ export class AnywhereAccount {
     this.attempt = attempt
     this.notice = undefined
     const opened = this.shell.openLogin(attempt.authorizeUrl, callback.redirectUri) === true
-    attempt.openedInWindow = opened
+    attempt.openedInWindow = opened && this.shell.opensLoginInWindow
     return { id: attempt.id, authorizeUrl: attempt.authorizeUrl, opened }
   }
 

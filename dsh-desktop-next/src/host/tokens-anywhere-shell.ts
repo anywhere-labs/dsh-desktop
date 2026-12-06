@@ -1,8 +1,9 @@
 /**
  * The Electron shell's half of the Tokens Anywhere sign-in, served to the Tokens Anywhere plugin as
- * `desktopTokensAnywhere` over the Host's IPC channel (see ../host-process.ts): the built-in sign-in window,
- * revealing local files in the file manager, and cleaning up the plugin's Profile model routes and
- * local credentials if the bundle is uninstalled while disabled or through `desktopPnpm.runPlugin`.
+ * `desktopTokensAnywhere` over the Host's IPC channel (see ../host-process.ts): opening sign-in in the system browser,
+ * bringing the application forward on completion, revealing local files in the file manager, and cleaning up the
+ * plugin's Profile model routes and local credentials if the bundle is uninstalled while disabled or through
+ * `desktopPnpm.runPlugin`.
  */
 import type { Context } from '@deepseek-ai/cordis'
 import { credentialKey, credentialRef, type CredentialProvider } from '@deepseek-ai/dsh-credentials'
@@ -33,6 +34,8 @@ const MAX_HANDLED_IDS = 32
 const CLEANUP_COORDINATION_KEY = Symbol.for('dsh-tokens-anywhere.uninstall-cleanup')
 
 export class TokensAnywhereShell {
+  /** Sign-in opens in the user's system browser via Electron's `shell.openExternal`, not a built-in window. */
+  readonly opensLoginInBrowser = true
   private disposed = false
   private readonly closedListeners = new Set<() => void>()
   private readonly linkListeners = new Set<() => void>()
@@ -48,12 +51,12 @@ export class TokensAnywhereShell {
     this.connection.send(message, () => {})
   }
 
-  /** Show an attempt's authorize page; its navigation to `callback` is handed back to the Host's listener. */
+  /** Open an attempt's authorize page in the system browser; the browser returns to the Host's loopback `callback`. */
   openLogin(url: string, callback: string): void {
     this.post({ type: 'anywhere-login', action: 'open', url, callback })
   }
 
-  /** Close the sign-in window; `focus` brings the application forward. */
+  /** Finish a sign-in attempt; `focus` brings the application forward. */
   closeLogin(focus: boolean): void {
     this.post({ type: 'anywhere-login', action: 'close', focus })
   }

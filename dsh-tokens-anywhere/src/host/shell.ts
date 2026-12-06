@@ -1,16 +1,18 @@
 /**
- * The Desktop's half of the Anywhere account, where DSH Next serves it as `desktopTokensAnywhere` (dsh-desktop-next
- * src/host/tokens-anywhere-shell.ts): the built-in sign-in window, and sealing the refresh token with the OS credential
- * store, which only its main process can reach. Without it (an ordinary `dsh web`, tests) no window is shown, as the
- * page links the authorize page for the browser, and nothing is sealed, so the refresh token lasts as long as the Host.
+ * The Desktop's half of the Anywhere account, where DSH Desktop serves it as `desktopTokensAnywhere` (dsh-desktop-next
+ * src/host/tokens-anywhere-shell.ts): opening sign-in in the system browser (or a built-in window on earlier Desktop
+ * shells), focusing the app when sign-in finishes, and sealing the refresh token with the OS credential store where
+ * available. Without it (an ordinary `dsh web`, tests) the page opens the authorize page in the browser itself.
  */
 import type { AnywhereLocalFile } from '../account.ts'
 
-/** What DSH Next's shell does for the sign-in. */
+/** What DSH Desktop's shell does for the sign-in. */
 export interface TokensAnywhereDesktop {
-  /** Show an attempt's authorize page; its navigation to `callback` is handed back to the Host's listener. */
+  /** Open an attempt's authorize page (in the system browser, or a built-in window on earlier Desktop shells). */
   openLogin(url: string, callback: string): void
-  /** Close the sign-in window; `focus` brings the application forward. */
+  /** True when `openLogin` opens the system browser rather than a built-in sign-in window. */
+  readonly opensLoginInBrowser?: boolean
+  /** Finish a sign-in attempt (closing any built-in window); `focus` brings the application forward. */
   closeLogin(focus: boolean): void
   /** Optional OS credential store sealing (for shells that provide one). */
   seal?(value: string): Promise<string | undefined>
@@ -58,11 +60,16 @@ export class AnywhereShell {
     }
   }
 
-  /** Show an attempt's authorize page in the Desktop window; returns false without one, so the page opens the browser. */
+  /** Open an attempt's authorize page through the Desktop shell; returns false without one, so the page opens the browser. */
   openLogin(url: string, callback: string): boolean {
     if (this.disposed || this.desktop === undefined) return false
     this.desktop.openLogin(url, callback)
     return true
+  }
+
+  /** Whether `openLogin` opens a built-in sign-in window rather than the system browser. */
+  get opensLoginInWindow(): boolean {
+    return !this.disposed && this.desktop !== undefined && this.desktop.opensLoginInBrowser !== true
   }
 
   closeLogin(focus: boolean): void {

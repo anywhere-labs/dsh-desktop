@@ -646,10 +646,12 @@ describe('Desktop sign-in window and keychain', () => {
     const closed = vi.fn()
     const requested = vi.fn()
     const shell = new AnywhereShell(closed, requested)
+    expect(shell.opensLoginInWindow).toBe(false)
     await expect(shell.seal('ta_rt_secret')).resolves.toBeUndefined()
     expect(shell.openLogin('https://tokens.example/', 'http://127.0.0.1:43123/oauth/callback')).toBe(false)
     const service = desktop()
     const release = shell.attach(service)
+    expect(shell.opensLoginInWindow).toBe(true)
     await expect(shell.seal('ta_rt_secret')).resolves.toBe('sealed:ta_rt_secret')
     expect(shell.openLogin('https://tokens.example/oauth/authorize/', 'http://127.0.0.1:43123/oauth/callback')).toBe(true)
     shell.closeLogin(true)
@@ -660,9 +662,17 @@ describe('Desktop sign-in window and keychain', () => {
     expect(closed).toHaveBeenCalledOnce()
     expect(requested).toHaveBeenCalledOnce()
     release()
+    expect(shell.opensLoginInWindow).toBe(false)
     expect(service.closed.size + service.links.size).toBe(0)
     await expect(shell.seal('later')).resolves.toBeUndefined()
     expect(shell.openLogin('https://tokens.example/after/', 'http://127.0.0.1:43123/oauth/callback')).toBe(false)
+    // A Desktop shell that opens sign-in in the system browser handles openLogin without a built-in window.
+    const browserService = { ...desktop(), opensLoginInBrowser: true as const }
+    const releaseBrowser = shell.attach(browserService)
+    expect(shell.opensLoginInWindow).toBe(false)
+    expect(shell.openLogin('https://tokens.example/oauth/authorize/', 'http://127.0.0.1:43123/oauth/callback')).toBe(true)
+    expect(browserService.openLogin).toHaveBeenCalledOnce()
+    releaseBrowser()
     shell.dispose()
   })
 
@@ -728,6 +738,7 @@ function services(schema?: unknown) {
   }
   const shell = {
     openLogin: vi.fn(() => true), closeLogin: vi.fn(),
+    opensLoginInWindow: true,
     seal: vi.fn(async (value: string): Promise<string | undefined> => `sealed:${value}`),
     open: vi.fn(async (value: string): Promise<string | undefined> => value.replace(/^sealed:/, '')),
     dispose: vi.fn(),
@@ -1567,7 +1578,7 @@ describe('Anywhere account', () => {
     }
   })
 
-  it('reports whether the Desktop shell opened a sign-in window so the page opens the browser otherwise', async () => {
+  it('reports whether the Desktop shell opened a sign-in window or the system browser so the page acts and labels accordingly', async () => {
     fakeTokens()
     const fake = services()
     const account = newAccount(fake)
@@ -1576,6 +1587,13 @@ describe('Anywhere account', () => {
       expect(inWindow.opened).toBe(true)
       expect((await account.snapshot()).attempt?.openedInWindow).toBe(true)
 
+      // Desktop shell opens the system browser directly: page does not open a duplicate tab, and shows browser copy.
+      fake.shell.opensLoginInWindow = false
+      const inDesktopBrowser = await account.begin()
+      expect(inDesktopBrowser.opened).toBe(true)
+      expect((await account.snapshot()).attempt?.openedInWindow).toBeUndefined()
+
+      // Standalone Host without a Desktop shell: page opens the authorize URL in the browser itself.
       fake.shell.openLogin.mockReturnValue(false)
       const inBrowser = await account.begin()
       expect(inBrowser.opened).toBe(false)

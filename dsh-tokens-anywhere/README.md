@@ -6,7 +6,7 @@ Tokens Anywhere for DeepSeek Harness. Choose the China site (`tokens-anywhere.cn
 
 ## In DSH Next
 
-DSH Next does not load this plugin yet. Where a Desktop serves the `desktopTokensAnywhere` Host service, the plugin uses it for the shell half: the built-in sign-in window, revealing local files in the file manager, and Tokens Anywhere's `dsh://v1/tokens/login` link.
+Where a Desktop serves the `desktopTokensAnywhere` Host service, the plugin uses it for the shell half: opening sign-in in the system browser and bringing the application forward on completion, revealing local files in the file manager, and Tokens Anywhere's `dsh://v1/tokens/login` link.
 
 ## Elsewhere
 
