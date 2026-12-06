@@ -787,17 +787,21 @@ try {
     await expand()
     await settleLayout(width, false)
   }
-  // macOS anchors the topbar restart menu at the left top strip right of traffic lights when expanded,
-  // shifting right of shell.leading when collapsed and adapting cleanly in fullscreen.
-  const topbarRestart = page.locator('[data-desktop-topbar-restart] button[aria-haspopup="menu"]')
+  // macOS docks the topbar restart menu inside the expanded sidebar top strip beside the collapse toggle,
+  // shifts right of shell.leading when collapsed, and adapts placement and alignment in fullscreen.
+  const topbarRestartHost = page.locator('[data-desktop-topbar-restart]')
+  const topbarRestart = topbarRestartHost.locator('button[aria-haspopup="menu"]')
   await topbarRestart.waitFor({ state: 'visible' })
+  assert.equal(await topbarRestartHost.getAttribute('data-placement'), 'sidebar',
+    'macOS expanded topbar restart must dock inside the sidebar top strip')
   await checkClickableRegion(topbarRestart)
   const [collapseBox, macExpandedBox] = await Promise.all([collapse.boundingBox(), topbarRestart.boundingBox()])
   assert.ok(collapseBox && macExpandedBox, 'macOS expanded sidebar controls must be measurable')
-  assert.equal(Math.round(macExpandedBox.x), 88, `macOS expanded topbar button must sit at x=88 beside traffic lights: ${JSON.stringify(macExpandedBox)}`)
   assert.equal(Math.round(macExpandedBox.y), 11, `macOS expanded topbar button must sit at y=11: ${JSON.stringify(macExpandedBox)}`)
-  assert.ok(macExpandedBox.x + macExpandedBox.width + 8 <= collapseBox.x,
-    `macOS expanded topbar button must sit clear of the sidebar collapse toggle: ${JSON.stringify({ macExpandedBox, collapseBox })}`)
+  assert.equal(Math.round(collapseBox.y), 11, `macOS sidebar collapse toggle must sit at y=11: ${JSON.stringify(collapseBox)}`)
+  assert.ok(macExpandedBox.x > 160, `macOS expanded topbar button must sit clear of traffic lights: ${JSON.stringify(macExpandedBox)}`)
+  assert.ok(Math.abs((collapseBox.x - (macExpandedBox.x + macExpandedBox.width)) - 8) <= 1,
+    `macOS expanded topbar button must sit 8px to the left of the sidebar collapse toggle: ${JSON.stringify({ macExpandedBox, collapseBox })}`)
   await topbarRestart.click()
   const topbarMenu = page.getByRole('menu')
   await topbarMenu.waitFor({ state: 'visible' })
@@ -805,8 +809,8 @@ try {
   const [triggerBox, menuBox] = await Promise.all([topbarRestart.boundingBox(), topbarMenu.boundingBox()])
   assert.ok(triggerBox && menuBox && menuBox.y >= triggerBox.y + triggerBox.height
     && menuBox.y - (triggerBox.y + triggerBox.height) <= 10
-    && Math.abs(menuBox.x - triggerBox.x) <= 2,
-    `macOS topbar restart menu must open start-aligned directly below the trigger: ${JSON.stringify({ triggerBox, menuBox })}`)
+    && Math.abs((menuBox.x + menuBox.width) - (triggerBox.x + triggerBox.width)) <= 2,
+    `macOS topbar restart menu must open end-aligned directly below the trigger: ${JSON.stringify({ triggerBox, menuBox })}`)
   await page.screenshot({ path: join(screenshots, 'topbar-restart-macos-menu.png'), animations: 'disabled' })
   await topbarMenu.press('Escape')
   await topbarMenu.waitFor({ state: 'detached' })
@@ -824,10 +828,11 @@ try {
   }
   await page.waitForFunction(() => document.querySelector('[data-desktop-topbar-restart] button')?.disabled === false)
 
-  // Collapsing the sidebar on macOS shifts the button right of shell.leading and expands leading clearance.
+  // Collapsing the sidebar on macOS returns the button to shell.overlay right of shell.leading and expands leading clearance.
   await collapse.click()
   await reopen.waitFor({ state: 'visible' })
   await settleLayout(1280, true)
+  assert.equal(await topbarRestartHost.getAttribute('data-placement'), null)
   await checkClickableRegion(topbarRestart)
   const macCollapsedBox = await topbarRestart.boundingBox()
   assert.ok(macCollapsedBox && Math.round(macCollapsedBox.x) === 160 && Math.round(macCollapsedBox.y) === 11,
@@ -835,7 +840,7 @@ try {
   assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector('[data-shell-overlay]').parentElement).getPropertyValue('--dsh-frame-leading-clearance').trim()), '196px')
   await page.screenshot({ path: join(screenshots, 'topbar-restart-macos-collapsed.png'), animations: 'disabled' })
 
-  // macOS fullscreen hides traffic lights and shifts both collapsed and expanded positions left.
+  // macOS fullscreen hides traffic lights: collapsed sits at x=84, expanded places it 8px to the right of the toggle at x=48.
   await page.evaluate(() => { document.documentElement.dataset.fullscreen = '' })
   const macFullscreenCollapsedBox = await topbarRestart.boundingBox()
   assert.ok(macFullscreenCollapsedBox && Math.round(macFullscreenCollapsedBox.x) === 84 && Math.round(macFullscreenCollapsedBox.y) === 11,
@@ -843,11 +848,23 @@ try {
   assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector('[data-shell-overlay]').parentElement).getPropertyValue('--dsh-frame-leading-clearance').trim()), '120px')
   await expand()
   await settleLayout(1280, false)
+  assert.equal(await topbarRestartHost.getAttribute('data-placement'), 'sidebar')
   const [fsCollapseBox, macFullscreenExpandedBox] = await Promise.all([collapse.boundingBox(), topbarRestart.boundingBox()])
   assert.ok(fsCollapseBox && macFullscreenExpandedBox && Math.round(macFullscreenExpandedBox.x) === 48
-    && fsCollapseBox.x + fsCollapseBox.width + 4 <= macFullscreenExpandedBox.x,
-    `macOS fullscreen expanded topbar button must sit at x=48 clear of collapse toggle: ${JSON.stringify({ fsCollapseBox, macFullscreenExpandedBox })}`)
+    && Math.abs((macFullscreenExpandedBox.x - (fsCollapseBox.x + fsCollapseBox.width)) - 8) <= 1,
+    `macOS fullscreen expanded topbar button must sit at x=48 (8px right of collapse toggle): ${JSON.stringify({ fsCollapseBox, macFullscreenExpandedBox })}`)
+  await topbarRestart.click()
+  await topbarMenu.waitFor({ state: 'visible' })
+  const [fsTriggerBox, fsMenuBox] = await Promise.all([topbarRestart.boundingBox(), topbarMenu.boundingBox()])
+  assert.ok(fsTriggerBox && fsMenuBox && Math.abs(fsMenuBox.x - fsTriggerBox.x) <= 2,
+    `macOS fullscreen expanded topbar restart menu must open start-aligned: ${JSON.stringify({ fsTriggerBox, fsMenuBox })}`)
+  await topbarMenu.press('Escape')
+  await topbarMenu.waitFor({ state: 'detached' })
   await page.evaluate(() => { delete document.documentElement.dataset.fullscreen })
+  const [afterFsCollapseBox, afterFsBox] = await Promise.all([collapse.boundingBox(), topbarRestart.boundingBox()])
+  assert.ok(afterFsCollapseBox && afterFsBox
+    && Math.abs((afterFsCollapseBox.x - (afterFsBox.x + afterFsBox.width)) - 8) <= 1,
+    `Exiting fullscreen must restore topbar button 8px to the left of the collapse toggle: ${JSON.stringify({ afterFsCollapseBox, afterFsBox })}`)
 
   const expandRight = page.getByRole('button', { name: /^(打开右侧边栏|Open right sidebar)$/ })
   await expandRight.click()
@@ -1085,6 +1102,8 @@ try {
   await topbarRestartToggle.click()
   await settings.getByRole('switch', { name: /在顶部栏显示重载与重启按钮|Show reload and restart button in top bar/, checked: true }).waitFor()
   await page.locator('[data-desktop-topbar-restart]').waitFor({ state: 'visible' })
+  assert.equal(await page.locator('[data-desktop-topbar-restart]').getAttribute('data-placement'), 'sidebar',
+    'Re-enabling topbar restart on macOS expanded sidebar must restore sidebar top-strip docking')
   const closeToTray = settings.getByRole('switch', { name: /关闭窗口后保持后台运行|Keep running after closing the window/ })
   assert.equal(await closeToTray.isChecked(), true)
   await closeToTray.click()
