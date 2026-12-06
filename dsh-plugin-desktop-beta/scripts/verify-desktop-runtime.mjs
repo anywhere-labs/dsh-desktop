@@ -46,7 +46,7 @@ try {
   const cookieBypass = await fetch(new URL(first.url).origin, { headers: { cookie: first.cookie } })
   assert.equal(cookieBypass.status, 403, 'A browser cookie alone must not bypass disabled browser access')
   await cookieBypass.body?.cancel()
-  const nativeRequest = new Request('dsh-app://app/api/no-such-route', { headers: { 'x-dsh-desktop-renderer': first.token } })
+  const nativeRequest = new Request('dsh-app://app/api/no-such-route')
   const native = await forwardWebRequest(nativeRequest, first.url, first.cookie, first.token)
   assert.notEqual(native.status, 403, 'Authenticated Desktop forwarding passes the native gate')
   await native.body?.cancel()

@@ -1,14 +1,15 @@
 /** Explicit native protocol checks with hidden windows and disposable user data. */
 import assert from 'node:assert/strict'
 import { createServer } from 'node:http'
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { app, BrowserWindow, dialog, protocol, session } from 'electron'
+import { app, BrowserWindow, protocol, session } from 'electron'
 import { NextDesktopRuntime } from '../lib/desktop-runtime.js'
-import { appRequestHeaders, forwardWebRequest, serveWebDocument } from '../lib/web-document.js'
-import { installAppDownloads } from '../lib/app-downloads.js'
+import { forwardWebRequest, serveWebDocument } from '../lib/web-document.js'
+
+const SHELL_PARTITION = 'dsh-shell'
 
 if (process.argv.includes('--plugin-frames') && (process.platform === 'win32' || (process.platform === 'linux' && process.env.DISPLAY))) {
   void verifyPluginFrames()
@@ -20,7 +21,7 @@ if (process.argv.includes('--plugin-frames') && (process.platform === 'win32' ||
   void verify()
 }
 
-/** Exercise real child-frame navigation without starting a Host or reading a user's Profile. */
+/** Exercise real child-frame navigation and shell-partition isolation without starting a Host. */
 async function verifyPluginFrames() {
   const home = process.argv[process.argv.indexOf('--plugin-frames-home') + 1]
   assert.ok(home && dirname(resolve(home)) === resolve(tmpdir()) && basename(home).startsWith('dsh-next-plugin-frames-'),
@@ -34,7 +35,7 @@ async function verifyPluginFrames() {
   const cookie = 'session=plugin-frame-fixture'
   const forwarded = []
   const observed = []
-  const frames = []
+  const shellObserved = []
   const redirected = []
   const server = createServer((request, response) => {
     if (request.url === '/redirect-target') {
@@ -64,7 +65,7 @@ async function verifyPluginFrames() {
     }
   })
   let window
-  let other
+  let shellWindow
   let host
   let code = 0
   let stage = 'Electron ready'
@@ -73,19 +74,25 @@ async function verifyPluginFrames() {
     await app.whenReady()
     await new Promise(resolve => server.listen(0, '127.0.0.1', resolve))
     host = `http://127.0.0.1:${server.address().port}`
+    const shellSession = session.fromPartition(SHELL_PARTITION)
+    shellSession.protocol.handle('dsh-app', async request => {
+      const url = new URL(request.url)
+      if (url.hostname !== 'shell') {
+        shellObserved.push({ host: url.hostname, path: url.pathname, status: 403 })
+        return new Response(null, { status: 403 })
+      }
+      if (url.pathname === '/foreign/') {
+        return new Response('<!doctype html><script>globalThis.foreignProof = fetch("dsh-app://app/foreign-check", { mode: "no-cors" }).then(() => true).catch(() => true)</script>', { headers: { 'content-type': 'text/html' } })
+      }
+      return new Response(null, { status: 404 })
+    })
     protocol.handle('dsh-app', async request => {
       const url = new URL(request.url)
+      if (url.hostname !== 'app') return new Response(null, { status: 404 })
       if (url.pathname === '/') return new Response('<!doctype html><title>Plugin frame fixture</title>', { headers: { 'content-type': 'text/html' } })
-      if (url.host === 'shell' && url.pathname === '/foreign/') return new Response('<!doctype html><script>globalThis.foreignProof = fetch("dsh-app://app/foreign-check", { mode: "no-cors" }).then(() => true).catch(() => true)</script>', { headers: { 'content-type': 'text/html' } })
       const response = await forwardWebRequest(request, host, cookie, token)
-      observed.push({ path: url.pathname, marked: request.headers.get('x-dsh-desktop-renderer') === token, status: response.status })
+      observed.push({ path: url.pathname, status: response.status })
       return response
-    })
-    session.defaultSession.webRequest.onBeforeSendHeaders({ urls: ['<all_urls>'] }, (details, callback) => {
-      if (new URL(details.url).protocol === 'dsh-app:') frames.push({ path: new URL(details.url).pathname,
-        type: details.resourceType, mainFrame: details.frame === window?.webContents.mainFrame,
-        origin: details.frame && !details.frame.detached ? details.frame.origin : null })
-      callback({ requestHeaders: appRequestHeaders(details, window?.webContents, token) })
     })
     const options = { show: false, webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false } }
     window = new BrowserWindow(options)
@@ -105,43 +112,30 @@ async function verifyPluginFrames() {
         data: await frame.contentWindow.frameProof }
     })()`)
     assert.deepEqual(child, { title: 'Plugin frame loaded', color: 'rgb(1, 2, 3)', data: { status: 200, body: 'authenticated fixture' } })
-    assert.ok(frames.some(frame => frame.path === '/studio/' && frame.type === 'subFrame' && !frame.mainFrame && frame.origin === 'dsh-app://app'),
-      'The initial document must use a real same-origin child frame')
-    assert.ok(frames.some(frame => frame.path === '/studio/data' && frame.type === 'xhr' && !frame.mainFrame && frame.origin === 'dsh-app://app'),
-      'The fetch must originate inside the real child frame')
     for (const path of ['/main-check', '/studio/', '/studio/frame.js', '/studio/style.css', '/studio/data']) {
       assert.ok(forwarded.includes(path), `Host did not receive ${path}`)
-      assert.ok(observed.some(request => request.path === path && request.marked && request.status === 200), `Unauthenticated ${path}`)
+      assert.ok(observed.some(request => request.path === path && request.status === 200), `Expected 200 for ${path}`)
     }
-    stage = 'foreign iframe rejection'
-    await window.webContents.executeJavaScript(`new Promise(resolve => {
-      const frame = document.createElement('iframe'); frame.id = 'foreign-frame'; frame.src = 'dsh-app://shell/foreign/';
-      frame.addEventListener('load', resolve, { once: true }); document.body.append(frame)
-    }).then(() => true)`)
-    const foreign = window.webContents.mainFrame.frames.find(frame => frame.url === 'dsh-app://shell/foreign/')
-    assert.ok(foreign, 'Foreign frame was not loaded')
-    await foreign.executeJavaScript('globalThis.foreignProof')
-    assert.ok(observed.some(request => request.path === '/foreign-check' && !request.marked && request.status === 403))
+    stage = 'isolated shell partition rejection'
+    shellWindow = new BrowserWindow({ show: false, webPreferences: { partition: SHELL_PARTITION, sandbox: true, contextIsolation: true, nodeIntegration: false } })
+    await shellWindow.loadURL('dsh-app://shell/foreign/')
+    await shellWindow.webContents.executeJavaScript('globalThis.foreignProof')
+    assert.ok(shellObserved.some(request => request.host === 'app' && request.path === '/foreign-check' && request.status === 403))
     assert.ok(!forwarded.includes('/foreign-check'))
-    stage = 'other window rejection'
-    other = new BrowserWindow(options)
-    await other.loadURL('dsh-app://app/')
-    assert.equal(await other.webContents.executeJavaScript('fetch("/other-window-check").then(response => response.status)'), 403)
-    assert.ok(!forwarded.includes('/other-window-check'))
-    stage = 'redirect marker stripping'
+    stage = 'redirect credential stripping'
     assert.equal(await window.webContents.executeJavaScript('fetch("/redirect").then(response => response.text())'), 'redirected')
     assert.equal(redirected.length, 1)
     assert.equal(redirected[0]['x-dsh-desktop-renderer'], undefined)
     assert.equal(redirected[0].cookie, undefined)
     console.log('Plugin frame navigation metadata:', JSON.stringify(observed))
-    console.log('Plugin frame request metadata:', JSON.stringify(frames))
-    console.log('Next plugin frames passed: owned main frame, initial same-origin iframe navigation, child script/style/fetch, foreign iframe and other-window 403, redirected credentials stripped.')
+    console.log('Shell partition rejection metadata:', JSON.stringify(shellObserved))
+    console.log('Next plugin frames passed: owned main frame, initial same-origin iframe navigation, child script/style/fetch, isolated shell 403, redirected credentials stripped.')
   } catch (error) {
     console.error(`Plugin frame check failed at ${stage}:`, error)
     code = 1
   } finally {
     clearTimeout(deadline)
-    other?.destroy()
+    shellWindow?.destroy()
     window?.destroy()
     server.closeAllConnections()
     await new Promise(resolve => server.close(resolve))
@@ -161,8 +155,10 @@ async function verify() {
     onFailure() {}, onChange() {}, onRestart() {}, onTerminal() {}, onNotification() {},
   })
   let window
+  let shellWindow
   let exitCode = 0
   const observed = []
+  const shellObserved = []
   let stage = 'Electron ready'
   const deadline = setTimeout(() => { console.error(`Native protocol check timed out: ${stage}`); app.exit(1) }, 60_000)
   try {
@@ -180,14 +176,22 @@ async function verify() {
     const webRoot = join(home, 'web')
     mkdirSync(webRoot)
     writeFileSync(join(webRoot, 'index.html'), '<!doctype html><html><head><title>Next protocol fixture</title></head><body></body></html>')
-    protocol.handle('dsh-app', async request => {
-      if (new URL(request.url).pathname === '/') return serveWebDocument(request, webRoot)
-      const response = await forwardWebRequest(request, url, cookie, token)
-      observed.push({ origin: request.headers.get('origin'), marked: request.headers.get('x-dsh-desktop-renderer') === token, status: response.status })
-      return response
+    const shellSession = session.fromPartition(SHELL_PARTITION)
+    shellSession.protocol.handle('dsh-app', async request => {
+      const target = new URL(request.url)
+      if (target.hostname !== 'shell') {
+        shellObserved.push({ host: target.hostname, path: target.pathname, status: 403 })
+        return new Response(null, { status: 403 })
+      }
+      return new Response('<!doctype html><html><head><title>Shell fixture</title></head><body></body></html>', { headers: { 'content-type': 'text/html' } })
     })
-    session.defaultSession.webRequest.onBeforeSendHeaders({ urls: ['<all_urls>'] }, (details, callback) => {
-      callback({ requestHeaders: appRequestHeaders(details, window?.webContents, token) })
+    protocol.handle('dsh-app', async request => {
+      const target = new URL(request.url)
+      if (target.hostname !== 'app') return new Response(null, { status: 404 })
+      if (target.pathname === '/') return serveWebDocument(request, webRoot)
+      const response = await forwardWebRequest(request, url, cookie, token)
+      observed.push({ method: request.method, path: target.pathname, origin: request.headers.get('origin'), status: response.status })
+      return response
     })
     window = new BrowserWindow({ show: false, webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false } })
     stage = 'renderer load'
@@ -213,92 +217,94 @@ async function verify() {
     assert.equal(selected.sources.find(source => source.sourceRecordId === sourceRecordId)?.enabled, true)
     const removed = await call('sources', { action: 'remove', sourceRecordId })
     assert.equal(removed.sources.some(source => source.sourceRecordId === sourceRecordId), false)
-    assert.ok(observed.every(request => request.marked))
     console.log('Native protocol request metadata:', JSON.stringify(observed))
 
-    // The upload plugin's default transport posts from a blob-URL dedicated Worker. Electron never shows
-    // custom-protocol Worker requests to webRequest, so they cannot carry the native marker; the boot
-    // script's page-owned carrier must send them from the owned main frame instead.
+    // Aligned with upstream Desktop: blob-URL dedicated Workers reach forwardWebRequest directly
+    // without requiring a page-owned upload shim or webRequest marker.
     stage = 'background file upload'
     const upload = 'api/session/uploadFileBinary?sessionId=verify-protocol-missing&name=probe.txt'
     const uploadWorker = `self.onmessage = event => {
       const xhr = new XMLHttpRequest(); xhr.open('POST', event.data); xhr.withCredentials = true
       xhr.setRequestHeader('content-type', 'application/octet-stream')
-      xhr.onload = () => postMessage(xhr.status); xhr.onerror = () => postMessage(0); xhr.send(new Blob(['probe']))
+      xhr.onload = () => postMessage({ status: xhr.status, body: xhr.responseText })
+      xhr.onerror = () => postMessage({ status: 0, body: '' })
+      xhr.send(new Blob(['probe']))
     }`
-    const workerStatus = await window.webContents.executeJavaScript(`new Promise(resolve => {
+    const workerResult = await window.webContents.executeJavaScript(`new Promise(resolve => {
       const source = URL.createObjectURL(new Blob([${JSON.stringify(uploadWorker)}], { type: 'text/javascript' }))
       const worker = new Worker(source); URL.revokeObjectURL(source)
       worker.onmessage = event => { worker.terminate(); resolve(event.data) }
       worker.postMessage(new URL(${JSON.stringify(upload)}, document.baseURI).href)
     })`)
-    assert.equal(workerStatus, 403, 'Worker requests now reach webRequest; re-evaluate the __DSH_FILE_UPLOAD__ carrier')
-    assert.equal(observed.at(-1).marked, false)
-    const carried = await window.webContents.executeJavaScript(`globalThis.__DSH_FILE_UPLOAD__.fetch(${JSON.stringify(upload)}, {
-      method: 'POST', headers: { 'content-type': 'application/octet-stream' }, body: new Blob(['probe']),
-    }).then(async response => ({ status: response.status, body: await response.text() }))`)
-    assert.equal(carried.status, 200, carried.body)
-    assert.equal(observed.at(-1).marked, true)
-    // A business error from the upload route itself proves the body crossed the gate and reached the Host.
-    assert.equal(JSON.parse(carried.body).error?.code, 'session/not-found', carried.body)
-    console.log('Native upload metadata:', JSON.stringify({ worker: observed.at(-2), carrier: observed.at(-1), body: carried.body }))
+    assert.equal(workerResult.status, 200, workerResult.body)
+    // A business error from the upload route itself proves the Worker upload body reached the Host.
+    assert.equal(JSON.parse(workerResult.body).error?.code, 'session/not-found', workerResult.body)
+    console.log('Native upload metadata:', JSON.stringify({ request: observed.at(-1), body: workerResult.body }))
 
-    // `<a download>` bypasses webRequest, so Chromium's own item can only carry the gate's 403.
-    // The main process must replace it with an authenticated request and save the Host body.
-    stage = 'application route download'
+    // Aligned with upstream Desktop: `<a download>` flows directly through protocol.handle -> forwardWebRequest
+    // into Chromium's native download manager without main-process will-download takeover.
+    stage = 'native application route download'
     const downloads = join(home, 'downloads')
     mkdirSync(downloads)
-    const failures = []
-    const warnings = []
-    dialog.showSaveDialog = async (_owner, options) => ({ canceled: false, filePath: options.defaultPath })
-    dialog.showMessageBox = async (_owner, options) => { failures.push(options.detail); return { response: 0 } }
-    installAppDownloads(session.defaultSession, {
-      window: () => window, downloads: () => downloads, language: () => 'en', warn: error => { warnings.push(String(error)) },
-      forward: target => forwardWebRequest(new Request(target, { headers: { 'x-dsh-desktop-renderer': token } }), url, cookie, token),
-    })
-    const click = (path, name) => window.webContents.executeJavaScript(`(() => {
-      const anchor = document.createElement('a'); anchor.href = ${JSON.stringify(path)}; anchor.download = ${JSON.stringify(name)}; anchor.click()
+    const createdSession = await window.webContents.executeJavaScript(`(async () => {
+      const response = await fetch('/api/session/create', {
+        method: 'POST', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ type: 'client-request', rpcId: 'verify-dl', method: 'session/create', payload: { args: { request: { cwd: ${JSON.stringify(home)} } } } }),
+      });
+      return { status: response.status, body: await response.text() };
     })()`)
-    const until = async (ready, label) => {
-      for (let attempt = 0; attempt < 100; attempt += 1) {
-        const value = ready()
-        if (value !== undefined) return value
-        await new Promise(resolve => setTimeout(resolve, 100))
-      }
-      throw new Error(`Timed out waiting for ${label}; failures: ${JSON.stringify(failures)}; warnings: ${JSON.stringify(warnings)}`)
-    }
-    await click('api/community-market/state', 'market-state.json')
-    const saved = await until(() => {
-      try { return JSON.parse(readFileSync(join(downloads, 'market-state.json'), 'utf8')) } catch { return undefined }
-    }, 'the downloaded Market state')
-    assert.equal(saved.builtIns[0].key, key)
-    await click('api/session.export?sessionId=verify-protocol-missing', 'dsh-session.zip')
-    const failure = await until(() => failures[0], 'the session export failure prompt')
-    assert.match(failure, /^Host responded with HTTP 404: session not found/u)
-    assert.equal(failures.length, 1)
-    assert.deepEqual(warnings, [`Error: ${failure}`])
-    assert.equal(readdirSync(downloads).length, 1)
-    console.log('Native download metadata:', JSON.stringify(observed.slice(-2)))
+    assert.equal(createdSession.status, 200, createdSession.body)
+    const sessionId = JSON.parse(createdSession.body).result?.value?.sessionId
+    assert.ok(sessionId, createdSession.body)
 
-    // Same protocol, different origin; an opaque response must not cause a mutation.
-    stage = 'foreign page rejection'
-    await window.loadURL('dsh-app://shell/')
-    const before = observed.length
-    await window.webContents.executeJavaScript(`fetch('dsh-app://app/api/community-market/sources', {
+    const downloadThroughChromium = (path, fallbackName) => new Promise((resolve, reject) => {
+      session.defaultSession.once('will-download', (_event, item) => {
+        const destination = join(downloads, item.getFilename() || fallbackName)
+        item.setSavePath(destination)
+        item.once('done', (_doneEvent, state) => {
+          resolve({ state, destination, filename: item.getFilename() })
+        })
+      })
+      void window.webContents.executeJavaScript(`(() => {
+        const anchor = document.createElement('a'); anchor.href = ${JSON.stringify(path)}; anchor.download = ${JSON.stringify(fallbackName)}; anchor.click()
+      })()`).catch(reject)
+    })
+
+    const marketDownload = await downloadThroughChromium('api/community-market/state', 'market-state.json')
+    assert.equal(marketDownload.state, 'completed')
+    const saved = JSON.parse(readFileSync(marketDownload.destination, 'utf8'))
+    assert.equal(saved.builtIns[0].key, key)
+
+    const exportRoute = `api/session.export?sessionId=${encodeURIComponent(sessionId)}&includeDescendants=true`
+    const headStatus = await window.webContents.executeJavaScript(`fetch(${JSON.stringify(exportRoute)}, { method: 'HEAD' }).then(r => r.status)`)
+    assert.equal(headStatus, 200)
+    const zipDownload = await downloadThroughChromium(exportRoute, `dsh-session-${sessionId}.zip`)
+    assert.equal(zipDownload.state, 'completed')
+    const zipBytes = readFileSync(zipDownload.destination)
+    assert.ok(zipBytes.length > 0, 'Exported session ZIP must be non-empty')
+    assert.equal(zipBytes.subarray(0, 4).toString('hex'), '504b0304', 'Exported session download must be a valid ZIP archive')
+
+    const missingHead = await window.webContents.executeJavaScript(`fetch('api/session.export?sessionId=verify-protocol-missing', { method: 'HEAD' }).then(r => r.status)`)
+    assert.equal(missingHead, 404)
+    console.log('Native download metadata:', JSON.stringify({ marketBytes: readFileSync(marketDownload.destination).length, zipBytes: zipBytes.length, observed: observed.slice(-4) }))
+
+    // Shell windows live in their own isolated partition and cannot reach dsh-app://app.
+    stage = 'isolated shell page rejection'
+    shellWindow = new BrowserWindow({ show: false, webPreferences: { partition: SHELL_PARTITION, contextIsolation: true, sandbox: true, nodeIntegration: false } })
+    await shellWindow.loadURL('dsh-app://shell/')
+    await shellWindow.webContents.executeJavaScript(`fetch('dsh-app://app/api/community-market/sources', {
       method: 'POST', mode: 'no-cors', referrerPolicy: 'no-referrer',
       body: ${JSON.stringify(JSON.stringify({ action: 'add-builtin', key }))},
     }).catch(() => {})`)
-    assert.equal(observed.length, before + 1)
-    assert.equal(observed.at(-1).marked, false)
-    assert.equal(observed.at(-1).status, 403)
-    await window.loadURL('dsh-app://app/')
+    assert.ok(shellObserved.some(request => request.host === 'app' && request.path === '/api/community-market/sources' && request.status === 403))
     assert.equal((await call('state')).sources.some(source => source.builtInProviderKey === key), false)
-    console.log('Next native protocol check passed: renderer source mutations, owned-frame markers, page-carried uploads, application downloads and foreign-page rejection.')
+    console.log('Next native protocol check passed: renderer source mutations, Worker file uploads, native Chromium ZIP downloads and shell-partition isolation.')
   } catch (error) {
     console.error(error)
     exitCode = 1
   } finally {
     clearTimeout(deadline)
+    shellWindow?.destroy()
     window?.destroy()
     await runtime.close()
     rmSync(home, { recursive: true, force: true })

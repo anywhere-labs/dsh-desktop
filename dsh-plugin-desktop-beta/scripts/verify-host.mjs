@@ -360,10 +360,10 @@ try {
   assert.deepEqual(stateBody.desktopActions, { openTerminal: ['darwin', 'win32'].includes(process.platform) })
   const nativeToken = 'fixture-native-request'
   const call = async (path, body, expected = 200) => {
-    // Match the native session marker, including an absent Origin header.
+    // Match an application request without an Origin header.
     const request = new Request(`dsh-app://app/api/community-market/${path}`, {
       method: body === undefined ? 'GET' : 'POST',
-      headers: { 'content-type': 'application/json', 'x-dsh-desktop-renderer': nativeToken },
+      headers: { 'content-type': 'application/json' },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     })
     const response = await forwardWebRequest(request, origin, cookie, nativeToken)
@@ -377,7 +377,7 @@ try {
   for (const originHeader of [undefined, 'dsh-app://app']) {
     const request = new Request('dsh-app://app/dsh-market/update', {
       method: 'POST', body: JSON.stringify({ name: 'fixture-not-installed' }),
-      headers: { 'content-type': 'application/json', 'x-dsh-desktop-renderer': nativeToken,
+      headers: { 'content-type': 'application/json',
         ...(originHeader ? { origin: originHeader } : {}) },
     })
     const response = await forwardWebRequest(request, origin, cookie, nativeToken)
