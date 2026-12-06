@@ -188,7 +188,15 @@ corepack yarn install --immutable
 corepack yarn dev
 ```
 
-headless 检查使用 `corepack yarn check`；完整的构建、测试和发布边界见[架构说明](docs/architecture.md)和包级 [`README`](dsh-plugin-desktop/README.md)。如何参与贡献见 [CONTRIBUTING.md](CONTRIBUTING.md)。
+日常本地迭代不想每次等待刷新 `dshmarket` 和 Agents Anywhere 时，可使用 `corepack yarn fast:dev`（Beta 用 `fast:dev:beta`，Next 用 `fast:dev:next`，稳定版用 `fast:dev:stable`）与 `corepack yarn fast:build`。headless 检查使用 `corepack yarn check`；完整的构建、测试和发布边界见[架构说明](docs/architecture.md)和包级 [`README`](dsh-plugin-desktop/README.md)。如何参与贡献见 [CONTRIBUTING.md](CONTRIBUTING.md)。
+
+### 本地开发与原生工具链（Windows / macOS）
+
+Beta 与 Next 会在构建时从固定版本的上游 checkout 编译 3 个 Node-API 8 共享纹理模块（`shared-texture-hop`、`shared-texture-ingress`、`frame-forwarding`），用于桌面端原生 Office 只读预览（产物缓存在各工作区的 `.desktop-build/textures-cache/`）。
+
+- **Windows 完整构建 / 检查 / 打包**：`corepack yarn build`、`corepack yarn check` 以及 Windows 安装包构建（`corepack yarn dist:win*`）要求安装 **Visual Studio 2022 Build Tools**（或 Visual Studio）及 **“使用 C++ 的桌面开发”** 工作负载（包含 `Microsoft.VisualStudio.Workload.VCTools`、对应架构的 VC 工具组件 `Microsoft.VisualStudio.Component.VC.Tools.x86.x64` 或 `Microsoft.VisualStudio.Component.VC.Tools.ARM64`，以及 Windows 10/11 SDK）。打包 Windows 安装包与绿色版还要求安装 **.NET 10 SDK**，用于发布官方 Windows Computer Use 的 helper。
+- **macOS**：完整构建使用 Xcode Command Line Tools 的 `clang++`。
+- **Windows / macOS 本地 `dev` 启动**：`corepack yarn dev`（以及 `dev:beta`、`dev:next`、`fast:dev*`）会在本机已安装 C++ 工具链时自动编译并缓存上述共享纹理模块；如果缺少 MSVC 或 Xcode Command Line Tools，则输出提示警告并继续启动（Office 预览自动回退到现有的 PDF/表格预览）。Windows 上缺少 .NET 10 SDK 时也会在 `dev` 中跳过官方 Computer Use helper 继续启动。稳定版（`dsh-plugin-desktop` / `dev:stable`）不编译共享纹理模块。
 
 ### macOS 麦克风权限
 

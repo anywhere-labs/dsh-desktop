@@ -333,7 +333,7 @@ if (process.argv[1] !== undefined && fileURLToPath(import.meta.url) === resolve(
   if (platform === 'darwin' || platform === 'win32') {
     if (platform !== process.platform) throw new Error(`Building the Office frame receiver for ${platform} requires a ${platform} builder`)
     const { buildDesktopTextures } = await import('../../scripts/build-desktop-textures.mjs')
-    await buildDesktopTextures(desktopRoot, target.archs)
+    await buildDesktopTextures(desktopRoot, target.archs, { optional: false })
   }
   await preparePayload({
     desktopRoot, output: join(desktopRoot, ...PAYLOAD_DIR.split('/')),

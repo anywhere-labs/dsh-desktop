@@ -105,13 +105,13 @@ yarn check
 
 该检查会验证生产依赖图中的每个必需第一方 peer 都由 desktop deploy root 声明。Headless Loader smoke 会激活 launcher 拥有的 desktop row 与 profile 本地第三方 row，然后启动已发布 Web profile 并检查其 loopback 根页面与 client manifest。单元和类型测试覆盖两种 profile 组合、重启栅栏、client environment 校验、desktop layout 状态与各平台原生窗口选项。
 
-有图形会话时，显式启动桌面应用：
+有图形会话时，从仓库根目录运行 `corepack yarn dev:beta`（或用 `corepack yarn fast:dev:beta` 跳过 `dshmarket` 与 Agents Anywhere 的刷新检查）显式启动桌面应用，也可在当前包目录执行：
 
 ```sh
 yarn dev
 ```
 
-`dev` 会在启动前自动构建，不需要另行手动构建。`dev` 和 `start` 还会在壳启动前于 `.desktop-build/runtime` 下准备随包解释器载荷，与上游桌面端的开发启动器一致，因此开发运行中也有 Office 技能。和该启动器一样，它们只准备壳所运行 CPU 的那份载荷，打包时才会同时准备 macOS 两种 CPU 的载荷。首次启动会下载上游锁文件为该 CPU 固定的压缩包和 wheel，`yarn prepare:runtime` 可单独执行这一步。
+`dev` 会在启动前通过 `build:dev`（`scripts/build-desktop-textures.mjs --optional`）自动构建。当本机已安装 C++ 工具链（Windows 上为 Visual Studio C++ Build Tools / MSVC + Windows SDK，macOS 上为 Xcode Command Line Tools 的 `clang++`）时，它会从固定版本的上游 checkout 编译并缓存 3 个 Node-API 8 共享纹理模块（`shared-texture-hop`、`shared-texture-ingress`、`frame-forwarding`），用于原生 Office 只读预览；缺少工具链时，`dev` 会输出提示警告并继续启动，Office 预览自动回退到现有的 PDF 和表格预览。完整构建（`yarn build`）与 `yarn check` 则严格要求 C++ 工具链。`dev` 和 `start` 还会在壳启动前于 `.desktop-build/runtime` 下准备随包解释器载荷，与上游桌面端的开发启动器一致，因此开发运行中也有 Office 技能。和该启动器一样，它们只准备壳所运行 CPU 的那份载荷，打包时才会同时准备 macOS 两种 CPU 的载荷。首次启动会下载上游锁文件为该 CPU 固定的压缩包和 wheel，`yarn prepare:runtime` 可单独执行这一步。
 
 以下 headless-safe 启动器入口不会导入或启动 Electron：
 
@@ -267,15 +267,15 @@ corepack yarn build
 
 ### Windows x64 本地安装包
 
-请使用原生 Windows x64 电脑，并安装 Git、x64 Node `24.22.3`（与 CI 使用的版本相同）和 .NET 10 SDK。任何 `^24.22.3` 的 Node 版本都可以，其官方发行版包含所需的 Corepack 命令。在一个最新的 `v2` checkout 中打开 PowerShell，然后执行：
+请使用原生 Windows 电脑（x64 或 arm64），并安装 Git、Node `24.22.3`（或任意 `^24.22.3` 官方发行版，均已包含 Corepack）、**Visual Studio 2022 Build Tools**（或 Visual Studio）及 **“使用 C++ 的桌面开发”** 工作负载（包含 `Microsoft.VisualStudio.Workload.VCTools`、x64 所需的 `Microsoft.VisualStudio.Component.VC.Tools.x86.x64` 或 arm64 所需的 `Microsoft.VisualStudio.Component.VC.Tools.ARM64`，以及 Windows 10/11 SDK），以及 .NET 10 SDK。在全新检出的仓库根目录打开 PowerShell，然后执行：
 
 ```powershell
 git submodule update --init --recursive
 corepack.cmd yarn install --immutable
-corepack.cmd yarn dist:win
+corepack.cmd yarn dist:win:beta
 ```
 
-该流程不要求 Python 或 Visual Studio C++ Build Tools。Windows 命令会直接使用 `node-pty` 内置的 x64 Node-API 二进制，而不会让 Electron Builder 从源码重新编译；如果安装包 staging tree 缺少这些二进制，packaged-runtime gate 会直接拒绝产物。
+该流程仍不要求 Python，`node-pty` 也继续直接使用内置的 Node-API 二进制，而不会让 Electron Builder 从源码重新编译；**但完整构建（`yarn build`、`yarn check`）和 Windows 打包（`dist:win:beta` / `dist:win-portable:beta`）要求安装 Visual Studio C++ Build Tools（MSVC + Windows SDK）**，用于编译上游的 3 个 Node-API 8 共享纹理模块（`shared-texture-hop`、`shared-texture-ingress`、`frame-forwarding`，缓存于 `.desktop-build\textures-cache\`）以支持原生 Office 只读预览。本地没有安装 MSVC 时，可通过 `corepack.cmd yarn dev:beta` 或 `corepack.cmd yarn fast:dev:beta` 启动开发调试，脚本会给出警告并继续启动（Office 预览回退为 PDF 和表格预览）。
 
 官方 Computer Use bundle 的 Windows provider 发布时不带 helper，这个 helper 由 .NET 10 SDK 发布（需要 `dotnet` 在 `PATH` 中）。每次构建 Windows 安装包时，先检查固定版本的上游 checkout 中的 `@deepseek-ai/dsh-cua-windows` 与安装包安装的版本一致，再在它的 `native/` 源码副本上运行 provider 自己的 `dotnet publish` 参数（锁定还原），把自包含的产物保存在 `.desktop-build/cua-windows/<cpu>/`，源码不变时直接复用，然后复制到 provider 的 `native/bin/win-<cpu>/`，该目录解包在归档旁。缺少 SDK 时打包失败。helper 会让安装后的应用增加约 200 MB。`afterPack` 钩子要求安装包只带本 CPU 的 helper 及其运行时文件；因为 Electron 不加载这些文件，它的库中允许出现与架构无关的 IL；最后启动一次 helper。开发启动时，有 SDK 才构建 helper，没有就不带 helper 启动。
 

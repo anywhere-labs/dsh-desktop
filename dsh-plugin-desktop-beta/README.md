@@ -105,13 +105,13 @@ yarn check
 
 The check verifies that every required first-party peer in the production graph is declared by the desktop deploy root. Headless Loader smokes activate the launcher-owned desktop row and a profile-local third-party row, then boot the published Web profile and inspect its loopback root and client manifest. Unit and type tests cover both profile compositions, restart fencing, client environment validation, desktop layout state, and platform-native window options.
 
-Start the desktop application explicitly when a graphical session is available:
+Start the desktop application explicitly from the repository root when a graphical session is available (`corepack yarn dev:beta`, or `corepack yarn fast:dev:beta` to skip refreshing `dshmarket` and Agents Anywhere), or from this workspace:
 
 ```sh
 yarn dev
 ```
 
-`dev` builds before launching. It does not require a separate manual build. `dev` and `start` also prepare the bundled interpreter payload under `.desktop-build/runtime` before the shell starts, as upstream Desktop's development launcher does, so the Office skills are available in development. Like that launcher, they prepare only the payload of the CPU the shell runs on; packaging prepares both macOS CPUs. The first launch downloads the archives and wheels the upstream lock pins for that CPU, and `yarn prepare:runtime` runs that step alone.
+`dev` builds via `build:dev` (`scripts/build-desktop-textures.mjs --optional`) before launching. It compiles and caches the three upstream Node-API 8 shared-texture addons (`shared-texture-hop`, `shared-texture-ingress`, `frame-forwarding`) for native Office read-only preview when the platform C++ toolchain is present (Visual Studio C++ Build Tools / MSVC + Windows SDK on Windows, or Xcode Command Line Tools `clang++` on macOS). When that toolchain is absent, `dev` logs a clear warning and starts anyway, falling back to the existing PDF and spreadsheet previews; full builds (`yarn build`) and `yarn check` require the C++ toolchain. `dev` and `start` also prepare the bundled interpreter payload under `.desktop-build/runtime` before the shell starts, as upstream Desktop's development launcher does, so the Office skills are available in development. Like that launcher, they prepare only the payload of the CPU the shell runs on; packaging prepares both macOS CPUs. The first launch downloads the archives and wheels the upstream lock pins for that CPU, and `yarn prepare:runtime` runs that step alone.
 
 The headless-safe launcher surfaces can be exercised without importing or starting Electron:
 
@@ -267,15 +267,15 @@ Commands run from `/mnt/<drive>` are valid but slower than a checkout stored on 
 
 ### Local Windows x64 installer
 
-Use a native Windows x64 machine with Git, x64 Node `24.22.3` (the same release used by CI) and the .NET 10 SDK. Any Node `^24.22.3` release works; its official distribution includes the required Corepack command. From PowerShell in a fresh `v2` checkout, run:
+Use a native Windows machine (x64 or arm64) with Git, Node `24.22.3` (or any Node `^24.22.3` release, whose official distribution includes Corepack), Visual Studio 2022 Build Tools (or Visual Studio) with the **"Desktop development with C++"** workload (`Microsoft.VisualStudio.Workload.VCTools`, `Microsoft.VisualStudio.Component.VC.Tools.x86.x64` for x64 or `Microsoft.VisualStudio.Component.VC.Tools.ARM64` for arm64, plus a Windows 10/11 SDK), and the .NET 10 SDK. From PowerShell in a fresh checkout, run:
 
 ```powershell
 git submodule update --init --recursive
 corepack.cmd yarn install --immutable
-corepack.cmd yarn dist:win
+corepack.cmd yarn dist:win:beta
 ```
 
-Python and Visual Studio C++ Build Tools are not required. The Windows command uses `node-pty`'s bundled x64 Node-API binaries instead of asking Electron Builder to rebuild them from source, and the packaged-runtime gate rejects an installer staging tree that omits those binaries.
+Python is not required and `node-pty` still uses its bundled Node-API binaries instead of asking Electron Builder to rebuild them from source, **but Visual Studio C++ Build Tools (MSVC + Windows SDK) are required** for full builds (`yarn build`, `yarn check`) and Windows packaging (`dist:win:beta` / `dist:win-portable:beta`) to compile the three upstream Node-API 8 shared-texture addons (`shared-texture-hop`, `shared-texture-ingress`, `frame-forwarding`) cached under `.desktop-build\textures-cache\` for native Office read-only preview. For local UI development without MSVC, `corepack.cmd yarn dev:beta` and `corepack.cmd yarn fast:dev:beta` log a warning and continue with PDF and spreadsheet preview fallbacks.
 
 The .NET 10 SDK, with `dotnet` on `PATH`, publishes the helper of the official Computer Use bundle's Windows provider, which the release publishes without one. Every Windows package build checks that the pinned upstream checkout holds the release of `@deepseek-ai/dsh-cua-windows` that the package installs, runs the provider's own `dotnet publish` arguments with a locked restore on a copy of its `native/` sources, keeps the self-contained output under `.desktop-build/cua-windows/<cpu>/` until those sources change, and copies it to the provider's `native/bin/win-<cpu>/`, which stays unpacked beside the archive. Packaging fails without the SDK. The helper adds about 200 MB to the installed application. The `afterPack` hook requires the helper of the package's CPU alone, with its runtime files, accepts architecture-neutral IL among its libraries, since Electron loads none of them, and starts it once. A development launch builds the helper when the SDK is present and otherwise starts without it.
 
