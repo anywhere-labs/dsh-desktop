@@ -627,7 +627,7 @@ const KIMI_K3_THINKING = {
 
 /**
  * Thinking of the models Tokens Anywhere serves, copied from pi-ai's catalog for the same model ids (DSH 0.2.1-rc.5;
- * GLM, Kimi and MiniMax from pi-ai 1.4 in DSH 0.2.2-rc.3; the November 2026 additions from pi-ai 1.7): the level map
+ * GLM, Kimi and MiniMax from pi-ai 1.4 in DSH 0.2.2-rc.3; synced through pi-ai 1.8 in DSH 0.2.3-alpha.4): the level map
  * and the switches that change how a level is sent. Our routes are not pi-ai catalog providers, so nothing would fill
  * these in. A model missing here gets its family's default below, which for GLM, Kimi and MiniMax is what the catalog
  * gives their earlier models.
@@ -639,13 +639,14 @@ const KNOWN_THINKING: Readonly<Record<string, {
   'claude-fable-5-1': { levels: { off: null, xhigh: 'xhigh', max: 'max' }, adaptive: true },
   'claude-fable-5-2': { levels: { off: null, xhigh: 'xhigh', max: 'max' }, adaptive: true },
   'claude-haiku-4-5': { levels: {} },
-  'claude-haiku-5-5': { levels: { off: null, minimal: null, low: 'low', medium: 'medium', high: 'high', xhigh: 'xhigh', max: 'max' }, adaptive: true, noTemperature: true },
+  'claude-haiku-5-5': { levels: { minimal: null, low: 'low', medium: 'medium', high: 'high', xhigh: 'xhigh', max: 'max' }, adaptive: true, noTemperature: true },
   'claude-opus-4-6': { levels: { max: 'max' }, adaptive: true },
   'claude-opus-4-7': { levels: { xhigh: 'xhigh', max: 'max' }, adaptive: true, noTemperature: true },
   'claude-opus-4-8': { levels: { xhigh: 'xhigh', max: 'max' }, adaptive: true, noTemperature: true },
-  'claude-opus-5': { levels: { off: null, xhigh: 'xhigh', max: 'max' }, adaptive: true, noTemperature: true },
+  'claude-opus-5': { levels: { xhigh: 'xhigh', max: 'max' }, adaptive: true, noTemperature: true },
   'claude-opus-5-5': { levels: { off: null, minimal: null, low: 'low', medium: 'medium', high: 'high', xhigh: 'xhigh', max: 'max' }, adaptive: true, noTemperature: true },
-  'claude-sonnet-5': { levels: { xhigh: 'xhigh', max: 'max' }, adaptive: true },
+  'claude-sonnet-4-6': { levels: { max: 'max' }, adaptive: true },
+  'claude-sonnet-5': { levels: { xhigh: 'xhigh', max: 'max' }, adaptive: true, noTemperature: true },
   'claude-sonnet-5-5': { levels: { off: null, minimal: null, low: 'low', medium: 'medium', high: 'high', xhigh: 'xhigh', max: 'max' }, adaptive: true, noTemperature: true },
   'deepseek-flash': { levels: { minimal: null, low: 'low', medium: null, high: 'high', max: 'max' } },
   'deepseek-v4-pro': { levels: { minimal: null, low: null, medium: null, high: 'high', max: 'max' } },
@@ -660,9 +661,13 @@ const KNOWN_THINKING: Readonly<Record<string, {
   'gemini-3.7-flash': { levels: GEMINI_CORE_LEVELS },
   'gemini-3.8-flash': { levels: GEMINI_CORE_LEVELS },
   'gemini-4-hydrogen': { levels: { ...GEMINI_CORE_LEVELS, xhigh: 'xhigh' } },
+  'gemini-4-neon': { levels: { ...GEMINI_CORE_LEVELS, xhigh: 'xhigh' } },
+  'gpt-5.6-cyber': { levels: GPT_ALWAYS_LEVELS },
+  'gpt-5.6-luna': { levels: GPT_OPTIONAL_LEVELS },
   'gpt-5.6-sol': { levels: GPT_OPTIONAL_LEVELS },
   'gpt-5.6-terra': { levels: GPT_OPTIONAL_LEVELS },
   'gpt-6-astra': { levels: GPT_ALWAYS_LEVELS },
+  'gpt-6-cyber': { levels: GPT_ALWAYS_LEVELS },
   'gpt-6-luna': { levels: GPT_OPTIONAL_LEVELS },
   'gpt-6-sol': { levels: GPT_OPTIONAL_LEVELS },
   'gpt-6.1-sol': { levels: GPT_ALWAYS_LEVELS },
@@ -675,11 +680,13 @@ const KNOWN_THINKING: Readonly<Record<string, {
   'glm-5.3': { levels: GLM_53_LEVELS, compat: { supportsReasoningEffort: true } },
   'glm-5.3-flash': { levels: GLM_53_LEVELS, compat: { supportsReasoningEffort: true } },
   'glm-5.3-highspeed': { levels: GLM_53_LEVELS, compat: { supportsReasoningEffort: true } },
+  'glm-5.4': { levels: GLM_53_LEVELS, compat: { supportsReasoningEffort: true } },
   // The coding models always think.
   'kimi-k2.7-code': { levels: { off: null } },
   'kimi-k2.7-code-highspeed': { levels: { off: null } },
   'kimi-k3': KIMI_K3_THINKING,
   'kimi-k3.1-pro': KIMI_K3_THINKING,
+  'kimi-k3.1-pro-highspeed': KIMI_K3_THINKING,
   'MiniMax-M3.1-Flash': { levels: { off: null, minimal: null, low: 'low', medium: 'medium', high: 'high', xhigh: 'xhigh', max: 'max' }, adaptive: true },
 }
 
@@ -726,20 +733,26 @@ const CHAT_COMPAT: Readonly<Partial<Record<KnownModelFamily, Readonly<Record<str
 }
 
 /**
- * The levels Gemini's own protocol accepts: pi-ai's Gemini implementation sends only these, each under its own name,
- * and fails a request naming anything else, so the official Models page offers no Off on such a route either.
+ * The levels Gemini's own protocol accepts: pi-ai <= 1.5 (DSH <= 0.2.3-alpha.3) sends only the first four and throws on
+ * any other value; pi-ai >= 1.7 (DSH 0.2.3-alpha.4+) adds `xhigh`. The official Models page offers no Off on such a route.
  */
 const GEMINI_NATIVE_LEVELS: readonly ThinkingLevel[] = ['minimal', 'low', 'medium', 'high']
+const GEMINI_NATIVE_XHIGH_LEVELS: readonly ThinkingLevel[] = [...GEMINI_NATIVE_LEVELS, 'xhigh']
 
 /**
  * The levels a DSH profile declares for a catalog thinking map. In pi-ai's catalog a level left out keeps its default
  * wire value and only `xhigh` and `max` must be named; a DSH profile offers exactly the levels it declares. So a
- * missing `off` becomes "off, send nothing", missing standard levels are declared under their own names (Anthropic
- * Messages takes them as efforts, Chat Completions as `reasoning_effort`), and `minimal`, which Anthropic Messages has
- * no effort for, is dropped there.
- * @param api - the route's protocol; Gemini's own keeps only {@link GEMINI_NATIVE_LEVELS}.
+ * missing `off` becomes `off: null` (the protocol's own off instruction), missing standard levels are declared under
+ * their own names (Anthropic Messages takes them as efforts, Chat Completions as `reasoning_effort`), and `minimal`,
+ * which Anthropic Messages has no effort for, is dropped there.
+ * @param api - the route's protocol; Gemini's own keeps only {@link GEMINI_NATIVE_LEVELS} (plus `xhigh` when `geminiXhigh`).
+ * @param geminiXhigh - whether the running `llm-pi-ai` accepts `xhigh` on `google-generative-ai` (pi-ai >= 1.7 / DSH 0.2.3-alpha.4+).
  */
-function declaredThinking(levels: CatalogThinking, api: AnywhereRouteApi | undefined): Partial<Record<ThinkingLevel, string | null>> {
+function declaredThinking(
+  levels: CatalogThinking,
+  api: AnywhereRouteApi | undefined,
+  geminiXhigh = true,
+): Partial<Record<ThinkingLevel, string | null>> {
   const declared: Partial<Record<ThinkingLevel, string | null>> = {}
   for (const level of THINKING_LEVELS) {
     const wire = levels[level]
@@ -750,7 +763,8 @@ function declaredThinking(levels: CatalogThinking, api: AnywhereRouteApi | undef
     else declared[level] = level
   }
   if (api === 'google-generative-ai') {
-    for (const level of THINKING_LEVELS) if (!GEMINI_NATIVE_LEVELS.includes(level) || declared[level] !== level) delete declared[level]
+    const allowed = geminiXhigh ? GEMINI_NATIVE_XHIGH_LEVELS : GEMINI_NATIVE_LEVELS
+    for (const level of THINKING_LEVELS) if (!allowed.includes(level) || declared[level] !== level) delete declared[level]
   }
   return declared
 }
@@ -836,6 +850,8 @@ export function planAnywhereModels(input: {
   readonly overrides?: AnywhereModelOverrides
   /** Gemini through Google's Gemini API rather than Chat Completions. */
   readonly geminiNative?: boolean
+  /** Whether the host's `llm-pi-ai` accepts `xhigh` on `google-generative-ai` (pi-ai >= 1.7 / DSH 0.2.3-alpha.4+). Defaults to true. */
+  readonly geminiXhigh?: boolean
 }): AnywhereModelView[] {
   const priced = new Map(input.priced.map(item => [item.model, item]))
   const ids = [...new Set([...input.chat, ...input.anthropic, ...input.gemini])]
@@ -862,7 +878,7 @@ export function planAnywhereModels(input: {
     const contextWindow = typeof profile?.contextWindow === 'number' ? profile.contextWindow : undefined
     const maxTokens = priced.get(id)?.maxOutputTokens ?? undefined
     const levels = own(KNOWN_THINKING, id)?.levels ?? (isKnownFamily(family) ? FAMILY_THINKING[family] : undefined)
-    const declared = levels === undefined ? [] : Object.keys(declaredThinking(levels, api))
+    const declared = levels === undefined ? [] : Object.keys(declaredThinking(levels, api, input.geminiXhigh !== false))
     // A model offering nothing but `off` does not think.
     const thinking = declared.some(level => level !== 'off') ? declared : []
     return {
@@ -903,12 +919,12 @@ export function anywhereRoutes(
     const entries = members.map((model): PiAiRouteModel => {
       const known = own(KNOWN_THINKING, model.id)
       const levels = known?.levels ?? (isKnownFamily(model.family) ? FAMILY_THINKING[model.family] : undefined)
-      const efforts = levels === undefined ? undefined : declaredThinking(levels, api)
+      const efforts = levels === undefined ? undefined : declaredThinking(levels, api, model.thinking.includes('xhigh'))
       const compat: Record<string, string | boolean> = {
         ...(api === 'openai-completions' && isKnownFamily(model.family) ? CHAT_COMPAT[model.family] : undefined),
         ...(api === 'openai-completions' ? known?.compat : undefined),
         ...(api === 'anthropic-messages' && known?.adaptive ? { forceAdaptiveThinking: true } : undefined),
-        ...(known?.noTemperature ? { supportsTemperature: false } : undefined),
+        ...(api === 'anthropic-messages' && known?.noTemperature ? { supportsTemperature: false } : undefined),
       }
       return {
         id: model.id, name: model.name,

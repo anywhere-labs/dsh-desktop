@@ -28,6 +28,37 @@ const REQUEST_TIMEOUT_MS = 20_000
 const MAX_CONFLICTS = 3
 
 /**
+ * Whether the active `llm-pi-ai` entry is backed by pi-ai >= 1.7.0 (DSH 0.2.3-alpha.4+), which accepts `xhigh` on
+ * `google-generative-ai` routes. Earlier pi-ai releases throw on `xhigh` there, so we check the live `llm-pi-ai`
+ * schema for a compat switch added in the same upgrade (`supportsMessageThreads`).
+ */
+export function piAiSupportsGeminiXhigh(schema: unknown): boolean {
+  if (typeof schema !== 'object' || schema === null) return false
+  const refs = (schema as { refs?: unknown }).refs
+  if (typeof refs === 'object' && refs !== null) {
+    for (const node of Object.values(refs as Record<string, unknown>)) {
+      const dict = typeof node === 'object' && node !== null ? (node as { dict?: unknown }).dict : undefined
+      if (typeof dict === 'object' && dict !== null && Object.hasOwn(dict, 'supportsMessageThreads')) return true
+    }
+    return false
+  }
+  const seen = new Set<object>()
+  const walk = (node: unknown): boolean => {
+    if (typeof node !== 'object' || node === null || seen.has(node)) return false
+    seen.add(node)
+    const { dict, inner, list } = node as { dict?: unknown; inner?: unknown; list?: unknown }
+    if (typeof dict === 'object' && dict !== null) {
+      if (Object.hasOwn(dict, 'supportsMessageThreads')) return true
+      for (const value of Object.values(dict as Record<string, unknown>)) if (walk(value)) return true
+    }
+    if (inner !== undefined && walk(inner)) return true
+    if (Array.isArray(list)) for (const item of list) if (walk(item)) return true
+    return false
+  }
+  return walk(schema)
+}
+
+/**
  * What Tokens Anywhere says about the models, as read with one key; models that hold no conversation, as video and
  * embeddings models, are left out.
  */
@@ -171,15 +202,30 @@ export class AnywhereModels {
     await this.credentials.modifyRecord(OVERRIDES_RECORD, async () => ({ kind: 'grant', payload }))
   }
 
+  /** Whether the running `llm-pi-ai` entry accepts `xhigh` on `google-generative-ai` routes (DSH 0.2.3-alpha.4+). */
+  private geminiXhigh(): boolean {
+    const entry = this.settings.describe({ redactSecrets: true }).find(item => item.ns === PI_AI_ENTRY)
+    return piAiSupportsGeminiXhigh(entry?.schema)
+  }
+
+  private plan(inputs: CatalogInputs, overrides?: AnywhereModelOverrides): AnywhereModelView[] {
+    return planAnywhereModels({
+      ...inputs,
+      ...(overrides === undefined ? {} : { overrides }),
+      geminiNative: this.geminiNative(),
+      geminiXhigh: this.geminiXhigh(),
+    })
+  }
+
   /** The list with the user's choices, which may leave nothing on offer. */
   private async catalog(): Promise<AnywhereModelView[] | undefined> {
     if (this.inputs === undefined) return undefined
-    return planAnywhereModels({ ...this.inputs, overrides: await this.overrides(), geminiNative: this.geminiNative() })
+    return this.plan(this.inputs, await this.overrides())
   }
 
   /** Whether the list has a model our routes can call, switched on or not. */
   listsModels(): boolean {
-    return this.inputs !== undefined && planAnywhereModels({ ...this.inputs, geminiNative: this.geminiNative() }).some(model => model.route !== undefined)
+    return this.inputs !== undefined && this.plan(this.inputs).some(model => model.route !== undefined)
   }
 
   /** Our routes as the active Profile stores them, whoever wrote them last, and the revision they were read at. */
@@ -250,11 +296,7 @@ export class AnywhereModels {
     const remote = await readCatalogInputs(origin, apiKey, signal)
     // Discard stale results if `load()` or `clear()` changed the loaded catalog while checking.
     if (this.inputs !== baseline) return this.pendingUpdate
-    const geminiNative = this.geminiNative()
-    const diff = diffAnywhereModels(
-      planAnywhereModels({ ...baseline, geminiNative }),
-      planAnywhereModels({ ...remote, geminiNative }),
-    )
+    const diff = diffAnywhereModels(this.plan(baseline), this.plan(remote))
     if (diff === undefined) {
       this.pendingUpdate = undefined
       return undefined
@@ -305,11 +347,10 @@ export class AnywhereModels {
    */
   private async absorbed(stored: Record<string, PiAiRoute>): Promise<AnywhereModelOverrides | undefined> {
     if (this.inputs === undefined || this.origin === undefined) return undefined
-    const geminiNative = this.geminiNative()
     const current = await this.overrides()
     const namesByFamily = this.providerNames(this.origin)
-    const listed = new Map(planAnywhereModels({ ...this.inputs, geminiNative }).map(model => [model.id, model]))
-    const planned = anywhereRoutes(planAnywhereModels({ ...this.inputs, overrides: current, geminiNative }), this.origin, namesByFamily)
+    const listed = new Map(this.plan(this.inputs).map(model => [model.id, model]))
+    const planned = anywhereRoutes(this.plan(this.inputs, current), this.origin, namesByFamily)
     const hidden = new Set(current.hidden)
     const names: Record<string, string> = { ...current.names }
     for (const id of new Set([...Object.keys(planned), ...Object.keys(stored)])) {
@@ -326,7 +367,7 @@ export class AnywhereModels {
     }
     const next: AnywhereModelOverrides = { hidden: [...hidden].sort(), names, hiddenFamilies: current.hiddenFamilies ?? [] }
     // Only what the list can say: with these choices it writes the routes as they now are, each one's default level aside.
-    const rewritten = anywhereRoutes(planAnywhereModels({ ...this.inputs, overrides: next, geminiNative }), this.origin, namesByFamily)
+    const rewritten = anywhereRoutes(this.plan(this.inputs, next), this.origin, namesByFamily)
     return stableJson(withoutLevels(rewritten)) === stableJson(withoutLevels(stored)) ? next : undefined
   }
 
@@ -399,7 +440,7 @@ export class AnywhereModels {
   async change(change: { id?: unknown; family?: unknown; enabled?: unknown; name?: unknown }): Promise<void> {
     if (this.inputs === undefined) throw new AnywhereError('no-catalog')
     const current = await this.overrides()
-    const listed = planAnywhereModels({ ...this.inputs, overrides: current, geminiNative: this.geminiNative() })
+    const listed = this.plan(this.inputs, current)
     const hidden = new Set(current.hidden)
     const families = new Set(current.hiddenFamilies)
     const names = { ...current.names }

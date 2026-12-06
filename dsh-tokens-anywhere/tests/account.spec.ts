@@ -17,6 +17,7 @@ import {
 import {
   AnywhereAccount, LoopbackCallback, openProfileConfiguration, type CallbackResult, type CurrencyChoice, type LocalFiles,
 } from '../src/host/account.ts'
+import { piAiSupportsGeminiXhigh } from '../src/host/models.ts'
 import { AnywhereShell } from '../src/host/shell.ts'
 import { TOKENS_ANYWHERE_PACKAGE, installUninstallCleanup } from '../src/host/uninstall.ts'
 
@@ -254,12 +255,92 @@ describe('models', () => {
         maxTokensField: 'max_tokens', thinkingFormat: 'openai', requiresReasoningContentOnAssistantMessages: true,
       },
     })
-    // In Google's native Gemini protocol, xhigh is trimmed to the levels pi-ai's Gemini client accepts.
+    // In Google's native Gemini protocol, xhigh is kept on pi-ai >= 1.7 (DSH 0.2.3-alpha.4+) and trimmed on earlier releases.
     const nativeHydrogen = planAnywhereModels({
       chat: ['gemini-4-hydrogen'], anthropic: [], gemini: ['gemini-4-hydrogen'],
       priced: [{ model: 'gemini-4-hydrogen', provider: 'gemini' }], profiles: {}, geminiNative: true,
     })
-    expect(nativeHydrogen[0]?.thinking).toEqual(['low', 'medium', 'high'])
+    expect(nativeHydrogen[0]?.thinking).toEqual(['low', 'medium', 'high', 'xhigh'])
+    expect(anywhereRoutes(nativeHydrogen, 'https://tokens.example/')[ANYWHERE_ROUTE_IDS.gemini]?.models[0]?.reasoningEfforts)
+      .toEqual({ low: 'low', medium: 'medium', high: 'high', xhigh: 'xhigh' })
+
+    const legacyNativeHydrogen = planAnywhereModels({
+      chat: ['gemini-4-hydrogen'], anthropic: [], gemini: ['gemini-4-hydrogen'],
+      priced: [{ model: 'gemini-4-hydrogen', provider: 'gemini' }], profiles: {}, geminiNative: true, geminiXhigh: false,
+    })
+    expect(legacyNativeHydrogen[0]?.thinking).toEqual(['low', 'medium', 'high'])
+    expect(anywhereRoutes(legacyNativeHydrogen, 'https://tokens.example/')[ANYWHERE_ROUTE_IDS.gemini]?.models[0]?.reasoningEfforts)
+      .toEqual({ low: 'low', medium: 'medium', high: 'high' })
+  })
+
+  it('syncs pi-ai 1.8.0 thinking levels, temperature compat, and new models', () => {
+    const models = planAnywhereModels({
+      chat: ['glm-5.4', 'kimi-k3.1-pro-highspeed', 'gpt-5.6-cyber', 'gpt-5.6-luna', 'gpt-6-cyber', 'gemini-4-neon'],
+      anthropic: ['claude-sonnet-4-6', 'claude-sonnet-5', 'claude-haiku-5-5', 'claude-opus-5'],
+      gemini: ['gemini-4-neon'],
+      priced: [
+        { model: 'claude-sonnet-4-6', provider: 'anthropic' },
+        { model: 'claude-sonnet-5', provider: 'anthropic' },
+        { model: 'claude-haiku-5-5', provider: 'anthropic' },
+        { model: 'claude-opus-5', provider: 'anthropic' },
+        { model: 'gemini-4-neon', provider: 'gemini' },
+        { model: 'glm-5.4', provider: 'glm' },
+        { model: 'kimi-k3.1-pro-highspeed', provider: 'kimi' },
+        { model: 'gpt-5.6-cyber', provider: 'openai' },
+        { model: 'gpt-5.6-luna', provider: 'openai' },
+        { model: 'gpt-6-cyber', provider: 'openai' },
+      ],
+      profiles: {},
+      geminiNative: true,
+    })
+    expect(Object.fromEntries(models.map(model => [model.id, model.thinking]))).toEqual({
+      'claude-haiku-5-5': ['off', 'low', 'medium', 'high', 'xhigh', 'max'],
+      'claude-opus-5': ['off', 'low', 'medium', 'high', 'xhigh', 'max'],
+      'claude-sonnet-4-6': ['off', 'low', 'medium', 'high', 'max'],
+      'claude-sonnet-5': ['off', 'low', 'medium', 'high', 'xhigh', 'max'],
+      'gemini-4-neon': ['low', 'medium', 'high', 'xhigh'],
+      'glm-5.4': ['low', 'high', 'max'],
+      'gpt-5.6-cyber': ['low', 'medium', 'high', 'xhigh', 'max'],
+      'gpt-5.6-luna': ['off', 'low', 'medium', 'high', 'xhigh', 'max'],
+      'gpt-6-cyber': ['low', 'medium', 'high', 'xhigh', 'max'],
+      'kimi-k3.1-pro-highspeed': ['low', 'high', 'max'],
+    })
+    const routes = anywhereRoutes(models, 'https://tokens.example/')
+    const byId = new Map(Object.values(routes).flatMap(route => route.models).map(model => [model.id, model]))
+    expect(byId.get('claude-sonnet-4-6')?.compat).toEqual({ forceAdaptiveThinking: true })
+    expect(byId.get('claude-sonnet-5')?.compat).toEqual({ forceAdaptiveThinking: true, supportsTemperature: false })
+    expect(byId.get('claude-haiku-5-5')?.reasoningEfforts).toEqual({ off: null, low: 'low', medium: 'medium', high: 'high', xhigh: 'xhigh', max: 'max' })
+    expect(byId.get('claude-opus-5')?.reasoningEfforts).toEqual({ off: null, low: 'low', medium: 'medium', high: 'high', xhigh: 'xhigh', max: 'max' })
+    expect(byId.get('gemini-4-neon')?.reasoningEfforts).toEqual({ low: 'low', medium: 'medium', high: 'high', xhigh: 'xhigh' })
+    expect(byId.get('glm-5.4')).toMatchObject({
+      reasoningEfforts: { low: 'low', high: 'high', max: 'max' },
+      compat: { supportsStore: false, supportsDeveloperRole: false, supportsReasoningEffort: true, maxTokensField: 'max_tokens', thinkingFormat: 'zai' },
+    })
+    expect(byId.get('kimi-k3.1-pro-highspeed')).toMatchObject({
+      reasoningEfforts: { low: 'low', high: 'high', max: 'max' },
+      compat: { supportsStore: false, supportsDeveloperRole: false, supportsReasoningEffort: true, maxTokensField: 'max_tokens', thinkingFormat: 'openai', requiresReasoningContentOnAssistantMessages: true },
+    })
+    expect(byId.get('gpt-5.6-cyber')?.reasoningEfforts).toEqual({ low: 'low', medium: 'medium', high: 'high', xhigh: 'xhigh', max: 'max' })
+    expect(byId.get('gpt-5.6-luna')?.reasoningEfforts).toEqual({ off: 'none', low: 'low', medium: 'medium', high: 'high', xhigh: 'xhigh', max: 'max' })
+  })
+
+  it('detects Gemini native xhigh support from the live llm-pi-ai schema', () => {
+    expect(piAiSupportsGeminiXhigh(undefined)).toBe(false)
+    expect(piAiSupportsGeminiXhigh(null)).toBe(false)
+    // DSH 0.2.2-rc.3..0.2.3-alpha.3 Schemastery ref-graph without pi-ai 1.7+ compat switches.
+    expect(piAiSupportsGeminiXhigh({
+      uid: 1,
+      refs: { 109: { type: 'object', dict: { supportsDeveloperRole: { type: 'boolean' }, supportsStrictTools: { type: 'boolean' } } } },
+    })).toBe(false)
+    // DSH 0.2.3-alpha.4+ Schemastery ref-graph with pi-ai 1.7/1.8 compat switches.
+    expect(piAiSupportsGeminiXhigh({
+      uid: 1,
+      refs: { 133: { type: 'object', dict: { supportsDeveloperRole: { type: 'boolean' }, supportsMessageThreads: { type: 'boolean' } } } },
+    })).toBe(true)
+    // Nested non-ref schema shape.
+    expect(piAiSupportsGeminiXhigh({
+      dict: { providers: { inner: { dict: { compat: { dict: { supportsMessageThreads: {} } } } } } },
+    })).toBe(true)
   })
 
   it('falls back to another served format when upstreams omit a vendor\'s preferred endpoint, and strips wrong-protocol compat', () => {
@@ -603,7 +684,7 @@ describe('Desktop sign-in window and keychain', () => {
 })
 
 /** In-memory stand-ins for the Host services the account writes. */
-function services() {
+function services(schema?: unknown) {
   const refs = new Map<string, string>()
   const records = new Map<string, { kind: 'grant'; payload: unknown }>()
   let providers: Record<string, unknown> = {}
@@ -636,7 +717,7 @@ function services() {
     deleteRecord: vi.fn(async (key: string) => { records.delete(key) }),
   }
   const settings = {
-    describe: () => [{ ns: 'llm-pi-ai', value: { providers }, user: { providers }, revision }],
+    describe: () => [{ ns: 'llm-pi-ai', value: { providers }, user: { providers }, revision, ...(schema === undefined ? {} : { schema }) }],
     mutate: vi.fn(async (_ns: string, ops: { op: 'set' | 'unset'; path: string[]; value?: unknown }[], expectedRevision?: number) => {
       const landing = meanwhile
       meanwhile = undefined
@@ -1148,6 +1229,39 @@ describe('Anywhere account', () => {
       expect(fake.providers).toEqual({})
     } finally {
       account.dispose()
+    }
+  })
+
+  it('enables Gemini native xhigh only when the live llm-pi-ai schema indicates pi-ai >= 1.7', async () => {
+    const server = fakeTokens()
+    server.models = { chat: ['gemini-4-hydrogen'], anthropic: [], gemini: ['gemini-4-hydrogen'] }
+
+    const alpha4Schema = {
+      uid: 1,
+      refs: { 133: { type: 'object', dict: { supportsDeveloperRole: { type: 'boolean' }, supportsMessageThreads: { type: 'boolean' } } } },
+    }
+    const alpha4 = services(alpha4Schema)
+    const account4 = newAccount(alpha4, localFiles({ geminiNative: true }).files)
+    try {
+      await signIn(account4, server)
+      expect((alpha4.providers['tokens-anywhere-gemini'] as PiAiRoute).models[0]?.reasoningEfforts)
+        .toEqual({ low: 'low', medium: 'medium', high: 'high', xhigh: 'xhigh' })
+    } finally {
+      account4.dispose()
+    }
+
+    const alpha3Schema = {
+      uid: 1,
+      refs: { 109: { type: 'object', dict: { supportsDeveloperRole: { type: 'boolean' }, supportsStrictTools: { type: 'boolean' } } } },
+    }
+    const alpha3 = services(alpha3Schema)
+    const account3 = newAccount(alpha3, localFiles({ geminiNative: true }).files)
+    try {
+      await signIn(account3, server)
+      expect((alpha3.providers['tokens-anywhere-gemini'] as PiAiRoute).models[0]?.reasoningEfforts)
+        .toEqual({ low: 'low', medium: 'medium', high: 'high' })
+    } finally {
+      account3.dispose()
     }
   })
 
