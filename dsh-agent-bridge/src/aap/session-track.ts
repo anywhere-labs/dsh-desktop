@@ -161,7 +161,7 @@ export class DshSessionTrack {
         }
         this.projector.applyRecords(page.records)
         for (const turn of this.projector.getTurnsSorted()) {
-          this.engine.upsertTurn(this.sessionId, turn, { silent: true })
+          this.engine.upsertTurn(this.sessionId, turn, { silent: true, preserveUpdatedAt: true })
         }
         if (!this.hasMoreHistory) break
       }
@@ -237,9 +237,10 @@ export class DshSessionTrack {
       this.projector.applyActiveAttemptSnapshot(snapshot.assistantStream.activeAttempt)
     }
 
+    const preservedUpdatedAt = this.engine.getSession(this.sessionId).updated_at
     const projectedTurns = this.projector.getTurnsSorted()
     for (const turn of projectedTurns) {
-      this.engine.upsertTurn(this.sessionId, turn, { silent: true })
+      this.engine.upsertTurn(this.sessionId, turn, { silent: true, preserveUpdatedAt: true })
     }
 
     this.inbox = parseInbox(record(snapshot.projections.values).inbox)
@@ -276,7 +277,7 @@ export class DshSessionTrack {
       created_at: createdAt,
       turn_count: projectedTurns.length,
     }))
-    this.engine.setSessionStatus(this.sessionId, status)
+    this.engine.setSessionStatus(this.sessionId, status, preservedUpdatedAt)
     this.engine.setLoadState(this.sessionId, { state: 'ready' })
 
     void this.runLoop(iterator, abort)

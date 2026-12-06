@@ -235,3 +235,85 @@ test('AAP core: discovery, inspect_context cascade, session lifecycle, snapshot/
     await fixture.close()
   }
 })
+
+test('AAP core: reopening existing session and paginating backwards preserve session.updated_at', async () => {
+  const fixture = await startHost()
+  const host = new DshHost(fixture.ctx, silentLog)
+  const hub = new InteractionHub(fixture.ctx, silentLog)
+  const handler1 = new DshAapHandler(host, hub, silentLog, { runtimeVersion: '0.2.3-test', bridgeVersion: '1.0.0' })
+  let handler2: DshAapHandler | undefined
+
+  try {
+    const created = await handler1.createSession({ cwd: fixture.workspace }, {})
+    const sessionId = created.session.id
+    const totalTurns = 12
+    for (let i = 1; i <= totalTurns; i++) {
+      await handler1.send({
+        session_id: sessionId,
+        client_msg_id: `preserve-turn-${i}`,
+        parts: [{ type: 'text', text: `历史第 ${i} 轮` }],
+      }, {})
+      await waitFor(async () => {
+        const snap = await handler1.getSnapshot({ session_id: sessionId, max_turns: totalTurns }, {})
+        return snap.turns.length >= i && snap.turns.at(-1)?.status === 'completed' && snap.session.status === 'idle'
+      })
+    }
+    handler1.close()
+
+    // Ensure wall clock advances past the session's persisted updated_at before reopening
+    await new Promise(resolve => setTimeout(resolve, 60))
+
+    handler2 = new DshAapHandler(host, hub, silentLog, { runtimeVersion: '0.2.3-test', bridgeVersion: '1.0.0' })
+    const listedBefore = await handler2.getSessions({ cwd: fixture.workspace }, {})
+    const existing = listedBefore.sessions.find(s => s.id === sessionId)
+    assert.ok(existing, 'persisted session must appear in getSessions')
+    const persistedUpdatedAt = existing.updated_at
+
+    await new Promise(resolve => setTimeout(resolve, 40))
+
+    // Opening via getSnapshot hydrates from DSH without touching updated_at
+    const snap = await handler2.getSnapshot({ session_id: sessionId, max_turns: 1 }, {})
+    assert.equal(snap.session.updated_at, persistedUpdatedAt, 'getSnapshot hydration must preserve updated_at')
+    assert.equal(snap.has_more, true)
+    assert.equal((await handler2.getSession({ session_id: sessionId }, {})).session.updated_at, persistedUpdatedAt)
+
+    // Paginating backwards through all turns must keep updated_at unchanged
+    let oldestSeq = snap.turns[0]!.seq
+    let loadedTurns = snap.turns.length
+    let hasMore: boolean = snap.has_more
+    while (hasMore) {
+      const page = await handler2.getTimeline({
+        session_id: sessionId,
+        epoch: snap.epoch,
+        before_turn_seq: oldestSeq,
+        max_turns: 4,
+      }, {})
+      assert.ok(page.turns.length > 0, 'backwards pagination should return older turns while has_more is true')
+      loadedTurns += page.turns.length
+      oldestSeq = page.turns[0]!.seq
+      hasMore = page.has_more
+      assert.equal(
+        (await handler2.getSession({ session_id: sessionId }, {})).session.updated_at,
+        persistedUpdatedAt,
+        'getTimeline backwards pagination must preserve updated_at',
+      )
+    }
+    assert.equal(loadedTurns, totalTurns)
+
+    // Opening watchSession must also preserve updated_at
+    const watchAc = new AbortController()
+    for await (const ev of handler2.watchSession({ session_id: sessionId, max_turns: 2 }, { signal: watchAc.signal })) {
+      assert.equal(ev.type, 'snapshot')
+      assert.equal(ev.snapshot.session.updated_at, persistedUpdatedAt)
+      watchAc.abort()
+    }
+
+    const listedAfter = await handler2.getSessions({ cwd: fixture.workspace }, {})
+    assert.equal(listedAfter.sessions.find(s => s.id === sessionId)?.updated_at, persistedUpdatedAt)
+  } finally {
+    handler1.close()
+    handler2?.close()
+    await hub.close()
+    await fixture.close()
+  }
+})

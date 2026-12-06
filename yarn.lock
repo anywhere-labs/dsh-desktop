@@ -211,7 +211,7 @@ __metadata:
 
 "@anywhere-labs/aap@file:vendor/aap/anywhere-labs-aap-0.1.0.tgz::locator=deepseek-harness-desktop%40workspace%3A.":
   version: 0.1.0
-  resolution: "@anywhere-labs/aap@file:vendor/aap/anywhere-labs-aap-0.1.0.tgz#vendor/aap/anywhere-labs-aap-0.1.0.tgz::hash=cc1821&locator=deepseek-harness-desktop%40workspace%3A."
+  resolution: "@anywhere-labs/aap@file:vendor/aap/anywhere-labs-aap-0.1.0.tgz#vendor/aap/anywhere-labs-aap-0.1.0.tgz::hash=452c10&locator=deepseek-harness-desktop%40workspace%3A."
   dependencies:
     ws: "npm:^8.18.0"
     zod: "npm:^4.0.0"
@@ -220,7 +220,7 @@ __metadata:
   peerDependenciesMeta:
     meshcall:
       optional: true
-  checksum: 10c0/fb455eaf78363153f6303637191a8f00d69d8585ceb3ffc24c4dc3dbad33b1975add842ec83c528e155e8a9002c11475185a8bae4ef96a7f9d001f3b0e2f7e5f
+  checksum: 10c0/66abe55f1daa7bd21e259eff655a67580b84f94db57c5601a04267a7cadbd4f5057da1244dcee613626d20e44bfca2a810209f722d673d595619afe2215ac651
   languageName: node
   linkType: hard
 

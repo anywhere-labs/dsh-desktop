@@ -16,7 +16,10 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { buildAgentCapabilities, buildSessionCapabilities } from '../../src/aap/capabilities.js'
 import { buildCommands, buildSelections, resolveDraftState } from '../../src/aap/selections.js'
+import { DshSessionTrack } from '../../src/aap/session-track.js'
 import { DshTimelineProjector, dshBlocksToAapParts, dshInboxToQueued, dshTodosToChecklist } from '../../src/aap/timeline.js'
+import type { DshHost } from '../../src/host/dsh-host.js'
+import { silentLog } from '../../src/host/log.js'
 import { modelValue, OPTION } from '../../src/host/options.js'
 
 const CATALOG: ModelCatalog = {
@@ -281,4 +284,93 @@ test('AAP invariants #2 & #4: pagination boundaries, epoch_mismatch, idempotent 
   view = mergeTimelineSlice(view, page2)
   assert.deepEqual(view.turns.map(t => t.seq), [1, 2, 3, 4, 5])
   assert.equal(view.has_more, false)
+})
+
+test('DshSessionTrack preserves session.updated_at during initial hydration and backwards pagination', async () => {
+  const persistedUpdatedAt = '2025-01-15T12:00:00.000Z'
+  const turn1Time = Date.parse('2024-12-31T22:00:00.000Z')
+  const turn2Time = Date.parse('2024-12-31T23:00:00.000Z')
+  const makeRecord = (seq: number, type: string, data: Record<string, unknown>, time: number) => ({
+    type: 'event' as const,
+    event: { seq, type, time, data } as unknown as SessionWireEvent,
+  })
+
+  const engine = new AapSessionEngine()
+  engine.registerSession({
+    id: 'sess-preserve',
+    agent: { id: 'dsh' },
+    title: 'Historical Session',
+    status: 'idle',
+    created_at: '2024-12-31T21:00:00.000Z',
+    updated_at: persistedUpdatedAt,
+    capabilities: buildSessionCapabilities({ status: 'idle', canRename: true, hasAttachments: true, modelAcceptsImage: true, hasFileUpload: true }),
+    selections: [],
+    commands: [],
+    actions: [],
+  }, { epoch: 'epoch_1', load: { state: 'loading' } })
+
+  let eventsCalls = 0
+  const fakeHost = {
+    controller: {
+      async *follow(_req: unknown, signal: AbortSignal) {
+        yield {
+          type: 'snapshot',
+          hasMore: true,
+          header: { origin: 'user', createdAt: turn1Time, cwd: '/tmp/ws' },
+          records: [
+            makeRecord(5, 'turn/start', { turn: 2 }, turn2Time),
+            makeRecord(6, 'user/message', { id: 'u-2', turn: 2, source: { kind: 'user', rpcId: 'c-2' }, content: [{ type: 'text', text: 'Q2' }] }, turn2Time + 10),
+            makeRecord(7, 'assistant/message', { turn: 2, step: 1, message: { id: 'a-2', content: [{ type: 'text', text: 'A2' }] } }, turn2Time + 20),
+            makeRecord(8, 'turn/end', { turn: 2, reason: { kind: 'completed' } }, turn2Time + 30),
+          ],
+          projections: { values: {} },
+        }
+        await new Promise<void>(resolve => {
+          if (signal.aborted) resolve()
+          else signal.addEventListener('abort', () => resolve(), { once: true })
+        })
+      },
+      async events() {
+        eventsCalls += 1
+        return {
+          hasMore: false,
+          records: [
+            makeRecord(1, 'turn/start', { turn: 1 }, turn1Time),
+            makeRecord(2, 'user/message', { id: 'u-1', turn: 1, source: { kind: 'user', rpcId: 'c-1' }, content: [{ type: 'text', text: 'Q1' }] }, turn1Time + 10),
+            makeRecord(3, 'assistant/message', { turn: 1, step: 1, message: { id: 'a-1', content: [{ type: 'text', text: 'A1' }] } }, turn1Time + 20),
+            makeRecord(4, 'turn/end', { turn: 1, reason: { kind: 'completed' } }, turn1Time + 30),
+          ],
+        }
+      },
+    },
+    live: () => undefined,
+    resolveAttachmentPath: () => undefined,
+    workspaces: { archivedSessionIds: [] },
+  } as unknown as DshHost
+
+  const track = new DshSessionTrack('sess-preserve', fakeHost, engine, silentLog, {
+    refreshSessionMeta: async () => undefined,
+  })
+
+  try {
+    await track.ensureReady(1)
+    assert.equal(
+      engine.getSession('sess-preserve').updated_at,
+      persistedUpdatedAt,
+      'initial hydration must not overwrite persisted updated_at with turn time or wall clock',
+    )
+    assert.equal(track.hasMoreHistory, true)
+
+    await track.ensureHistoryBefore(2, 1)
+    assert.equal(eventsCalls, 1)
+    assert.equal(track.hasMoreHistory, false)
+    assert.equal(
+      engine.getSession('sess-preserve').updated_at,
+      persistedUpdatedAt,
+      'backwards pagination must not overwrite persisted updated_at',
+    )
+    assert.deepEqual(engine.getSnapshot('sess-preserve', 10).turns.map(t => t.seq), [1, 2])
+  } finally {
+    track.close()
+  }
 })
