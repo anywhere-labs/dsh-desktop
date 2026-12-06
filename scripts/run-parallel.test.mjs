@@ -10,7 +10,6 @@ test('resolveWorkspaceDir resolves directory and scoped workspace package names'
   assert.equal(resolveWorkspaceDir('dsh-community-market'), resolve(rootDir, 'dsh-community-market'))
   assert.equal(resolveWorkspaceDir('dsh-plugin-desktop-beta'), resolve(rootDir, 'dsh-plugin-desktop-beta'))
   assert.equal(resolveWorkspaceDir('@agents-anywhere/dsh-tokens-anywhere'), resolve(rootDir, 'dsh-tokens-anywhere'))
-  assert.equal(resolveWorkspaceDir('@agents-anywhere/dsh-agent-bridge'), resolve(rootDir, 'dsh-agent-bridge'))
 })
 
 test('splitSequential splits top-level && without breaking quoted strings', () => {

@@ -1,9 +1,0 @@
-{
-  "package": "@anywhere-labs/aap",
-  "version": "0.1.0",
-  "artifact": "anywhere-labs-aap-0.1.0.tgz",
-  "repository": "https://github.com/anywhere-labs/anywhere-agent-protocol",
-  "commit": "f4fbcd3b9aff139d3894ef0b7ca5cc3560342a8e",
-  "sha256": "513c8907da789ccf5cd89f2f3cdc209580293f1953cc95d7586ae010243d5626",
-  "note": "Vendored until @anywhere-labs/aap@0.1.0 is published to npm; once published, remove this directory and the root resolution."
-}
