@@ -78,6 +78,7 @@ describe('desktopTokensAnywhere', () => {
     const closed = vi.fn()
     const requested = vi.fn()
     const shell = new TokensAnywhereShell(link as never)
+    expect(shell.opensLoginInBrowser).toBe(true)
     shell.onLoginClosed(closed)
     shell.onLinkOpened(requested)
     shell.openLogin('https://tokens.example/oauth/authorize/', 'http://127.0.0.1:43123/oauth/callback')

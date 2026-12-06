@@ -65,7 +65,7 @@ import { DesktopBrowserGuests } from './browser-guests.ts'
 import { PlatformLoginWindow } from './platform-login-window.ts'
 import { DesktopPlatformView, platformBounds } from './platform-view.ts'
 import { PLATFORM_IPC } from './platform-ipc.ts'
-import { ANYWHERE_LOGIN_PARTITION, DSH_URL_SCHEME, classifyAnywhereLoginRequest, deliverAnywhereCallback, isAnywhereLoginLink, isLocalSignIn } from './anywhere-login.ts'
+import { DSH_URL_SCHEME, isAnywhereLoginLink } from './anywhere-login.ts'
 import { NextUpdates } from './updates.ts'
 import { updateDownloadDirectory } from './update-downloads.ts'
 import { isWindowsPortableCopy } from './update-portable.ts'
@@ -322,8 +322,6 @@ const runtime = new NextDesktopRuntime({
     login: (request) => {
       if (quitting || !app.isReady()) return
       if (request.action === 'close') {
-        anywhereCallback = undefined
-        anywhereLogin.close()
         if (request.focus && !displayless) openMain()
         return
       }
@@ -331,9 +329,7 @@ const runtime = new NextDesktopRuntime({
         process.stdout.write(`${t('在浏览器中打开以登录', 'Open in a browser to sign in')}: ${request.url}\n`)
         return
       }
-      anywhereCallback = request.callback
-      anywhereLocal = isLocalSignIn(request.url)
-      anywhereLogin.open(request.url)
+      void shell.openExternal(request.url).catch(error => runtime.diagnostics.append(String(error), 'warn'))
     },
     // Shown in the file manager, not opened: the credentials document holds every provider's key.
     reveal: (file) => {
@@ -361,18 +357,6 @@ const platformLogin = new PlatformLoginWindow({
   BrowserWindow, session: partition => session.fromPartition(partition), host: () => runtime.auth,
   parent: () => mainWindow, title: () => t('登录 DeepSeek', 'Sign in to DeepSeek'), dark: () => currentThemeDark(),
   warn: error => runtime.diagnostics.append(String(error), 'warn'),
-})
-/** The Tokens Anywhere attempt the sign-in window serves: its redirect URI, and whether its pages are local. */
-let anywhereCallback: string | undefined
-let anywhereLocal = false
-const anywhereLogin = new PlatformLoginWindow({
-  BrowserWindow, session: partition => session.fromPartition(partition), host: () => runtime.auth,
-  parent: () => mainWindow, title: () => t('登录 Tokens Anywhere', 'Sign in to Tokens Anywhere'), dark: () => currentThemeDark(),
-  warn: error => runtime.diagnostics.append(String(error), 'warn'),
-  partition: ANYWHERE_LOGIN_PARTITION,
-  classify: (url, resourceType) => classifyAnywhereLoginRequest(url, resourceType, anywhereCallback, anywhereLocal),
-  deliver: url => deliverAnywhereCallback(url, anywhereCallback),
-  closedByUser: () => { anywhereCallback = undefined; runtime.anywhereLoginClosed() },
 })
 /** Whether Tokens Anywhere's link opened DSH and the Host has not heard yet: it may still be starting. */
 let anywhereLinkPending = process.argv.some(isAnywhereLoginLink)
@@ -2233,7 +2217,6 @@ function shutDown(): void {
   }
   native.close()
   platformLogin.close()
-  anywhereLogin.close()
   const updatesDone = runtime.diagnostics.operation('electron', 'updates.dispose')
   const recoveryDone = runtime.diagnostics.operation('electron', 'recovery.dispose')
   // Clears the Platform page's sign-in before exit or an installer handoff; a failed cleanup is recorded,

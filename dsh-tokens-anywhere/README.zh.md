@@ -6,7 +6,7 @@ DeepSeek Harness 的 Tokens Anywhere 插件。登录时可以选择国内站（`
 
 ## 在 DSH Next 中
 
-DSH Next 暂未加载这个插件。桌面端提供 `desktopTokensAnywhere` Host 服务时，插件用它完成桌面外壳这一半：内置登录窗口、在文件管理器中定位本地文件，以及 Tokens Anywhere 的 `dsh://v1/tokens/login` 唤起链接。
+桌面端提供 `desktopTokensAnywhere` Host 服务时，插件用它完成桌面外壳这一半：在系统浏览器中打开登录页并在完成后切回应用、在文件管理器中定位本地文件，以及 Tokens Anywhere 的 `dsh://v1/tokens/login` 唤起链接。
 
 ## 在其他环境中
 
