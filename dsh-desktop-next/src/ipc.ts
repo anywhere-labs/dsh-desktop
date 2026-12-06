@@ -17,3 +17,5 @@ export const IPC = {
 } as const
 export const APP_URL = 'dsh-app://app/'
 export const SHELL_URL = 'dsh-app://shell/index.html'
+/** In-memory session partition that isolates shell UI documents from the application protocol. */
+export const SHELL_PARTITION = 'dsh-shell'

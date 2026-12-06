@@ -4,13 +4,10 @@ import { mkdir, mkdtemp, readFile, readdir, realpath, rm, symlink, writeFile } f
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Readable } from 'node:stream'
-import type { IpcMainInvokeEvent, Session } from 'electron'
+import type { IpcMainInvokeEvent } from 'electron'
 import { afterEach, expect, it, vi } from 'vitest'
-import { installAppDownloads } from '../../src/app-downloads.ts'
 import { installFileActions, type FileActionsElectron } from '../../src/upstream-family/file-actions.ts'
 import { FILE_ACTIONS_IPC } from '../../src/upstream-family/file-actions-ipc.ts'
-
-vi.mock('electron', () => ({ dialog: {} }))
 
 const roots: string[] = []
 const owners: EventEmitter[] = []
@@ -252,35 +249,27 @@ it('leaves other downloads to their owners and cancels a forged fragment', async
   expect(forged.setSavePath).not.toHaveBeenCalled()
 })
 
-it('shares the session with the application-route download handler without either taking the other\'s items', async () => {
+it('leaves ordinary application-route downloads to Chromium while handling its own items', async () => {
   const root = await directory(), f = harness(root)
-  const forward = vi.fn(() => new Promise<Response>(() => {}))
-  const contents = f.owner.webContents as unknown as { getURL(): string; isDestroyed(): boolean }
-  contents.getURL = () => 'dsh-app://app/'
-  contents.isDestroyed = () => false
-  const listeners = [f.on.mock.calls[0]![1]]
-  installAppDownloads({ on: (_name: string, listener: never) => { listeners.push(listener) } } as unknown as Pick<Session, 'on'>, {
-    window: () => f.owner as never, forward, downloads: () => root, language: () => 'en', warn: vi.fn(),
-  })
+  const listener = f.on.mock.calls[0]![1]
   const dispatch = (url: string) => {
     const event = { preventDefault: vi.fn() }
     let destination = ''
     const item = Object.assign(new EventEmitter(), { getURL: () => url, getURLChain: () => [url], getFilename: () => 'a.gif', getMimeType: () => 'image/gif',
       getSavePath: () => destination, setSavePath: vi.fn((path: string) => { destination = path }), setSaveDialogOptions: vi.fn(), cancel: vi.fn() })
-    for (const listener of listeners) listener(event, item, f.owner.webContents)
+    listener(event, item, f.owner.webContents)
     return { event, item }
   }
   const route = dispatch('dsh-app://app/api/session.export?sessionId=s1')
-  expect(route.event.preventDefault).toHaveBeenCalledOnce()
+  expect(route.event.preventDefault).not.toHaveBeenCalled()
   expect(route.item.cancel).not.toHaveBeenCalled()
   expect(route.item.setSavePath).not.toHaveBeenCalled()
-  await vi.waitFor(() => { expect(forward).toHaveBeenCalledOnce() })
+  expect(route.item.setSaveDialogOptions).not.toHaveBeenCalled()
 
   const pending = f.invoke(FILE_ACTIONS_IPC.save, { url: 'blob:dsh-app://app/1234', name: 'a.gif', mode: 'download' })
   const owned = dispatch(f.owner.webContents.downloadURL.mock.lastCall![0])
   expect(owned.event.preventDefault).not.toHaveBeenCalled()
   expect(owned.item.setSavePath).toHaveBeenCalledWith(join(root, 'a.gif'))
-  expect(forward).toHaveBeenCalledOnce()
   owned.item.emit('done', {}, 'completed')
   await expect(pending).resolves.toEqual({ status: 'saved', path: join(root, 'a.gif') })
 })

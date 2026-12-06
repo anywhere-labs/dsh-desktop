@@ -1,7 +1,6 @@
 /** Local Web document and authenticated HTTP forwarding for the application window. */
 import { readFile } from 'node:fs/promises'
 import { extname, resolve, sep } from 'node:path'
-import type { OnBeforeSendHeadersListenerDetails, WebContents } from 'electron'
 import { NATIVE_ACCESS_HEADER } from './desktop-contract.ts'
 
 const MIME: Readonly<Record<string, string>> = {
@@ -9,20 +8,8 @@ const MIME: Readonly<Record<string, string>> = {
   '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.json': 'application/json',
   '.woff2': 'font/woff2', '.png': 'image/png', '.ico': 'image/x-icon',
 }
-/**
- * Pre-Cordis globals injected into the application index.
- *
- * `__DSH_FILE_UPLOAD__` is the file-upload plugin's documented page-owned carrier. Without it the
- * plugin posts Blob and stream bodies from a blob-URL dedicated Worker, and Electron never shows
- * Worker requests on a custom protocol to `webRequest` (verified on Electron 44.0.0): they cannot
- * carry the native renderer marker, and the protocol handler cannot tell an owned Worker from one
- * started by another window or a foreign frame. Every non-image attachment therefore received the
- * gate's 403. The page's own `fetch` runs in the owned main frame, which the gate already marks.
- * The carrier reports no byte progress; uploads go to the loopback Host, so the card only skips
- * its intermediate progress.
- */
-export const APP_BOOT_SCRIPT = '<script>globalThis.__DSH_BOOT_READY__ = Promise.withResolvers();'
-  + 'globalThis.__DSH_FILE_UPLOAD__ = { fetch: (input, init) => fetch(input, init) }</script>'
+/** Pre-Cordis boot promise injected into the application index, matching upstream Desktop. */
+export const APP_BOOT_SCRIPT = '<script>globalThis.__DSH_BOOT_READY__ = Promise.withResolvers()</script>'
 export type LoadingTheme = 'light' | 'dark' | 'system'
 
 const LIGHT_BOOT_TOKENS = `background: #fff !important;
@@ -72,22 +59,6 @@ body[data-ds-dark-theme] [data-dsh-boot] {
   ${DARK_BOOT_TOKENS}
 }
 </style>`
-}
-
-/** Mark live same-origin frames in the owned window; strip the marker from other targets and redirects. */
-export function appRequestHeaders(
-  request: Pick<OnBeforeSendHeadersListenerDetails, 'url' | 'webContentsId' | 'webContents' | 'frame' | 'resourceType' | 'requestHeaders'>,
-  owner: Pick<WebContents, 'id' | 'mainFrame'> | undefined,
-  nativeToken: string | undefined,
-): Record<string, string> {
-  const headers = Object.fromEntries(Object.entries(request.requestHeaders)
-    .filter(([name]) => name.toLowerCase() !== NATIVE_ACCESS_HEADER))
-  const target = new URL(request.url)
-  if (target.protocol === 'dsh-app:' && target.host === 'app' && !target.username && !target.password && owner && nativeToken
-    && request.webContentsId === owner.id && (!request.webContents || request.webContents.id === owner.id)
-    && request.resourceType !== 'mainFrame' && request.frame
-    && !request.frame.detached && request.frame.origin === 'dsh-app://app') headers[NATIVE_ACCESS_HEADER] = nativeToken
-  return headers
 }
 
 /**
@@ -163,11 +134,12 @@ const PLUGIN_BUNDLE_PATH = /^\/plugins\//u
 export async function forwardWebRequest(request: Request, host: string, cookie: string, nativeToken: string): Promise<Response> {
   const source = new URL(request.url)
   const origin = request.headers.get('origin')
-  // Custom-protocol fetches can omit Origin. The native session marks only
-  // requests from live same-origin frames in our owned window; an HTTP header or referrer alone is
-  // insufficient. Keep this compatible with the upstream's Electron 44.0 ABI.
+  // Only the owned application window loads in defaultSession; shell UI, sidebar browser guests,
+  // Platform views and sign-in popups live in isolated session partitions without dsh-app://app.
+  // Align with upstream Desktop so navigations, `<a download>`, and blob-URL Workers (which omit
+  // Origin and bypass webRequest) pass through directly while foreign origins and authorities 403.
   if (source.protocol !== 'dsh-app:' || source.host !== 'app' || source.username || source.password
-    || !nativeToken || request.headers.get(NATIVE_ACCESS_HEADER) !== nativeToken) return new Response(null, { status: 403 })
+    || !nativeToken) return new Response(null, { status: 403 })
   if (origin !== null && origin !== 'dsh-app://app') return new Response(null, { status: 403 })
   // The official connect.js accepts an explicit ws query. Its same-origin
   // fallback would otherwise derive ws://app from this custom-protocol iframe.
@@ -197,7 +169,7 @@ export async function forwardWebRequest(request: Request, host: string, cookie: 
   headers.set('cookie', cookie)
   headers.set(NATIVE_ACCESS_HEADER, nativeToken)
   // Preserve same-origin semantics for every owned plugin route, including
-  // /dsh-market/*. Translate only after validating the native frame marker and
+  // /dsh-market/*. Translate only after validating the request authority and
   // source origin; the HTTP client supplies Host from this owned target URL.
   headers.set('origin', target.origin)
   headers.set('sec-fetch-site', 'same-origin')

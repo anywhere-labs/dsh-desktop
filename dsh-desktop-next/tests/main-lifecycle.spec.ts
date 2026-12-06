@@ -15,6 +15,7 @@ const realExecve = process.execve
 
 const fixture = vi.hoisted(() => ({
   windows: [] as any[], trays: [] as any[], handlers: new Map<string, (...args: any[]) => any>(), protocolHandlers: new Map<string, (request: Request) => Promise<Response> | Response>(),
+  partitionProtocols: new Map<string, Map<string, (request: Request) => Promise<Response> | Response>>(),
   load: vi.fn(), report: vi.fn(), plugin: vi.fn(), pluginDone: vi.fn(), diagnosticAppend: vi.fn(), diagnosticSnapshot: vi.fn(() => 'fixture log'),
   exportTo: vi.fn(async () => {}),
   applyPreferences: vi.fn(async (_next?: unknown) => {}),
@@ -188,7 +189,23 @@ vi.mock('electron', async () => {
     // Templates stay plain arrays for tray assertions; the popup spy is non-enumerable.
     Menu: { buildFromTemplate: (items: any) => Object.defineProperty(items, 'popup', { value: (options: unknown) => fixture.popup(items, options), configurable: true }), setApplicationMenu() {} },
     protocol: { registerSchemesAsPrivileged: fixture.registerSchemes, handle: (scheme: string, handler: (request: Request) => Promise<Response> | Response) => fixture.protocolHandlers.set(scheme, handler) },
-    session: { defaultSession: { webRequest: { onBeforeSendHeaders() {} }, setPermissionCheckHandler() {}, setPermissionRequestHandler() {}, setDisplayMediaRequestHandler() {}, on() {} } },
+    session: {
+      defaultSession: { webRequest: { onBeforeSendHeaders() {} }, setPermissionCheckHandler() {}, setPermissionRequestHandler() {}, setDisplayMediaRequestHandler() {}, on() {} },
+      fromPartition: (name: string) => ({
+        protocol: {
+          handle: (scheme: string, handler: (request: Request) => Promise<Response> | Response) => {
+            let map = fixture.partitionProtocols.get(name)
+            if (!map) { map = new Map(); fixture.partitionProtocols.set(name, map) }
+            map.set(scheme, handler)
+          },
+        },
+        webRequest: { onBeforeSendHeaders() {}, onBeforeRequest() {} },
+        setPermissionCheckHandler() {},
+        setPermissionRequestHandler() {},
+        setDisplayMediaRequestHandler() {},
+        on() {},
+      }),
+    },
     systemPreferences: { getMediaAccessStatus: () => 'not-determined', askForMediaAccess: vi.fn(async () => false), isTrustedAccessibilityClient: () => false },
     screen: { getDisplayMatching: () => ({ workArea: { x: 0, y: 25, width: 1728, height: 1092 } }) },
     desktopCapturer: { getSources: vi.fn(async () => []) },
@@ -199,7 +216,7 @@ vi.mock('electron', async () => {
 
 beforeEach(async () => {
   vi.resetModules()
-  fixture.windows.length = 0; fixture.trays.length = 0; fixture.handlers.clear(); fixture.protocolHandlers.clear()
+  fixture.windows.length = 0; fixture.trays.length = 0; fixture.handlers.clear(); fixture.protocolHandlers.clear(); fixture.partitionProtocols.clear()
   fixture.appPaths.clear(); fixture.lockPaths.length = 0; fixture.ownsInstance = true; fixture.runtimeOptions = undefined
   fixture.runtime = undefined; fixture.failureReportFile.mockReset().mockResolvedValue(undefined)
   fixture.dragResource.mockReset().mockResolvedValue(null)
@@ -2989,4 +3006,23 @@ it('falls back to light on startup when system theme detection fails', async () 
     Object.defineProperty(process, 'platform', platform)
     vi.unstubAllEnvs(); rmSync(home, { recursive: true, force: true })
   }
+})
+
+it('isolates shell windows in their own dsh-shell partition separate from dsh-app://app', async () => {
+  const home = mkdtempSync(join(tmpdir(), 'next-shell-partition-'))
+  vi.stubEnv('DSH_DESKTOP_NEXT_HOME', home)
+  fixture.phase = 'error'
+  try {
+    await import('../src/main.ts')
+    await vi.waitFor(() => expect(fixture.windows).toHaveLength(1))
+    expect(fixture.windows[0].options.webPreferences.partition).toBe('dsh-shell')
+    const defaultApp = fixture.protocolHandlers.get('dsh-app')!
+    const shellApp = fixture.partitionProtocols.get('dsh-shell')?.get('dsh-app')
+    expect(shellApp).toBeDefined()
+    expect((await defaultApp(new Request('dsh-app://shell/index.html'))).status).toBe(404)
+    expect((await shellApp!(new Request('dsh-app://app/api/community-market/state'))).status).toBe(403)
+    const shellDoc = await shellApp!(new Request('dsh-app://shell/index.html'))
+    expect(shellDoc.status).toBe(200)
+    expect(shellDoc.headers.get('content-security-policy')).toContain("default-src 'self'")
+  } finally { vi.unstubAllEnvs(); rmSync(home, { recursive: true, force: true }) }
 })

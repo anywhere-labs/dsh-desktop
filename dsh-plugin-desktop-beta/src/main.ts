@@ -8,12 +8,11 @@ import { createRequire } from 'node:module'
 import { freemem, totalmem } from 'node:os'
 import { dirname, isAbsolute, join, resolve } from 'node:path'
 import { app, BrowserWindow, clipboard, crashReporter, dialog, ipcMain, Menu, nativeImage, nativeTheme, net, Notification, powerMonitor, protocol, safeStorage, screen, session, shell, type IpcMainInvokeEvent, type MenuItemConstructorOptions, type OpenDialogOptions } from 'electron'
-import { appRequestHeaders, forwardWebRequest, serveWebDocument, type LoadingTheme } from './web-document.ts'
-import { installAppDownloads } from './app-downloads.ts'
+import { forwardWebRequest, serveWebDocument, type LoadingTheme } from './web-document.ts'
 import { installDesktopFileDrag, installFileActions } from './upstream-family.ts'
 import { claimDesktopSingleInstance } from './single-instance.ts'
 import { NEXT_PACKAGE, NextProfiles, parseFeatures, profileName } from './profiles.ts'
-import { APP_URL, IPC, SHELL_URL } from './ipc.ts'
+import { APP_URL, IPC, SHELL_PARTITION, SHELL_URL } from './ipc.ts'
 import { clientDiagnosticRecord, parseClientDiagnostic } from './client-diagnostic.ts'
 import { WINDOWS_TITLEBAR_HEIGHT } from './windows-layout.ts'
 import { preferredDesktopLocale, resolveDesktopLocale, roleApplicationMenuTemplate } from './menu-locale.ts'
@@ -683,7 +682,12 @@ function createWindow(preload: string, primary = false): BrowserWindow {
     } : {}),
     // `webviewTag` only on the application document: every attachment is still refused unless
     // `DesktopBrowserGuests` issued the lease, and the guest itself never gets the tag.
-    webPreferences: { preload: join(root, 'lib', preload), contextIsolation: true, sandbox: true, nodeIntegration: false, webviewTag: primary },
+    // Auxiliary shell windows run in their own partition so only the main application window shares defaultSession.
+    webPreferences: {
+      preload: join(root, 'lib', preload),
+      ...(!primary ? { partition: SHELL_PARTITION } : {}),
+      contextIsolation: true, sandbox: true, nodeIntegration: false, webviewTag: primary,
+    },
   })
   // Keep the primitive ID: late console events can arrive after the native window is destroyed.
   const consoleWebContentsId = window.webContents.id
@@ -1804,13 +1808,20 @@ async function main(): Promise<void> {
   windowsLanguage = preferredDesktopLocale([...app.getPreferredSystemLanguages(), app.getLocale()])
   // Before any Profile is read or set up in a directory this launch may give up.
   if (!await confirmDataDirectory()) return
+  // Isolate shell UI documents into their own partition so defaultSession serves only dsh-app://app.
+  const shellSession = session.fromPartition(SHELL_PARTITION)
+  shellSession.setPermissionRequestHandler((_contents, _permission, callback) => { callback(false) })
+  shellSession.setPermissionCheckHandler(() => false)
+  shellSession.on('will-download', (event) => { event.preventDefault() })
+  shellSession.protocol.handle('dsh-app', async request => {
+    const url = new URL(request.url)
+    if (url.hostname !== 'shell') return new Response(null, { status: 403 })
+    const response = await serveWebDocument(request, join(root, 'lib/native-ui'), false)
+    response.headers.set('content-security-policy', "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; object-src 'none'; frame-src 'none'; base-uri 'none'")
+    return response
+  })
   protocol.handle('dsh-app', async request => {
     const url = new URL(request.url)
-    if (url.hostname === 'shell') {
-      const response = await serveWebDocument(request, join(root, 'lib/native-ui'), false)
-      response.headers.set('content-security-policy', "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; object-src 'none'; frame-src 'none'; base-uri 'none'")
-      return response
-    }
     if (url.hostname !== 'app') return new Response(null, { status: 404 })
     if (url.pathname === '/' || url.pathname === '/index.html' || url.pathname.startsWith('/assets/')
       || ['/favicon.svg', '/manifest.webmanifest'].includes(url.pathname)) return serveWebDocument(request, webRoot, true, currentLoadingTheme())
@@ -1947,16 +1958,6 @@ async function main(): Promise<void> {
   installMediaPermissions(session.defaultSession, {
     window: () => mainWindow, language: () => windowsLanguage, warn: error => runtime.diagnostics.append(String(error), 'warn'),
   })
-  installAppDownloads(session.defaultSession, {
-    window: () => mainWindow, language: () => windowsLanguage, downloads: () => app.getPath('downloads'),
-    warn: error => runtime.diagnostics.append(String(error), 'warn'),
-    // The same gate as renderer fetches; the marker is supplied here because the download bypassed webRequest.
-    forward: async url => {
-      const auth = runtime.auth
-      if (!runtime.backend.host || !auth) return new Response(null, { status: 503 })
-      return forwardWebRequest(new Request(url, { headers: { [NATIVE_ACCESS_HEADER]: auth.token } }), auth.url, auth.cookie, auth.token)
-    },
-  })
   installFileActions?.({ app, ipcMain, net, session }, (event) => {
     assertSender(event, mainWindow, APP_URL)
     return mainWindow!
@@ -1978,16 +1979,14 @@ async function main(): Promise<void> {
       .then(path => path ?? null).finally(() => { picking = undefined })
     return picking
   })
-  session.defaultSession.webRequest.onBeforeSendHeaders({ urls: ['<all_urls>'] }, (details, callback) => {
+  session.defaultSession.webRequest.onBeforeSendHeaders({ urls: ['ws://127.0.0.1/*', 'wss://127.0.0.1/*'] }, (details, callback) => {
     const auth = runtime.auth
     const owner = mainWindow && !mainWindow.isDestroyed() ? mainWindow.webContents : undefined
-    const requestHeaders = appRequestHeaders(details, owner, auth?.token)
+    if (!auth || details.webContentsId !== owner?.id) return callback({})
     const target = new URL(details.url)
-    if (target.protocol !== 'ws:' || target.hostname !== '127.0.0.1'
-      || !auth || details.webContentsId !== owner?.id) return callback({ requestHeaders })
     const host = new URL(auth.url)
-    if (target.host !== host.host) return callback({ requestHeaders })
-    const headers = Object.fromEntries(Object.entries(requestHeaders).map(([key, value]) => [key.toLowerCase(), value]))
+    if (target.host !== host.host || target.protocol !== (host.protocol === 'https:' ? 'wss:' : 'ws:')) return callback({})
+    const headers = Object.fromEntries(Object.entries(details.requestHeaders).map(([key, value]) => [key.toLowerCase(), value]))
     if (headers.origin !== 'dsh-app://app') return callback({ cancel: true })
     callback({ requestHeaders: { ...headers, origin: host.origin, cookie: auth.cookie, [NATIVE_ACCESS_HEADER]: auth.token, 'sec-fetch-site': 'same-origin' } })
   })

@@ -25,13 +25,6 @@ for (const theme of [undefined, 'system', 'light', 'dark']) {
   if (theme === undefined || theme === 'system') assert.ok(html.includes('@media (prefers-color-scheme: dark)'), 'System loading theme must follow OS color scheme with a light fallback')
 }
 
-// Electron hides custom-protocol Worker requests from webRequest, so the upload
-// plugin's default Worker transport can never authenticate. The boot script
-// installs its page-owned carrier; fail if the official client stops reading it.
-const uploadClient = readFileSync(require.resolve('@deepseek-ai/dsh-client-file-upload/client'), 'utf8')
-assert.ok(uploadClient.includes('globalThis.__DSH_FILE_UPLOAD__') && uploadClient.includes('hook.fetch'),
-  'The file-upload client no longer reads the page-owned __DSH_FILE_UPLOAD__ fetch carrier')
-
 // Market client bundles resolve primitives from the official Web at runtime. A
 // removed export can blank the entire settings section without breaking build.
 const marketClient = readFileSync(require.resolve('dshmarket/client'), 'utf8')
