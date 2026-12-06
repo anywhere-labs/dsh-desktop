@@ -136,7 +136,7 @@ test('only running instances of contract version 1 are offered, and a DSH that e
   }
 })
 
-test('the client entry needs only Node.js, meshcall, ws and @anywhere-labs/aap, and the launcher is built on it', async () => {
+test('the client entry needs only Node.js, meshcall, ws and zod (with @anywhere-labs/aap bundled), and the launcher is built on it', async () => {
   const lib = fileURLToPath(new URL('../../lib/', import.meta.url))
   const bare = new Set<string>()
   const seen = new Set<string>()
@@ -152,11 +152,15 @@ test('the client entry needs only Node.js, meshcall, ws and @anywhere-labs/aap, 
   }
   await visit(join(lib, 'client.js'))
   assert.deepEqual(
-    [...bare].filter(specifier => specifier !== 'meshcall' && specifier !== 'ws' && specifier !== '@anywhere-labs/aap' && !specifier.startsWith('@anywhere-labs/aap/') && !specifier.startsWith('node:')),
+    [...bare].filter(specifier => specifier !== 'meshcall' && specifier !== 'ws' && specifier !== 'zod' && !specifier.startsWith('node:')),
     [],
   )
   assert.ok(bare.has('meshcall'))
   assert.match(await readFile(join(lib, 'stdio.js'), 'utf8'), /from "\.\/client\.js"/u, 'launcher tests exercise the public client too')
+  for (const entry of ['index.js', 'client.js', 'stdio.js', 'index.d.ts', 'client.d.ts']) {
+    const content = await readFile(join(lib, entry), 'utf8')
+    assert.doesNotMatch(content, /(?:^|\n)\s*import\b[^;\n]*["']@anywhere-labs\/aap(?:\/|["'])/u, `${entry} must bundle @anywhere-labs/aap instead of importing it externally`)
+  }
 })
 
 test('application selection reaches the preferred Host even when another app starts later; pinned selection cannot cross apps', { timeout: 60_000 }, async () => {

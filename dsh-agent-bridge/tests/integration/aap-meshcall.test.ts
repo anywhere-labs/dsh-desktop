@@ -6,7 +6,6 @@
  */
 
 import {
-  AapError,
   AAP_PROTOCOL_VERSION,
   AgentDescriptorSchema,
   SnapshotSchema,
@@ -146,7 +145,7 @@ test('MeshCall co-hosts aap.v1.Agents & aap.v1.Sessions with token auth and open
 
       await assert.rejects(
         () => aap.getTimeline({ session_id: sid, epoch: 'stale-epoch', before_turn_seq: tail.turns[0]!.seq, max_turns: 2 }),
-        (err: unknown) => err instanceof AapError && err.code === 'epoch_mismatch',
+        (err: unknown) => err instanceof rpc.AapError && err.code === 'epoch_mismatch',
       )
 
       // Invariant #7 over MeshCall: aborting watchSession stream does NOT interrupt running DSH turn
@@ -185,7 +184,7 @@ test('MeshCall co-hosts aap.v1.Agents & aap.v1.Sessions with token auth and open
       ])
       assert.equal([firstAct, secondAct].filter(r => r.status === 'fulfilled').length, 1)
       const failed = [firstAct, secondAct].find((r): r is PromiseRejectedResult => r.status === 'rejected')
-      assert.ok(failed?.reason instanceof AapError && failed.reason.code === 'interaction_closed')
+      assert.ok(failed?.reason instanceof rpc.AapError && failed.reason.code === 'interaction_closed')
       await waitFor(async () => (await aap.getSession(sid)).session.status === 'idle')
 
       // Genuine cross-process client check: spawn a separate Node process that imports `@agents-anywhere/dsh-agent-bridge/client`

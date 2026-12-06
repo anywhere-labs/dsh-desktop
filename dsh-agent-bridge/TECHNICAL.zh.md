@@ -47,7 +47,7 @@ DSH 进程里的插件（`AcpBridge`）
 
 ### 客户端接口
 
-`@agents-anywhere/dsh-agent-bridge/client` 只需要 Node.js、`meshcall`、`ws` 和 `@anywhere-labs/aap`，不需要 DSH。启动脚本就建立在它上面。
+`@agents-anywhere/dsh-agent-bridge/client` 只需要 Node.js、`meshcall`、`ws` 和 `zod`（`@anywhere-labs/aap` 已内联打包进 `lib/`），不需要 DSH。启动脚本就建立在它上面。
 
 | 导出 | 说明 |
 | --- | --- |
@@ -268,7 +268,7 @@ corepack yarn workspace @agents-anywhere/dsh-agent-bridge check
 - 客户端声明的 MCP 服务器（用测试里的本地 stdio 服务器）：新会话第一条消息时挂上、只属于这个会话、关闭后进程结束；声明有误时在创建或复制会话之前返回参数错误；服务器起不来时消息报错并给出名称；两个客户端共用同一个声明、同名不同配置被拒绝；`session/load` 时挂上、断开连接后卸下；
 - 令牌校验、端点身份证明、超长路径改用临时目录、启动脚本、不连接 DSH 的 `--version`，以及启动脚本遇到迟到的未处理拒绝后继续转发；
 - 自动启动 DSH Desktop：各平台的启动方式、Windows 上经资源管理器隐藏窗口启动以及它无法启动时改为直接启动、Next/Beta 的窗口从不隐藏、Windows 进程列表中的非 ASCII 路径、去掉 Node 模式的环境变量、`open` 失败和可执行文件不存在、插件在启动脚本找过一次之后才发布记录时照样连上；插件或 DSH 不在时启动脚本给出的提示（在 shell 里实际运行生成的脚本；Windows 脚本只检查文本）；启动脚本在 DSH 退出时保留、只卸载插件时删除，以及两个 DSH 共用主目录时由另一个接手；启动描述随启动脚本写入、保留、交接和删除，按它直接启动能连上 DSH；
-- 公开客户端（从构建产物加载）：经它的流使用 ACP SDK、原始调用、通过 `openAapClient()` / `openAapWebSocket()` / `openAapHttpSse()` 使用原生 AAP v0.1、对无法证明身份的端点在发出令牌前就拒绝、只提供正在运行的契约版本 1 实例、DSH 退出后立即失败、除 Node.js、`meshcall`、`ws` 和 `@anywhere-labs/aap` 外没有其他依赖；以及固定下来的契约值；
+- 公开客户端（从构建产物加载）：经它的流使用 ACP SDK、原始调用、通过 `openAapClient()` / `openAapWebSocket()` / `openAapHttpSse()` 使用原生 AAP v0.1、对无法证明身份的端点在发出令牌前就拒绝、只提供正在运行的契约版本 1 实例、DSH 退出后立即失败、除 Node.js、`meshcall`、`ws` 和 `zod` 外没有其他依赖（`@anywhere-labs/aap` 已内联打包进 `lib/`）；以及固定下来的契约值；
 - 原生 AAP v0.1 核心、交互、Slots 与 4 传输合规套件：覆盖 MeshCall（含跨进程 Node 客户端与无令牌拒访）、stdio NDJSON（`lib/stdio.js --protocol aap`）、本机 WebSocket 与本机 HTTP+SSE（含非法 `Host` 防 DNS rebinding、携带 `Origin` 防 CSWSH 与缺/错 Bearer 令牌拒访）的单元测试与真实进程内 DSH Host 集成测试，端到端验证全部 8 条 AAP v0.1 不变量；
 - 客户端在创建会话、打开会话或执行中途被杀死、`session/close`、重复 load 之后不残留跟随，DSH 不受影响。
 

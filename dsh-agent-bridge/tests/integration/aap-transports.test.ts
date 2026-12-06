@@ -9,7 +9,6 @@
  */
 
 import {
-  AapError,
   applyWatchEvent,
   connectStdio,
   type AapClient,
@@ -90,6 +89,10 @@ function rawWsStatus(url: string, headers: Record<string, string>): Promise<numb
       reject(error)
     })
   })
+}
+
+function isAapErrorCode(err: unknown, code: string): boolean {
+  return err instanceof Error && err.name === 'AapError' && (err as { code?: unknown }).code === code
 }
 
 interface TransportHandle {
@@ -241,7 +244,7 @@ async function runEightInvariantConformanceSuite(
         before_turn_seq: pagedSnap.turns[0]!.seq,
         max_turns: 2,
       }),
-      (err: unknown) => err instanceof AapError && err.code === 'epoch_mismatch',
+      (err: unknown) => isAapErrorCode(err, 'epoch_mismatch'),
       `${label}: Invariant #4 stale epoch must return epoch_mismatch`,
     )
 
@@ -298,7 +301,7 @@ async function runEightInvariantConformanceSuite(
       assert.equal(fulfilled[0]!.value.resolved, true)
       assert.equal(rejected.length, 1, `${label}: Invariant #3 losing concurrent interact fails`)
       assert.ok(
-        rejected[0]!.reason instanceof AapError && rejected[0]!.reason.code === 'interaction_closed',
+        isAapErrorCode(rejected[0]!.reason, 'interaction_closed'),
         `${label}: Invariant #3 loser must receive interaction_closed (got ${String(rejected[0]!.reason)})`,
       )
       await waitFor(async () => (await client.getSession(sid)).session.status === 'idle', `${label}: approval turn settled`)

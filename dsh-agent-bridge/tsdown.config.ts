@@ -35,7 +35,13 @@ export default defineConfig([{
       return { code: output.outputText, map: output.sourceMapText! }
     },
   }],
-  deps: { neverBundle: true },
+  // Inline `@anywhere-labs/aap` (pure JS/TS; its runtime deps `ws`, `zod` and `meshcall` stay external)
+  // so the plugin installs standalone via local path or npm without needing `@anywhere-labs/aap` published.
+  deps: {
+    alwaysBundle: [/^@anywhere-labs\/aap(?:\/|$)/u],
+    neverBundle: true,
+    onlyBundle: ['@anywhere-labs/aap'],
+  },
   outExtensions: () => ({ js: '.js', dts: '.d.ts' }),
 }, {
   name: 'panel', entry: { panel: 'src/panel/index.tsx' }, tsconfig: 'tsconfig.panel.json',
