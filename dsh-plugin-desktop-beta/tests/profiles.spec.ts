@@ -740,6 +740,29 @@ it('migrates a Profile-installed IM bundle to Desktop’s bundled copy while pre
   } finally { stderr.mockRestore() }
 })
 
+it('migrates Profile-installed bundled optional plugins like Agent Bridge and Plugin Organize to Desktop’s copies while preserving enablement', () => {
+  const manager = profiles()
+  const dir = manager.ensure('desktop')
+  const agentBridge = '@agents-anywhere/dsh-agent-bridge'
+  const organize = '@agents-anywhere/dsh-organize'
+  saveOnDemand(dir, { [agentBridge]: '1.0.0', [organize]: '0.1.0' })
+  const pnpm = fakePnpm(manager.home)
+  const stderr = vi.spyOn(process.stderr, 'write').mockImplementation(() => true)
+  try {
+    const profile = loadNextProfile(dir, manager.home, NEXT_PACKAGE, pnpm.invocation)
+    expect(pnpm.calls()).toEqual([{ args: ['--config.offline=true', 'remove', organize, agentBridge], cwd: realpathSync(dir) }])
+    const manifest = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8'))
+    expect(manifest.dependencies).toEqual({})
+    expect(manifest.dsh.profile.bundles).toContain(agentBridge)
+    expect(manifest.dsh.profile.bundles).toContain(organize)
+    expect(existsSync(join(dir, 'node_modules', agentBridge))).toBe(false)
+    expect(existsSync(join(dir, 'node_modules', organize))).toBe(false)
+    expect(profile.layers.map(layer => layer.packageName)).toContain(agentBridge)
+    expect(profile.layers.map(layer => layer.packageName)).toContain(organize)
+    expect(stderr).toHaveBeenCalledWith(expect.stringContaining(`removed ${organize}, ${agentBridge} from Profile desktop`))
+  } finally { stderr.mockRestore() }
+})
+
 it('still loads the Profile when pnpm cannot remove on-demand bundles of another DSH release', () => {
   const manager = profiles()
   const dir = manager.ensure('desktop')

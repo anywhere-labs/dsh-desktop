@@ -23,6 +23,28 @@ __metadata:
   languageName: node
   linkType: hard
 
+"@agents-anywhere/dsh-agent-bridge@file:vendor/dsh-agent-bridge/agents-anywhere-dsh-agent-bridge-1.0.0-desktop.cd9f88aadb3e2.r4bb6505a.tgz::locator=deepseek-harness-desktop%40workspace%3A.":
+  version: 1.0.0-desktop.cd9f88aadb3e2.r4bb6505a
+  resolution: "@agents-anywhere/dsh-agent-bridge@file:vendor/dsh-agent-bridge/agents-anywhere-dsh-agent-bridge-1.0.0-desktop.cd9f88aadb3e2.r4bb6505a.tgz#vendor/dsh-agent-bridge/agents-anywhere-dsh-agent-bridge-1.0.0-desktop.cd9f88aadb3e2.r4bb6505a.tgz::hash=d0da66&locator=deepseek-harness-desktop%40workspace%3A."
+  dependencies:
+    "@agentclientprotocol/sdk": "npm:1.4.0"
+    meshcall: "npm:0.5.0"
+    ws: "npm:^8.18.0"
+    zod: "npm:^4.1.0"
+  peerDependencies:
+    "@deepseek-ai/cordis": ~4.0.4 || ~4.1.0 || ~4.2.0-alpha.1
+    "@deepseek-ai/dsh-client-connection": 0.2.3-alpha.4
+    "@deepseek-ai/dsh-home-paths": 0.2.3-alpha.4
+    "@deepseek-ai/dsh-mcp-client": 0.2.3-alpha.4
+    "@deepseek-ai/dsh-scope": 0.2.3-alpha.4
+    "@deepseek-ai/dsh-typert-protocol": 0.2.3-alpha.4
+    "@deepseek-ai/schemastery": ~3.18.4 || ~3.19.0 || ~3.20.0-alpha.1
+  bin:
+    dsh-agent-bridge: ./lib/stdio.js
+  checksum: 10c0/36c951f9fc0037043541b384490d79b7ee8cdfc8ad94b71692501784674aa22b853ec4b3daab09b79149515e414a4ebe571377d1306751f71404687674126b12
+  languageName: node
+  linkType: hard
+
 "@agents-anywhere/dsh-bridge-next@file:vendor/agents-anywhere/agents-anywhere-dsh-bridge-next-2.2.0-desktop.cd404c51ead41.re8ee9da3.tgz::locator=deepseek-harness-desktop%40workspace%3A.":
   version: 2.2.0-desktop.cd404c51ead41.re8ee9da3
   resolution: "@agents-anywhere/dsh-bridge-next@file:vendor/agents-anywhere/agents-anywhere-dsh-bridge-next-2.2.0-desktop.cd404c51ead41.re8ee9da3.tgz#vendor/agents-anywhere/agents-anywhere-dsh-bridge-next-2.2.0-desktop.cd404c51ead41.re8ee9da3.tgz::hash=a47321&locator=deepseek-harness-desktop%40workspace%3A."
@@ -3714,7 +3736,7 @@ __metadata:
 
 "@deepseek-ai/dsh-client-ui-plugin-manager@patch:@deepseek-ai/dsh-client-ui-plugin-manager@file%3Avendor/dsh-runtime/0.2.3-alpha.4/deepseek-ai-dsh-client-ui-plugin-manager-0.2.3-alpha.4.tgz#./patches/dsh-client-ui-plugin-manager@0.2.3-alpha.4.patch::locator=deepseek-harness-desktop%40workspace%3A.":
   version: 0.2.3-alpha.4
-  resolution: "@deepseek-ai/dsh-client-ui-plugin-manager@patch:@deepseek-ai/dsh-client-ui-plugin-manager@file%3Avendor/dsh-runtime/0.2.3-alpha.4/deepseek-ai-dsh-client-ui-plugin-manager-0.2.3-alpha.4.tgz%23vendor/dsh-runtime/0.2.3-alpha.4/deepseek-ai-dsh-client-ui-plugin-manager-0.2.3-alpha.4.tgz%3A%3Ahash=0364a6&locator=deepseek-harness-desktop%2540workspace%253A.#./patches/dsh-client-ui-plugin-manager@0.2.3-alpha.4.patch::version=0.2.3-alpha.4&hash=ac103b&locator=deepseek-harness-desktop%40workspace%3A."
+  resolution: "@deepseek-ai/dsh-client-ui-plugin-manager@patch:@deepseek-ai/dsh-client-ui-plugin-manager@file%3Avendor/dsh-runtime/0.2.3-alpha.4/deepseek-ai-dsh-client-ui-plugin-manager-0.2.3-alpha.4.tgz%23vendor/dsh-runtime/0.2.3-alpha.4/deepseek-ai-dsh-client-ui-plugin-manager-0.2.3-alpha.4.tgz%3A%3Ahash=0364a6&locator=deepseek-harness-desktop%2540workspace%253A.#./patches/dsh-client-ui-plugin-manager@0.2.3-alpha.4.patch::version=0.2.3-alpha.4&hash=3e2cec&locator=deepseek-harness-desktop%40workspace%3A."
   dependencies:
     "@deepseek-ai/dsh-timeout": "npm:0.2.3-alpha.4"
     "@deepseek-ai/dsh-typert-protocol": "npm:0.2.3-alpha.4"
@@ -3722,7 +3744,7 @@ __metadata:
     zod: "npm:4.6.6"
   peerDependencies:
     "@deepseek-ai/cordis": ~4.2.0-alpha.3
-  checksum: 10c0/a4a9875110cfe8b5085fd6f0859701badf67a2587e2e5a41ac5d051438d83497ae3d2635ab13793b7c7abcbd95f61caef1fd850c0ad019a3deeb95121aa4d433
+  checksum: 10c0/8d9e4feb0fa68a974a9f077b8701c0ed9981701ed87e9b60c0b99ed1318cf90b6601e76972a993308edafc2c6a90ae7611936e5bd035f3d22800e22a66d833b4
   languageName: node
   linkType: hard
 
@@ -18774,6 +18796,7 @@ __metadata:
   version: 0.0.0-use.local
   resolution: "dsh-desktop-next@workspace:dsh-desktop-next"
   dependencies:
+    "@agents-anywhere/dsh-agent-bridge": "file:../vendor/dsh-agent-bridge/agents-anywhere-dsh-agent-bridge-1.0.0-desktop.cd9f88aadb3e2.r4bb6505a.tgz"
     "@agents-anywhere/dsh-bridge-next": "file:../vendor/agents-anywhere/agents-anywhere-dsh-bridge-next-2.2.0-desktop.cd404c51ead41.re8ee9da3.tgz"
     "@agents-anywhere/dsh-organize": "file:../vendor/dsh-organize/agents-anywhere-dsh-organize-0.1.0-desktop.ca079f298b4b8.rb01f0359.tgz"
     "@base-ui/react": "npm:^1.7.0"
@@ -19053,6 +19076,7 @@ __metadata:
   version: 0.0.0-use.local
   resolution: "dsh-plugin-desktop-beta@workspace:dsh-plugin-desktop-beta"
   dependencies:
+    "@agents-anywhere/dsh-agent-bridge": "file:../vendor/dsh-agent-bridge/agents-anywhere-dsh-agent-bridge-1.0.0-desktop.cd9f88aadb3e2.r4bb6505a.tgz"
     "@agents-anywhere/dsh-bridge-next": "file:../vendor/agents-anywhere/agents-anywhere-dsh-bridge-next-2.2.0-desktop.cd404c51ead41.re8ee9da3.tgz"
     "@agents-anywhere/dsh-organize": "file:../vendor/dsh-organize/agents-anywhere-dsh-organize-0.1.0-desktop.ca079f298b4b8.rb01f0359.tgz"
     "@base-ui/react": "npm:^1.7.0"
@@ -22343,9 +22367,23 @@ __metadata:
   languageName: node
   linkType: hard
 
+"meshcall-router-darwin-arm64@npm:0.5.0":
+  version: 0.5.0
+  resolution: "meshcall-router-darwin-arm64@npm:0.5.0"
+  conditions: os=darwin & cpu=arm64
+  languageName: node
+  linkType: hard
+
 "meshcall-router-darwin-x64@npm:0.3.0":
   version: 0.3.0
   resolution: "meshcall-router-darwin-x64@npm:0.3.0"
+  conditions: os=darwin & cpu=x64
+  languageName: node
+  linkType: hard
+
+"meshcall-router-darwin-x64@npm:0.5.0":
+  version: 0.5.0
+  resolution: "meshcall-router-darwin-x64@npm:0.5.0"
   conditions: os=darwin & cpu=x64
   languageName: node
   linkType: hard
@@ -22357,9 +22395,23 @@ __metadata:
   languageName: node
   linkType: hard
 
+"meshcall-router-freebsd-arm64@npm:0.5.0":
+  version: 0.5.0
+  resolution: "meshcall-router-freebsd-arm64@npm:0.5.0"
+  conditions: os=freebsd & cpu=arm64
+  languageName: node
+  linkType: hard
+
 "meshcall-router-freebsd-x64@npm:0.3.0":
   version: 0.3.0
   resolution: "meshcall-router-freebsd-x64@npm:0.3.0"
+  conditions: os=freebsd & cpu=x64
+  languageName: node
+  linkType: hard
+
+"meshcall-router-freebsd-x64@npm:0.5.0":
+  version: 0.5.0
+  resolution: "meshcall-router-freebsd-x64@npm:0.5.0"
   conditions: os=freebsd & cpu=x64
   languageName: node
   linkType: hard
@@ -22371,9 +22423,23 @@ __metadata:
   languageName: node
   linkType: hard
 
+"meshcall-router-linux-arm64@npm:0.5.0":
+  version: 0.5.0
+  resolution: "meshcall-router-linux-arm64@npm:0.5.0"
+  conditions: os=linux & cpu=arm64
+  languageName: node
+  linkType: hard
+
 "meshcall-router-linux-arm@npm:0.3.0":
   version: 0.3.0
   resolution: "meshcall-router-linux-arm@npm:0.3.0"
+  conditions: os=linux & cpu=arm
+  languageName: node
+  linkType: hard
+
+"meshcall-router-linux-arm@npm:0.5.0":
+  version: 0.5.0
+  resolution: "meshcall-router-linux-arm@npm:0.5.0"
   conditions: os=linux & cpu=arm
   languageName: node
   linkType: hard
@@ -22385,9 +22451,23 @@ __metadata:
   languageName: node
   linkType: hard
 
+"meshcall-router-linux-ia32@npm:0.5.0":
+  version: 0.5.0
+  resolution: "meshcall-router-linux-ia32@npm:0.5.0"
+  conditions: os=linux & cpu=ia32
+  languageName: node
+  linkType: hard
+
 "meshcall-router-linux-ppc64@npm:0.3.0":
   version: 0.3.0
   resolution: "meshcall-router-linux-ppc64@npm:0.3.0"
+  conditions: os=linux & cpu=ppc64
+  languageName: node
+  linkType: hard
+
+"meshcall-router-linux-ppc64@npm:0.5.0":
+  version: 0.5.0
+  resolution: "meshcall-router-linux-ppc64@npm:0.5.0"
   conditions: os=linux & cpu=ppc64
   languageName: node
   linkType: hard
@@ -22399,9 +22479,23 @@ __metadata:
   languageName: node
   linkType: hard
 
+"meshcall-router-linux-riscv64@npm:0.5.0":
+  version: 0.5.0
+  resolution: "meshcall-router-linux-riscv64@npm:0.5.0"
+  conditions: os=linux & cpu=riscv64
+  languageName: node
+  linkType: hard
+
 "meshcall-router-linux-s390x@npm:0.3.0":
   version: 0.3.0
   resolution: "meshcall-router-linux-s390x@npm:0.3.0"
+  conditions: os=linux & cpu=s390x
+  languageName: node
+  linkType: hard
+
+"meshcall-router-linux-s390x@npm:0.5.0":
+  version: 0.5.0
+  resolution: "meshcall-router-linux-s390x@npm:0.5.0"
   conditions: os=linux & cpu=s390x
   languageName: node
   linkType: hard
@@ -22413,9 +22507,23 @@ __metadata:
   languageName: node
   linkType: hard
 
+"meshcall-router-linux-x64@npm:0.5.0":
+  version: 0.5.0
+  resolution: "meshcall-router-linux-x64@npm:0.5.0"
+  conditions: os=linux & cpu=x64
+  languageName: node
+  linkType: hard
+
 "meshcall-router-win32-arm64@npm:0.3.0":
   version: 0.3.0
   resolution: "meshcall-router-win32-arm64@npm:0.3.0"
+  conditions: os=win32 & cpu=arm64
+  languageName: node
+  linkType: hard
+
+"meshcall-router-win32-arm64@npm:0.5.0":
+  version: 0.5.0
+  resolution: "meshcall-router-win32-arm64@npm:0.5.0"
   conditions: os=win32 & cpu=arm64
   languageName: node
   linkType: hard
@@ -22427,9 +22535,23 @@ __metadata:
   languageName: node
   linkType: hard
 
+"meshcall-router-win32-ia32@npm:0.5.0":
+  version: 0.5.0
+  resolution: "meshcall-router-win32-ia32@npm:0.5.0"
+  conditions: os=win32 & cpu=ia32
+  languageName: node
+  linkType: hard
+
 "meshcall-router-win32-x64@npm:0.3.0":
   version: 0.3.0
   resolution: "meshcall-router-win32-x64@npm:0.3.0"
+  conditions: os=win32 & cpu=x64
+  languageName: node
+  linkType: hard
+
+"meshcall-router-win32-x64@npm:0.5.0":
+  version: 0.5.0
+  resolution: "meshcall-router-win32-x64@npm:0.5.0"
   conditions: os=win32 & cpu=x64
   languageName: node
   linkType: hard
@@ -22493,6 +22615,68 @@ __metadata:
   bin:
     meshcall: dist/src/launcher.js
   checksum: 10c0/c744bfbcd579aa5365ff9da40c8696d872b64d90b659424909e42df50bc66ecf8cf6cf153053551f7ffa93f37eb6830fa2cb8da1caa2fc4dbab5b635834f4f41
+  languageName: node
+  linkType: hard
+
+"meshcall@npm:0.5.0":
+  version: 0.5.0
+  resolution: "meshcall@npm:0.5.0"
+  dependencies:
+    ajv: "npm:^8"
+    ajv-formats: "npm:^3"
+    meshcall-router-darwin-arm64: "npm:0.5.0"
+    meshcall-router-darwin-x64: "npm:0.5.0"
+    meshcall-router-freebsd-arm64: "npm:0.5.0"
+    meshcall-router-freebsd-x64: "npm:0.5.0"
+    meshcall-router-linux-arm: "npm:0.5.0"
+    meshcall-router-linux-arm64: "npm:0.5.0"
+    meshcall-router-linux-ia32: "npm:0.5.0"
+    meshcall-router-linux-ppc64: "npm:0.5.0"
+    meshcall-router-linux-riscv64: "npm:0.5.0"
+    meshcall-router-linux-s390x: "npm:0.5.0"
+    meshcall-router-linux-x64: "npm:0.5.0"
+    meshcall-router-win32-arm64: "npm:0.5.0"
+    meshcall-router-win32-ia32: "npm:0.5.0"
+    meshcall-router-win32-x64: "npm:0.5.0"
+    ws: "npm:^8.21.3"
+    zod: "npm:^4"
+  peerDependencies:
+    "@opentelemetry/api": ^1.4.0
+  dependenciesMeta:
+    meshcall-router-darwin-arm64:
+      optional: true
+    meshcall-router-darwin-x64:
+      optional: true
+    meshcall-router-freebsd-arm64:
+      optional: true
+    meshcall-router-freebsd-x64:
+      optional: true
+    meshcall-router-linux-arm:
+      optional: true
+    meshcall-router-linux-arm64:
+      optional: true
+    meshcall-router-linux-ia32:
+      optional: true
+    meshcall-router-linux-ppc64:
+      optional: true
+    meshcall-router-linux-riscv64:
+      optional: true
+    meshcall-router-linux-s390x:
+      optional: true
+    meshcall-router-linux-x64:
+      optional: true
+    meshcall-router-win32-arm64:
+      optional: true
+    meshcall-router-win32-ia32:
+      optional: true
+    meshcall-router-win32-x64:
+      optional: true
+  peerDependenciesMeta:
+    "@opentelemetry/api":
+      optional: true
+  bin:
+    meshcall: dist/src/launcher.js
+  checksum: 10c0/5ed292d8d605efb353c1d2a9c66e521c34e1562d18ef051b7472ebfc5ac1d1b6e3ef60d6f570012a3956dbae87153d8a3f62de41f5982ff9466a2a3ab8946a63
   languageName: node
   linkType: hard
 
@@ -26862,7 +27046,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"zod@npm:^4":
+"zod@npm:^4, zod@npm:^4.1.0":
   version: 4.6.7
   resolution: "zod@npm:4.6.7"
   checksum: 10c0/4ce2eb14034317b7254e347ca37b5ad591cf8333147030cf05b9b5d31692d45073f7f2747aa50cf8c6b29012194d2b22978cecc89969cf34a0d18e89d0ee7d7b

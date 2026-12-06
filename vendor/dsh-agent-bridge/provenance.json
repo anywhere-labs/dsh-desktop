@@ -1,0 +1,27 @@
+{
+  "repository": "https://github.com/anywhere-labs/dsh-agent-bridge.git",
+  "branch": "main",
+  "commit": "d9f88aadb3e209b257cd4dfe19c0dc0defc00d9f",
+  "packageDirectory": ".",
+  "sourceVersion": "1.0.0",
+  "desktopVersion": "1.0.0-desktop.cd9f88aadb3e2.r4bb6505a",
+  "artifact": "agents-anywhere-dsh-agent-bridge-1.0.0-desktop.cd9f88aadb3e2.r4bb6505a.tgz",
+  "sha256": "0643ec7d52ddb2ed9dc52a203a1397ca115e2ea8276ab726307dcf7c2325983e",
+  "runtimePeers": {
+    "@deepseek-ai/dsh-client-connection": "0.2.3-alpha.4",
+    "@deepseek-ai/dsh-home-paths": "0.2.3-alpha.4",
+    "@deepseek-ai/dsh-mcp-client": "0.2.3-alpha.4",
+    "@deepseek-ai/dsh-scope": "0.2.3-alpha.4",
+    "@deepseek-ai/dsh-typert-protocol": "0.2.3-alpha.4"
+  },
+  "manifestChanges": [
+    "version set to 1.0.0-desktop.cd9f88aadb3e2.r4bb6505a",
+    "release staging removes prepare/prepack/postpack/prepublishOnly hooks after running pnpm run check",
+    "@deepseek-ai/dsh-client-connection peer accepts 0.2.3-alpha.4",
+    "@deepseek-ai/dsh-home-paths peer accepts 0.2.3-alpha.4",
+    "@deepseek-ai/dsh-mcp-client peer accepts 0.2.3-alpha.4",
+    "@deepseek-ai/dsh-scope peer accepts 0.2.3-alpha.4",
+    "@deepseek-ai/dsh-typert-protocol peer accepts 0.2.3-alpha.4"
+  ],
+  "sourceChanges": []
+}

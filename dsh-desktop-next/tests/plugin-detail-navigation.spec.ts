@@ -715,3 +715,55 @@ it('reads the dshmarket download region from its status route, so quick configur
   hooks.cursor = 0
   expect(nodes(Dialog(dialogProps)).filter(node => node.props.role === 'alert')).toEqual([])
 })
+
+it('hides the uninstall button on installation-shipped bundles even when installed is true while keeping it on profile bundles', () => {
+  const app = fixture()
+  const bundled = {
+    name: '@agents-anywhere/dsh-agent-bridge',
+    enabled: true,
+    installed: true,
+    optional: true,
+    official: true,
+    availability: 'installation',
+    removable: false,
+    version: '1.0.0',
+    description: 'Agent Bridge',
+    rows: [],
+  }
+  const userRemovable = {
+    name: 'user-removable-plugin',
+    enabled: true,
+    installed: true,
+    optional: false,
+    official: false,
+    availability: 'profile',
+    removable: true,
+    version: '1.0.0',
+    description: 'User plugin',
+    rows: [],
+  }
+  const userReadOnly = {
+    ...userRemovable,
+    name: 'user-readonly-plugin',
+    removable: false,
+  }
+  app.state.packages.push(bundled, userRemovable, userReadOnly)
+  app.ledger.hiddenBundles.add(bundled.name)
+
+  app.page()
+  app.overview().onOpenBundle(bundled.name)
+  const bundledTop = component(render(component(app.page(), 'PackageDetail')!), 'DetailTop')!
+  expect(nodes(bundledTop.props.actions).find(node => node.props['aria-label'] === 'uninstallLabel')).toBeUndefined()
+
+  app.actions.setView({ kind: 'package', name: userRemovable.name })
+  const removableTop = component(render(component(app.page(), 'PackageDetail')!), 'DetailTop')!
+  const removableUninstall = nodes(removableTop.props.actions).find(node => node.props['aria-label'] === 'uninstallLabel')
+  expect(removableUninstall).toBeDefined()
+  expect(removableUninstall!.props.disabled).toBe(false)
+
+  app.actions.setView({ kind: 'package', name: userReadOnly.name })
+  const readOnlyTop = component(render(component(app.page(), 'PackageDetail')!), 'DetailTop')!
+  const readOnlyUninstall = nodes(readOnlyTop.props.actions).find(node => node.props['aria-label'] === 'uninstallLabel')
+  expect(readOnlyUninstall).toBeDefined()
+  expect(readOnlyUninstall!.props.disabled).toBe(true)
+})

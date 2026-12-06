@@ -325,6 +325,8 @@ patchPackage('dsh-client-ui-plugin-manager', ({ once, append }) => {
   once('const[headerRef]=(0,react.useState)(props.createHeaderRef);', 'const[headerRef]=(0,react.useState)(props.createHeaderRef);const[desktopScroll]=(0,react.useState)(desktopScrollMemory);')
   once('const installedPanel=', 'const desktopScrollView=showsMoreList?[`more:${view.group??``}`,1]:showsMainList?[`list:${tab}`,0]:openRow!==void 0?[`row:${view.name}:${view.rowId}`,3]:openPkg!==void 0?[`package:${view.name}`,2]:[`item:${view.id}`,2];(0,react.useLayoutEffect)(()=>{desktopScroll.view(...desktopScrollView)},desktopScrollView);const installedPanel=')
   once('"data-plugin-body":true,', '"data-plugin-body":true,ref:desktopScroll.ref,')
+  // Installation-shipped optional bundles cannot be uninstalled even if an existing Profile still declares them.
+  once('pkg.installed||pkg.removable?', '(pkg.installed&&pkg.availability!==`installation`)||pkg.removable?')
   append('lib/types/client/slot-contract.d.ts', `declare module '@deepseek-ai/dsh-client-ui-slots' {
   interface SlotMap {
     'plugins.overview': { kind: 'list'; scope: 'root'; owner: {

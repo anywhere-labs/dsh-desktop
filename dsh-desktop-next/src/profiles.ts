@@ -293,16 +293,18 @@ export class NextProfiles {
    * @param runtimeVersion - The DSH release this installation runs.
    * @returns The bundles removed; empty when none was installed for another release.
    */
-  removeStaleOnDemandBundles(name: string, pnpm: ProfilePnpmInvocation, runtimeVersion = getDshRuntimeVersion()): string[] {
+  removeStaleOnDemandBundles(name: string, pnpm: ProfilePnpmInvocation, runtimeVersion = getDshRuntimeVersion(), installAnchor = NEXT_PACKAGE): string[] {
     const dir = this.directory(name)
     const declared = this.manifest(name).dependencies
     const dependencies = isRecord(declared) ? declared : {}
     // Bundles that Desktop now ships as installation optionalBundles must leave the Profile's own
-    // dependencies so the Host loads the single bundled copy (avoiding duplicate im-core instances),
+    // dependencies so the Host loads the single bundled copy (avoiding duplicate instances),
     // while preserving the user's bundle enablement in `dsh.profile.bundles`.
-    const movedToBundled = OFFICIAL_IM_BUNDLE !== undefined && Object.hasOwn(dependencies, OFFICIAL_IM_BUNDLE)
-      ? [OFFICIAL_IM_BUNDLE]
-      : []
+    const bundled = new Set([
+      ...OFFICIAL_IM_BUNDLE === undefined ? [] : [OFFICIAL_IM_BUNDLE],
+      ...bundledOptionalBundles(installAnchor),
+    ])
+    const movedToBundled = [...bundled].filter(bundle => Object.hasOwn(dependencies, bundle))
     const stale = PROFILE_VERSIONED_BUNDLES.filter((bundle) => {
       if (movedToBundled.includes(bundle) || !Object.hasOwn(dependencies, bundle)) return false
       // The installed copy decides; a dependency pnpm never placed keeps the exact version it was saved with.
@@ -357,6 +359,20 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
+function bundledOptionalBundles(installAnchor: string): string[] {
+  try {
+    const manifest = JSON.parse(readFileSync(installAnchor, 'utf8')) as {
+      dependencies?: Record<string, unknown>
+      dsh?: { optionalBundles?: unknown }
+    }
+    const deps = isRecord(manifest.dependencies) ? manifest.dependencies : {}
+    const optional = Array.isArray(manifest.dsh?.optionalBundles) ? manifest.dsh.optionalBundles : []
+    return optional.filter((bundle): bundle is string => typeof bundle === 'string' && Object.hasOwn(deps, bundle))
+  } catch {
+    return []
+  }
+}
+
 /**
  * Decide whether upstream's repair can update a manifest as it is.
  * @param name - The Profile, named in a replacement manifest.
@@ -394,9 +410,9 @@ function retireLinkProjections(projectDir: string): void {
  * packages (see {@link NextProfiles.removeStaleOnDemandBundles}). A failed removal must not keep the Host from
  * starting; the next launch retries.
  */
-function retireStaleOnDemandBundles(manager: NextProfiles, name: string, pnpm: ProfilePnpmInvocation): void {
+function retireStaleOnDemandBundles(manager: NextProfiles, name: string, pnpm: ProfilePnpmInvocation, installAnchor = NEXT_PACKAGE): void {
   try {
-    const removed = manager.removeStaleOnDemandBundles(name, pnpm)
+    const removed = manager.removeStaleOnDemandBundles(name, pnpm, undefined, installAnchor)
     if (removed.length > 0) {
       process.stderr.write(`dsh-desktop-next: removed ${removed.join(', ')} from Profile ${name}: installed for another DSH release than ${getDshRuntimeVersion()}; reinstall from its plugin page for this release\n`)
     }
@@ -414,7 +430,7 @@ export function loadNextProfile(projectDir: string, home: string, installAnchor 
   if (manager.directory(basename(projectDir)) !== resolve(projectDir)) throw new Error('Profile must belong to Next home')
   manager.ensure(basename(projectDir))
   retireLinkProjections(projectDir)
-  if (pnpm !== undefined) retireStaleOnDemandBundles(manager, basename(projectDir), pnpm)
+  if (pnpm !== undefined) retireStaleOnDemandBundles(manager, basename(projectDir), pnpm, installAnchor)
   // Upstream bundle discovery walks physical node_modules before installing its
   // runtime resolver. Project only this application's bundle, not its dependency
   // tree; the runtime resolver owns all other package fallbacks. No

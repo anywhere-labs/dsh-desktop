@@ -27,6 +27,7 @@ import { registerLaunchPresets } from './launch-presets.tsx'
 
 const REMOTE = '@agents-anywhere/dsh-bridge-next'
 const ORGANIZE = '@agents-anywhere/dsh-organize'
+const AGENT_BRIDGE = '@agents-anywhere/dsh-agent-bridge'
 const COMPUTER_ITEM = 'desktop-next-computer-use'
 
 type Translate = (cn: string, en: string) => string
@@ -88,7 +89,7 @@ export function registerPluginControls(ctx: Context): void {
       const dispose = inner.slots.register({ name: 'plugins.overview', id: 'desktop-next', order: 0,
         locale: 'desktop-next', inject: () => ({ context: inner }),
       }, PluginControls)
-      const hidden = [COMMUNITY, MARKET, REMOTE, ORGANIZE]
+      const hidden = [COMMUNITY, MARKET, REMOTE, ORGANIZE, AGENT_BRIDGE]
         .map(key => inner.slots.register({ name: 'plugins.bundle.hidden', key }, () => null))
       // The members leave the official lists for this group's section and More page, which draw the official cards.
       const group = BETA_PLUGIN_BUNDLES.length === 0 ? () => {} : inner.slots.register({ name: 'plugins.group', id: BETA_PLUGINS_GROUP,
@@ -160,6 +161,7 @@ function PluginControls({ context, t: translate, onOpenBundle, onOpenItem }: Pro
   const market = bundles.find(row => row.name === MARKET)
   const remoteRow = bundles.find(row => row.name === REMOTE)
   const organizeRow = bundles.find(row => row.name === ORGANIZE)
+  const agentBridgeRow = bundles.find(row => row.name === AGENT_BRIDGE)
   useEffect(() => {
     if (community?.enabled && !market?.enabled) {
       cache.preferredMarket = COMMUNITY
@@ -235,6 +237,12 @@ function PluginControls({ context, t: translate, onOpenBundle, onOpenItem }: Pro
       <PluginCard title={t('插件整理', 'Plugin Organize')} description={organizeDescription(t)}
         icon={<BundleArtwork key={organizeRow?.meta?.icon} src={organizeRow?.meta?.icon} fallback={<OrganizePluginArtwork size={36} />} />} onOpen={() => { onOpenBundle(ORGANIZE) }}>
         <OrganizeSettings context={context} t={t} row={organizeRow} loading={loading}
+          onChanged={() => { refresh(value => value + 1) }} />
+      </PluginCard>
+      <PluginCard title={t('Agent 接入', 'Agent Bridge')} description={agentBridgeDescription(t)}
+        icon={<BundleArtwork key={agentBridgeRow?.meta?.icon} src={agentBridgeRow?.meta?.icon} fallback={<AgentBridgePluginArtwork size={36} />} />} onOpen={() => { onOpenBundle(AGENT_BRIDGE) }}>
+        <AgentBridgeSettings context={context} t={t} row={agentBridgeRow} loading={loading}
+          onOpen={() => { onOpenBundle(AGENT_BRIDGE) }}
           onChanged={() => { refresh(value => value + 1) }} />
       </PluginCard>
     </div>
@@ -532,6 +540,11 @@ const organizeDescription = (t: Translate): string => t(
   'Adds an Organize tab to Plugins with custom categories, drag-and-drop grouping, and quick toggles.',
 )
 
+const agentBridgeDescription = (t: Translate): string => t(
+  '通过 ACP 与原生 AAP v0.1 协议，让外部应用、脚本和 Agents Anywhere 共用 DSH 会话、模型与工具。',
+  'Connect external apps, scripts and Agents Anywhere to DSH sessions, models and tools over ACP and native AAP v0.1.',
+)
+
 function BundleArtwork({ src, fallback, size = 36 }: {
   readonly src: string | undefined
   readonly fallback: ReactNode
@@ -574,6 +587,30 @@ function OrganizePluginArtwork({ size }: { size: number }) {
       <linearGradient id="dsh-organize-overview-grad" x1="7" y1="7" x2="29" y2="29" gradientUnits="userSpaceOnUse">
         <stop stopColor="#54ECE7" />
         <stop offset="1" stopColor="#658EFF" />
+      </linearGradient>
+    </defs>
+  </svg>
+}
+
+function AgentBridgePluginArtwork({ size }: { size: number }) {
+  return <svg width={size} height={size} viewBox="0 0 36 36" fill="none" aria-hidden="true">
+    <path d="M14.5 14.7H21.5M14.5 21.3H21.5" fill="none" stroke="url(#dsh-agent-bridge-overview-pins)" strokeWidth="2.6" strokeLinecap="round" />
+    <path d="M10.2 9H14C15.215 9 16.2 9.98497 16.2 11.2V24.8C16.2 26.015 15.215 27 14 27H10.2C7.8804 27 6 25.1196 6 22.8V13.2C6 10.8804 7.8804 9 10.2 9Z" fill="url(#dsh-agent-bridge-overview-left)" />
+    <path d="M22 9H25.8C28.1196 9 30 10.8804 30 13.2V22.8C30 25.1196 28.1196 27 25.8 27H22C20.785 27 19.8 26.015 19.8 24.8V11.2C19.8 9.98497 20.785 9 22 9Z" fill="url(#dsh-agent-bridge-overview-right)" />
+    <path d="M9.9 15.3L12.7 18L9.9 20.7" fill="none" stroke="#FFFFFF" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" />
+    <path d="M26.1 15.3L23.3 18L26.1 20.7" fill="none" stroke="#FFFFFF" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" />
+    <defs>
+      <linearGradient id="dsh-agent-bridge-overview-pins" x1="14.5" y1="18" x2="21.5" y2="18" gradientUnits="userSpaceOnUse">
+        <stop stopColor="#5877EC" />
+        <stop offset="1" stopColor="#3CC8DF" />
+      </linearGradient>
+      <linearGradient id="dsh-agent-bridge-overview-left" x1="11.1" y1="9" x2="11.1" y2="27" gradientUnits="userSpaceOnUse">
+        <stop stopColor="#7AC2FF" />
+        <stop offset="1" stopColor="#4A65E8" />
+      </linearGradient>
+      <linearGradient id="dsh-agent-bridge-overview-right" x1="24.9" y1="9" x2="24.9" y2="27" gradientUnits="userSpaceOnUse">
+        <stop stopColor="#5CE2EE" />
+        <stop offset="1" stopColor="#2BB5D6" />
       </linearGradient>
     </defs>
   </svg>
@@ -637,6 +674,42 @@ function OrganizeSettings({ context, t, row, loading, onChanged }: {
     <div className="dshNextPluginActions">
       <Button variant="outline" size="sm" disabled={!row?.enabled || loading || busy} onClick={openOrganize}>{t('打开整理', 'Open Organize')}</Button>
       <Switch label={t('启用插件整理', 'Enable Plugin Organize')} checked={row?.enabled ?? false}
+        disabled={loading || busy || !row || row.readOnlyReason !== undefined || row.error !== undefined}
+        onChange={enabled => { void change(enabled) }} />
+    </div>
+    {notice && <span role="status" className="dshDesktopSettingsHint">{notice}</span>}
+    {error && <span role="alert" className="dshDesktopSettingsError">{error}</span>}
+  </div>
+}
+
+function AgentBridgeSettings({ context, t, row, loading, onOpen, onChanged }: {
+  context: Context
+  t: Translate
+  row: BundleInfo | undefined
+  loading: boolean
+  onOpen(): void
+  onChanged(): void
+}) {
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const [notice, setNotice] = useState('')
+  const change = async (enabled: boolean): Promise<void> => {
+    if (busy || loading || !row) return
+    setBusy(true); setError(''); setNotice('')
+    try {
+      const result = await context.remote.pluginManager.setBundleEnabled(AGENT_BRIDGE, enabled)
+      if (!result.ok) throw new Error(result.error.message)
+      const change = result.value
+      if (change.application === 'failed' || change.application === 'cancelled') throw new Error(change.error?.diagnostic ?? t('无法更改插件状态。', 'Could not change the plugin state.'))
+      if (change.application === 'restart-required') setNotice(t('已保存，请重启后台服务以应用。', 'Saved. Restart the background service to apply.'))
+      if (change.application === 'overridden') setNotice(t('已保存，但当前配置覆盖了此选择。', 'Saved, but another configuration overrides this choice.'))
+    } catch (failure) { setError(failure instanceof Error ? failure.message : String(failure)) }
+    finally { setBusy(false); onChanged() }
+  }
+  return <div className="dshNextPluginDetail" data-next-agent-bridge>
+    <div className="dshNextPluginActions">
+      <Button variant="outline" size="sm" disabled={!row?.enabled || loading || busy} onClick={onOpen}>{t('打开配置', 'Open settings')}</Button>
+      <Switch label={t('启用 Agent 接入', 'Enable Agent Bridge')} checked={row?.enabled ?? false}
         disabled={loading || busy || !row || row.readOnlyReason !== undefined || row.error !== undefined}
         onChange={enabled => { void change(enabled) }} />
     </div>
