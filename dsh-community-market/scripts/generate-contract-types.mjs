@@ -38,7 +38,9 @@ for (const [schemaName, typeName] of targets) {
     continue
   }
 
-  writeFileSync(outputPath, generated, 'utf8')
+  if (!existsSync(outputPath) || readFileSync(outputPath, 'utf8') !== generated) {
+    writeFileSync(outputPath, generated, 'utf8')
+  }
 }
 
 process.stdout.write(`contract-types: ${targets.length} generated type files ${checkOnly ? 'are current' : 'written'}\n`)

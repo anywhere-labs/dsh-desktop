@@ -56,18 +56,44 @@ it('uses the official application builder for both CPUs and inventories the rece
   }
 })
 
-it('rebuilds locally built applications but preserves an official replacement', () => {
+it('reuses cached helpers until inputs change and preserves an official replacement', () => {
   const root = desktop()
+  const providerNative = join(root, 'node_modules', PROVIDER, 'native')
+  mkdirSync(join(providerNative, 'Sources'), { recursive: true })
+  writeFileSync(join(providerNative, 'Sources', 'main.swift'), 'print("v1")\n')
   let bytes = 'first'
   const run = applicationBuilder(() => bytes)
-  const [first] = prepareCuaNative(root, ['arm64'], run)
+  const [first] = prepareCuaNative(root, ['arm64'], run, { toolchainId: 'swift-1' })
+  expect(run).toHaveBeenCalledTimes(1)
+
+  // Unchanged inputs reuse the built helper without calling Swift again.
   bytes = 'second'
-  const [second] = prepareCuaNative(root, ['arm64'], run)
-  expect(first).not.toBe(second)
-  expect(readFileSync(first!, 'utf8')).toBe('first')
-  const official = application(join(root, 'node_modules', PROVIDER, 'native', 'bin', 'darwin-arm64'), 'official')
-  expect(prepareCuaNative(root, ['arm64'], run)).toEqual([official])
+  expect(prepareCuaNative(root, ['arm64'], run, { toolchainId: 'swift-1' })).toEqual([first])
+  expect(run).toHaveBeenCalledTimes(1)
+
+  // Ignored native build/test directories do not invalidate the helper cache.
+  mkdirSync(join(providerNative, '.build'), { recursive: true })
+  writeFileSync(join(providerNative, '.build', 'state.json'), '{}')
+  expect(prepareCuaNative(root, ['arm64'], run, { toolchainId: 'swift-1' })).toEqual([first])
+  expect(run).toHaveBeenCalledTimes(1)
+
+  // Modifying Swift source invalidates the cache and triggers a rebuild.
+  writeFileSync(join(providerNative, 'Sources', 'main.swift'), 'print("v2")\n')
+  const [second] = prepareCuaNative(root, ['arm64'], run, { toolchainId: 'swift-1' })
+  expect(second).not.toBe(first)
+  expect(readFileSync(second!, 'utf8')).toBe('second')
   expect(run).toHaveBeenCalledTimes(2)
+
+  // Changing toolchain fingerprint invalidates the cache as well.
+  bytes = 'third'
+  const [third] = prepareCuaNative(root, ['arm64'], run, { toolchainId: 'swift-2' })
+  expect(readFileSync(third!, 'utf8')).toBe('third')
+  expect(run).toHaveBeenCalledTimes(3)
+
+  // Official published replacements are preserved without rebuilding.
+  const official = application(join(providerNative, 'bin', 'darwin-arm64'), 'official')
+  expect(prepareCuaNative(root, ['arm64'], run, { toolchainId: 'swift-2' })).toEqual([official])
+  expect(run).toHaveBeenCalledTimes(3)
 })
 
 it('uses a published application without invoking the builder', () => {
