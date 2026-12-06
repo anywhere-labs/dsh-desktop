@@ -128,7 +128,7 @@ export interface DesktopBrowserLinks {
 
 export type DesktopCommand =
   | { type: 'check-updates' | 'download-update' | 'install-update' }
-  | { type: 'recovery-action'; action: string; id?: string }
+  | { type: 'recovery-action'; action: string; id?: string; path?: string }
   | ({ type: 'onboarding-complete'; profile: string; browserAccess?: boolean; networkExposure?: 'loopback' | 'lan' } & OnboardingChoices)
   | { type: 'onboarding-skip'; profile: string }
   | { type: 'confirm-lan' }
@@ -140,7 +140,8 @@ export type DesktopCommand =
   | { type: 'preferences'; preferences: DesktopPreferences }
   | { type: 'controls'; page?: 'general' | 'profiles' | 'create-profile' | 'tools' | 'recovery' | 'permissions' }
   | { type: 'restart-app' | 'restart-recovery' | 'restart-onboarding' | 'close-controls' }
-  | { type: 'change-data-directory' | 'backup-data-directory' }
+  | { type: 'change-data-directory'; path?: string }
+  | { type: 'pick-data-directory' | 'backup-data-directory' }
   | { type: 'restart' | 'recover' | 'safe-mode' | 'normal-mode' | 'rollback' | 'repair-global'
     | 'reload' | 'devtools' | 'terminal' | 'open-home' | 'open-profile' | 'open-logs' | 'open-backups'
     | 'diagnostics' | 'open-browser' | 'open-lan' | 'copy-browser' | 'copy-lan' | 'export-ca' | 'quit' }
@@ -152,7 +153,7 @@ export interface DesktopBridge {
   onOpenSettings?(listener: (page: DesktopSettingsPage) => void): () => void
   state(): Promise<DesktopState>
   browserLinks(): Promise<DesktopBrowserLinks>
-  command(command: DesktopCommand): Promise<boolean | void>
+  command(command: DesktopCommand): Promise<boolean | string | null | void>
 }
 
 /** Metadata-only health reports from the mounted Next client. */

@@ -32,11 +32,42 @@ function NativePages({ adapter }: { adapter: NextSettingsAdapter }) {
   const [page, setPage] = useState(location.hash.slice(1) || 'recovery')
   const [failure, setFailure] = useState('')
   const [busy, setBusy] = useState(false)
+  const [dataDirectoryEditing, setDataDirectoryEditing] = useState(false)
+  const [dataDirectoryDraft, setDataDirectoryDraft] = useState<string | undefined>(undefined)
   useEffect(() => { const change = () => setPage(location.hash.slice(1)); window.addEventListener('hashchange', change); return () => window.removeEventListener('hashchange', change) }, [])
   const perform = async (command: DesktopCommand): Promise<void> => {
     if (busy) return
     setFailure(''); setBusy(true)
     try { await adapter.command(command) } catch (error) { setFailure(error instanceof Error ? error.message : String(error)) } finally { setBusy(false) }
+  }
+  const handleRecoveryUrl = (rawUrl: string): void => {
+    let url: URL
+    try { url = new URL(rawUrl) } catch { return }
+    if (url.protocol !== 'dsh-recovery:' || busy) return
+    if (url.hostname === 'cancel-change-data-directory') {
+      setFailure('')
+      setDataDirectoryEditing(false)
+      setDataDirectoryDraft(undefined)
+      return
+    }
+    if (url.hostname === 'browse-data-directory') {
+      setFailure('')
+      setBusy(true)
+      void adapter.pickDataDirectory()
+        .then(picked => {
+          if (typeof picked === 'string') {
+            setDataDirectoryEditing(true)
+            setDataDirectoryDraft(picked)
+          }
+        })
+        .catch((error: unknown) => { setFailure(error instanceof Error ? error.message : String(error)) })
+        .finally(() => { setBusy(false) })
+      return
+    }
+    if (url.hostname === 'apply-data-directory') {
+      const target = url.searchParams.get('path') ?? ''
+      void perform({ type: 'recovery-action', action: 'apply-data-directory', path: target })
+    }
   }
   useEffect(() => {
     const navigate = (event: MouseEvent): void => {
@@ -55,9 +86,15 @@ function NativePages({ adapter }: { adapter: NextSettingsAdapter }) {
         recover: { type: 'recover' }, 'repair-global': { type: 'repair-global' },
         'open-home': { type: 'open-home' }, 'open-logs': { type: 'open-logs' },
       }
+      if (url.hostname === 'begin-change-data-directory') {
+        setFailure('')
+        setDataDirectoryEditing(true)
+        setDataDirectoryDraft(state?.home ?? '')
+        return
+      }
       const recoveryActions = ['open-checkpoint', 'preview-checkpoint', 'preview-uninstall',
         'preview-disable', 'preview-enable', 'open-settings-document',
-        'open-profile-patch', 'open-profile-manifest', 'show-diagnostics', 'show-failure-report', 'begin-change-data-directory',
+        'open-profile-patch', 'open-profile-manifest', 'show-diagnostics', 'show-failure-report',
         'restore-default-data-directory', 'factory-reset', STARTUP_LIMIT_ACTION, AUTOMATIC_PORT_ACTION]
       if (recoveryActions.includes(url.hostname)) {
         const slot = /^slot-([123])$/.exec(url.searchParams.get('id') ?? '')
@@ -126,13 +163,18 @@ function NativePages({ adapter }: { adapter: NextSettingsAdapter }) {
     }) },
     ...(state.recovery?.error ? { snapshotError: state.recovery.error } : {}),
     profileDirectory: state.recovery?.profileDirectory,
-    dataDirectory: { currentDirectory: state.home, usingDefaultDirectory: state.recovery?.usingDefaultDirectory ?? true, editing: false },
+    dataDirectory: {
+      currentDirectory: state.home,
+      usingDefaultDirectory: state.recovery?.usingDefaultDirectory ?? true,
+      editing: dataDirectoryEditing,
+      ...(dataDirectoryDraft === undefined ? {} : { draftDirectory: dataDirectoryDraft }),
+    },
     busy: busy || state.busy, restartReady: true, activeTab: 'quick', configurationAvailable: true,
     diagnostics: state.recovery?.diagnosticsFile ? { status: 'saved', filename: state.recovery.diagnosticsFile } : { status: 'idle' }, logs: state.logs.slice(-24_000), profiles, profileActionToken: 'next', profileCreatorAvailable: true,
     terminalAvailable: state.platform === 'darwin' || state.platform === 'win32', safeModeAvailable: !state.safeMode, safeModeActive: state.safeMode,
     quickActions, notice: notice ?? (busy ? undefined : state.recovery?.notice),
   }
-  return <RecoveryApp state={recovery} copy={copy} support={recoverySupport(locale)}
+  return <RecoveryApp state={recovery} copy={copy} support={recoverySupport(locale)} onRecoveryUrl={handleRecoveryUrl}
     quickCards={<>
       {state.portConflict && <PortConflictCard locale={locale} conflict={state.portConflict} safeMode={state.safeMode} restart={copy.restart} />}
       <StartupLimitCard locale={locale} value={state.hostStartupTimeout} safeMode={state.safeMode}

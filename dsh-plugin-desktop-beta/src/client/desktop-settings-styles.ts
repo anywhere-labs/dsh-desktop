@@ -293,6 +293,30 @@ button.dshDesktopSettingsButton {
   min-width: 0;
   padding: 0 12px;
 }
+.dshDesktopSettingsDataEditorRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 4px 0 2px;
+}
+.dshDesktopSettingsDataEditorRow .dshDesktopSettingsInput {
+  flex: 1;
+  min-width: 0;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+.dshDesktopSettingsDataEditorRow .dshDesktopSettingsButton {
+  min-width: 0;
+  padding: 0 12px;
+}
+.dshDesktopSettingsDataFooter {
+  flex-wrap: wrap;
+}
+.dshDesktopSettingsToolActionsEnd {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
 .dshDesktopSettingsButton:hover:not(:disabled),
 button.dshDesktopSettingsButton:hover:not(:disabled) {
   background: var(--dsw-alias-interactive-bg-hover);
@@ -758,7 +782,8 @@ button.dshDesktopSettingsSelect:disabled {
   .dshDesktopSettingsChoice,
   .dshDesktopSettingsUpdateRow,
   .dshDesktopSettingsToggleRow { align-items: flex-start; }
-  .dshDesktopSettingsForm { align-items: stretch; flex-direction: column; }
+  .dshDesktopSettingsForm,
+  .dshDesktopSettingsDataEditorRow { align-items: stretch; flex-direction: column; }
 }
 /* Chromium's Windows and Linux <select> popup takes its fill from the control's
    own background-color and its text from the inherited color. Upstream's
