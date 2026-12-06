@@ -17,6 +17,7 @@
   },
   "scripts": {
     "build": "node scripts/clean.mjs && node ../scripts/run-parallel.mjs \"tsdown\" \"vite build --config vite.client.config.ts\" \"vite build --config vite.native-ui.config.ts\" \"node ../scripts/build-desktop-textures.mjs\" && node scripts/verify-build-output.mjs",
+    "build:dev": "node scripts/clean.mjs && node ../scripts/run-parallel.mjs \"tsdown\" \"vite build --config vite.client.config.ts\" \"vite build --config vite.native-ui.config.ts\" \"node ../scripts/build-desktop-textures.mjs --optional\" && node scripts/verify-build-output.mjs",
     "typecheck": "node ../scripts/run-parallel.mjs \"tsc --noEmit\" \"tsc -p tsconfig.packaging.json --noEmit\"",
     "test": "vitest run",
     "verify:host": "node scripts/verify-host.mjs",
@@ -28,7 +29,7 @@
     "verify:plugin-frames": "node scripts/verify-plugin-frames.mjs",
     "verify:sidebar-browser": "electron scripts/verify-sidebar-browser.mjs",
     "check": "yarn build && node ../scripts/run-parallel.mjs \"yarn verify:host\" \"yarn verify:desktop-runtime\" \"yarn verify:safe-cleanup\" \"yarn test\" \"yarn typecheck\" \"yarn verify:frontend\"",
-    "dev": "yarn build && yarn prepare:runtime && node scripts/start.mjs",
+    "dev": "node ../scripts/run-parallel.mjs \"yarn build:dev\" \"yarn prepare:runtime\" && node scripts/start.mjs",
     "start": "yarn prepare:runtime && node scripts/start.mjs",
     "verify:desktop-runtime": "node scripts/verify-desktop-runtime.mjs",
     "verify:safe-cleanup": "node scripts/verify-safe-cleanup.mjs",

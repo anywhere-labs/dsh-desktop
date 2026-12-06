@@ -7,11 +7,14 @@ This repository owns the desktop product around an unmodified DeepSeek Harness c
 - Use Node.js `^24.22.3` and the root Yarn `4.18.0` release through Corepack.
 - Initialize the pinned upstream checkout with `git submodule update --init --recursive`.
 - Install root dependencies with `corepack yarn install --immutable`.
+- On Windows, Beta and Next compile three Node-API 8 shared-texture addons (`shared-texture-hop`, `shared-texture-ingress`, `frame-forwarding`) from the pinned upstream checkout via `scripts/build-desktop-textures.mjs`:
+  - Full builds (`corepack yarn build`, `corepack yarn fast:build`, `corepack yarn check`, `check:next`, `check:beta`) and Windows packaging (`dist:win*`) require Visual Studio Build Tools with the **"Desktop development with C++"** workload (`Microsoft.VisualStudio.Workload.VCTools`, `Microsoft.VisualStudio.Component.VC.Tools.x86.x64` for x64 or `Microsoft.VisualStudio.Component.VC.Tools.ARM64` for arm64, and a Windows 10/11 SDK). Windows packaging also requires the **.NET 10 SDK** on `PATH` for the official Windows Computer Use helper.
+  - Local `dev` / `fast:dev*` launches run workspace `build:dev` (`scripts/build-desktop-textures.mjs --optional`): when MSVC (or Xcode Command Line Tools on macOS) is absent, `dev` logs a clear warning and continues using PDF/spreadsheet preview fallbacks. `scripts/prepare-payload.ts` always calls `buildDesktopTextures(..., { optional: false })` so packaging remains strictly gated regardless of environment variables.
 
 ## Build, run, and verify
 
-- Start the desktop development workflow with `corepack yarn dev` (launches Next; `corepack yarn dev:next` is an alias, `corepack yarn dev:beta` launches Beta, and `corepack yarn dev:stable` launches Stable).
-- Build the desktop package with `corepack yarn build`.
+- Start the desktop development workflow with `corepack yarn dev` (launches Next; `corepack yarn dev:next` is an alias, `corepack yarn dev:beta` launches Beta, and `corepack yarn dev:stable` launches Stable). For faster local iteration without refreshing `dshmarket` and Agents Anywhere, use `corepack yarn fast:dev` / `fast:dev:beta` / `fast:dev:next` / `fast:dev:stable`.
+- Build the desktop packages with `corepack yarn build` (or `corepack yarn fast:build` to skip `market:prepare` and reuse cached unchanged workspaces/native addons).
 - Root build, dev/start, and packaging commands refresh `dshmarket` from npm `latest` for Stable, Beta, and Next via `corepack yarn market:prepare`. Commit its exact dependency versions, Desktop compatibility patch, and lockfile together. `corepack yarn market:check` verifies freshness without writes; offline lookups or incompatible patches fail rather than silently retaining an old market. Installed apps do not hot-update executable plugins on launch.
 - Before each release, run `corepack yarn aa:prepare-release` to build the latest official Agents Anywhere `main` for both Desktop channels. Commit the resulting artifact, provenance, manifests, and lockfile before packaging. Signed macOS releases and root Windows distribution commands verify freshness and installed versions; `DSH_AA_SOURCE_REF=pinned` is no longer supported.
 - Run unit tests with `corepack yarn test`.
