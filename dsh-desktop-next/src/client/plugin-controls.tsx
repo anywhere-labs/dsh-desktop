@@ -26,6 +26,7 @@ import type { LaunchPresetBundle } from '../launch-presets.ts'
 import { registerLaunchPresets } from './launch-presets.tsx'
 
 const REMOTE = '@agents-anywhere/dsh-bridge-next'
+const ORGANIZE = '@agents-anywhere/dsh-organize'
 const COMPUTER_ITEM = 'desktop-next-computer-use'
 
 type Translate = (cn: string, en: string) => string
@@ -87,7 +88,7 @@ export function registerPluginControls(ctx: Context): void {
       const dispose = inner.slots.register({ name: 'plugins.overview', id: 'desktop-next', order: 0,
         locale: 'desktop-next', inject: () => ({ context: inner }),
       }, PluginControls)
-      const hidden = [COMMUNITY, MARKET, REMOTE]
+      const hidden = [COMMUNITY, MARKET, REMOTE, ORGANIZE]
         .map(key => inner.slots.register({ name: 'plugins.bundle.hidden', key }, () => null))
       // The members leave the official lists for this group's section and More page, which draw the official cards.
       const group = BETA_PLUGIN_BUNDLES.length === 0 ? () => {} : inner.slots.register({ name: 'plugins.group', id: BETA_PLUGINS_GROUP,
@@ -158,6 +159,7 @@ function PluginControls({ context, t: translate, onOpenBundle, onOpenItem }: Pro
   const community = bundles.find(row => row.name === COMMUNITY)
   const market = bundles.find(row => row.name === MARKET)
   const remoteRow = bundles.find(row => row.name === REMOTE)
+  const organizeRow = bundles.find(row => row.name === ORGANIZE)
   useEffect(() => {
     if (community?.enabled && !market?.enabled) {
       cache.preferredMarket = COMMUNITY
@@ -229,6 +231,11 @@ function PluginControls({ context, t: translate, onOpenBundle, onOpenItem }: Pro
       <PluginCard title={t('Computer Use（Next）', 'Computer Use (Next)')} description={computerDescription(t)}
         icon={<ComputerUsePluginArtwork size={36} />} onOpen={() => { onOpenItem(COMPUTER_ITEM) }}>
         <ComputerUseSettings context={context} zh={zh} />
+      </PluginCard>
+      <PluginCard title={t('插件整理', 'Plugin Organize')} description={organizeDescription(t)}
+        icon={<OrganizePluginArtwork size={36} />} onOpen={() => { onOpenBundle(ORGANIZE) }}>
+        <OrganizeSettings context={context} t={t} row={organizeRow} loading={loading}
+          onChanged={() => { refresh(value => value + 1) }} />
       </PluginCard>
     </div>
     {notice && <p role="status" className="dshDesktopSettingsHint">{notice}</p>}
@@ -520,6 +527,28 @@ const computerDescription = (t: Translate): string => t(
   'Let AI view the screen and control the mouse and keyboard on macOS, Windows and Linux. Understanding screenshots requires a model with image input.',
 )
 
+const organizeDescription = (t: Translate): string => t(
+  '在插件页添加“整理”标签页，支持自定义分类、拖拽归类排序与一键启停。',
+  'Adds an Organize tab to Plugins with custom categories, drag-and-drop grouping, and quick toggles.',
+)
+
+function OrganizePluginArtwork({ size }: { size: number }) {
+  return <svg width={size} height={size} viewBox="0 0 36 36" fill="none" aria-hidden="true">
+    <g stroke="url(#dsh-organize-overview-grad)" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+      <rect x="7" y="7" width="9" height="9" rx="2.5" fill="url(#dsh-organize-overview-grad)" fillOpacity="0.18" />
+      <rect x="20" y="7" width="9" height="9" rx="2.5" />
+      <rect x="7" y="20" width="9" height="9" rx="2.5" />
+      <rect x="20" y="20" width="9" height="9" rx="2.5" fill="url(#dsh-organize-overview-grad)" fillOpacity="0.18" />
+    </g>
+    <defs>
+      <linearGradient id="dsh-organize-overview-grad" x1="7" y1="7" x2="29" y2="29" gradientUnits="userSpaceOnUse">
+        <stop stopColor="#54ECE7" />
+        <stop offset="1" stopColor="#658EFF" />
+      </linearGradient>
+    </defs>
+  </svg>
+}
+
 function ComputerUseItem({ context, t, view }: PropsLocale<'desktop-next'> & PropsRuntime<'plugins.item'> & { context: Context }) {
   const zh = t('language') === 'zh'
   if (view === 'summary') return computerDescription((cn, en) => zh ? cn : en)
@@ -543,6 +572,46 @@ function PluginCard({ title, description, icon, onOpen, children }: {
       <span className="dshNextPluginCardDescription">{description}</span>
     </div>
     <div className="dshNextPluginCardActions">{children}</div>
+  </div>
+}
+
+function OrganizeSettings({ context, t, row, loading, onChanged }: {
+  context: Context
+  t: Translate
+  row: BundleInfo | undefined
+  loading: boolean
+  onChanged(): void
+}) {
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const [notice, setNotice] = useState('')
+  const change = async (enabled: boolean): Promise<void> => {
+    if (busy || loading || !row) return
+    setBusy(true); setError(''); setNotice('')
+    try {
+      const result = await context.remote.pluginManager.setBundleEnabled(ORGANIZE, enabled)
+      if (!result.ok) throw new Error(result.error.message)
+      const change = result.value
+      if (change.application === 'failed' || change.application === 'cancelled') throw new Error(change.error?.diagnostic ?? t('无法更改插件状态。', 'Could not change the plugin state.'))
+      if (change.application === 'restart-required') setNotice(t('已保存，请重启后台服务以应用。', 'Saved. Restart the background service to apply.'))
+      if (change.application === 'overridden') setNotice(t('已保存，但当前配置覆盖了此选择。', 'Saved, but another configuration overrides this choice.'))
+    } catch (failure) { setError(failure instanceof Error ? failure.message : String(failure)) }
+    finally { setBusy(false); onChanged() }
+  }
+  const openOrganize = (): void => {
+    const tab = document.querySelector<HTMLButtonElement>('button[role="tab"][id$="-dsh-organize"]')
+    if (tab) { setError(''); tab.click() }
+    else setError(t('“整理”标签页尚未就绪，请稍后重试。', 'Organize tab is not ready yet. Try again shortly.'))
+  }
+  return <div className="dshNextPluginDetail" data-next-dsh-organize>
+    <div className="dshNextPluginActions">
+      <Button variant="outline" size="sm" disabled={!row?.enabled || loading || busy} onClick={openOrganize}>{t('打开整理', 'Open Organize')}</Button>
+      <Switch label={t('启用插件整理', 'Enable Plugin Organize')} checked={row?.enabled ?? false}
+        disabled={loading || busy || !row || row.readOnlyReason !== undefined || row.error !== undefined}
+        onChange={enabled => { void change(enabled) }} />
+    </div>
+    {notice && <span role="status" className="dshDesktopSettingsHint">{notice}</span>}
+    {error && <span role="alert" className="dshDesktopSettingsError">{error}</span>}
   </div>
 }
 

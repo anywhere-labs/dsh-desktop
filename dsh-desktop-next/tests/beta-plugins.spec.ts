@@ -30,7 +30,12 @@ const nodes = (value: unknown): Node[] => Array.isArray(value) ? value.flatMap(n
   : value && typeof value === 'object' && 'type' in value && 'props' in value
     ? [value as Node, ...nodes((value as Node).props.children)] : []
 const named = (tree: unknown, name: string): Node[] => nodes(tree).filter(node => typeof node.type === 'function' && node.type.name === name)
-const BASE_BUNDLES = ['dsh-community-market', 'dshmarket', '@agents-anywhere/dsh-bridge-next']
+const BASE_BUNDLES = [
+  'dsh-community-market',
+  'dshmarket',
+  '@agents-anywhere/dsh-bridge-next',
+  '@agents-anywhere/dsh-organize',
+]
 
 /** Register the Plugins overview against a Host whose official manager lists these bundles. */
 function overview(packages: Record<string, any>[]) {
@@ -88,13 +93,40 @@ it('lists OAR subagents, Environment and on-demand IM and sidechat in Beta plugi
   expect(options.label()).toBe('Beta plugins')
 })
 
-it('keeps Remote Control and Computer Use (Next) as the only cards above the official groups', () => {
+it('keeps Remote Control, Computer Use (Next) and Plugin Organize as the cards above the official groups', async () => {
   const page = overview([
     ...BASE_BUNDLES.map(name => ({ name, enabled: false, installed: false, optional: true, availability: 'installation' })),
     { name: OFFICIAL_OAR_SUBAGENTS.bundle, enabled: false },
   ])
   const cards = named(page.tree(), 'PluginCard')
-  expect(cards.map(node => node.props.title)).toEqual(['远程控制', 'Computer Use（Next）'])
+  expect(cards.map(node => node.props.title)).toEqual(['远程控制', 'Computer Use（Next）', '插件整理'])
+  const organizeCard = cards[2]!
+  organizeCard.props.onOpen()
+  expect(page.onOpenBundle).toHaveBeenCalledWith('@agents-anywhere/dsh-organize')
+  const organizeSettings = named(organizeCard, 'OrganizeSettings')[0]!
+  const renderedOrganize = (organizeSettings.type as (props: any) => Node)(organizeSettings.props)
+  const organizeOpenButton = nodes(renderedOrganize).find(node => node.type === 'button' && node.props.children === '打开整理')!
+  expect(organizeOpenButton.props.disabled).toBe(true)
+  const organizeToggle = nodes(renderedOrganize).find(node => node.type === 'input' && node.props.label === '启用插件整理')!
+  expect(organizeToggle.props.checked).toBe(false)
+  expect(organizeToggle.props.disabled).toBe(false)
+  organizeToggle.props.onChange(true)
+  await Promise.resolve()
+  expect(page.setBundleEnabled).toHaveBeenCalledWith('@agents-anywhere/dsh-organize', true)
+})
+
+it('reflects enabled state on the built-in Plugin Organize card', () => {
+  const page = overview([
+    { name: '@agents-anywhere/dsh-organize', enabled: true, installed: false, optional: true, availability: 'installation' },
+  ])
+  const organizeCard = named(page.tree(), 'PluginCard').find(node => node.props.title === '插件整理')!
+  const organizeSettings = named(organizeCard, 'OrganizeSettings')[0]!
+  const renderedOrganize = (organizeSettings.type as (props: any) => Node)(organizeSettings.props)
+  const organizeOpenButton = nodes(renderedOrganize).find(node => node.type === 'button' && node.props.children === '打开整理')!
+  expect(organizeOpenButton.props.disabled).toBe(false)
+  const organizeToggle = nodes(renderedOrganize).find(node => node.type === 'input' && node.props.label === '启用插件整理')!
+  expect(organizeToggle.props.checked).toBe(true)
+  expect(organizeToggle.props.disabled).toBe(false)
 })
 
 it('says on the Beta plugins page that the official plugins are optional and may be incomplete', () => {

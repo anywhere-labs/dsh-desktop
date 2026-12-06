@@ -43,6 +43,16 @@ __metadata:
   languageName: node
   linkType: hard
 
+"@agents-anywhere/dsh-organize@file:vendor/dsh-organize/agents-anywhere-dsh-organize-0.1.0-desktop.ca079f298b4b8.rb01f0359.tgz::locator=deepseek-harness-desktop%40workspace%3A.":
+  version: 0.1.0-desktop.ca079f298b4b8.rb01f0359
+  resolution: "@agents-anywhere/dsh-organize@file:vendor/dsh-organize/agents-anywhere-dsh-organize-0.1.0-desktop.ca079f298b4b8.rb01f0359.tgz#vendor/dsh-organize/agents-anywhere-dsh-organize-0.1.0-desktop.ca079f298b4b8.rb01f0359.tgz::hash=a62029&locator=deepseek-harness-desktop%40workspace%3A."
+  peerDependencies:
+    "@deepseek-ai/cordis": ~4.1.0 || ~4.2.0-alpha.1
+    "@deepseek-ai/dsh-client-ui-primitives": 0.2.3-alpha.4
+  checksum: 10c0/6ecdf855c049585e30fecb15d113b1ec1bd8ce751f92c6f7fa9b3ec51eb26a335ba4c22862c67a07d8dc8a508122e7e3551581b102886a4a9f85f1afcec6d8ab
+  languageName: node
+  linkType: hard
+
 "@anthropic-ai/sdk@npm:0.129.0":
   version: 0.129.0
   resolution: "@anthropic-ai/sdk@npm:0.129.0"
@@ -18765,6 +18775,7 @@ __metadata:
   resolution: "dsh-desktop-next@workspace:dsh-desktop-next"
   dependencies:
     "@agents-anywhere/dsh-bridge-next": "file:../vendor/agents-anywhere/agents-anywhere-dsh-bridge-next-2.2.0-desktop.cd404c51ead41.re8ee9da3.tgz"
+    "@agents-anywhere/dsh-organize": "file:../vendor/dsh-organize/agents-anywhere-dsh-organize-0.1.0-desktop.ca079f298b4b8.rb01f0359.tgz"
     "@base-ui/react": "npm:^1.7.0"
     "@deepseek-ai/cordis": "npm:4.2.0-alpha.3"
     "@deepseek-ai/cordis-plugin-group": "npm:1.2.0-alpha.3"
@@ -19043,6 +19054,7 @@ __metadata:
   resolution: "dsh-plugin-desktop-beta@workspace:dsh-plugin-desktop-beta"
   dependencies:
     "@agents-anywhere/dsh-bridge-next": "file:../vendor/agents-anywhere/agents-anywhere-dsh-bridge-next-2.2.0-desktop.cd404c51ead41.re8ee9da3.tgz"
+    "@agents-anywhere/dsh-organize": "file:../vendor/dsh-organize/agents-anywhere-dsh-organize-0.1.0-desktop.ca079f298b4b8.rb01f0359.tgz"
     "@base-ui/react": "npm:^1.7.0"
     "@deepseek-ai/cordis": "npm:4.2.0-alpha.3"
     "@deepseek-ai/cordis-plugin-group": "npm:1.2.0-alpha.3"
