@@ -1,9 +1,9 @@
 /** Provide the macOS helper of the official Computer Use bundle where its provider starts it, compiling it when the release ships none. */
 import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { accessSync, constants, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { accessSync, constants, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
-import { dirname, join } from 'node:path'
+import { dirname, join, relative, sep } from 'node:path'
 import { OFFICIAL_CUA_PROVIDER_PACKAGE } from '../../src/upstream-family/official-cua.ts'
 
 /** The official Computer Use bundle; a Desktop package that depends on it ships the bundle's macOS provider. */
@@ -75,28 +75,90 @@ export function cuaNativeExclusion(name: string, entry: string, archs: readonly 
   return arch !== undefined && !archs.includes(arch) ? 'Computer Use helper other architecture' : undefined
 }
 
+const BUILD_FORMAT = 'dsh-desktop-cua-macos-1'
+const EXCLUDED_NATIVE_DIRS = new Set(['bin', '.build', 'tests'])
+
+function swiftToolchainIdentity(env: NodeJS.ProcessEnv = process.env): string {
+  if (process.platform !== 'darwin') return process.platform
+  const result = spawnSync('/usr/bin/xcrun', ['--find', 'swift'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], env })
+  if (result.status === 0) {
+    const swiftPath = result.stdout.trim()
+    if (swiftPath !== '' && existsSync(swiftPath)) {
+      const stat = statSync(swiftPath)
+      return `${swiftPath}\0${String(stat.size)}\0${String(stat.mtimeMs)}\0${env.DEVELOPER_DIR ?? ''}\0${env.SDKROOT ?? ''}`
+    }
+  }
+  return `unknown\0${env.DEVELOPER_DIR ?? ''}\0${env.SDKROOT ?? ''}`
+}
+
+/**
+ * Digest all inputs that affect the compiled macOS Computer Use helper for one CPU architecture.
+ * @param packageDir - Installed macOS provider package directory.
+ * @param arch - Helper CPU.
+ * @param toolchainId - Optional toolchain fingerprint override.
+ * @returns Hexadecimal SHA-256 digest.
+ */
+export function cuaNativeInputDigest(packageDir: string, arch: CuaNativeArch, toolchainId: string = swiftToolchainIdentity()): string {
+  const hash = createHash('sha256').update(`${BUILD_FORMAT}\0${arch}\0${toolchainId}\0`)
+  const manifestPath = join(packageDir, 'package.json')
+  if (existsSync(manifestPath)) hash.update('package.json\0').update(readFileSync(manifestPath)).update('\0')
+  const nativeDir = join(packageDir, 'native')
+  if (existsSync(nativeDir)) {
+    const files: string[] = []
+    const walk = (directory: string): void => {
+      for (const entry of readdirSync(directory, { withFileTypes: true })) {
+        if (entry.name === '.DS_Store') continue
+        if (entry.isDirectory()) {
+          if (!EXCLUDED_NATIVE_DIRS.has(entry.name)) walk(join(directory, entry.name))
+        } else if (entry.isFile()) {
+          files.push(join(directory, entry.name))
+        }
+      }
+    }
+    walk(nativeDir)
+    files.sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))
+    for (const file of files) {
+      const rel = relative(nativeDir, file).split(sep).join('/')
+      hash.update(`native/${rel}\0`).update(readFileSync(file)).update('\0')
+    }
+  }
+  return hash.digest('hex')
+}
+
 /**
  * Use a published signed application unchanged, or invoke the official application builder.
  * Each immutable application is selected by current.json; locally built applications are
  * tracked outside the package so subsequent builds can refresh their sources.
  */
-export function prepareCuaNative(desktopRoot: string, archs: readonly CuaNativeArch[], run: RunXcrun = runXcrun): string[] {
+export function prepareCuaNative(
+  desktopRoot: string,
+  archs: readonly CuaNativeArch[],
+  run: RunXcrun = runXcrun,
+  options?: { readonly toolchainId?: string },
+): string[] {
   const packageDir = cuaNativePackageDir(desktopRoot)
   if (packageDir === undefined) return []
   return archs.map((arch) => {
     const scratch = join(desktopRoot, '.desktop-build', 'cua-native', arch)
     const record = join(scratch, 'written-helper.sha256')
+    const inputsRecord = join(scratch, 'inputs.sha256')
+    const digest = cuaNativeInputDigest(packageDir, arch, options?.toolchainId)
     const directory = join(packageDir, 'native', 'bin', `darwin-${arch}`)
     if (existsSync(join(directory, 'current.json'))) {
       const existing = join(packageDir, cuaNativeExecutable(arch, packageDir))
-      // Published signed bundles are authoritative. Only rebuild a helper this workspace produced.
-      if (!existsSync(record) || sha256(readFileSync(existing)) !== readFileSync(record, 'utf8')) return existing
+      // Published signed bundles are authoritative. Only rebuild a helper this workspace produced when inputs changed.
+      const written = existsSync(record) ? readFileSync(record, 'utf8') : undefined
+      if (written === undefined || sha256(readFileSync(existing)) !== written) return existing
+      if (process.env.DSH_CUA_NATIVE_NO_CACHE !== '1' && existsSync(inputsRecord) && readFileSync(inputsRecord, 'utf8') === digest) {
+        return existing
+      }
     }
     run(['python3', join(packageDir, 'native', 'build_app.py'), '--scratch-path', scratch,
       '--output-directory', directory, '--arch', arch === 'x64' ? 'x86_64' : 'arm64', '--variant', 'release', '--identity', '-'])
     const executable = join(packageDir, cuaNativeExecutable(arch, packageDir))
     mkdirSync(scratch, { recursive: true })
     writeFileSync(record, sha256(readFileSync(executable)))
+    writeFileSync(inputsRecord, digest)
     return executable
   })
 }

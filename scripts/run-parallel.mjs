@@ -32,6 +32,29 @@ function releaseSlots(allocated) {
   }
 }
 
+let workspaceMap
+
+function workspaceDirs() {
+  if (workspaceMap !== undefined) return workspaceMap
+  workspaceMap = new Map()
+  const rootManifest = readManifest(rootDir)
+  for (const entry of rootManifest?.workspaces ?? []) {
+    const dir = resolve(rootDir, entry)
+    workspaceMap.set(entry, dir)
+    const manifest = readManifest(dir)
+    if (typeof manifest?.name === 'string') {
+      workspaceMap.set(manifest.name, dir)
+    }
+  }
+  return workspaceMap
+}
+
+export function resolveWorkspaceDir(workspaceName) {
+  const direct = resolve(rootDir, workspaceName)
+  if (existsSync(resolve(direct, 'package.json'))) return direct
+  return workspaceDirs().get(workspaceName) ?? direct
+}
+
 function readManifest(dir) {
   let manifest = manifestCache.get(dir)
   if (manifest === undefined) {
@@ -212,7 +235,7 @@ export async function runTask(rawTask, cwd) {
   const workspaceMatch = /^yarn\s+workspace\s+([^\s]+)\s+(?:run\s+)?([a-zA-Z0-9:_-]+)$/.exec(single)
   if (workspaceMatch) {
     const [, workspace, scriptName] = workspaceMatch
-    const workspaceDir = resolve(rootDir, workspace)
+    const workspaceDir = resolveWorkspaceDir(workspace)
     const script = readManifest(workspaceDir)?.scripts?.[scriptName]
     if (typeof script === 'string') {
       await runTask(script, workspaceDir)
