@@ -8,7 +8,7 @@ For development and integration testing. For usage, see the [README](README.md).
 
 ```text
 ACP / AAP clients (applications, scripts or automation tools)
-  ├ stdio (`dsh-acp` for ACP JSON-RPC; `dsh-acp --protocol aap` for AAP v0.1 NDJSON)
+  ├ stdio (`dsh-acp`, default `--protocol auto` detects ACP JSON-RPC or AAP v0.1 NDJSON on the first frame; explicit `--protocol acp|aap`)
   ├ Local MeshCall RPC (`@agents-anywhere/dsh-agent-bridge/client` over Unix socket / named pipe)
   └ Optional local loopback WebSocket (`/v0.1/ws`) & HTTP+SSE (`/v0.1/<method>`) on `127.0.0.1`
   ▼
@@ -20,7 +20,7 @@ The plugin inside the DSH process (`AcpBridge`)
 
 The plugin creates no Agent of its own. Both ACP and native AAP v0.1 go directly through the Session Controller that the DSH Web client uses, so DSH keeps managing the sessions: DSH Desktop, the Agents Anywhere plugin, ACP connections and AAP clients can share the same session concurrently.
 
-Programs can skip the launcher: the public client in `lib/client.js` opens both ACP calls and native AAP v0.1 clients (see [Client API](#client-api)), and the launcher itself (`lib/stdio.js`) is built on it for both `--protocol acp` and `--protocol aap`.
+Programs can skip the launcher: the public client in `lib/client.js` opens both ACP calls and native AAP v0.1 clients (see [Client API](#client-api)), and the launcher itself (`lib/stdio.js`) is built on it across `--protocol auto` (default), `--protocol acp` and `--protocol aap`.
 
 ## Local RPC
 
@@ -114,7 +114,7 @@ When `lib/stdio.js` finds no running instance (`no-instance`) and none of `--ins
 | Transport | Entry point | Security model |
 | --- | --- | --- |
 | MeshCall (default) | `aap.v1.Agents` & `aap.v1.Sessions` on the plugin's `MeshCallServer` via `connectDsh().openAapClient()` | Owner-only Unix socket / named pipe + `hello` HMAC proof before token release + constant-time `aa-acp-token` metadata verification |
-| stdio NDJSON (default launcher) | `dsh-acp --protocol aap` (`lib/stdio.js`) | Proxies 6-frame AAP NDJSON over stdin/stdout to the authenticated local MeshCall connection; stdin EOF or `{t:"cancel"}` only cancels local streams and never interrupts DSH turns |
+| stdio NDJSON (default launcher) | `dsh-acp` (`--protocol auto` default) or `dsh-acp --protocol aap` (`lib/stdio.js`) | Proxies 6-frame AAP NDJSON over stdin/stdout to the authenticated local MeshCall connection (auto-detected on the first frame or locked via `--protocol aap`); stdin EOF or `{t:"cancel"}` only cancels local streams and never interrupts DSH turns |
 | Local WebSocket (opt-in) | `ws://127.0.0.1:<port>/v0.1/ws` via `aapLocalHttp: true` (or `DSH_AGENT_BRIDGE_AAP_HTTP=1`) | Disabled by default; binds strictly to `127.0.0.1`, validates loopback `Host` header + bound port (anti-DNS-rebinding), rejects any browser `Origin` header (anti-CSWSH), and requires `Authorization: Bearer <token>` or `X-AA-Token` (constant-time `sameToken`) |
 | Local Streamable HTTP+SSE (opt-in) | `http://127.0.0.1:<port>/v0.1/<method>` on the same loopback server | Same loopback `127.0.0.1`, `Host`, `Origin` and bearer token guards; SSE streams emit periodic `: ping` comment heartbeats |
 

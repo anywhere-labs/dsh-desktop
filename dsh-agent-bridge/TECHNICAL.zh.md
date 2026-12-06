@@ -8,7 +8,7 @@
 
 ```text
 ACP / AAP 客户端（应用、脚本、自动化工具）
-  ├ stdio（`dsh-acp` 走 ACP JSON-RPC；`dsh-acp --protocol aap` 走 AAP v0.1 NDJSON）
+  ├ stdio（`dsh-acp`，默认 `--protocol auto` 按首帧自动识别 ACP JSON-RPC 或 AAP v0.1 NDJSON，也支持显式 `--protocol acp|aap`）
   ├ 本机 MeshCall RPC（`@agents-anywhere/dsh-agent-bridge/client`，经 Unix 套接字或命名管道）
   └ 可选的本机回环 WebSocket（`/v0.1/ws`）与 HTTP+SSE（`/v0.1/<method>`），仅监听 `127.0.0.1`
   ▼
@@ -20,7 +20,7 @@ DSH 进程里的插件（`AcpBridge`）
 
 插件不创建自己的 Agent，ACP 与原生 AAP v0.1 都直接走 DSH Web 客户端使用的 Session Controller，因此会话由 DSH 统一管理：DSH Desktop、Agents Anywhere 插件、ACP 连接和 AAP 客户端可以同时共用同一个会话。
 
-其他程序可以不经过启动脚本：`lib/client.js` 里的公开客户端同时提供 ACP 调用和原生 AAP v0.1 客户端（见[客户端接口](#客户端接口)），启动脚本本身（`lib/stdio.js`）在 `--protocol acp` 与 `--protocol aap` 两种模式下都建立在它上面。
+其他程序可以不经过启动脚本：`lib/client.js` 里的公开客户端同时提供 ACP 调用和原生 AAP v0.1 客户端（见[客户端接口](#客户端接口)），启动脚本本身（`lib/stdio.js`）在 `--protocol auto`（默认）、`--protocol acp` 与 `--protocol aap` 三种模式下都建立在它上面。
 
 ## 本机 RPC
 
@@ -114,7 +114,7 @@ await dsh.close()
 | 传输方式 | 入口 | 安全模型 |
 | --- | --- | --- |
 | MeshCall（默认） | 插件 `MeshCallServer` 同端点托管 `aap.v1.Agents` 与 `aap.v1.Sessions`，经 `connectDsh().openAapClient()` 调用 | 仅当前用户可读写的 Unix 套接字 / 命名管道 + 发送令牌前校验 `hello` HMAC 证明 + 常量时间 `aa-acp-token` metadata 校验 |
-| stdio NDJSON（默认启动脚本） | `dsh-acp --protocol aap`（`lib/stdio.js`） | 在 stdin/stdout 上代理 6 帧 AAP NDJSON 到已鉴权的本机 MeshCall 连接；stdin 结束或 `{t:"cancel"}` 仅释放本地流，从不中断运行中的 DSH 轮次 |
+| stdio NDJSON（默认启动脚本） | `dsh-acp`（默认 `--protocol auto`）或 `dsh-acp --protocol aap`（`lib/stdio.js`） | 在 stdin/stdout 上代理 6 帧 AAP NDJSON 到已鉴权的本机 MeshCall 连接（首帧自动识别或显式 `--protocol aap` 锁定）；stdin 结束或 `{t:"cancel"}` 仅释放本地流，从不中断运行中的 DSH 轮次 |
 | 本机 WebSocket（按需开启） | `ws://127.0.0.1:<port>/v0.1/ws`，通过 `aapLocalHttp: true`（或 `DSH_AGENT_BRIDGE_AAP_HTTP=1`）启用 | 默认关闭；严格绑定 `127.0.0.1`，校验回环 `Host` 头与端口（防 DNS rebinding），拒绝携带浏览器 `Origin` 头（防 CSWSH），并要求 `Authorization: Bearer <token>` 或 `X-AA-Token`（常量时间 `sameToken`） |
 | 本机 Streamable HTTP+SSE（按需开启） | 同一回环服务上的 `http://127.0.0.1:<port>/v0.1/<method>` | 复用同一 `127.0.0.1`、`Host`、`Origin` 与 Bearer 令牌校验；SSE 流周期性输出 `: ping` 注释心跳 |
 

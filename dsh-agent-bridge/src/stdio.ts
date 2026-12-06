@@ -12,6 +12,7 @@
 import { createNdjsonFramePeer, MultiplexedFrameServer, type AapClient, type AapHandler } from '@anywhere-labs/aap'
 import { join } from 'node:path'
 import { realpath } from 'node:fs/promises'
+import type { Readable } from 'node:stream'
 import { withStartupLock } from './startup-lock.js'
 import { cliLaunch } from './cli-launch.js'
 import { readStartup, writePrivateJson } from './startup-settings.js'
@@ -23,8 +24,8 @@ import { applicationId, applications, selectApplication, applicationLaunch, runn
 import { desktopLaunch, startDesktop, waitForDsh, waitWhileRunning, type DesktopLaunch, type StartedDesktop } from './autostart.js'
 import { connectDsh, DshAcpError, listInstances, type AcpMessage, type DshConnection } from './client.js'
 import { defaultHome } from './paths.js'
+import { peekStdioProtocol, type ProtocolMode } from './stdio-protocol.js'
 
-type ProtocolMode = 'acp' | 'aap'
 interface Options { app?: string, home: string, instance?: string, protocol: ProtocolMode, check: boolean, list: boolean, start: boolean, startTimeout: number }
 
 const PLUGIN = '@agents-anywhere/dsh-agent-bridge'
@@ -38,8 +39,8 @@ DSH 需要已启用插件 ${PLUGIN}。DSH Desktop 没有运行时，
 隐藏窗口启动，在 macOS 上会显示窗口。
 
 选项：
-  --protocol <acp|aap>   选择 stdio 协议：acp（默认）或 aap（AAP v0.1 NDJSON）
-  --app <应用>           固定应用：next、beta、official 或面板中的应用 ID
+  --protocol <auto|acp|aap>  选择 stdio 协议：auto（默认，按首帧自动识别 ACP / AAP）、acp 或 aap
+  --app <应用>               固定应用：next、beta、official 或面板中的应用 ID
   --instance <id>        连接指定的 DSH 实例（实例 ID 或其前缀）
   --list                 列出可以连接的 DSH 实例
   --check                只检查连接，打印实例信息后退出
@@ -61,7 +62,7 @@ function fail(message: string): never {
 }
 
 function parseArgs(argv: readonly string[]): Options {
-  const options: Options = { home: defaultHome(), protocol: 'acp', check: false, list: false, start: true, startTimeout: DEFAULT_START_TIMEOUT }
+  const options: Options = { home: defaultHome(), protocol: 'auto', check: false, list: false, start: true, startTimeout: DEFAULT_START_TIMEOUT }
   for (let index = 0; index < argv.length; index++) {
     const argument = argv[index]!
     const value = () => {
@@ -74,7 +75,7 @@ function parseArgs(argv: readonly string[]): Options {
     else if (argument === '--version') { process.stdout.write(`${version()}\n`); process.exit(0) }
     else if (argument === '--protocol') {
       const mode = value().toLowerCase()
-      if (mode !== 'acp' && mode !== 'aap') fail(`未知协议 ${mode}，仅支持 acp 或 aap`)
+      if (mode !== 'auto' && mode !== 'acp' && mode !== 'aap') fail(`未知协议 ${mode}，仅支持 auto、acp 或 aap`)
       options.protocol = mode
     }
     else if (argument === '--check') options.check = true
@@ -225,7 +226,7 @@ async function write(line: string): Promise<void> {
 const PARSE_ERROR = { jsonrpc: '2.0', id: null, error: { code: -32700, message: 'Parse error' } }
 
 /** Forward messages until either side ends. Resolves with the process exit code. */
-async function forward(connection: DshConnection): Promise<number> {
+async function forward(connection: DshConnection, input: NodeJS.ReadableStream): Promise<number> {
   const call = connection.openAcpCall()
   let serverEnded = false
   const output = (async () => {
@@ -235,7 +236,7 @@ async function forward(connection: DshConnection): Promise<number> {
     process.stderr.write(`dsh-agent-bridge: DSH 连接中断：${errorText(error)}\n`)
     throw error
   })
-  const lines = createInterface({ input: process.stdin, crlfDelay: Infinity })
+  const lines = createInterface({ input, crlfDelay: Infinity })
   // DSH ending the call ends the agent: stop reading so the client sees EOF.
   void output.finally(() => lines.close()).catch(() => undefined)
   try {
@@ -297,13 +298,13 @@ function clientAsAapHandler(client: AapClient): AapHandler {
  * Forward AAP v0.1 NDJSON frames on stdin/stdout to the running DSH over MeshCall.
  * Closing stdin or cancelling a stream only detaches local watchers and never interrupts running DSH turns.
  */
-async function forwardAap(connection: DshConnection, onCleanup: (fn: () => Promise<void>) => void): Promise<number> {
+async function forwardAap(connection: DshConnection, input: Readable, onCleanup: (fn: () => Promise<void>) => void): Promise<number> {
   if (!connection.info.aap) {
     process.stderr.write(`dsh-agent-bridge: 当前连接的 DSH 插件（${connection.info.bridgeVersion}）不支持 AAP 协议。\n`)
     return 1
   }
   const aapClient = connection.openAapClient()
-  const peer = createNdjsonFramePeer(process.stdin, process.stdout)
+  const peer = createNdjsonFramePeer(input, process.stdout)
   let resolveClosed!: () => void
   const closed = new Promise<void>(resolve => { resolveClosed = resolve })
   peer.onClose(resolveClosed)
@@ -328,7 +329,11 @@ async function main(): Promise<void> {
     return
   }
   let cleanup: (() => Promise<void>) | undefined
+  let stopReplay: (() => void) | undefined
+  const peekAbort = new AbortController()
   const stop = () => {
+    peekAbort.abort()
+    stopReplay?.()
     void (async () => {
       await cleanup?.().catch(() => undefined)
       await connection.close().catch(() => undefined)
@@ -336,9 +341,24 @@ async function main(): Promise<void> {
   }
   process.once('SIGINT', stop)
   process.once('SIGTERM', stop)
-  const code = options.protocol === 'aap'
-    ? await forwardAap(connection, fn => { cleanup = fn })
-    : await forward(connection)
+  let code = 0
+  if (options.protocol === 'aap') {
+    code = await forwardAap(connection, process.stdin, fn => { cleanup = fn })
+  } else if (options.protocol === 'acp') {
+    code = await forward(connection, process.stdin)
+  } else {
+    const detected = await peekStdioProtocol(process.stdin, peekAbort.signal)
+    if (detected) {
+      stopReplay = detected.stop
+      try {
+        code = detected.protocol === 'aap'
+          ? await forwardAap(connection, detected.stream, fn => { cleanup = fn })
+          : await forward(connection, detected.stream)
+      } finally {
+        detected.stop()
+      }
+    }
+  }
   await connection.close().catch(() => undefined)
   process.exit(code)
 }

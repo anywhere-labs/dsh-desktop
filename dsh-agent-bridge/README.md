@@ -8,8 +8,7 @@ This is a DSH plugin, published as the npm package `@agents-anywhere/dsh-agent-b
 
 There are four ways to connect:
 
-- **ACP over stdio (default)**: an ACP application or script runs the generated launcher (`dsh-acp`) and exchanges ACP JSON-RPC messages over standard input and output.
-- **AAP v0.1 over stdio NDJSON**: an AAP client or script runs the same launcher with `--protocol aap` and exchanges multiplexed AAP NDJSON frames over standard input and output.
+- **ACP / AAP v0.1 over stdio (auto-detected by default)**: an ACP or AAP application/script runs the generated launcher (`dsh-acp`) without extra flags; it inspects the first frame (`--protocol auto`, default) to speak either ACP JSON-RPC or multiplexed AAP v0.1 NDJSON, and also accepts explicit `--protocol acp` or `--protocol aap`.
 - **Local RPC client API (MeshCall)**: programs use `@agents-anywhere/dsh-agent-bridge/client` to connect to a running DSH over the private local MeshCall endpoint and open either ACP (`openAcpStream()` / `openAcpCall()`) or native AAP v0.1 (`openAapClient()` over `aap.v1.Agents` and `aap.v1.Sessions`). See [Connecting from other programs](#connecting-from-other-programs).
 - **Optional local WebSocket & HTTP+SSE (AAP v0.1)**: disabled by default (`aapLocalHttp: false`) to minimize local port exposure. When enabled in plugin configuration (`aapLocalHttp: true`, optional `aapLocalPort`) or with `DSH_AGENT_BRIDGE_AAP_HTTP=1`, the plugin binds strictly to `127.0.0.1`, publishes `wsUrl` and `httpUrl` in the endpoint record, and requires the per-instance bearer token plus strict loopback `Host` and non-browser `Origin` checks.
 
@@ -63,8 +62,7 @@ Alongside 100% ACP v1 compatibility, the plugin implements AAP v0.1 natively dir
 
 ## Connecting an ACP or AAP client
 
-- **ACP clients**: set the full launcher path from the table above as the client's Agent command, using its settings for arguments and environment variables.
-- **AAP stdio clients**: run the same launcher with `["--protocol", "aap"]` (for example `~/.agents-anywhere/dsh-acp/bin/dsh-acp --protocol aap`).
+- **ACP and AAP stdio clients**: set the full launcher path from the table above as the client's Agent command (it auto-detects ACP vs AAP v0.1 from the first frame by default); pass `["--protocol", "aap"]` or `["--protocol", "acp"]` to lock a specific protocol explicitly.
 
 ## Management panel
 
@@ -98,7 +96,7 @@ The launcher can be run directly in a terminal:
 ~/.agents-anywhere/dsh-acp/bin/dsh-acp --check
 ```
 
-`--check` connects to the running DSH (it never starts one) and prints the DSH version, the plugin version, whether approvals and questions are connected, and advertised AAP transport metadata (`protocolVersion`, `services`, and `wsUrl`/`httpUrl` when local HTTP/WS is enabled). `--protocol aap` switches stdio mode from ACP (default) to AAP v0.1 NDJSON. `--list` lists the DSH processes it can connect to; with several running, it prefers the default application chosen in the panel, and `--instance <instance ID>` picks another. `--version` prints only the plugin version. With the environment variable `DSH_ACP_DEBUG=1`, connection diagnostics are written to standard error.
+`--check` connects to the running DSH (it never starts one) and prints the DSH version, the plugin version, whether approvals and questions are connected, and advertised AAP transport metadata (`protocolVersion`, `services`, and `wsUrl`/`httpUrl` when local HTTP/WS is enabled). `--protocol <auto|acp|aap>` selects stdio protocol mode (`auto` by default, auto-detecting ACP vs AAP v0.1 on the first frame, or explicitly locking `acp` or `aap`). `--list` lists the DSH processes it can connect to; with several running, it prefers the default application chosen in the panel, and `--instance <instance ID>` picks another. `--version` prints only the plugin version. With the environment variable `DSH_ACP_DEBUG=1`, connection diagnostics are written to standard error.
 
 The plugin's own log lines are in the DSH log and start with `agent-bridge`.
 

@@ -99,8 +99,8 @@ interface TransportHandle {
   close(): Promise<void>
 }
 
-function spawnStdioAapClient(acpHome: string): { client: AapClient, close(): Promise<void> } {
-  const child = spawn(process.execPath, [STDIO_SCRIPT, '--protocol', 'aap', '--home', acpHome, '--no-start'], {
+function spawnStdioAapClient(acpHome: string, protocolArgs: readonly string[] = ['--protocol', 'aap']): { client: AapClient, close(): Promise<void> } {
+  const child = spawn(process.execPath, [STDIO_SCRIPT, ...protocolArgs, '--home', acpHome, '--no-start'], {
     stdio: ['pipe', 'pipe', 'pipe'],
   })
   let stderr = ''
@@ -610,6 +610,82 @@ test('AAP v0.1 8-invariant conformance suite passes across all 4 transports (Mes
         },
       }
     })
+  } finally {
+    await host.close()
+  }
+})
+
+test('stdio launcher defaults to --protocol auto (serving both AAP and ACP) and supports explicit auto/acp/aap flags', async () => {
+  const host = await startHost()
+  try {
+    // 1. Default (no --protocol) auto-detects AAP v0.1 NDJSON
+    const aapAuto = spawnStdioAapClient(host.acpHome, [])
+    try {
+      const { agents } = await aapAuto.client.getAgents()
+      assert.equal(agents.length, 1)
+      assert.equal(agents[0]?.id, 'dsh')
+    } finally {
+      await aapAuto.close()
+    }
+
+    // 2. Explicit --protocol auto also serves AAP v0.1 NDJSON
+    const aapExplicitAuto = spawnStdioAapClient(host.acpHome, ['--protocol', 'auto'])
+    try {
+      const { agents } = await aapExplicitAuto.client.getAgents()
+      assert.equal(agents[0]?.id, 'dsh')
+    } finally {
+      await aapExplicitAuto.close()
+    }
+
+    // 3. Default (no --protocol) and explicit --protocol acp both serve ACP JSON-RPC 2.0
+    for (const protocolArgs of [[], ['--protocol', 'acp']]) {
+      const child = spawn(process.execPath, [STDIO_SCRIPT, ...protocolArgs, '--home', host.acpHome, '--no-start'], {
+        stdio: ['pipe', 'pipe', 'pipe'],
+      })
+      try {
+        const replyLine = await new Promise<string>((resolve, reject) => {
+          let buf = ''
+          let stderr = ''
+          const timer = setTimeout(() => reject(new Error(`Timed out waiting for ACP initialize reply (${stderr})`)), 8_000)
+          child.stderr.on('data', chunk => { stderr += String(chunk) })
+          child.stdout.on('data', chunk => {
+            buf += String(chunk)
+            const nl = buf.indexOf('\n')
+            if (nl !== -1) {
+              clearTimeout(timer)
+              resolve(buf.slice(0, nl))
+            }
+          })
+          child.once('exit', code => {
+            clearTimeout(timer)
+            reject(new Error(`ACP stdio exited early with ${code}: ${stderr}`))
+          })
+          child.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: 1, clientCapabilities: {} } })}\n`)
+        })
+        const parsed = JSON.parse(replyLine) as { jsonrpc?: string, id?: number, result?: { protocolVersion?: number } }
+        assert.equal(parsed.jsonrpc, '2.0')
+        assert.equal(parsed.id, 1)
+        assert.equal(typeof parsed.result?.protocolVersion, 'number')
+      } finally {
+        child.stdin.end()
+        await new Promise<void>(resolve => {
+          if (child.exitCode !== null || child.signalCode !== null) { resolve(); return }
+          const timer = setTimeout(() => { child.kill('SIGTERM'); resolve() }, 3_000)
+          timer.unref()
+          child.once('exit', () => { clearTimeout(timer); resolve() })
+        })
+      }
+    }
+
+    // 4. Unknown --protocol value fails fast with usage error mentioning auto/acp/aap
+    const invalid = await new Promise<{ code: number | null, stderr: string }>((resolve) => {
+      const child = spawn(process.execPath, [STDIO_SCRIPT, '--protocol', 'bogus'], { stdio: ['ignore', 'ignore', 'pipe'] })
+      let stderr = ''
+      child.stderr.on('data', chunk => { stderr += String(chunk) })
+      child.once('exit', code => resolve({ code, stderr }))
+    })
+    assert.equal(invalid.code, 1)
+    assert.match(invalid.stderr, /auto.*acp.*aap/u)
   } finally {
     await host.close()
   }
