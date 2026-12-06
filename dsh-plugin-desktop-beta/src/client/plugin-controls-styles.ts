@@ -15,6 +15,7 @@ const STYLES = `
 .dshNextPluginCard { position: relative; display: flex; align-items: center; min-width: 0; gap: 14px; margin: 0 -8px; padding: 8px; border-radius: 12px; }
 .dshNextPluginCard:hover { background: var(--dsw-alias-interactive-bg-hover); }
 .dshNextPluginIcon { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 48px; height: 48px; border: .5px solid var(--dsw-alias-border-l3); border-radius: 10px; color: var(--dsw-alias-label-secondary); }
+.dshNextPluginIconImage { display: block; object-fit: contain; }
 .dshNextPluginCardMain { display: grid; flex: 1; min-width: 0; gap: 4px; }
 /* Title row and status tag as the official Plugins cards draw them. */
 .dshNextPluginCardTitle { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; min-width: 0; }
