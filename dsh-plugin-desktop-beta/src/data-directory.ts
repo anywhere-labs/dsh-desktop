@@ -6,7 +6,7 @@
  */
 import { lstatSync, readdirSync, realpathSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { isAbsolute, join, relative, resolve } from 'node:path'
+import { dirname, isAbsolute, join, parse, relative, resolve } from 'node:path'
 import { atomicJson, privateDirectory, readPrivateFile } from './private-files.ts'
 
 export const DATA_DIRECTORY_VARIABLE = 'DSH_DESKTOP_NEXT_HOME'
@@ -100,16 +100,51 @@ function holdsNextData(home: string): boolean {
   try { return isFile(join(home, 'desktop-next.json')) || isFile(join(home, 'profiles', 'desktop', 'package.json')) } catch { return false }
 }
 
+const MAX_INPUT_PATH_BYTES = 32 * 1024
+
+/** Normalize user-entered path text for the data directory, expanding leading `~`. */
+export function normalizeDataDirectoryInput(input: string, userHome = homedir()): string {
+  const trimmed = input.trim()
+  if (trimmed.length === 0) throw new Error('Enter a data directory path')
+  if (trimmed.includes('\0') || Buffer.byteLength(trimmed, 'utf8') > MAX_INPUT_PATH_BYTES) {
+    throw new Error('Data directory must be an absolute path')
+  }
+  const expanded = trimmed === '~'
+    ? userHome
+    : (trimmed.startsWith('~/') || trimmed.startsWith('~\\'))
+        ? join(userHome, trimmed.slice(2))
+        : trimmed
+  if (!isAbsolute(expanded)) throw new Error('Data directory must be an absolute path')
+  return resolve(expanded)
+}
+
 /** The fallback directory may already hold data shared with Stable or the CLI. */
-export function validateDataDirectory(target: string, current: string, fallback: string): string {
+export function validateDataDirectory(target: string, current: string, fallback: string, options: { create?: boolean } = {}): string {
   if (!isAbsolute(target) || target.includes('\0')) throw new Error('Data directory must be an absolute path')
   const destination = resolve(target)
+  if (parse(destination).root === destination) throw new Error('Choose a directory other than the filesystem root')
   const nested = relative(current, destination)
   if (nested && !nested.startsWith('..') && !isAbsolute(nested)) throw new Error('Choose a directory outside the current data directory')
-  privateDirectory(destination)
-  const entries = readdirSync(destination)
-  if (destination !== fallback && destination !== current && entries.length > 0 && !holdsNextData(destination)) {
-    throw new Error('Choose an empty directory or an existing Next data directory')
+  const existing = lstatSync(destination, { throwIfNoEntry: false })
+  if (existing) {
+    if (!existing.isDirectory() || existing.isSymbolicLink()) throw new Error(`Expected a real directory: ${destination}`)
+    const entries = readdirSync(destination)
+    if (destination !== fallback && destination !== current && entries.length > 0 && !holdsNextData(destination)) {
+      throw new Error('Choose an empty directory or an existing Next data directory')
+    }
+  } else {
+    // Match privateDirectory(): inspect the first existing ancestor where creation anchors, allowing OS links above it (e.g. /var -> /private/var).
+    for (let cursor = dirname(destination); ;) {
+      const info = lstatSync(cursor, { throwIfNoEntry: false })
+      if (info) {
+        if (!info.isDirectory() || info.isSymbolicLink()) throw new Error(`Expected a real directory: ${cursor}`)
+        break
+      }
+      const parent = dirname(cursor)
+      if (parent === cursor) break
+      cursor = parent
+    }
   }
+  if (options.create !== false) privateDirectory(destination)
   return destination
 }

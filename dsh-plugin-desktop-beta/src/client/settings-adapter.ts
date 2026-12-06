@@ -81,6 +81,10 @@ export class NextSettingsAdapter {
   command = (command: DesktopCommand): Promise<void> => this.enqueue(async () => {
     try { await this.bridge.command(command) } finally { await this.settle() }
   })
+  pickDataDirectory = async (): Promise<string | null> => {
+    const result = await this.bridge.command({ type: 'pick-data-directory' })
+    return typeof result === 'string' ? result : null
+  }
   savePreferences = (patch: Partial<DesktopPreferences>): Promise<void> => {
     this.pendingSaves += 1
     if (this.current && !this.current.safeMode) {

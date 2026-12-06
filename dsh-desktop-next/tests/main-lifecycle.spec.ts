@@ -2529,6 +2529,72 @@ it('changes the data directory from settings through the recovery checks and rec
   } finally { vi.unstubAllEnvs(); rmSync(home, { recursive: true, force: true }); rmSync(target, { recursive: true, force: true }) }
 })
 
+it('applies a manual data-directory path without opening the picker and skips creation if canceled or overlapping', async () => {
+  const home = mkdtempSync(join(tmpdir(), 'next-manual-home-'))
+  const parent = mkdtempSync(join(tmpdir(), 'next-manual-target-'))
+  const target = join(parent, 'nested-new-home')
+  vi.stubEnv('DSH_DESKTOP_NEXT_HOME', home)
+  try {
+    await import('../src/main.ts')
+    await vi.waitFor(() => expect(fixture.windows).toHaveLength(1))
+    const window = fixture.windows[0]
+    const sender = { sender: window.webContents, senderFrame: window.webContents.mainFrame }
+    const command = fixture.handlers.get('dsh-next:command')!
+    const { app, dialog } = await import('electron')
+    vi.mocked(dialog.showOpenDialog).mockClear()
+
+    // Overlapping installation directory is rejected without creating anything.
+    await expect(command(sender, { type: 'change-data-directory', path: join(dirname(process.execPath), 'inside-program') }))
+      .rejects.toThrow('不能用这个文件夹作为数据目录')
+
+    // Canceling confirmation does not create the missing directory on disk.
+    vi.mocked(dialog.showMessageBox).mockResolvedValueOnce({ response: 1, checkboxChecked: false })
+    await expect(command(sender, { type: 'change-data-directory', path: `  ${target}  ` })).resolves.toBe(false)
+    expect(existsSync(target)).toBe(false)
+    expect(existsSync(locationFile())).toBe(false)
+
+    // Confirming creates the private directory, writes the choice, and relaunches without showOpenDialog.
+    await expect(command(sender, { type: 'change-data-directory', path: `  ${target}  ` })).resolves.toBe(true)
+    expect(dialog.showOpenDialog).not.toHaveBeenCalled()
+    expect(existsSync(target)).toBe(true)
+    expect(JSON.parse(readFileSync(locationFile(), 'utf8'))).toEqual({ home: target })
+    expect(recordedHome()).toBe(target)
+    await vi.waitFor(() => expect(app.relaunch).toHaveBeenCalledOnce())
+  } finally { vi.unstubAllEnvs(); rmSync(home, { recursive: true, force: true }); rmSync(parent, { recursive: true, force: true }) }
+})
+
+it('picks a data directory and applies manual paths from the recovery assistant', async () => {
+  const home = mkdtempSync(join(tmpdir(), 'next-recovery-manual-home-'))
+  const parent = mkdtempSync(join(tmpdir(), 'next-recovery-manual-target-'))
+  const picked = mkdtempSync(join(tmpdir(), 'next-recovery-picked-'))
+  const target = join(parent, 'recovered-home')
+  vi.stubEnv('DSH_DESKTOP_NEXT_HOME', home)
+  const argv = [...process.argv]
+  process.argv.push('--next-recovery')
+  try {
+    await import('../src/main.ts')
+    await vi.waitFor(() => expect(fixture.windows).toHaveLength(1))
+    const shell = fixture.windows[0]
+    const sender = { sender: shell.webContents, senderFrame: shell.webContents.mainFrame }
+    const command = fixture.handlers.get('dsh-next:command')!
+    const { app, dialog } = await import('electron')
+
+    vi.mocked(dialog.showOpenDialog).mockResolvedValueOnce({ canceled: false, filePaths: [picked] })
+    await expect(command(sender, { type: 'pick-data-directory' })).resolves.toBe(picked)
+
+    vi.mocked(dialog.showOpenDialog).mockResolvedValueOnce({ canceled: true, filePaths: [] })
+    await expect(command(sender, { type: 'pick-data-directory' })).resolves.toBeNull()
+
+    await command(sender, { type: 'recovery-action', action: 'apply-data-directory', path: target })
+    expect(existsSync(target)).toBe(true)
+    expect(JSON.parse(readFileSync(locationFile(), 'utf8'))).toEqual({ home: target })
+    await vi.waitFor(() => expect(app.relaunch).toHaveBeenCalledOnce())
+  } finally {
+    process.argv.splice(0, process.argv.length, ...argv); vi.unstubAllEnvs()
+    rmSync(home, { recursive: true, force: true }); rmSync(parent, { recursive: true, force: true }); rmSync(picked, { recursive: true, force: true })
+  }
+})
+
 it.each([false, true])('restores the default from recovery by forgetting the in-app choice (directory changes: %s)', async changes => {
   const chosen = mkdtempSync(join(tmpdir(), 'next-chosen-home-')), variable = mkdtempSync(join(tmpdir(), 'next-variable-home-'))
   writeFileSync(locationFile(), JSON.stringify({ home: changes ? chosen : variable }))

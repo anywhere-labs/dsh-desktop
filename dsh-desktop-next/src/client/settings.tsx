@@ -1,6 +1,6 @@
 /** Mount the existing Desktop page and controls against Next's native adapter. */
 import { DesktopSettingsGroup } from './desktop-settings/group.tsx'
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { Button } from '@deepseek-ai/dsh-client-ui-primitives'
 import { DesktopSettingsSection, DesktopSettingsSelect, DesktopSettingsToggleRow } from './DesktopSettingsSection.tsx'
 import { DesktopNativeActions } from '../../../dsh-plugin-desktop/src/client/DesktopNativeActions.tsx'
@@ -91,27 +91,69 @@ function NextBrowserActions({ adapter, state, language }: { adapter: NextSetting
   </>
 }
 
+const DATA_DIRECTORY_FORM_ID = 'dsh-next-data-directory-form'
+
 /**
  * The data directory in use and how it was chosen: a choice made in the app wins over
  * `DSH_DESKTOP_NEXT_HOME`, which wins over `~/.dsh`. Changing or backing up never moves data.
  */
-export function NextDataDirectory({ state, language, unavailable = false, readOnly = false, run }: {
+export function NextDataDirectory({ state, language, unavailable = false, readOnly = false, run, onApply, onBrowse, footerActions }: {
   state: DesktopState
   language: string
   unavailable?: boolean
   readOnly?: boolean
   run?(command: DesktopCommand): void
+  onApply?(path: string): Promise<boolean>
+  onBrowse?(): Promise<string | null | undefined>
+  footerActions?: ReactNode
 }) {
   const t = (cn: string, en: string): string => language.startsWith('zh') ? cn : en
+  const [editing, setEditing] = useState(false)
+  const [draft, setDraft] = useState(state.home)
   const source = state.dataDirectory?.source
   const environmentHome = state.dataDirectory?.environmentHome ?? null
   const label = source === 'desktop' ? t('应用内选择', 'Chosen in app') : source === 'environment' ? 'DSH_DESKTOP_NEXT_HOME' : source === 'default' ? t('默认', 'Default') : undefined
   const overridden = source === 'desktop' && environmentHome !== null
+  const openEditor = (): void => {
+    setDraft(state.home)
+    setEditing(true)
+  }
+  const submit = async (event: { preventDefault(): void }): Promise<void> => {
+    event.preventDefault()
+    if (!onApply || unavailable) return
+    const target = draft.trim()
+    if (target.length === 0) return
+    if (await onApply(target)) setEditing(false)
+  }
   return <>
     <div className="dshDesktopSettingsUpdateRow" data-next-data-directory="">
       <span className="dshDesktopSettingsToggleCopy">
         <span className="dshDesktopSettingsToggleLabel">{t('数据目录', 'Data directory')}{label && <span className="dshDesktopSettingsBadge" title={t('优先级：应用内选择 > DSH_DESKTOP_NEXT_HOME > 默认目录', 'Precedence: chosen in app > DSH_DESKTOP_NEXT_HOME > default')}>{label}</span>}</span>
-        <code className="dshDesktopSettingsDataPath">{state.home}</code>
+        {editing && !readOnly ? <form id={DATA_DIRECTORY_FORM_ID} className="dshDesktopSettingsDataEditorRow" data-next-data-directory-editor="" onSubmit={event => { void submit(event) }}>
+          <input
+            id="dsh-next-data-directory-input"
+            type="text"
+            aria-label={t('数据目录', 'Data directory')}
+            className="dshDesktopSettingsInput"
+            data-next-data-directory-input=""
+            value={draft}
+            maxLength={32_768}
+            autoComplete="off"
+            spellCheck={false}
+            autoFocus
+            disabled={unavailable}
+            placeholder={t('输入完整路径（支持 ~），或点击浏览选择', 'Enter a full path (supports ~), or browse')}
+            onChange={event => { setDraft(event.currentTarget.value) }}
+            onKeyDown={event => { if (event.key === 'Escape') { event.preventDefault(); setEditing(false) } }}
+          />
+          {onBrowse && <button
+            type="button"
+            className="dshDesktopSettingsButton dshDesktopSettingsButtonSecondary"
+            data-next-data-directory-browse=""
+            disabled={unavailable}
+            onClick={() => { void onBrowse().then(picked => { if (typeof picked === 'string') setDraft(picked) }) }}
+          >{t('浏览…', 'Browse…')}</button>}
+        </form> : <code className="dshDesktopSettingsDataPath">{state.home}</code>}
         <p className="dshDesktopSettingsToggleDescription">
           {overridden && t('应用内选择优先于 DSH_DESKTOP_NEXT_HOME。', 'The directory chosen in the app takes precedence over DSH_DESKTOP_NEXT_HOME. ')}
           {readOnly
@@ -119,11 +161,18 @@ export function NextDataDirectory({ state, language, unavailable = false, readOn
             : t('如需重置当前数据目录，请先备份，再到恢复助手中操作。', 'To reset this data directory, back it up first, then use the recovery assistant.')}
         </p>
       </span>
-      {!readOnly && run && <span className="dshDesktopSettingsRowActions">
-        <button type="button" className="dshDesktopSettingsButton dshDesktopSettingsButtonSecondary" disabled={unavailable} onClick={() => run({ type: 'change-data-directory' })}>{t('切换', 'Change')}</button>
-        <button type="button" className="dshDesktopSettingsButton dshDesktopSettingsButtonSecondary" disabled={unavailable} onClick={() => run({ type: 'backup-data-directory' })}>{t('备份', 'Back up')}</button>
+      {!readOnly && !editing && (run || onApply) && <span className="dshDesktopSettingsRowActions">
+        <button type="button" className="dshDesktopSettingsButton dshDesktopSettingsButtonSecondary" disabled={unavailable} onClick={() => { if (onApply) openEditor(); else run?.({ type: 'change-data-directory' }) }}>{t('切换', 'Change')}</button>
+        {run && <button type="button" className="dshDesktopSettingsButton dshDesktopSettingsButtonSecondary" disabled={unavailable} onClick={() => run({ type: 'backup-data-directory' })}>{t('备份', 'Back up')}</button>}
       </span>}
     </div>
+    {(footerActions !== undefined || (editing && !readOnly)) && <div className="dshDesktopSettingsToolActions dshDesktopSettingsDataFooter">
+      {footerActions}
+      {editing && !readOnly && <span className="dshDesktopSettingsToolActionsEnd" data-next-data-directory-actions="">
+        <button type="button" className="dshDesktopSettingsButton dshDesktopSettingsButtonSecondary" disabled={unavailable} onClick={() => { setEditing(false) }}>{t('取消', 'Cancel')}</button>
+        <button type="submit" form={DATA_DIRECTORY_FORM_ID} className="dshDesktopSettingsButton" data-next-data-directory-apply="" disabled={unavailable || draft.trim().length === 0}>{t('应用并重启', 'Apply and restart')}</button>
+      </span>}
+    </div>}
     {readOnly && state.recovery?.profileDirectory && <div className="dshDesktopSettingsUpdateRow" data-next-profile-directory="">
       <span className="dshDesktopSettingsToggleCopy">
         <span className="dshDesktopSettingsToggleLabel">{t('当前 Profile 目录', 'Active Profile directory')}</span>
@@ -198,10 +247,11 @@ function useDesktopOptions(adapter: NextSettingsAdapter, state: DesktopState, la
   const t = (cn: string, en: string): string => language.startsWith('zh') ? cn : en
   const [busy, setBusy] = useState(false)
   const [failure, setFailure] = useState('')
-  const run = async (operation: () => Promise<void>): Promise<void> => {
+  const runAsync = async <T,>(operation: () => Promise<T>): Promise<T | undefined> => {
     setBusy(true); setFailure('')
-    try { await operation() } catch (error) { setFailure(error instanceof Error ? error.message : String(error)) } finally { setBusy(false) }
+    try { return await operation() } catch (error) { setFailure(error instanceof Error ? error.message : String(error)); return undefined } finally { setBusy(false) }
   }
+  const run = (operation: () => Promise<void>): Promise<void> => runAsync(operation).then(() => {})
   const command = (value: DesktopCommand): void => { void run(() => adapter.command(value)) }
   const savePreference = async (patch: Parameters<NextSettingsAdapter['savePreferences']>[0]): Promise<void> => {
     setFailure('')
@@ -209,7 +259,7 @@ function useDesktopOptions(adapter: NextSettingsAdapter, state: DesktopState, la
   }
   const action = (type: DesktopCommand['type'], cn: string, en: string) => <button key={type} type="button" className="dshDesktopSettingsButton dshDesktopSettingsButtonSecondary" disabled={busy || state.busy} onClick={() => { command({ type } as DesktopCommand) }}>{t(cn, en)}</button>
   const failureLine = failure && <p role="alert" className="dshDesktopSettingsError">{failure}</p>
-  return { t, busy, command, savePreference, action, failureLine }
+  return { t, busy, runAsync, command, savePreference, action, failureLine }
 }
 
 /** General: background operation, system permissions, the setup wizard and app updates. */
@@ -241,14 +291,19 @@ function NextGeneralOptions({ adapter, state, language }: { adapter: NextSetting
 
 /** Profiles & data: the data directory beside the Profile list, and the folders to open. */
 function NextDataOptions({ adapter, state, language }: { adapter: NextSettingsAdapter; state: DesktopState; language: string }) {
-  const { t, busy, command, action, failureLine } = useDesktopOptions(adapter, state, language)
+  const { t, busy, runAsync, command, action, failureLine } = useDesktopOptions(adapter, state, language)
   return <>
     {failureLine}
     <DesktopSettingsGroup aria-label={t('数据目录', 'Data directory')}>
-      <NextDataDirectory state={state} language={language} unavailable={busy || state.busy || state.safeMode} run={command} />
-      <div className="dshDesktopSettingsToolActions">
-        {action('open-home', '打开数据目录', 'Open data directory')}{action('open-profile', '打开 Profile 目录', 'Open Profile directory')}
-      </div>
+      <NextDataDirectory
+        state={state}
+        language={language}
+        unavailable={busy || state.busy || state.safeMode}
+        run={command}
+        onApply={async path => (await runAsync(async () => { await adapter.command({ type: 'change-data-directory', path }); return true })) === true}
+        onBrowse={() => runAsync(() => adapter.pickDataDirectory())}
+        footerActions={<>{action('open-home', '打开数据目录', 'Open data directory')}{action('open-profile', '打开 Profile 目录', 'Open Profile directory')}</>}
+      />
     </DesktopSettingsGroup>
   </>
 }
