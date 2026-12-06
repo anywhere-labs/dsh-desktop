@@ -375,8 +375,62 @@ patchPackage('dsh-sandbox-windows-acl', ({ once, cwd }) => {
   const desktopPatch = readFileSync(join(root, `patches/dsh-sandbox-windows-acl@${version}.patch`), 'utf8')
   const aclPatch = desktopPatch.slice(desktopPatch.indexOf('diff --git a/lib/types-')).replaceAll('types-DXWX0PXB.js', typesFile)
   execFileSync('git', ['apply', '-'], { cwd, input: aclPatch })
-  once('import { join } from "node:path";', 'import { join } from "node:path";\nimport { spawn } from "node:child_process";\nimport { createRequire } from "node:module";')
-  once('async function main() {', readFileSync(new URL('./windows-console-bootstrap.js', import.meta.url), 'utf8') + '\nasync function main() {')
+  once('import { join } from "node:path";', 'import { join } from "node:path";\nimport { spawn } from "node:child_process";\nimport { createRequire } from "node:module";\nimport { AclWriteGrant } from "./index.js";')
+  once('async function main() {', `${readFileSync(new URL('./windows-console-bootstrap.js', import.meta.url), 'utf8')}\n`
+    + `async function runGrantWorkspace(raw) {\n`
+    + `\tlet workspace;\n`
+    + `\tlet writeSid;\n`
+    + `\tfor (let index = 0; index < raw.length; index++) {\n`
+    + `\t\tconst token = raw[index];\n`
+    + `\t\tindex++;\n`
+    + `\t\tconst value = raw[index];\n`
+    + `\t\tif (value === void 0) fail(\`missing value after \${token}\`);\n`
+    + `\t\tswitch (token) {\n`
+    + `\t\t\tcase "--grant-workspace":\n`
+    + `\t\t\t\tworkspace = value;\n`
+    + `\t\t\t\tbreak;\n`
+    + `\t\t\tcase "--write-sid":\n`
+    + `\t\t\t\twriteSid = value;\n`
+    + `\t\t\t\tbreak;\n`
+    + `\t\t\tdefault: fail(\`unknown argument: \${token}\`);\n`
+    + `\t\t}\n`
+    + `\t}\n`
+    + `\tif (workspace === void 0) fail("missing --grant-workspace");\n`
+    + `\tif (writeSid === void 0) fail("missing --write-sid");\n`
+    + `\trequireDirectory("--grant-workspace", workspace);\n`
+    + `\tif (writeSid !== workspaceWriteSid(workspace)) fail("--write-sid does not match --grant-workspace");\n`
+    + `\tconst grant = AclWriteGrant.create(writeSid);\n`
+    + `\ttry {\n`
+    + `\t\tgrant.add(workspace, true);\n`
+    + `\t} catch (error) {\n`
+    + `\t\ttry {\n`
+    + `\t\t\tgrant.dispose();\n`
+    + `\t\t} catch (cleanupError) {\n`
+    + `\t\t\tthrow new AggregateError([error, cleanupError], \`workspace grant failed and cleanup also failed: \${error instanceof Error ? error.message : String(error)}\`);\n`
+    + `\t\t}\n`
+    + `\t\tthrow error;\n`
+    + `\t}\n`
+    + `\tgrant.dispose();\n`
+    + `\treturn 0;\n`
+    + `}\n`
+    + `async function runLabelWorkspace(raw) {\n`
+    + `\tlet workspace;\n`
+    + `\tfor (let index = 0; index < raw.length; index++) {\n`
+    + `\t\tconst token = raw[index];\n`
+    + `\t\tindex++;\n`
+    + `\t\tconst value = raw[index];\n`
+    + `\t\tif (value === void 0) fail(\`missing value after \${token}\`);\n`
+    + `\t\tif (token === "--label-workspace") workspace = value;\n`
+    + `\t\telse fail(\`unknown argument: \${token}\`);\n`
+    + `\t}\n`
+    + `\tif (workspace === void 0) fail("missing --label-workspace");\n`
+    + `\trequireDirectory("--label-workspace", workspace);\n`
+    + `\tAclWriteGrant.backfillLabels(workspace);\n`
+    + `\treturn 0;\n`
+    + `}\n`
+    + `async function main() {`)
+  once('const parsed = parseArgs(process.argv.slice(2));',
+    'const raw = process.argv.slice(2);\n\tif (raw[0] === "--grant-workspace") return await runGrantWorkspace(raw);\n\tif (raw[0] === "--label-workspace") return await runLabelWorkspace(raw);\n\tconst parsed = parseArgs(raw);')
   once('const api = await win32();', 'await ensureConsoleHost();\n\tconst api = await win32();')
 }, () => 'lib/runner.js')
 
@@ -388,9 +442,257 @@ patchPackage('dsh-util-bwrap', ({ once }) => {
     'args.push("--tmpfs", "/tmp");\n\t\t// Preserve the read-only AppImage runner mount beneath the masked /tmp.\n\t\tconst executableDir = dirname(process.execPath);\n\t\tif (executableDir.startsWith("/tmp/")) args.push("--ro-bind", executableDir, executableDir);')
 }, () => 'lib/index.js')
 patchPackage('dsh-sandbox-local', ({ once }) => {
+  once('import { spawnSync } from "node:child_process";',
+    'import { spawn, spawnSync } from "node:child_process";')
+  once('\ttempCapabilities = /* @__PURE__ */ new Map();',
+    '\ttempCapabilities = /* @__PURE__ */ new Map();\n\tworkspaceGrantPromises = /* @__PURE__ */ new Map();\n\tworkspaceLabelBackfills = /* @__PURE__ */ new Map();\n\tdisposed = false;')
+  once(
+    '\t\tconst runnerArgv = this.runnerArgv(selected.runner, policy);\n'
+    + '\t\treturn Promise.resolve({\n'
+    + '\t\t\targv: [\n'
+    + '\t\t\t\t...runnerArgv,\n'
+    + '\t\t\t\t"--",\n'
+    + '\t\t\t\t...argv\n'
+    + '\t\t\t],\n'
+    + '\t\t\tenforcement: selected.enforcement,\n'
+    + '\t\t\tdenialSignatures: DENIAL_SIGNATURES[selected.runner],\n'
+    + '\t\t\trunnerFailureRules: RUNNER_FAILURE_RULES[selected.runner]\n'
+    + '\t\t});',
+    '\t\tconst runnerArgv = await this.runnerArgv(selected.runner, policy, signal);\n'
+    + '\t\tsignal?.throwIfAborted();\n'
+    + '\t\treturn {\n'
+    + '\t\t\targv: [\n'
+    + '\t\t\t\t...runnerArgv,\n'
+    + '\t\t\t\t"--",\n'
+    + '\t\t\t\t...argv\n'
+    + '\t\t\t],\n'
+    + '\t\t\tenforcement: selected.enforcement,\n'
+    + '\t\t\tdenialSignatures: DENIAL_SIGNATURES[selected.runner],\n'
+    + '\t\t\trunnerFailureRules: RUNNER_FAILURE_RULES[selected.runner]\n'
+    + '\t\t};',
+  )
+  once('\trunnerArgv(runner, policy) {', '\tasync runnerArgv(runner, policy, signal) {')
+  once('case "windows-acl": return this.windowsAclRunnerArgv(policy);',
+    'case "windows-acl": return this.windowsAclRunnerArgv(policy, signal);')
+  once('\twindowsAclRunnerArgv(policy) {', '\tasync windowsAclRunnerArgv(policy, signal) {')
+  once('const temp = this.materializeAclGrant(sessionId, policy.workspaceRoot);',
+    'const temp = await this.materializeAclGrant(sessionId, policy.workspaceRoot, signal);')
+  once('\tmaterializeAclGrant(sessionId, workspaceRoot) {', '\tasync materializeAclGrant(sessionId, workspaceRoot, signal) {')
+  once(
+    '\t\tif (!this.workspaceGrants.has(workspaceRoot)) {\n'
+    + '\t\t\tlet grant;\n'
+    + '\t\t\ttry {\n'
+    + '\t\t\t\tgrant = AclWriteGrant.create(writeSid);\n'
+    + '\t\t\t} catch (error) {\n'
+    + '\t\t\t\tthrow aclPreparationFailure("workspace grant", error);\n'
+    + '\t\t\t}\n'
+    + '\t\t\ttry {\n'
+    + '\t\t\t\tgrant.add(workspaceRoot, true);\n'
+    + '\t\t\t} catch (error) {\n'
+    + '\t\t\t\ttry {\n'
+    + '\t\t\t\t\tgrant.dispose();\n'
+    + '\t\t\t\t} catch (cleanupError) {\n'
+    + '\t\t\t\t\tthrow aclPreparationFailure("workspace grant", error, [cleanupError]);\n'
+    + '\t\t\t\t}\n'
+    + '\t\t\t\tthrow aclPreparationFailure("workspace grant", error);\n'
+    + '\t\t\t}\n'
+    + '\t\t\tthis.workspaceGrants.set(workspaceRoot, grant);\n'
+    + '\t\t}',
+    '\t\tif (!this.workspaceGrants.has(workspaceRoot)) await this.materializeWorkspaceAclGrant(workspaceRoot, writeSid, signal);\n'
+    + '\t\tsignal?.throwIfAborted();\n'
+    + '\t\tif (this.disposed) throw new Error("sandbox-local: provider was disposed during workspace grant");',
+  )
   // A removed private temp is recreated rather than handed out again; the upstream line becomes the else branch.
   once('const existing = this.tempCapabilities.get(key);\n\t\tif (existing !== void 0) return existing;',
     'const existing = this.tempCapabilities.get(key);\n\t\tif (existing !== void 0 && !existsSync(existing.dir)) {\n\t\t\tthis.tempCapabilities.delete(key);\n\t\t\tthis.ctx.logger.warn(`sandbox-local: windows-acl private temp ${existing.dir} was removed; creating a new one`);\n\t\t\ttry { existing.grant.dispose(); } catch (error) { this.ctx.logger.warn(error); }\n\t\t} else\n\t\tif (existing !== void 0) return existing;');
+  once(
+    '\t\tthis.tempCapabilities.set(key, capability);\n'
+    + '\t\treturn capability;\n'
+    + '\t}',
+    '\t\tthis.tempCapabilities.set(key, capability);\n'
+    + '\t\treturn capability;\n'
+    + '\t}\n'
+    + '\tasync materializeWorkspaceAclGrant(workspaceRoot, writeSid, signal) {\n'
+    + '\t\tif (this.internals.windowsAclWorkspaceGrant === void 0 && this.internals.windowsAclHasExactGrant === void 0 && (this.internals.windowsAclRunnerArgs !== void 0 || (this.internals.platform ?? process.platform) !== "win32")) {\n'
+    + '\t\t\tlet grant;\n'
+    + '\t\t\ttry {\n'
+    + '\t\t\t\tgrant = AclWriteGrant.create(writeSid);\n'
+    + '\t\t\t} catch (error) {\n'
+    + '\t\t\t\tthrow aclPreparationFailure("workspace grant", error);\n'
+    + '\t\t\t}\n'
+    + '\t\t\ttry {\n'
+    + '\t\t\t\tgrant.add(workspaceRoot, true);\n'
+    + '\t\t\t} catch (error) {\n'
+    + '\t\t\t\ttry {\n'
+    + '\t\t\t\t\tgrant.dispose();\n'
+    + '\t\t\t\t} catch (cleanupError) {\n'
+    + '\t\t\t\t\tthrow aclPreparationFailure("workspace grant", error, [cleanupError]);\n'
+    + '\t\t\t\t}\n'
+    + '\t\t\t\tthrow aclPreparationFailure("workspace grant", error);\n'
+    + '\t\t\t}\n'
+    + '\t\t\tthis.workspaceGrants.set(workspaceRoot, grant);\n'
+    + '\t\t\treturn;\n'
+    + '\t\t}\n'
+    + '\t\tif (this.internals.windowsAclHasExactGrant !== void 0 || (this.internals.windowsAclWorkspaceGrant === void 0 && process.platform === "win32")) {\n'
+    + '\t\t\tlet exact = false;\n'
+    + '\t\t\ttry {\n'
+    + '\t\t\t\texact = this.internals.windowsAclHasExactGrant !== void 0\n'
+    + '\t\t\t\t\t? Boolean(this.internals.windowsAclHasExactGrant(workspaceRoot, writeSid))\n'
+    + '\t\t\t\t\t: AclWriteGrant.hasExactGrant(workspaceRoot, writeSid);\n'
+    + '\t\t\t} catch (error) {\n'
+    + '\t\t\t\tif (error instanceof Error && error.message.includes("program directory")) {\n'
+    + '\t\t\t\t\tthrow aclPreparationFailure("workspace grant", error);\n'
+    + '\t\t\t\t}\n'
+    + '\t\t\t}\n'
+    + '\t\t\tif (exact) {\n'
+    + '\t\t\t\tif (!this.disposed) {\n'
+    + '\t\t\t\t\tthis.workspaceGrants.set(workspaceRoot, { writeSid, dispose() {} });\n'
+    + '\t\t\t\t\tthis.scheduleWorkspaceLabelBackfill(workspaceRoot);\n'
+    + '\t\t\t\t}\n'
+    + '\t\t\t\treturn;\n'
+    + '\t\t\t}\n'
+    + '\t\t}\n'
+    + '\t\tlet pending = this.workspaceGrantPromises.get(workspaceRoot);\n'
+    + '\t\tif (pending === void 0) {\n'
+    + '\t\t\tpending = this.startWorkspaceAclGrant(workspaceRoot, writeSid);\n'
+    + '\t\t\tthis.workspaceGrantPromises.set(workspaceRoot, pending);\n'
+    + '\t\t\tpending.promise.catch(() => {});\n'
+    + '\t\t}\n'
+    + '\t\tawait this.awaitWithSignal(pending.promise, signal);\n'
+    + '\t}\n'
+    + '\tstartWorkspaceAclGrant(workspaceRoot, writeSid) {\n'
+    + '\t\tif (this.internals.windowsAclWorkspaceGrant !== void 0) {\n'
+    + '\t\t\tlet cancel = () => {};\n'
+    + '\t\t\tconst promise = Promise.resolve().then(() => this.internals.windowsAclWorkspaceGrant(workspaceRoot, writeSid, (fn) => { cancel = fn; })).then(() => {\n'
+    + '\t\t\t\tif (this.workspaceGrantPromises.get(workspaceRoot)?.promise === promise) this.workspaceGrantPromises.delete(workspaceRoot);\n'
+    + '\t\t\t\tif (!this.disposed) {\n'
+    + '\t\t\t\t\tthis.workspaceGrants.set(workspaceRoot, { writeSid, dispose() {} });\n'
+    + '\t\t\t\t\tthis.scheduleWorkspaceLabelBackfill(workspaceRoot);\n'
+    + '\t\t\t\t}\n'
+    + '\t\t\t}, (error) => {\n'
+    + '\t\t\t\tif (this.workspaceGrantPromises.get(workspaceRoot)?.promise === promise) this.workspaceGrantPromises.delete(workspaceRoot);\n'
+    + '\t\t\t\tthrow error instanceof SandboxPreparationError ? error : aclPreparationFailure("workspace grant", error);\n'
+    + '\t\t\t});\n'
+    + '\t\t\treturn { promise, kill: () => { try { cancel(); } catch {} } };\n'
+    + '\t\t}\n'
+    + '\t\tlet child;\n'
+    + '\t\tconst promise = new Promise((resolvePromise, rejectPromise) => {\n'
+    + '\t\t\tlet invocation;\n'
+    + '\t\t\ttry {\n'
+    + '\t\t\t\tinvocation = this.windowsAclRunnerInvocation();\n'
+    + '\t\t\t} catch (error) {\n'
+    + '\t\t\t\tif (this.workspaceGrantPromises.get(workspaceRoot)?.promise === promise) this.workspaceGrantPromises.delete(workspaceRoot);\n'
+    + '\t\t\t\trejectPromise(aclPreparationFailure("workspace grant", error));\n'
+    + '\t\t\t\treturn;\n'
+    + '\t\t\t}\n'
+    + '\t\t\tconst [program, ...baseArgs] = invocation;\n'
+    + '\t\t\tif (program === void 0) {\n'
+    + '\t\t\t\tif (this.workspaceGrantPromises.get(workspaceRoot)?.promise === promise) this.workspaceGrantPromises.delete(workspaceRoot);\n'
+    + '\t\t\t\trejectPromise(aclPreparationFailure("workspace grant", new Error("missing windows-acl runner invocation")));\n'
+    + '\t\t\t\treturn;\n'
+    + '\t\t\t}\n'
+    + '\t\t\tlet settled = false;\n'
+    + '\t\t\tlet stderr = "";\n'
+    + '\t\t\ttry {\n'
+    + '\t\t\t\tchild = spawn(program, [...baseArgs, "--grant-workspace", workspaceRoot, "--write-sid", writeSid], {\n'
+    + '\t\t\t\t\tstdio: ["ignore", "ignore", "pipe"],\n'
+    + '\t\t\t\t\twindowsHide: true,\n'
+    + '\t\t\t\t\tenv: {\n'
+    + '\t\t\t\t\t\t...process.env,\n'
+    + '\t\t\t\t\t\t...process.versions.electron ? { ELECTRON_RUN_AS_NODE: "1" } : {}\n'
+    + '\t\t\t\t\t}\n'
+    + '\t\t\t\t});\n'
+    + '\t\t\t} catch (error) {\n'
+    + '\t\t\t\tif (this.workspaceGrantPromises.get(workspaceRoot)?.promise === promise) this.workspaceGrantPromises.delete(workspaceRoot);\n'
+    + '\t\t\t\trejectPromise(aclPreparationFailure("workspace grant", error));\n'
+    + '\t\t\t\treturn;\n'
+    + '\t\t\t}\n'
+    + '\t\t\tconst finish = (error) => {\n'
+    + '\t\t\t\tif (settled) return;\n'
+    + '\t\t\t\tsettled = true;\n'
+    + '\t\t\t\tif (this.workspaceGrantPromises.get(workspaceRoot)?.promise === promise) this.workspaceGrantPromises.delete(workspaceRoot);\n'
+    + '\t\t\t\tif (error === void 0) {\n'
+    + '\t\t\t\t\tif (!this.disposed) {\n'
+    + '\t\t\t\t\t\tthis.workspaceGrants.set(workspaceRoot, { writeSid, dispose() {} });\n'
+    + '\t\t\t\t\t\tthis.scheduleWorkspaceLabelBackfill(workspaceRoot);\n'
+    + '\t\t\t\t\t}\n'
+    + '\t\t\t\t\tresolvePromise(void 0);\n'
+    + '\t\t\t\t} else {\n'
+    + '\t\t\t\t\trejectPromise(aclPreparationFailure("workspace grant", error));\n'
+    + '\t\t\t\t}\n'
+    + '\t\t\t};\n'
+    + '\t\t\tchild.stderr?.setEncoding("utf8");\n'
+    + '\t\t\tchild.stderr?.on("data", (chunk) => {\n'
+    + '\t\t\t\tif (stderr.length < 8192) stderr += chunk.slice(0, 8192 - stderr.length);\n'
+    + '\t\t\t});\n'
+    + '\t\t\tchild.once("error", (error) => finish(error));\n'
+    + '\t\t\tchild.once("close", (code, sig) => {\n'
+    + '\t\t\t\tif (code === 0) {\n'
+    + '\t\t\t\t\tfinish(void 0);\n'
+    + '\t\t\t\t\treturn;\n'
+    + '\t\t\t\t}\n'
+    + '\t\t\t\tconst detail = stderr.trim().replace(/^windows-acl-run:\\s*/u, "");\n'
+    + '\t\t\t\tfinish(new Error(detail.length > 0 ? detail : `windows-acl workspace grant exited with ${code === null ? `signal ${String(sig)}` : `code ${String(code)}`}`));\n'
+    + '\t\t\t});\n'
+    + '\t\t});\n'
+    + '\t\treturn { promise, kill: () => { try { child?.kill(); } catch {} } };\n'
+    + '\t}\n'
+    + '\tscheduleWorkspaceLabelBackfill(workspaceRoot) {\n'
+    + '\t\tif (this.disposed || this.workspaceLabelBackfills.has(workspaceRoot)) return;\n'
+    + '\t\tif (this.internals.windowsAclWorkspaceGrant !== void 0 && this.internals.windowsAclRunnerEntry === void 0) return;\n'
+    + '\t\tlet invocation;\n'
+    + '\t\ttry {\n'
+    + '\t\t\tinvocation = this.windowsAclRunnerInvocation();\n'
+    + '\t\t} catch {\n'
+    + '\t\t\treturn;\n'
+    + '\t\t}\n'
+    + '\t\tconst [program, ...baseArgs] = invocation;\n'
+    + '\t\tif (program === void 0) return;\n'
+    + '\t\tlet child;\n'
+    + '\t\ttry {\n'
+    + '\t\t\tchild = spawn(program, [...baseArgs, "--label-workspace", workspaceRoot], {\n'
+    + '\t\t\t\tstdio: "ignore",\n'
+    + '\t\t\t\twindowsHide: true,\n'
+    + '\t\t\t\tenv: {\n'
+    + '\t\t\t\t\t...process.env,\n'
+    + '\t\t\t\t\t...process.versions.electron ? { ELECTRON_RUN_AS_NODE: "1" } : {}\n'
+    + '\t\t\t\t}\n'
+    + '\t\t\t});\n'
+    + '\t\t} catch {\n'
+    + '\t\t\treturn;\n'
+    + '\t\t}\n'
+    + '\t\tconst entry = { kill: () => { try { child.kill(); } catch {} } };\n'
+    + '\t\tthis.workspaceLabelBackfills.set(workspaceRoot, entry);\n'
+    + '\t\tchild.once("error", () => { entry.kill = () => {}; });\n'
+    + '\t\tchild.once("close", () => { entry.kill = () => {}; });\n'
+    + '\t\tchild.unref?.();\n'
+    + '\t}\n'
+    + '\tasync awaitWithSignal(promise, signal) {\n'
+    + '\t\tif (signal === void 0) return promise;\n'
+    + '\t\tsignal.throwIfAborted();\n'
+    + '\t\tlet onAbort;\n'
+    + '\t\tconst aborted = new Promise((_, rejectPromise) => {\n'
+    + '\t\t\tonAbort = () => rejectPromise(signal.reason);\n'
+    + '\t\t\tsignal.addEventListener("abort", onAbort, { once: true });\n'
+    + '\t\t});\n'
+    + '\t\ttry {\n'
+    + '\t\t\treturn await Promise.race([promise, aborted]);\n'
+    + '\t\t} finally {\n'
+    + '\t\t\tif (onAbort !== void 0) signal.removeEventListener("abort", onAbort);\n'
+    + '\t\t}\n'
+    + '\t}',
+  )
+  once(
+    '\trevokeAclGrants() {\n'
+    + '\t\tif (this.workspaceGrants.size === 0 && this.tempCapabilities.size === 0) return;',
+    '\trevokeAclGrants() {\n'
+    + '\t\tthis.disposed = true;\n'
+    + '\t\tfor (const pending of this.workspaceGrantPromises.values()) pending.kill();\n'
+    + '\t\tthis.workspaceGrantPromises.clear();\n'
+    + '\t\tfor (const backfill of this.workspaceLabelBackfills.values()) backfill.kill();\n'
+    + '\t\tthis.workspaceLabelBackfills.clear();\n'
+    + '\t\tif (this.workspaceGrants.size === 0 && this.tempCapabilities.size === 0) return;',
+  )
 }, () => 'lib/index.js')
 
 patchPackage('dsh-experimental-client-ui-cot-translation', ({ once }) => {

@@ -8836,7 +8836,7 @@ __metadata:
 
 "@deepseek-ai/dsh-sandbox-local@patch:@deepseek-ai/dsh-sandbox-local@file%3Avendor/dsh-runtime/0.2.3-alpha.4/deepseek-ai-dsh-sandbox-local-0.2.3-alpha.4.tgz#./patches/dsh-sandbox-local@0.2.3-alpha.4.patch::locator=deepseek-harness-desktop%40workspace%3A.":
   version: 0.2.3-alpha.4
-  resolution: "@deepseek-ai/dsh-sandbox-local@patch:@deepseek-ai/dsh-sandbox-local@file%3Avendor/dsh-runtime/0.2.3-alpha.4/deepseek-ai-dsh-sandbox-local-0.2.3-alpha.4.tgz%23vendor/dsh-runtime/0.2.3-alpha.4/deepseek-ai-dsh-sandbox-local-0.2.3-alpha.4.tgz%3A%3Ahash=01e035&locator=deepseek-harness-desktop%2540workspace%253A.#./patches/dsh-sandbox-local@0.2.3-alpha.4.patch::version=0.2.3-alpha.4&hash=cbd3a7&locator=deepseek-harness-desktop%40workspace%3A."
+  resolution: "@deepseek-ai/dsh-sandbox-local@patch:@deepseek-ai/dsh-sandbox-local@file%3Avendor/dsh-runtime/0.2.3-alpha.4/deepseek-ai-dsh-sandbox-local-0.2.3-alpha.4.tgz%23vendor/dsh-runtime/0.2.3-alpha.4/deepseek-ai-dsh-sandbox-local-0.2.3-alpha.4.tgz%3A%3Ahash=01e035&locator=deepseek-harness-desktop%2540workspace%253A.#./patches/dsh-sandbox-local@0.2.3-alpha.4.patch::version=0.2.3-alpha.4&hash=5c94d0&locator=deepseek-harness-desktop%40workspace%3A."
   dependencies:
     "@deepseek-ai/dsh-sandbox-windows-acl": "npm:0.2.3-alpha.4"
     "@deepseek-ai/dsh-util-bwrap": "npm:0.2.3-alpha.4"
@@ -8848,7 +8848,7 @@ __metadata:
     "@deepseek-ai/dsh-llm": 0.2.3-alpha.4
     "@deepseek-ai/dsh-sandbox": 0.2.3-alpha.4
     "@deepseek-ai/dsh-session": 0.2.3-alpha.4
-  checksum: 10c0/8831f69faf02a08bfb22275053af9d5397d25b6cc078de4cf8623a9876f635e82518fabd2f4299e503ed9d6558d3e4b87d8b3a889904e48091a56f76b0484127
+  checksum: 10c0/725c0948f9a26ace63f83bba83046f21a3963b9bde31f4885e45ef41d0c8bed7834a5e1f8c185be2118f5442149d27fff0af5cccab435cca423351e28160f076
   languageName: node
   linkType: hard
 
@@ -8950,7 +8950,7 @@ __metadata:
 
 "@deepseek-ai/dsh-sandbox-windows-acl@patch:@deepseek-ai/dsh-sandbox-windows-acl@file%3Avendor/dsh-runtime/0.2.3-alpha.4/deepseek-ai-dsh-sandbox-windows-acl-0.2.3-alpha.4.tgz#./patches/dsh-sandbox-windows-acl@0.2.3-alpha.4.patch::locator=deepseek-harness-desktop%40workspace%3A.":
   version: 0.2.3-alpha.4
-  resolution: "@deepseek-ai/dsh-sandbox-windows-acl@patch:@deepseek-ai/dsh-sandbox-windows-acl@file%3Avendor/dsh-runtime/0.2.3-alpha.4/deepseek-ai-dsh-sandbox-windows-acl-0.2.3-alpha.4.tgz%23vendor/dsh-runtime/0.2.3-alpha.4/deepseek-ai-dsh-sandbox-windows-acl-0.2.3-alpha.4.tgz%3A%3Ahash=f526f5&locator=deepseek-harness-desktop%2540workspace%253A.#./patches/dsh-sandbox-windows-acl@0.2.3-alpha.4.patch::version=0.2.3-alpha.4&hash=0fc04d&locator=deepseek-harness-desktop%40workspace%3A."
+  resolution: "@deepseek-ai/dsh-sandbox-windows-acl@patch:@deepseek-ai/dsh-sandbox-windows-acl@file%3Avendor/dsh-runtime/0.2.3-alpha.4/deepseek-ai-dsh-sandbox-windows-acl-0.2.3-alpha.4.tgz%23vendor/dsh-runtime/0.2.3-alpha.4/deepseek-ai-dsh-sandbox-windows-acl-0.2.3-alpha.4.tgz%3A%3Ahash=f526f5&locator=deepseek-harness-desktop%2540workspace%253A.#./patches/dsh-sandbox-windows-acl@0.2.3-alpha.4.patch::version=0.2.3-alpha.4&hash=3365a8&locator=deepseek-harness-desktop%40workspace%3A."
   dependencies:
     "@deepseek-ai/dsh-lazy-require": "npm:0.2.3-alpha.4"
     "@deepseek-ai/dsh-win32-process": "npm:0.2.3-alpha.4"
@@ -8960,7 +8960,7 @@ __metadata:
     "@deepseek-ai/cordis": ~4.2.0-alpha.3
     "@deepseek-ai/dsh-skill": 0.2.3-alpha.4
     "@deepseek-ai/dsh-subprocess": 0.2.3-alpha.4
-  checksum: 10c0/df15ae801042f7e2c2a9d0cd959610a7a7f97c4dee1f29169724f0a5e00d35d6e2a8852cb5979c6c3793cc9022d834ed57fab49c3122df061075f02a7cb9c174
+  checksum: 10c0/eb7ea9c6489d8d31e04a59956955a4fec45195ae136184fbc57d6624f74dda95a465b98ab2be340d81abcf27a3402e3b6ba3a1b5235281869579b7aee4a597e6
   languageName: node
   linkType: hard
 

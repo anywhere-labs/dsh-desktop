@@ -1,17 +1,18 @@
 diff --git a/lib/runner.js b/lib/runner.js
-index 9c54621..b3a8a6d 100644
+index 9c54621..b546ddf 100644
 --- a/lib/runner.js
 +++ b/lib/runner.js
-@@ -1,6 +1,8 @@
+@@ -1,6 +1,9 @@
  import { a as workspaceWriteSid, i as tempWriteSid, l as win32, s as assertTempRootOutsideWorkspace, t as AclSandbox } from "./types-DXWX0PXB.js";
  import { closeSync, existsSync, mkdtempSync, rmSync, statSync } from "node:fs";
  import { join } from "node:path";
 +import { spawn } from "node:child_process";
 +import { createRequire } from "node:module";
++import { AclWriteGrant } from "./index.js";
  import { SUBPROCESS_CONTROL_ENV, SUBPROCESS_CONTROL_FD } from "@deepseek-ai/dsh-subprocess/control";
  //#region lib/types/runner.js
  /**
-@@ -110,6 +112,81 @@ function parseArgs(raw) {
+@@ -110,14 +113,144 @@ function parseArgs(raw) {
  function requireDirectory(label, path) {
  	if (!existsSync(path) || !statSync(path).isDirectory()) fail(`${label} is not an existing directory: ${path}`);
  }
@@ -90,10 +91,66 @@ index 9c54621..b3a8a6d 100644
 +	});
 +}
 +
++async function runGrantWorkspace(raw) {
++	let workspace;
++	let writeSid;
++	for (let index = 0; index < raw.length; index++) {
++		const token = raw[index];
++		index++;
++		const value = raw[index];
++		if (value === void 0) fail(`missing value after ${token}`);
++		switch (token) {
++			case "--grant-workspace":
++				workspace = value;
++				break;
++			case "--write-sid":
++				writeSid = value;
++				break;
++			default: fail(`unknown argument: ${token}`);
++		}
++	}
++	if (workspace === void 0) fail("missing --grant-workspace");
++	if (writeSid === void 0) fail("missing --write-sid");
++	requireDirectory("--grant-workspace", workspace);
++	if (writeSid !== workspaceWriteSid(workspace)) fail("--write-sid does not match --grant-workspace");
++	const grant = AclWriteGrant.create(writeSid);
++	try {
++		grant.add(workspace, true);
++	} catch (error) {
++		try {
++			grant.dispose();
++		} catch (cleanupError) {
++			throw new AggregateError([error, cleanupError], `workspace grant failed and cleanup also failed: ${error instanceof Error ? error.message : String(error)}`);
++		}
++		throw error;
++	}
++	grant.dispose();
++	return 0;
++}
++async function runLabelWorkspace(raw) {
++	let workspace;
++	for (let index = 0; index < raw.length; index++) {
++		const token = raw[index];
++		index++;
++		const value = raw[index];
++		if (value === void 0) fail(`missing value after ${token}`);
++		if (token === "--label-workspace") workspace = value;
++		else fail(`unknown argument: ${token}`);
++	}
++	if (workspace === void 0) fail("missing --label-workspace");
++	requireDirectory("--label-workspace", workspace);
++	AclWriteGrant.backfillLabels(workspace);
++	return 0;
++}
  async function main() {
- 	const parsed = parseArgs(process.argv.slice(2));
+-	const parsed = parseArgs(process.argv.slice(2));
++	const raw = process.argv.slice(2);
++	if (raw[0] === "--grant-workspace") return await runGrantWorkspace(raw);
++	if (raw[0] === "--label-workspace") return await runLabelWorkspace(raw);
++	const parsed = parseArgs(raw);
  	requireDirectory("--workspace", parsed.workspace);
-@@ -118,6 +195,7 @@ async function main() {
+ 	requireDirectory("--temp", parsed.temp);
+ 	const seamManaged = parsed.writeSid !== void 0 || parsed.tempWriteSid !== void 0;
  	if (parsed.mode === "read-only" && seamManaged) fail("read-only does not accept --write-sid or --temp-write-sid");
  	if (parsed.mode === "workspace-write" && parsed.writeSid === void 0 !== (parsed.tempWriteSid === void 0)) fail("workspace-write requires --write-sid and --temp-write-sid together");
  	if (parsed.mode === "workspace-write") assertTempRootOutsideWorkspace(parsed.workspace, parsed.temp);
@@ -102,7 +159,7 @@ index 9c54621..b3a8a6d 100644
  	if (api.setConsoleCtrlHandler(null, 1) === 0) fail(`SetConsoleCtrlHandler failed (Win32 ${api.getLastError()})`);
  	let ownedTempDir;
 diff --git a/lib/types-DXWX0PXB.js b/lib/types-DXWX0PXB.js
-index 6783e8a..80dc892 100644
+index 6783e8a..ce21121 100644
 --- a/lib/types-DXWX0PXB.js
 +++ b/lib/types-DXWX0PXB.js
 @@ -1,4 +1,5 @@
@@ -131,7 +188,7 @@ index 6783e8a..80dc892 100644
  		getTempPathW: bind(kernel32, "GetTempPathW", "uint32", ["uint32", PVOID]),
  		setEnvironmentVariableW: bind(kernel32, "SetEnvironmentVariableW", "int", ["str16", "str16"]),
  		setConsoleCtrlHandler: bind(kernel32, "SetConsoleCtrlHandler", "int", [PVOID, "int"]),
-@@ -590,6 +604,147 @@ function hasForeignGrant(oldAcl, sidPtr) {
+@@ -590,6 +604,146 @@ function hasForeignGrant(oldAcl, sidPtr) {
  * @param worldSidPtr - the Everyone SID the ambient-delete deny names.
  */
  function grantWrite(api, path, sidPtr, lowLabelSidPtr, worldSidPtr) {
@@ -154,7 +211,6 @@ index 6783e8a..80dc892 100644
 +		}
 +		grantWriteOnce(api, path, sidPtr, lowLabelSidPtr, worldSidPtr);
 +	}
-+	labelExistingEntries(api, path);
 +}
 +/**
 +* DSH Desktop: add an inheritable WRITE_OWNER grant for the directory's
@@ -218,9 +274,9 @@ index 6783e8a..80dc892 100644
 +		const inherited = api.localAlloc(64, 8);
 +		if (isNullPtr$1(inherited)) return;
 +		try {
-+			if (api.initializeAcl(inherited, 8, 2) !== 0) withPathLock(api, path, () => {
++			if (api.initializeAcl(inherited, 8, 2) !== 0) {
 +				for (const entry of entries) api.treeSetNamedSecurityInfoW(entry, 1, 16, null, null, null, inherited, 1, null, 1, null);
-+			});
++			}
 +		} finally {
 +			api.localFree(inherited);
 +		}
@@ -279,3 +335,36 @@ index 6783e8a..80dc892 100644
  	withPathLock(api, path, () => {
  		const { oldAcl, labelAcl, descriptor } = readCurrentSecurity(api, path);
  		if (oldAcl !== null && labelAcl !== null && hasExactGrant(oldAcl, sidPtr) && hasExactDeny(oldAcl, worldSidPtr) && hasExactLabel(labelAcl, lowLabelSidPtr)) {
+@@ -976,6 +1130,32 @@ var AclWriteGrant = class AclWriteGrant {
+ 		}
+ 	}
+ 	/**
++	* Return true when `path` already carries the exact capability Allow ACE,
++	* ambient-delete Deny ACE, and Low mandatory label.
++	*/
++	static hasExactGrant(path, writeSid, api) {
++		assertOutsideProgramDirectory(path);
++		const grant = AclWriteGrant.create(writeSid, api);
++		try {
++			const { oldAcl, labelAcl, descriptor } = readCurrentSecurity(grant.api, path);
++			try {
++				return oldAcl !== null && labelAcl !== null && hasExactGrant(oldAcl, grant.sidPtr) && hasExactDeny(oldAcl, grant.worldSidPtr) && hasExactLabel(labelAcl, grant.lowLabelSidPtr);
++			} finally {
++				if (descriptor !== null) grant.api.localFree(descriptor);
++			}
++		} finally {
++			grant.dispose();
++		}
++	}
++	/**
++	* Best-effort label backfill for entries below `path` missed during earlier
++	* propagation, without blocking grantWrite.
++	*/
++	static backfillLabels(path, api) {
++		assertOutsideProgramDirectory(path);
++		labelExistingEntries(api ?? win32Sync(), path);
++	}
++	/**
+ 	* Grant the write ACE, the ambient-delete deny, and the Low mandatory label
+ 	* on one directory (idempotent: an already-standing exact ACE, deny, and
+ 	* label skip the eager full-tree re-propagation — see {@link grantWrite})
