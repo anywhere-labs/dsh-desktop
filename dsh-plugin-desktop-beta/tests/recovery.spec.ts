@@ -68,7 +68,7 @@ it('omits shipped optional and official bundles from recovery while retaining th
   const path = join(directory, 'package.json')
   const manifest = JSON.parse(readFileSync(path, 'utf8'))
   manifest.dsh.profile.bundles.push(
-    '@agents-anywhere/dsh-bridge-next', '@agents-anywhere/dsh-tokens-anywhere', 'dsh-community-market', 'dshmarket',
+    '@agents-anywhere/dsh-bridge-next', 'dsh-community-market', 'dshmarket',
     '@deepseek-ai/dsh-experimental-agent-team-profile',
     '@deepseek-ai/future-official-plugin',
     'third-party-plugin', '@community/example', 'third-party-plugin',

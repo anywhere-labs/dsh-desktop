@@ -30,7 +30,7 @@ const nodes = (value: unknown): Node[] => Array.isArray(value) ? value.flatMap(n
   : value && typeof value === 'object' && 'type' in value && 'props' in value
     ? [value as Node, ...nodes((value as Node).props.children)] : []
 const named = (tree: unknown, name: string): Node[] => nodes(tree).filter(node => typeof node.type === 'function' && node.type.name === name)
-const BASE_BUNDLES = ['dsh-community-market', 'dshmarket', '@agents-anywhere/dsh-bridge-next', '@agents-anywhere/dsh-tokens-anywhere']
+const BASE_BUNDLES = ['dsh-community-market', 'dshmarket', '@agents-anywhere/dsh-bridge-next']
 
 /** Register the Plugins overview against a Host whose official manager lists these bundles. */
 function overview(packages: Record<string, any>[]) {
@@ -88,36 +88,13 @@ it('lists OAR subagents, Environment and on-demand IM and sidechat in Beta plugi
   expect(options.label()).toBe('Beta plugins')
 })
 
-it('keeps Remote Control, Tokens Anywhere and Computer Use (Next) as the only cards above the official groups', async () => {
+it('keeps Remote Control and Computer Use (Next) as the only cards above the official groups', () => {
   const page = overview([
     ...BASE_BUNDLES.map(name => ({ name, enabled: false, installed: false, optional: true, availability: 'installation' })),
     { name: OFFICIAL_OAR_SUBAGENTS.bundle, enabled: false },
   ])
   const cards = named(page.tree(), 'PluginCard')
-  expect(cards.map(node => node.props.title)).toEqual(['远程控制', 'Tokens Anywhere', 'Computer Use（Next）'])
-  const tokensCard = cards[1]!
-  tokensCard.props.onOpen()
-  expect(page.onOpenBundle).toHaveBeenCalledWith('@agents-anywhere/dsh-tokens-anywhere')
-  const settings = named(tokensCard, 'TokensAnywhereSettings')[0]!
-  const rendered = (settings.type as (props: any) => Node)(settings.props)
-  const toggle = nodes(rendered).find(node => node.type === 'input' && node.props.label === '启用 Tokens Anywhere')!
-  expect(toggle.props.checked).toBe(false)
-  expect(toggle.props.disabled).toBe(false)
-  toggle.props.onChange(true)
-  await Promise.resolve()
-  expect(page.setBundleEnabled).toHaveBeenCalledWith('@agents-anywhere/dsh-tokens-anywhere', true)
-})
-
-it('reflects enabled state on the built-in Tokens Anywhere card', () => {
-  const page = overview([
-    { name: '@agents-anywhere/dsh-tokens-anywhere', enabled: true, installed: false, optional: true, availability: 'installation' },
-  ])
-  const tokensCard = named(page.tree(), 'PluginCard').find(node => node.props.title === 'Tokens Anywhere')!
-  const settings = named(tokensCard, 'TokensAnywhereSettings')[0]!
-  const rendered = (settings.type as (props: any) => Node)(settings.props)
-  const toggle = nodes(rendered).find(node => node.type === 'input' && node.props.label === '启用 Tokens Anywhere')!
-  expect(toggle.props.checked).toBe(true)
-  expect(toggle.props.disabled).toBe(false)
+  expect(cards.map(node => node.props.title)).toEqual(['远程控制', 'Computer Use（Next）'])
 })
 
 it('says on the Beta plugins page that the official plugins are optional and may be incomplete', () => {
