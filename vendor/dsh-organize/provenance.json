@@ -1,0 +1,19 @@
+{
+  "repository": "https://github.com/anywhere-labs/dsh-organize.git",
+  "branch": "main",
+  "commit": "a079f298b4b8bec51580c25f40c4b5960d784ee6",
+  "packageDirectory": ".",
+  "sourceVersion": "0.1.0",
+  "desktopVersion": "0.1.0-desktop.ca079f298b4b8.rb01f0359",
+  "artifact": "agents-anywhere-dsh-organize-0.1.0-desktop.ca079f298b4b8.rb01f0359.tgz",
+  "sha256": "e1e84fc2553dc7ea35c24c48c1e7960ac484c9ae7489240010931e8b59d7f506",
+  "runtimePeers": {
+    "@deepseek-ai/dsh-client-ui-primitives": "0.2.3-alpha.4"
+  },
+  "manifestChanges": [
+    "version set to 0.1.0-desktop.ca079f298b4b8.rb01f0359",
+    "release staging removes prepack/postpack/prepublishOnly hooks after running pnpm run check",
+    "@deepseek-ai/dsh-client-ui-primitives peer accepts 0.2.3-alpha.4"
+  ],
+  "sourceChanges": []
+}

@@ -181,6 +181,23 @@ try {
   assert.ok(sidechat.meta?.title?.zh && !sidechat.error, JSON.stringify(sidechat))
   assert.equal(availableBundles.some(row => row.name === '@agents-anywhere/dsh-tokens-anywhere'), false,
     'Official Plugins overview must not offer @agents-anywhere/dsh-tokens-anywhere as a built-in bundle')
+  const organizeBundle = availableBundles.find(row => row.name === '@agents-anywhere/dsh-organize')
+  assert.ok(organizeBundle && organizeBundle.official && organizeBundle.optional && !organizeBundle.installed && !organizeBundle.enabled && !organizeBundle.removable && organizeBundle.availability === 'installation',
+    JSON.stringify(organizeBundle))
+  assert.equal(organizeBundle.error, undefined, JSON.stringify(organizeBundle))
+  assert.equal(organizeBundle.meta?.title?.zh, '插件整理', JSON.stringify(organizeBundle))
+  assert.ok(organizeBundle.rows.length > 0, JSON.stringify(organizeBundle))
+  const enabledOrganize = await rpc('setBundleEnabled', { name: '@agents-anywhere/dsh-organize', enabled: true })
+  assert.equal(enabledOrganize.application, 'applied', JSON.stringify(enabledOrganize))
+  const organizePluginRow = (await rpc('listPlugins')).find(row => row.moduleName === '@agents-anywhere/dsh-organize')
+  assert.equal(organizePluginRow?.enabled, true, JSON.stringify(organizePluginRow))
+  assert.equal(organizePluginRow?.fiberPhase, 'active', JSON.stringify(organizePluginRow))
+  const organizePage = await fetch(`${origin}/`, { headers: { cookie } })
+  assert.equal(organizePage.status, 200)
+  assert.ok((await organizePage.text()).includes('@agents-anywhere/dsh-organize'), 'Plugin Organize client must appear in the boot manifest when enabled')
+  const disabledOrganize = await rpc('setBundleEnabled', { name: '@agents-anywhere/dsh-organize', enabled: false })
+  assert.equal(disabledOrganize.application, 'applied', JSON.stringify(disabledOrganize))
+  assert.equal((await rpc('listPlugins')).some(row => row.moduleName === '@agents-anywhere/dsh-organize' && row.enabled), false)
   const connectorsTab = availableBundles.find(row => row.name === '@deepseek-ai/dsh-client-ui-connectors')
   assert.ok(connectorsTab?.optional && !connectorsTab.error, 'The official Connectors tab must be available')
   for (const name of CONNECTOR_BUNDLES) {
