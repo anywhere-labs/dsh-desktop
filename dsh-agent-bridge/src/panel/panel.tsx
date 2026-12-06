@@ -178,7 +178,7 @@ export function Panel({ language }: { language: string }) {
         <Fact label={t('ACP / AAP 服务', 'ACP / AAP service')}>
           <StateText ok={connections.ready} text={connections.ready ? t('已就绪', 'Ready') : t('未就绪', 'Not ready')} />
         </Fact>
-        <Fact label={t('ACP 连接命令', 'ACP command')}><code>{state.launcher}</code></Fact>
+        <Fact label={t('连接命令（自动识别 ACP / AAP）', 'Command (auto-detects ACP / AAP)')}><code>{state.launcher}</code></Fact>
       </dl>
       {liveStatus !== 'live' && <p className={detail.status} role="status">{liveStatus === 'connecting'
         ? t('正在连接实时更新…', 'Connecting to live updates…')

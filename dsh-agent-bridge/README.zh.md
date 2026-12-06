@@ -8,8 +8,7 @@
 
 提供四种接入方式：
 
-- **ACP stdio（默认）**：支持 ACP 的应用或脚本运行插件生成的启动脚本（`dsh-acp`），通过标准输入输出收发 ACP JSON-RPC 消息。
-- **AAP v0.1 stdio NDJSON**：支持 AAP 的客户端或脚本以 `--protocol aap` 运行同一启动脚本，通过标准输入输出收发多路复用的 AAP NDJSON 帧。
+- **ACP / AAP v0.1 stdio（默认自动识别）**：支持 ACP 或 AAP 的应用和脚本直接运行同一启动脚本（`dsh-acp`），默认以 `--protocol auto` 按首帧自动识别 ACP JSON-RPC 或多路复用 AAP v0.1 NDJSON，也支持显式指定 `--protocol acp` 或 `--protocol aap`。
 - **本机 RPC 客户端接口（MeshCall）**：程序通过 `@agents-anywhere/dsh-agent-bridge/client` 连接运行中的 DSH 私有本机 MeshCall 端点，打开 ACP 连接（`openAcpStream()` / `openAcpCall()`）或原生 AAP v0.1 客户端（`openAapClient()`，访问 `aap.v1.Agents` 与 `aap.v1.Sessions`），见[从其他程序连接](#从其他程序连接)。
 - **可选的本机 WebSocket 与 HTTP+SSE（AAP v0.1）**：默认关闭（`aapLocalHttp: false`）以最小化本机端口暴露面；在插件配置中开启（`aapLocalHttp: true`，可选 `aapLocalPort`）或设置 `DSH_AGENT_BRIDGE_AAP_HTTP=1` 后，仅绑定 `127.0.0.1`，在端点记录中写入 `wsUrl` 与 `httpUrl`，并强制校验每实例 Bearer 令牌、回环 `Host` 头与非浏览器 `Origin` 头。
 
@@ -63,8 +62,7 @@ DSH 加载插件后，会在本机写入一个启动脚本：
 
 ## 接入 ACP 或 AAP 客户端
 
-- **ACP 客户端**：将上表中的启动脚本完整路径配置为客户端的 Agent 命令；参数和环境变量使用客户端对应的配置项。
-- **AAP stdio 客户端**：以 `["--protocol", "aap"]` 运行同一启动脚本（例如 `~/.agents-anywhere/dsh-acp/bin/dsh-acp --protocol aap`）。
+- **ACP 与 AAP stdio 客户端**：将上表中的启动脚本完整路径配置为客户端的 Agent 命令即可（默认按首帧自动识别 ACP / AAP v0.1）；如需显式锁定协议，可传入 `["--protocol", "aap"]` 或 `["--protocol", "acp"]`。
 
 ## 管理面板
 
@@ -98,7 +96,7 @@ DSH 加载插件后，会在本机写入一个启动脚本：
 ~/.agents-anywhere/dsh-acp/bin/dsh-acp --check
 ```
 
-`--check` 连接正在运行的 DSH（不会启动 DSH），打印 DSH 版本、插件版本、审批和提问是否已经接通，以及对外声明的 AAP 传输元数据（`protocolVersion`、`services`，以及开启本机 HTTP/WS 时的 `wsUrl`/`httpUrl`）；`--protocol aap` 将 stdio 模式从 ACP（默认）切换为 AAP v0.1 NDJSON；`--list` 列出可以连接的 DSH；同时运行多个 DSH 时，优先连接面板选择的默认应用，也可以用 `--instance <实例 ID>` 指定。`--version` 只显示插件版本。设置环境变量 `DSH_ACP_DEBUG=1` 后，连接过程的诊断信息会写到标准错误输出。
+`--check` 连接正在运行的 DSH（不会启动 DSH），打印 DSH 版本、插件版本、审批和提问是否已经接通，以及对外声明的 AAP 传输元数据（`protocolVersion`、`services`，以及开启本机 HTTP/WS 时的 `wsUrl`/`httpUrl`）；`--protocol <auto|acp|aap>` 选择 stdio 协议模式（默认 `auto`，按首帧自动识别 ACP / AAP v0.1，也可显式锁定 `acp` 或 `aap`）；`--list` 列出可以连接的 DSH；同时运行多个 DSH 时，优先连接面板选择的默认应用，也可以用 `--instance <实例 ID>` 指定。`--version` 只显示插件版本。设置环境变量 `DSH_ACP_DEBUG=1` 后，连接过程的诊断信息会写到标准错误输出。
 
 插件自身的日志在 DSH 的日志里，以 `agent-bridge` 开头。
 
