@@ -179,25 +179,8 @@ try {
   assert.ok(sidechat?.official && !sidechat.installed && !sidechat.enabled && sidechat.availability === 'missing', JSON.stringify(sidechat))
   assert.deepEqual(sidechat.installTarget, { spec: `${sidechat.name}@${upstreamVersion}`, version: upstreamVersion })
   assert.ok(sidechat.meta?.title?.zh && !sidechat.error, JSON.stringify(sidechat))
-  const tokensAnywhere = availableBundles.find(row => row.name === '@agents-anywhere/dsh-tokens-anywhere')
-  assert.ok(tokensAnywhere && tokensAnywhere.official && tokensAnywhere.optional && !tokensAnywhere.installed && !tokensAnywhere.enabled && !tokensAnywhere.removable && tokensAnywhere.availability === 'installation',
-    JSON.stringify(tokensAnywhere))
-  assert.equal(tokensAnywhere.error, undefined, JSON.stringify(tokensAnywhere))
-  assert.equal(tokensAnywhere.meta?.title?.zh, 'Tokens Anywhere', JSON.stringify(tokensAnywhere))
-  assert.ok(tokensAnywhere.rows.length > 0, JSON.stringify(tokensAnywhere))
-  const enabledTokens = await rpc('setBundleEnabled', { name: '@agents-anywhere/dsh-tokens-anywhere', enabled: true })
-  assert.equal(enabledTokens.application, 'applied', JSON.stringify(enabledTokens))
-  assert.equal(manager.features('desktop').tokensAnywhere, true)
-  const tokensPluginRow = (await rpc('listPlugins')).find(row => row.moduleName === '@agents-anywhere/dsh-tokens-anywhere')
-  assert.equal(tokensPluginRow?.enabled, true, JSON.stringify(tokensPluginRow))
-  assert.equal(tokensPluginRow?.fiberPhase, 'active', JSON.stringify(tokensPluginRow))
-  const tokensPage = await fetch(`${origin}/`, { headers: { cookie } })
-  assert.equal(tokensPage.status, 200)
-  assert.ok((await tokensPage.text()).includes('@agents-anywhere/dsh-tokens-anywhere'), 'Tokens Anywhere client must appear in the boot manifest when enabled')
-  const disabledTokens = await rpc('setBundleEnabled', { name: '@agents-anywhere/dsh-tokens-anywhere', enabled: false })
-  assert.equal(disabledTokens.application, 'applied', JSON.stringify(disabledTokens))
-  assert.equal(manager.features('desktop').tokensAnywhere, undefined)
-  assert.equal((await rpc('listPlugins')).some(row => row.moduleName === '@agents-anywhere/dsh-tokens-anywhere' && row.enabled), false)
+  assert.equal(availableBundles.some(row => row.name === '@agents-anywhere/dsh-tokens-anywhere'), false,
+    'Official Plugins overview must not offer @agents-anywhere/dsh-tokens-anywhere as a built-in bundle')
   const connectorsTab = availableBundles.find(row => row.name === '@deepseek-ai/dsh-client-ui-connectors')
   assert.ok(connectorsTab?.optional && !connectorsTab.error, 'The official Connectors tab must be available')
   for (const name of CONNECTOR_BUNDLES) {
@@ -557,7 +540,7 @@ try {
     'Missing core services must fail startup explicitly instead of showing an empty session list')
   await host.stop()
   host = undefined
-  console.log(`Next Host smoke passed (${process.argv.includes('--electron') ? 'Electron Node mode' : 'Node'}): authenticated ${upstreamVersion} Web, mixed-version Profile isolation, persisted workspace/session reads, translation limits, opt-in built-in Tokens Anywhere toggle, official Connectors tab available and uninstalled connectors absent from the ordinary list, exclusive market selection and independent AA persisted, official row toggles, dshmarket offline install and cross-market toggle and removal through the official manager, official install/remove with a freshly published locked dependency, native dshmarket update origin gate, graceful shutdown, recovery boot, profile switch and a second computer-use registry beside Computer Use (Next).`)
+  console.log(`Next Host smoke passed (${process.argv.includes('--electron') ? 'Electron Node mode' : 'Node'}): authenticated ${upstreamVersion} Web, mixed-version Profile isolation, persisted workspace/session reads, translation limits, no Tokens entry, official Connectors tab available and uninstalled connectors absent from the ordinary list, exclusive market selection and independent AA persisted, official row toggles, dshmarket offline install and cross-market toggle and removal through the official manager, official install/remove with a freshly published locked dependency, native dshmarket update origin gate, graceful shutdown, recovery boot, profile switch and a second computer-use registry beside Computer Use (Next).`)
 } finally {
   await runner?.dispose()
   await host?.stop()

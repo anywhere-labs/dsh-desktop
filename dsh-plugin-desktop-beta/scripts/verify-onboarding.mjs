@@ -226,25 +226,11 @@ try {
   await next()
   await recordNextPosition()
   assert.match(await shell.locator('.next-onboarding-recovery').innerText(), /桌面设置的“诊断与恢复”中打开/)
-  await next()
-  await recordNextPosition()
-  assert.equal(nextPositions.length, 7)
+  assert.equal(nextPositions.length, 6)
   const xs = nextPositions.map(pos => pos.x)
   const ys = nextPositions.map(pos => pos.y)
   assert.ok(Math.max(...xs) - Math.min(...xs) <= 1, `Primary button x drifted across pages: ${JSON.stringify(nextPositions)}`)
   assert.ok(Math.max(...ys) - Math.min(...ys) <= 1, `Primary button y drifted across pages: ${JSON.stringify(nextPositions)}`)
-  const tokensPanel = shell.locator('.next-onboarding-tokens')
-  assert.match(await tokensPanel.innerText(), /统一接入/)
-  assert.match(await tokensPanel.innerText(), /一键配置/)
-  assert.match(await tokensPanel.innerText(), /双协议兼容/)
-  assert.match(await tokensPanel.innerText(), /计费透明/)
-  const tokensLink = shell.locator('.next-onboarding-inline-link')
-  assert.equal(await tokensLink.getAttribute('href'), 'https://tokens-anywhere.cn')
-  assert.equal(await tokensLink.evaluate(node => getComputedStyle(node).getPropertyValue('-webkit-app-region')), 'no-drag')
-  assert.equal(await shell.getByRole('switch').isChecked(), false)
-  await shell.getByRole('switch').check()
-  assert.equal(await shell.getByRole('switch').evaluate(node => getComputedStyle(node).getPropertyValue('-webkit-app-region')), 'no-drag')
-  await page.screenshot({ path: join(screenshots, 'onboarding-official-tokens-anywhere.png') })
   rejectSave = true
   await finish()
   await shell.getByRole('alert').filter({ hasText: 'could not save Profile' }).waitFor()
@@ -256,7 +242,7 @@ try {
     browserAccess: true,
     networkExposure: 'lan',
     computerUse: true,
-    features: { market: false, dshMarket: true, remoteControl: true, tokensAnywhere: true },
+    features: { market: false, dshMarket: true, remoteControl: true },
   })
   // After standalone setup finishes, the main window opens and runs the account continuation.
   await page.goto(origin); await surface.waitFor()
@@ -307,7 +293,7 @@ try {
   await next(); await shell.getByRole('switch').check(); await skip()
   assert.deepEqual(standaloneCommands.at(-1), { type: 'onboarding-skip', profile: 'desktop' })
   assert.deepEqual(errors, [])
-  console.log(`Next onboarding passed in standalone pre-Host shell and official account continuation: independent native eligibility, official progress ${officialPending ? 'unfinished' : 'completed'}, state-read and save retries, seven pages, artwork, the app icon choice, back navigation, choices, skip, completion, inert cleanup, and no repeat.`)
+  console.log(`Next onboarding passed in standalone pre-Host shell and official account continuation: independent native eligibility, official progress ${officialPending ? 'unfinished' : 'completed'}, state-read and save retries, six pages, artwork, the app icon choice, back navigation, choices, skip, completion, inert cleanup, and no repeat.`)
 } catch (error) {
   console.error(errors)
   if (page) { console.error(await page.locator('body').innerText()); await page.screenshot({ path: join(screenshots, 'onboarding-failure.png') }).catch(() => {}) }

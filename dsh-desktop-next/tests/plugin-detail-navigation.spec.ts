@@ -710,36 +710,3 @@ it('reads the dshmarket download region from its status route, so quick configur
   hooks.cursor = 0
   expect(nodes(Dialog(dialogProps)).filter(node => node.props.role === 'alert')).toEqual([])
 })
-
-it('keeps the built-in Tokens Anywhere bundle hidden from the lower list while overview can open its detail and toggle it', () => {
-  const app = fixture()
-  const tokens = {
-    name: '@agents-anywhere/dsh-tokens-anywhere',
-    enabled: false,
-    installed: false,
-    optional: true,
-    official: true,
-    removable: false,
-    availability: 'installation',
-    version: '1.0.0',
-    meta: { title: { zh: 'Tokens Anywhere', en: 'Tokens Anywhere' }, description: { zh: 'desc', en: 'desc' } },
-    rows: [],
-  }
-  app.state.packages.push(tokens as any)
-  app.ledger.hiddenBundles.add(tokens.name)
-
-  const list = app.page()
-  expect(groups(list)).toEqual(['extensions'])
-  expect(cardCount(list)).toBe(1)
-
-  app.overview().onOpenBundle(tokens.name)
-  const detail = component(app.page(), 'PackageDetail')!
-  expect(detail.props.pkg.name).toBe(tokens.name)
-  const body = render(detail)
-  expect(nodes(body).some(node => node.props.children === 'statusNotInstalled')).toBe(false)
-  const top = component(body, 'DetailTop')!
-  const toggle = switchOf(component(top.props.actions, 'EnableSwitch')!)
-  expect(toggle.props.disabled).toBe(false)
-  toggle.props.onChange(true)
-  expect(app.setEnabled).toHaveBeenCalledWith(tokens.name, true)
-})

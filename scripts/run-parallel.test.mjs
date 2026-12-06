@@ -8,10 +8,10 @@ import { extractLeadingEnv, parseParallelArgs, resolveWorkspaceDir, runTask, spl
 
 const rootDir = resolve(fileURLToPath(new URL('..', import.meta.url)))
 
-test('resolveWorkspaceDir resolves directory and scoped workspace package names', () => {
+test('resolveWorkspaceDir resolves workspace package names', () => {
   assert.equal(resolveWorkspaceDir('dsh-community-market'), resolve(rootDir, 'dsh-community-market'))
   assert.equal(resolveWorkspaceDir('dsh-plugin-desktop-beta'), resolve(rootDir, 'dsh-plugin-desktop-beta'))
-  assert.equal(resolveWorkspaceDir('@agents-anywhere/dsh-tokens-anywhere'), resolve(rootDir, 'dsh-tokens-anywhere'))
+  assert.equal(resolveWorkspaceDir('dsh-desktop-next'), resolve(rootDir, 'dsh-desktop-next'))
 })
 
 test('splitSequential splits top-level && without breaking quoted strings', () => {
@@ -23,8 +23,8 @@ test('splitSequential splits top-level && without breaking quoted strings', () =
 
 test('parseParallelArgs parses quoted parallel task arguments', () => {
   assert.deepEqual(
-    parseParallelArgs('"yarn workspace dsh-community-market build" "yarn workspace @agents-anywhere/dsh-tokens-anywhere build"'),
-    ['yarn workspace dsh-community-market build', 'yarn workspace @agents-anywhere/dsh-tokens-anywhere build'],
+    parseParallelArgs('"yarn workspace dsh-community-market build" "yarn workspace dsh-desktop-next build"'),
+    ['yarn workspace dsh-community-market build', 'yarn workspace dsh-desktop-next build'],
   )
 })
 

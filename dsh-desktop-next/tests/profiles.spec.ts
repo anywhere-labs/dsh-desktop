@@ -6,7 +6,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { composeEntries, createRuntimeResolution, getDshRuntimeVersion, loadOverlayPatches, loadProfileDirectory, resolveBundleDir, type ProfilePnpmInvocation } from '@deepseek-ai/dsh-app-boot'
 import { OFFICIAL_ON_DEMAND_CATALOG, ON_DEMAND_BUNDLES } from '@deepseek-ai/dsh-official-bundles'
 import { OPTIONAL_BUNDLES } from '../src/upstream-family.ts'
-import { AA_PACKAGE, COMMUNITY_MARKET_PACKAGE, DSH_MARKET_PACKAGE, loadNextProfile, NEXT_PACKAGE, NextProfiles, OFFICIAL_MARKET_PACKAGE, profileName, readNextProfilePatches, WEB_BUNDLES } from '../src/profiles.ts'
+import { AA_PACKAGE, COMMUNITY_MARKET_PACKAGE, DSH_MARKET_PACKAGE, loadNextProfile, NEXT_PACKAGE, NextProfiles, OFFICIAL_MARKET_PACKAGE, profileName, readNextProfilePatches, TOKENS_ANYWHERE_PACKAGE, WEB_BUNDLES } from '../src/profiles.ts'
 import { DEFAULT_OFFICIAL_MARKET_INDEX_URL } from '../src/profile-plugin-market.ts'
 import * as privateFiles from '../src/private-files.ts'
 import * as linkProjections from '../../dsh-plugin-desktop/src/link-projections.ts'
@@ -794,4 +794,37 @@ it('leaves no Profile link into an archived installation and points the AA bridg
   loadNextProfile(dir, manager.home)
   expect(lstatSync(link).isSymbolicLink()).toBe(true)
   expect(JSON.parse(readFileSync(join(dir, 'desktop-next.cordis.patch.json'), 'utf8'))).toEqual([{ id: 'agents-anywhere-bridge-next', config: { dshHome: manager.home } }])
+})
+
+it('does not bundle Tokens Anywhere, retires stale built-in selections, and keeps user-installed copies across feature changes', () => {
+  const pkg = JSON.parse(readFileSync(NEXT_PACKAGE, 'utf8')) as {
+    dependencies?: Record<string, string>
+    dsh?: { optionalBundles?: string[] }
+  }
+  expect(pkg.dependencies?.[TOKENS_ANYWHERE_PACKAGE]).toBeUndefined()
+  expect(pkg.dsh?.optionalBundles ?? []).not.toContain(TOKENS_ANYWHERE_PACKAGE)
+
+  const manager = profiles()
+  const staleDir = manager.ensure('desktop')
+  const staleManifestPath = join(staleDir, 'package.json')
+  const staleManifest = JSON.parse(readFileSync(staleManifestPath, 'utf8'))
+  staleManifest.dsh.profile.bundles.push(TOKENS_ANYWHERE_PACKAGE)
+  writeFileSync(staleManifestPath, JSON.stringify(staleManifest))
+  const loadedStale = loadNextProfile(staleDir, manager.home)
+  expect(loadedStale.skippedBundles).toEqual([])
+  expect(JSON.parse(readFileSync(staleManifestPath, 'utf8')).dsh.profile.bundles).not.toContain(TOKENS_ANYWHERE_PACKAGE)
+  expect(readdirSync(join(manager.home, 'recovery'))).toHaveLength(1)
+
+  const installedDir = manager.create('installed')
+  const installedManifestPath = join(installedDir, 'package.json')
+  const installedManifest = JSON.parse(readFileSync(installedManifestPath, 'utf8'))
+  installedManifest.dependencies = { [TOKENS_ANYWHERE_PACKAGE]: '1.0.0' }
+  installedManifest.dsh.profile.bundles.push(TOKENS_ANYWHERE_PACKAGE)
+  writeFileSync(installedManifestPath, JSON.stringify(installedManifest))
+  manager.ensure('installed')
+  expect(JSON.parse(readFileSync(installedManifestPath, 'utf8')).dsh.profile.bundles).toContain(TOKENS_ANYWHERE_PACKAGE)
+  manager.setFeatures('installed', { remoteControl: true, market: false })
+  expect(JSON.parse(readFileSync(installedManifestPath, 'utf8')).dsh.profile.bundles).toContain(TOKENS_ANYWHERE_PACKAGE)
+  manager.finishOnboarding('installed', { features: { remoteControl: false, market: false, dshMarket: true }, computerUse: false })
+  expect(JSON.parse(readFileSync(installedManifestPath, 'utf8')).dsh.profile.bundles).toContain(TOKENS_ANYWHERE_PACKAGE)
 })

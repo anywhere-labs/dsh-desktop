@@ -42,16 +42,15 @@
     "dist:win": "node scripts/package.ts win",
     "dist:win-portable": "node scripts/package.ts win-portable",
     "dist:linux": "node scripts/package.ts linux",
-    "check:mac-package:platform": "yarn workspace dsh-community-market build && yarn workspace @agents-anywhere/dsh-tokens-anywhere build && yarn build && yarn verify:frontend",
-    "check:win-package:platform": "yarn workspace dsh-community-market build && yarn workspace @agents-anywhere/dsh-tokens-anywhere build && yarn build && yarn verify:frontend",
-    "check:linux-package:platform": "yarn workspace dsh-community-market build && yarn workspace @agents-anywhere/dsh-tokens-anywhere build && yarn build && yarn verify:frontend",
-    "check:mac-package": "yarn workspace dsh-community-market build && yarn workspace @agents-anywhere/dsh-tokens-anywhere build && yarn build && yarn verify:frontend",
-    "check:win-package": "yarn workspace dsh-community-market build && yarn workspace @agents-anywhere/dsh-tokens-anywhere build && yarn build && yarn verify:frontend",
-    "check:linux-package": "yarn workspace dsh-community-market build && yarn workspace @agents-anywhere/dsh-tokens-anywhere build && yarn build && yarn verify:frontend"
+    "check:mac-package:platform": "yarn workspace dsh-community-market build && yarn build && yarn verify:frontend",
+    "check:win-package:platform": "yarn workspace dsh-community-market build && yarn build && yarn verify:frontend",
+    "check:linux-package:platform": "yarn workspace dsh-community-market build && yarn build && yarn verify:frontend",
+    "check:mac-package": "yarn workspace dsh-community-market build && yarn build && yarn verify:frontend",
+    "check:win-package": "yarn workspace dsh-community-market build && yarn build && yarn verify:frontend",
+    "check:linux-package": "yarn workspace dsh-community-market build && yarn build && yarn verify:frontend"
   },
   "dependencies": {
     "@agents-anywhere/dsh-bridge-next": "file:../vendor/agents-anywhere/agents-anywhere-dsh-bridge-next-2.2.0-desktop.cd404c51ead41.re8ee9da3.tgz",
-    "@agents-anywhere/dsh-tokens-anywhere": "1.0.0",
     "@deepseek-ai/cordis": "4.2.0-alpha.3",
     "@deepseek-ai/cordis-plugin-group": "1.2.0-alpha.3",
     "@deepseek-ai/cordis-plugin-im-adapter-telegram": "4.0.1-alpha.3",
@@ -356,7 +355,6 @@
       "dsh-community-market",
       "dshmarket",
       "@agents-anywhere/dsh-bridge-next",
-      "@agents-anywhere/dsh-tokens-anywhere",
       "@deepseek-ai/dsh-experimental-subagent-oar",
       "@deepseek-ai/dsh-im-bundle"
     ],
