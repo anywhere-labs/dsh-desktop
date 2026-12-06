@@ -1,6 +1,7 @@
 import { createElement } from 'react'
 import { createRequire } from 'node:module'
 import { readFileSync } from 'node:fs'
+import { Context, Service } from '@deepseek-ai/cordis'
 import { describe, expect, it, vi } from 'vitest'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
 import type { SidebarRightTabDefinition, TabId } from '@deepseek-ai/dsh-client-ui-sidebar-right/client'
@@ -231,6 +232,78 @@ describe('registerSidechatGuide', () => {
 
     disposeUpstreamWithGuide()
     ctx.disposeAll()
+  })
+
+  it('injects `remote` under real Cordis strict service access so clicking the Start card forks and opens', async () => {
+    const sessions = createFakeSessions([{ id: 's-main' as SessionId, title: 'Live chat' }])
+    const fork = vi.fn(async () => ({ ok: true as const, value: { sessionId: 's-child' as SessionId } }))
+    const rename = vi.fn(async () => ({ ok: true as const, value: {} }))
+    const openResourceIn = vi.fn()
+    const tabs = createFakeTabRegistry()
+    const activeSlots = new Map<string, { options: Record<string, unknown>; component: unknown }>()
+
+    class FakeRemoteService extends Service {
+      readonly sidechat = { fork }
+      readonly session = { rename }
+      constructor(ctx: Context) {
+        super(ctx, 'remote')
+      }
+    }
+
+    const root = new Context()
+    await root.plugin(FakeRemoteService).await()
+    root.provide('remote.sidechat' as never, { fork })
+    root.provide('remote.session' as never, { rename })
+    root.provide('sidebarRight' as never, { openResourceIn })
+    root.provide('sidebarRightTabs' as never, tabs)
+    root.provide('sessions' as never, sessions)
+    root.provide('locale' as never, createFakeLocale({ 'desktop-next': { language: 'zh' } }))
+    root.provide('slots' as never, {
+      inject: (_name: string, register: () => () => void) => {
+        const dispose = register()
+        return () => { dispose() }
+      },
+      register: (slotOptions: Record<string, unknown>, component: unknown) => {
+        const key = `${String(slotOptions.name)}:${String(slotOptions.key ?? slotOptions.id ?? '')}`
+        activeSlots.set(key, { options: slotOptions, component })
+        return () => { activeSlots.delete(key) }
+      },
+    })
+
+    // Mount through a real plugin that does not declare `remote` at the top level, mirroring Desktop's client entry.
+    await root.plugin({
+      name: 'desktop-client-entry',
+      inject: ['slots', 'locale'],
+      apply(ctx) {
+        registerSidechatGuide(ctx)
+      },
+    }).await()
+
+    const disposeSidechat = tabs.register({
+      id: '@deepseek-ai/dsh-client-ui-sidechat',
+      kind: SIDECHAT_KIND,
+      patterns: [`${SIDECHAT_ADDRESS}**`],
+      title: () => '侧栏对话',
+    })
+
+    const slot = activeSlots.get(`sidebar.right.tab.guide.entry:${SIDECHAT_GUIDE_ID}`)
+    expect(slot).toBeDefined()
+    const injected = (slot!.options.inject as () => { launch: (id: SessionId, tabId?: TabId) => Promise<boolean> })()
+    const pending = injected.launch('s-main' as SessionId, 'tab-start' as TabId)
+    await vi.waitFor(() => {
+      expect(fork).toHaveBeenCalledWith({ sessionId: 's-main' })
+      expect(rename).toHaveBeenCalledWith({ sessionId: 's-child', title: 'Live chat (1)' })
+    })
+    sessions.announce({ id: 's-child' as SessionId, title: 'Live chat (1)', origin: 'side' })
+    await expect(pending).resolves.toBe(true)
+    expect(openResourceIn).toHaveBeenCalledWith(
+      's-main',
+      `${SIDECHAT_ADDRESS}s-child`,
+      { kind: SIDECHAT_KIND, replaceTab: 'tab-start' },
+    )
+
+    disposeSidechat()
+    await root.fiber.dispose()
   })
 })
 
