@@ -805,7 +805,7 @@ export class DshAapHandler implements AapHandler {
       const raw = params.values[OPTION.model]
       const found = typeof raw === 'string' ? findModel(catalog, raw) : undefined
       if (!found) throw new AapError('invalid_argument', 'Unknown model selection')
-      const effort = carriedEffort(found.entry, currentModel?.reasoningEffort)
+      const effort = carriedEffort(found.entry, currentModel?.reasoningEffort, found.provider)
       currentModel = { provider: found.provider, model: found.entry.id, ...(effort ? { reasoningEffort: effort } : {}) }
       try {
         await this.host.controller.selectModel({ sessionId: params.session_id as SessionId, ...currentModel })

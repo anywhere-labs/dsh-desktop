@@ -4,7 +4,7 @@ import type { Command, Selection, SelectionOption, SelectionValue } from '@anywh
 import type { ModelSelection } from '@deepseek-ai/dsh-api-session-controller'
 import type { ModelCatalog } from '@deepseek-ai/dsh-api-settings-controller'
 import {
-  carriedEffort, catalogEntry, DEFAULT_EFFORT, findModel, modelValue, OPTION, switchValue,
+  carriedEffort, catalogEntry, DEFAULT_EFFORT, findModel, modelValue, OPTION, switchValue, visibleReasoningEfforts,
   type Choice,
 } from '../host/options.js'
 import { record, type HostCommand } from '../host/types.js'
@@ -75,11 +75,13 @@ export function buildSelections(state: AapSelectionState): Selection[] {
       options: modelSelectionOptions(state.catalog, model),
     })
 
-    const reasoning = catalogEntry(state.catalog, model)?.reasoning
-    if (reasoning?.efforts.length) {
-      const current = model.reasoningEffort ?? reasoning.defaultEffort ?? DEFAULT_EFFORT
-      const options: SelectionOption[] = reasoning.defaultEffort ? [] : [{ value: DEFAULT_EFFORT, label: '默认', short_label: '默认' }]
-      for (const effort of reasoning.efforts) {
+    const entry = catalogEntry(state.catalog, model)
+    const reasoning = entry?.reasoning
+    const visibleEfforts = visibleReasoningEfforts(model.provider, entry)
+    if (visibleEfforts.length) {
+      const current = model.reasoningEffort ?? reasoning?.defaultEffort ?? DEFAULT_EFFORT
+      const options: SelectionOption[] = reasoning?.defaultEffort ? [] : [{ value: DEFAULT_EFFORT, label: '默认', short_label: '默认' }]
+      for (const effort of visibleEfforts) {
         options.push({
           value: effort.id,
           label: effort.name,
@@ -88,7 +90,10 @@ export function buildSelections(state: AapSelectionState): Selection[] {
         })
       }
       if (!options.some(option => option.value === current)) {
-        options.push({ value: current, label: current, short_label: current })
+        const raw = reasoning?.efforts.find(effort => effort.id === current)
+        options.push(raw
+          ? { value: raw.id, label: raw.name, short_label: raw.name, ...(raw.description ? { description: raw.description } : {}) }
+          : { value: current, label: current, short_label: current })
       }
       selections.push({
         id: OPTION.effort,
@@ -189,7 +194,7 @@ export function resolveDraftState(
   if (typeof modelDraft === 'string') {
     const found = findModel(base.catalog, modelDraft)
     if (found) {
-      const effort = carriedEffort(found.entry, model?.reasoningEffort)
+      const effort = carriedEffort(found.entry, model?.reasoningEffort, found.provider)
       model = { provider: found.provider, model: found.entry.id, ...(effort ? { reasoningEffort: effort } : {}) }
     }
   }

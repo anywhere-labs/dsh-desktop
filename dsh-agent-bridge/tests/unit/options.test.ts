@@ -1,8 +1,12 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import type { SessionConfigOption } from '@agentclientprotocol/sdk'
+import type { Context } from '@deepseek-ai/cordis'
 import type { ModelCatalog } from '@deepseek-ai/dsh-api-settings-controller'
+import { buildSelections, resolveDraftState } from '../../src/aap/selections.js'
 import { carriedEffort, configOptions, findModel, modelValue, switchValue } from '../../src/acp/options.js'
+import { DshHost } from '../../src/host/dsh-host.js'
+import { silentLog } from '../../src/host/log.js'
 import { launcherScript } from '../../src/launcher.js'
 import { endpointProof, parseRecord, validProof } from '../../src/endpoint.js'
 import { homeSocket, pipeEndpoint, RPC_SERVICE } from '../../src/paths.js'
@@ -113,4 +117,122 @@ test('an endpoint proves it holds the token without seeing it sent', () => {
   assert.equal(validProof('token-b'.repeat(8), 'nonce-123456789012', proof), false, 'another token')
   assert.equal(validProof('token-a'.repeat(8), 'nonce-other-12345678', proof), false, 'a replayed answer')
   assert.equal(validProof('token-a'.repeat(8), 'nonce-123456789012', 42), false)
+})
+
+test('DeepSeek routes hide off reasoning effort unless it is the default or already active', () => {
+  const dsCatalog = {
+    default: { provider: 'deepseek-account', model: 'deepseek-reasoner' },
+    routableProviders: ['deepseek-account', 'deepseek-official', 'third-party'],
+    failures: [],
+    groups: [
+      {
+        id: 'deepseek-account',
+        name: 'DeepSeek Account',
+        models: [
+          {
+            id: 'deepseek-reasoner',
+            name: 'DeepSeek Reasoner',
+            reasoning: {
+              defaultEffort: 'high',
+              efforts: [
+                { id: 'off', name: 'Off' },
+                { id: 'low', name: 'Low' },
+                { id: 'high', name: 'High' },
+                { id: 'max', name: 'Max' },
+              ],
+            },
+          },
+          {
+            id: 'deepseek-chat-only',
+            name: 'DeepSeek Chat Only',
+            reasoning: {
+              defaultEffort: 'off',
+              efforts: [{ id: 'off', name: 'Off' }],
+            },
+          },
+        ],
+      },
+      {
+        id: 'deepseek-official',
+        name: 'DeepSeek Official',
+        models: [
+          {
+            id: 'deepseek-v4',
+            name: 'DeepSeek V4',
+            reasoning: {
+              defaultEffort: 'high',
+              efforts: [{ id: 'off', name: 'Off' }, { id: 'high', name: 'High' }],
+            },
+          },
+        ],
+      },
+      {
+        id: 'third-party',
+        name: 'Third Party',
+        models: [
+          {
+            id: 'custom',
+            name: 'Custom',
+            reasoning: {
+              defaultEffort: 'high',
+              efforts: [{ id: 'off', name: 'Off' }, { id: 'high', name: 'High' }],
+            },
+          },
+        ],
+      },
+    ],
+  } as unknown as ModelCatalog
+
+  // ACP & AAP hide `off` for deepseek-account and deepseek-official when defaultEffort !== 'off'
+  const acpAccount = configOptions({ catalog: dsCatalog, model: { provider: 'deepseek-account', model: 'deepseek-reasoner' } })
+  assert.deepEqual(values(acpAccount.find(o => o.id === 'reasoning_effort')), ['low', 'high', 'max'])
+
+  const aapOfficial = buildSelections({ catalog: dsCatalog, model: { provider: 'deepseek-official', model: 'deepseek-v4' } })
+  assert.deepEqual(aapOfficial.find(s => s.id === 'reasoning_effort')?.options?.map(o => o.value), ['high'])
+
+  // Keeps `off` when it is the model's defaultEffort (thinking-disabled route)
+  const aapOffDefault = buildSelections({ catalog: dsCatalog, model: { provider: 'deepseek-account', model: 'deepseek-chat-only' } })
+  assert.deepEqual(aapOffDefault.find(s => s.id === 'reasoning_effort')?.options?.map(o => o.value), ['off'])
+
+  // Preserves `off` with its label if the session already has `off` active
+  const aapAlreadyOff = buildSelections({ catalog: dsCatalog, model: { provider: 'deepseek-account', model: 'deepseek-reasoner', reasoningEffort: 'off' } })
+  const alreadyOffOptions = aapAlreadyOff.find(s => s.id === 'reasoning_effort')?.options ?? []
+  assert.deepEqual(alreadyOffOptions.map(o => o.value), ['low', 'high', 'max', 'off'])
+  assert.equal(alreadyOffOptions.find(o => o.value === 'off')?.label, 'Off')
+
+  // Other providers still offer `off`
+  const aapThirdParty = buildSelections({ catalog: dsCatalog, model: { provider: 'third-party', model: 'custom' } })
+  assert.deepEqual(aapThirdParty.find(s => s.id === 'reasoning_effort')?.options?.map(o => o.value), ['off', 'high'])
+
+  // Switching from `off` into a DeepSeek route falls back to defaultEffort instead of carrying `off`
+  const reasoner = findModel(dsCatalog, '["deepseek-account","deepseek-reasoner"]')!
+  assert.equal(carriedEffort(reasoner.entry, 'off', reasoner.provider), 'high')
+  const drafted = resolveDraftState(
+    { catalog: dsCatalog, model: { provider: 'third-party', model: 'custom', reasoningEffort: 'off' } },
+    { model: '["deepseek-account","deepseek-reasoner"]' },
+  )
+  assert.equal(drafted.model?.reasoningEffort, 'high')
+})
+
+test('DshHost.catalog does not cache undefined before modelController mounts', async () => {
+  let mounted: { catalog(): Promise<ModelCatalog> } | undefined
+  let calls = 0
+  const fakeCtx = {
+    on: () => () => undefined,
+    sessionController: {},
+    get: (name: string) => name === 'modelController' ? mounted : undefined,
+  } as unknown as Context
+
+  const host = new DshHost(fakeCtx, silentLog)
+  assert.equal(await host.catalog(), undefined, 'missing modelController returns undefined without pinning cache')
+
+  mounted = {
+    async catalog() {
+      calls += 1
+      return catalog
+    },
+  }
+  assert.equal(await host.catalog(), catalog, 'subsequent call picks up newly mounted modelController immediately')
+  assert.equal(await host.catalog(), catalog, 'valid catalog stays cached within TTL')
+  assert.equal(calls, 1)
 })

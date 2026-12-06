@@ -1269,7 +1269,7 @@ export class AcpSession implements InteractionTarget {
       case OPTION.model: {
         const found = typeof value === 'string' ? findModel(catalog, value) : undefined
         if (!found) throw invalid('DSH 的模型列表里没有这个模型。')
-        const effort = carriedEffort(found.entry, (await this.currentModel(catalog))?.reasoningEffort)
+        const effort = carriedEffort(found.entry, (await this.currentModel(catalog))?.reasoningEffort, found.provider)
         await this.selectModel({ provider: found.provider, model: found.entry.id, ...(effort ? { reasoningEffort: effort } : {}) })
         break
       }

@@ -1,7 +1,11 @@
 /** Protocol-agnostic DSH session option identifiers, model catalog helpers and switch parsing. Pure. */
 
 import type { ModelSelection } from '@deepseek-ai/dsh-api-session-controller'
-import type { ModelCatalog, ModelCatalogModel } from '@deepseek-ai/dsh-api-settings-controller'
+import type { ModelCatalog, ModelCatalogModel, ModelReasoningEffort } from '@deepseek-ai/dsh-api-settings-controller'
+
+// DeepSeek's own routes accept `off` in requests, but conversations with thinking
+// disabled give poor results, so DSH's picker offers `off` only as the model's default.
+const OFF_HIDDEN_PROVIDERS: ReadonlySet<string> = new Set(['deepseek-account', 'deepseek-official'])
 
 export const OPTION = {
   model: 'model',
@@ -67,9 +71,20 @@ export function catalogEntry(catalog: ModelCatalog | undefined, selection: Model
   return catalog?.groups.find(group => group.id === selection.provider)?.models.find(item => item.id === selection.model)
 }
 
+/** Reasoning effort choices offered in pickers for one provider/model route. */
+export function visibleReasoningEfforts(
+  provider: string | undefined,
+  entry: ModelCatalogModel | undefined,
+): readonly ModelReasoningEffort[] {
+  const reasoning = entry?.reasoning
+  if (!reasoning?.efforts.length) return []
+  if (!provider || !OFF_HIDDEN_PROVIDERS.has(provider)) return reasoning.efforts
+  return reasoning.efforts.filter(effort => effort.id !== 'off' || effort.id === reasoning.defaultEffort)
+}
+
 /** The effort to keep when switching to `entry`: the current one if offered, else the model's default. */
-export function carriedEffort(entry: ModelCatalogModel, current: string | undefined): string | undefined {
-  const efforts = entry.reasoning?.efforts ?? []
+export function carriedEffort(entry: ModelCatalogModel, current: string | undefined, provider?: string): string | undefined {
+  const efforts = visibleReasoningEfforts(provider, entry)
   if (current && efforts.some(effort => effort.id === current)) return current
   return entry.reasoning?.defaultEffort
 }
