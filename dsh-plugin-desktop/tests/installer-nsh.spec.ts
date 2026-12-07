@@ -53,12 +53,11 @@ describe('Windows NSIS running-app handoff', () => {
     expect(script).toContain('PowerShell is unavailable; leftover processes under $INSTDIR were not stopped')
     // The builder declares its probe Vars only where customCheckAppRunning expands, far below the
     // header that compiles the cleanup function; the call site copies the result into header Vars.
-    expect(script).toContain('Var dshStopHelpersPowerShell')
-    expect(script).toContain('StrCpy $dshStopHelpersPowerShell $IsPowerShellAvailable')
-    expect(script).toContain('StrCpy $dshStopHelpersPowerShellPath $PowerShellPath')
-    // The uninstaller build inserts the same macro but has no header cleanup Vars.
-    expect(script).toMatch(/!ifdef DSH_SEVENZIP_PATH\s+;[\s\S]{0,400}!ifndef BUILD_UNINSTALLER[\s\S]{0,400}StrCpy \$dshStopHelpersPowerShell \$IsPowerShellAvailable/u)
-    expect(script).toContain('${if} $dshStopHelpersPowerShell == 0')
+    // Not gated on the builder's PowerShell probe: the stock Restricted execution policy still
+    // runs an inline -Command, while the probe classifies that policy as unavailable.
+    expect(script).toContain('$SYSDIR\\WindowsPowerShell\\v1.0\\powershell.exe')
+    expect(script).toContain('IfFileExists "$0" 0 dsh_stop_helpers_no_powershell')
+    expect(script).not.toContain('$dshStopHelpersPowerShell')
     expect(script).not.toContain('taskkill')
   })
 

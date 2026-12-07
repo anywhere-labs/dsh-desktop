@@ -30,16 +30,6 @@ Var pid
     BringToFront
   ${endIf}
   !insertmacro IS_POWERSHELL_AVAILABLE
-  !ifdef DSH_SEVENZIP_PATH
-    ; The header declares these Vars only for the installer, so the uninstaller build
-    ; must not touch them here even though it also inserts this macro.
-    !ifndef BUILD_UNINSTALLER
-      ; dshStopLeftoverInstallationProcesses compiles before this macro expands, so it
-      ; reads the probe's result and path through these header Vars.
-      StrCpy $dshStopHelpersPowerShell $IsPowerShellAvailable
-      StrCpy $dshStopHelpersPowerShellPath $PowerShellPath
-    !endif
-  !endif
   !insertmacro FIND_PROCESS "${APP_EXECUTABLE_FILENAME}" $R0
   ${if} $R0 != 0
     Goto dsh_installer_app_stopped
@@ -186,11 +176,6 @@ Var pid
       Var dshMessage
       Var dshIntegrity
       Var dshLabelPath
-      ; Set from the builder's PowerShell probe in customCheckAppRunning, which
-      ; compiles later than this header, so the cleanup function cannot read the
-      ; probe macro's own Vars.
-      Var dshStopHelpersPowerShell
-      Var dshStopHelpersPowerShellPath
 
       !include "${DSH_INSTALLER_SCRIPTS_DIR}\installer-directories.nsh"
 
@@ -203,17 +188,22 @@ Var pid
       Function dshStopLeftoverInstallationProcesses
         Push $0
         Push $1
-        ${if} $dshStopHelpersPowerShell == 0
-          nsExec::ExecToStack `"$dshStopHelpersPowerShellPath" -NoProfile -NonInteractive -C "Get-CimInstance -ClassName Win32_Process | ? {$$_.Path -and $$_.Path.StartsWith('$INSTDIR\', 'CurrentCultureIgnoreCase')} | % { Stop-Process -Id $$_.ProcessId -Force -ErrorAction SilentlyContinue }"`
+        ; Do not gate this on the builder's IS_POWERSHELL_AVAILABLE probe: an inline
+        ; -Command still runs under the Restricted execution policy, which the probe
+        ; treats as unavailable and would skip the cleanup on stock Windows.
+        StrCpy $0 "$SYSDIR\WindowsPowerShell\v1.0\powershell.exe"
+        IfFileExists "$0" 0 dsh_stop_helpers_no_powershell
+          nsExec::ExecToStack `"$0" -NoProfile -NonInteractive -C "Get-CimInstance -ClassName Win32_Process | ? {$$_.Path -and $$_.Path.StartsWith('$INSTDIR\', 'CurrentCultureIgnoreCase')} | % { Stop-Process -Id $$_.ProcessId -Force -ErrorAction SilentlyContinue }"`
           Pop $0
           Pop $1
           !insertmacro dshLog "Stopped leftover processes under $INSTDIR (PowerShell exit $0)"
           ${if} $0 != 0
             DetailPrint "Leftover process cleanup under $INSTDIR failed: $1"
           ${endIf}
-        ${else}
+          Goto dsh_stop_helpers_done
+        dsh_stop_helpers_no_powershell:
           !insertmacro dshLog "PowerShell is unavailable; leftover processes under $INSTDIR were not stopped"
-        ${endIf}
+        dsh_stop_helpers_done:
         Sleep 300
         Pop $1
         Pop $0
