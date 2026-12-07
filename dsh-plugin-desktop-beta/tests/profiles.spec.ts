@@ -763,6 +763,75 @@ it('migrates Profile-installed bundled optional plugins like Agent Bridge and Pl
   } finally { stderr.mockRestore() }
 })
 
+it('prunes orphaned local link symlinks for bundled optional plugins without touching the linked workspace', () => {
+  const manager = profiles()
+  const dir = manager.ensure('desktop')
+  const agentBridge = '@agents-anywhere/dsh-agent-bridge'
+  const linkedWorkspace = realpathSync(mkdtempSync(join(tmpdir(), 'dsh-agent-bridge-local-')))
+  roots.push(linkedWorkspace)
+  mkdirSync(join(linkedWorkspace, 'lib'), { recursive: true })
+  writeFileSync(join(linkedWorkspace, 'package.json'), JSON.stringify({ name: agentBridge, version: '1.0.0', dsh: { bundle: { patch: './cordis.patch.yml' } } }))
+  writeFileSync(join(linkedWorkspace, 'cordis.patch.yml'), '[]\n')
+  writeFileSync(join(linkedWorkspace, 'lib', 'stdio.js'), 'export {}\n')
+
+  const linkNodeModules = (profileDir: string) => {
+    const scopeDir = join(profileDir, 'node_modules', '@agents-anywhere')
+    const binDir = join(profileDir, 'node_modules', '.bin')
+    mkdirSync(scopeDir, { recursive: true })
+    mkdirSync(binDir, { recursive: true })
+    symlinkSync(linkedWorkspace, join(scopeDir, 'dsh-agent-bridge'), 'junction')
+    symlinkSync(`../${agentBridge}/lib/stdio.js`, join(binDir, 'dsh-agent-bridge'))
+  }
+
+  // Case 1: pnpm remove drops the dependency from package.json but leaves hoisted link symlinks behind.
+  const manifestPath = join(dir, 'package.json')
+  const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'))
+  manifest.dependencies = { [agentBridge]: `link:${linkedWorkspace}` }
+  manifest.dsh.profile.bundles.push(agentBridge)
+  writeFileSync(manifestPath, JSON.stringify(manifest, null, 2))
+  linkNodeModules(dir)
+
+  const keepSymlinkPnpmScript = join(manager.home, 'pnpm-keep-link.mjs')
+  const keepSymlinkRecord = join(manager.home, 'pnpm-keep-link.jsonl')
+  writeFileSync(keepSymlinkPnpmScript, [
+    "import { appendFileSync, readFileSync, writeFileSync } from 'node:fs'",
+    'const args = process.argv.slice(2)',
+    "appendFileSync(process.env.FAKE_PNPM_RECORD, JSON.stringify({ args, cwd: process.cwd() }) + '\\n')",
+    "const manifest = JSON.parse(readFileSync('package.json', 'utf8'))",
+    "for (const name of args.slice(args.indexOf('remove') + 1)) delete manifest.dependencies[name]",
+    "writeFileSync('package.json', JSON.stringify(manifest, null, 2) + '\\n')",
+  ].join('\n'))
+  const keepSymlinkPnpm = { command: process.execPath, args: [keepSymlinkPnpmScript], env: { FAKE_PNPM_RECORD: keepSymlinkRecord } }
+  const stderr = vi.spyOn(process.stderr, 'write').mockImplementation(() => true)
+  try {
+    const profile = loadNextProfile(dir, manager.home, NEXT_PACKAGE, keepSymlinkPnpm)
+    expect(lstatSync(join(dir, 'node_modules', agentBridge), { throwIfNoEntry: false })).toBeUndefined()
+    expect(lstatSync(join(dir, 'node_modules', '@agents-anywhere'), { throwIfNoEntry: false })).toBeUndefined()
+    expect(lstatSync(join(dir, 'node_modules', '.bin', 'dsh-agent-bridge'), { throwIfNoEntry: false })).toBeUndefined()
+    expect(existsSync(join(linkedWorkspace, 'lib', 'stdio.js'))).toBe(true)
+    expect(JSON.parse(readFileSync(manifestPath, 'utf8')).dsh.profile.bundles).toContain(agentBridge)
+    expect(profile.layers.map(layer => layer.packageName)).toContain(agentBridge)
+    expect(stderr).toHaveBeenCalledWith(expect.stringContaining(`removed ${agentBridge} from Profile desktop`))
+
+    // Case 2: package.json already lacks the dependency, while an orphaned symlink remains in node_modules.
+    const orphanDir = manager.create('orphan')
+    const orphanManifestPath = join(orphanDir, 'package.json')
+    const orphanManifest = JSON.parse(readFileSync(orphanManifestPath, 'utf8'))
+    orphanManifest.dsh.profile.bundles.push(agentBridge)
+    writeFileSync(orphanManifestPath, JSON.stringify(orphanManifest, null, 2))
+    linkNodeModules(orphanDir)
+    const cleanPnpm = fakePnpm(manager.home)
+
+    const orphanProfile = loadNextProfile(orphanDir, manager.home, NEXT_PACKAGE, cleanPnpm.invocation)
+    expect(cleanPnpm.calls()).toEqual([])
+    expect(lstatSync(join(orphanDir, 'node_modules', agentBridge), { throwIfNoEntry: false })).toBeUndefined()
+    expect(lstatSync(join(orphanDir, 'node_modules', '.bin', 'dsh-agent-bridge'), { throwIfNoEntry: false })).toBeUndefined()
+    expect(existsSync(join(linkedWorkspace, 'lib', 'stdio.js'))).toBe(true)
+    expect(orphanProfile.layers.map(layer => layer.packageName)).toContain(agentBridge)
+    expect(stderr).toHaveBeenCalledWith(expect.stringContaining(`removed ${agentBridge} from Profile orphan`))
+  } finally { stderr.mockRestore() }
+})
+
 it('still loads the Profile when pnpm cannot remove on-demand bundles of another DSH release', () => {
   const manager = profiles()
   const dir = manager.ensure('desktop')

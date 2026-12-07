@@ -1,6 +1,6 @@
 /** Next-owned profile state. Recovery works without importing any user plugin. */
 import { spawnSync } from 'node:child_process'
-import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, realpathSync, symlinkSync, unlinkSync } from 'node:fs'
+import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, realpathSync, rmdirSync, symlinkSync, unlinkSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -314,18 +314,21 @@ export class NextProfiles {
       return version !== runtimeVersion
     })
     const toRemove = [...movedToBundled, ...stale]
-    if (toRemove.length === 0) return []
-    const run = spawnSync(pnpm.command, [...pnpm.args, '--config.offline=true', 'remove', ...toRemove], {
-      cwd: dir, env: { ...process.env, ...pnpm.env }, encoding: 'utf8', timeout: ON_DEMAND_REMOVAL_TIMEOUT_MS, windowsHide: true,
-    })
-    if (run.error !== undefined) throw run.error
-    if (run.status !== 0) throw new Error(`pnpm remove exited with ${String(run.status)}: ${`${run.stdout}${run.stderr}`.trim().slice(-2_000)}`)
-    if (stale.length > 0) {
-      const manifest = this.manifest(name)
-      manifest.dsh.profile.bundles = manifest.dsh.profile.bundles.filter(bundle => !stale.includes(bundle))
-      atomicJson(join(dir, 'package.json'), manifest)
+    if (toRemove.length > 0) {
+      const run = spawnSync(pnpm.command, [...pnpm.args, '--config.offline=true', 'remove', ...toRemove], {
+        cwd: dir, env: { ...process.env, ...pnpm.env }, encoding: 'utf8', timeout: ON_DEMAND_REMOVAL_TIMEOUT_MS, windowsHide: true,
+      })
+      if (run.error !== undefined) throw run.error
+      if (run.status !== 0) throw new Error(`pnpm remove exited with ${String(run.status)}: ${`${run.stdout}${run.stderr}`.trim().slice(-2_000)}`)
+      if (stale.length > 0) {
+        const manifest = this.manifest(name)
+        manifest.dsh.profile.bundles = manifest.dsh.profile.bundles.filter(bundle => !stale.includes(bundle))
+        atomicJson(join(dir, 'package.json'), manifest)
+      }
     }
-    return toRemove
+    const currentDeps = this.manifest(name).dependencies
+    const orphaned = pruneOrphanedBundledLinks(dir, isRecord(currentDeps) ? currentDeps : {}, bundled)
+    return [...toRemove, ...orphaned.filter(bundle => !toRemove.includes(bundle))]
   }
   /**
    * Repair a Profile as upstream Desktop's plugin recovery does, after a complete backup: the Profile
@@ -371,6 +374,34 @@ function bundledOptionalBundles(installAnchor: string): string[] {
   } catch {
     return []
   }
+}
+
+/**
+ * Remove stale symlinks that `pnpm remove` leaves behind in a hoisted `node_modules` tree when a bundled
+ * optional plugin had been linked from a local checkout (`link:...`), so it no longer shadows the built-in copy.
+ */
+function pruneOrphanedBundledLinks(dir: string, dependencies: Record<string, unknown>, bundled: ReadonlySet<string>): string[] {
+  const pruned: string[] = []
+  const binDir = join(dir, 'node_modules', '.bin')
+  for (const bundle of bundled) {
+    if (Object.hasOwn(dependencies, bundle)) continue
+    const entryPath = join(dir, 'node_modules', ...bundle.split('/'))
+    if (!lstatSync(entryPath, { throwIfNoEntry: false })?.isSymbolicLink()) continue
+    unlinkSync(entryPath)
+    if (bundle.includes('/')) {
+      try { rmdirSync(dirname(entryPath)) } catch { /* keep non-empty scope directory */ }
+    }
+    try {
+      for (const binName of readdirSync(binDir)) {
+        const binPath = join(binDir, binName)
+        if (!lstatSync(binPath, { throwIfNoEntry: false })?.isSymbolicLink()) continue
+        const target = readlinkSync(binPath).replaceAll('\\', '/')
+        if (target.startsWith(`../${bundle}/`)) unlinkSync(binPath)
+      }
+    } catch { /* no .bin directory */ }
+    pruned.push(bundle)
+  }
+  return pruned
 }
 
 /**
