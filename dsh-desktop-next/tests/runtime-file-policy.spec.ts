@@ -2,7 +2,7 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, write
 import { tmpdir } from 'node:os'
 import { join, relative } from 'node:path'
 import { expect, it } from 'vitest'
-import { nextRuntimeFileExclusion, nextRuntimePackageExclusion } from '../scripts/runtime-file-policy.ts'
+import { isOptionalPackagedPeer, nextRuntimeFileExclusion, nextRuntimePackageExclusion } from '../scripts/runtime-file-policy.ts'
 import { DESKTOP_RUNTIME_FILE, physicalPayload, verifyPayload } from '../src/runtime-tree.ts'
 import { runtimeFixture } from './runtime-fixture.ts'
 
@@ -207,4 +207,21 @@ it('keeps native ARM64 ConPTY helpers and removes x64 prebuilds from Windows ARM
   expect(nextRuntimeFileExclusion('node-pty/third_party/conpty/1.25.260303002/win10-x64/conpty.dll', arm64)).toBeDefined()
   expect(nextRuntimePackageExclusion({ os: ['win32'], cpu: ['arm64'] }, arm64)).toBeUndefined()
   expect(nextRuntimePackageExclusion({ os: ['win32'], cpu: ['x64'] }, arm64)).toBeDefined()
+})
+
+it('excludes bundled Claude Agent SDK CLI binaries and marks its inlined MCP peer optional', () => {
+  for (const [pkg, target] of [
+    ['@anthropic-ai/claude-agent-sdk-darwin-arm64', { platform: 'darwin' as const, archs: ['arm64'] }],
+    ['@anthropic-ai/claude-agent-sdk-darwin-x64', universal],
+    ['@anthropic-ai/claude-agent-sdk-win32-x64', windows],
+    ['@anthropic-ai/claude-agent-sdk-linux-x64', linuxX64],
+  ] as const) {
+    expect(nextRuntimePackageExclusion({ name: pkg }, target)).toBe('Claude Agent SDK bundled CLI binary')
+    expect(nextRuntimeFileExclusion(`${pkg}/claude`, target)).toBe('Claude Agent SDK bundled CLI binary')
+  }
+  expect(nextRuntimePackageExclusion({ name: '@anthropic-ai/claude-agent-sdk' }, universal)).toBeUndefined()
+  expect(nextRuntimeFileExclusion('@anthropic-ai/claude-agent-sdk/sdk.mjs', universal)).toBeUndefined()
+  expect(isOptionalPackagedPeer('@anthropic-ai/claude-agent-sdk', '@modelcontextprotocol/sdk')).toBe(true)
+  expect(isOptionalPackagedPeer('@anthropic-ai/claude-agent-sdk', 'zod')).toBe(false)
+  expect(isOptionalPackagedPeer('other-pkg', '@modelcontextprotocol/sdk')).toBe(false)
 })
