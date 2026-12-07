@@ -35,6 +35,31 @@ function sharpBackendExclusion(name: string, target: NextPackagingTarget): strin
 }
 
 /**
+ * Omit Claude Agent SDK's bundled per-platform `claude` CLI binaries (~400 MB each).
+ * `@agents-anywhere/dsh-agent-bridge` embeds `connector-v3`, which discovers and runs the host
+ * `claude` executable via `CLAUDE_CODE_EXECUTABLE` instead of shipping a duplicate binary inside
+ * the Desktop installer.
+ * @param name - Package name.
+ * @returns Omission reason for a bundled Claude Agent SDK platform binary package.
+ */
+function claudeAgentSdkBinaryExclusion(name: string): string | undefined {
+  if (!name.startsWith('@anthropic-ai/claude-agent-sdk-')) return undefined
+  return 'Claude Agent SDK bundled CLI binary'
+}
+
+/**
+ * Peer dependencies required only by an unused subpath whose root entry already inlines them.
+ * `@anthropic-ai/claude-agent-sdk` lists `@modelcontextprotocol/sdk` for its `/core` entry,
+ * while `@agents-anywhere/dsh-agent-bridge` imports the self-contained root `sdk.mjs` entry.
+ * @param dependent - Package declaring the peer dependency.
+ * @param peer - Peer dependency package name.
+ * @returns True when the packaged runtime does not need `peer` installed.
+ */
+export function isOptionalPackagedPeer(dependent: string | undefined, peer: string): boolean {
+  return dependent === '@anthropic-ai/claude-agent-sdk' && peer === '@modelcontextprotocol/sdk'
+}
+
+/**
  * Match published package constraints against the release, including every universal CPU.
  * Packages without constraints remain eligible regardless of their name, except sharp's platform
  * packages, which follow the backend the release runs.
@@ -45,6 +70,8 @@ function sharpBackendExclusion(name: string, target: NextPackagingTarget): strin
 export function nextRuntimePackageExclusion(manifest: RuntimePackageConstraints, target: NextPackagingTarget): string | undefined {
   const sharp = sharpBackendExclusion(manifest.name ?? '', target)
   if (sharp !== undefined) return sharp
+  const claudeSdkBinary = claudeAgentSdkBinaryExclusion(manifest.name ?? '')
+  if (claudeSdkBinary !== undefined) return claudeSdkBinary
   if (!permits(manifest.os, target.platform)) return 'package OS does not match target'
   if (!target.archs.some(arch => permits(manifest.cpu, arch))) return 'package CPU does not match target'
   return undefined
@@ -91,6 +118,8 @@ export function nextRuntimeFileExclusion(path: string, target: NextPackagingTarg
   }
   const sharp = sharpBackendExclusion(name, target)
   if (sharp !== undefined) return sharp
+  const claudeSdkBinary = claudeAgentSdkBinaryExclusion(name)
+  if (claudeSdkBinary !== undefined) return claudeSdkBinary
   if (name === 'fs-ext' && /^build\/(?:Release|Debug)\/(?:obj(?:\/|$)|fs_ext\.(?:exp|lib|pdb|iobj|ipdb)$)/u.test(entry)) {
     return 'fs-ext compiler output'
   }

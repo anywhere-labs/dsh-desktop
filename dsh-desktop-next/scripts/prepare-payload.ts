@@ -5,7 +5,7 @@ import { createRequire } from 'node:module'
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
-import { nextRuntimeFileExclusion, nextRuntimePackageExclusion, type NextPackagingTarget, type RuntimePackageConstraints } from './runtime-file-policy.ts'
+import { isOptionalPackagedPeer, nextRuntimeFileExclusion, nextRuntimePackageExclusion, type NextPackagingTarget, type RuntimePackageConstraints } from './runtime-file-policy.ts'
 import { nextPackagingTarget, nextPayloadRelease, PAYLOAD_DIR, verifyNextPayload } from './packaged-payload.ts'
 import type { MacPackageArch } from './mac-runtime.ts'
 import { DESKTOP_RUNTIME_FILE, physicalPayload, sealPayloadAsync, type DesktopRuntimeDescriptor } from '../src/runtime-tree.ts'
@@ -121,7 +121,7 @@ export function collectProductionClosure(desktopRoot: string, target = nextPacka
     const optionalPeers = manifest.peerDependenciesMeta ?? {}
     const optional = Object.keys(manifest.optionalDependencies ?? {})
     const required = [...Object.keys(manifest.dependencies ?? {}).filter(name => !optional.includes(name)),
-      ...Object.keys(manifest.peerDependencies ?? {}).filter(name => optionalPeers[name]?.optional !== true)]
+      ...Object.keys(manifest.peerDependencies ?? {}).filter(name => optionalPeers[name]?.optional !== true && !isOptionalPackagedPeer(manifest.name, name))]
     // A workspace package sits at the payload root, away from the tree that holds its development peers.
     const rootPeers = dependentDestination !== undefined && !dependentDestination.includes('/node_modules/') && installedPlacement(real) === undefined
       ? Object.keys(manifest.peerDependencies ?? {}).filter(name => manifest.dependencies?.[name] === undefined)
