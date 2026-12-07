@@ -1594,7 +1594,7 @@
     "@deepseek-ai/dsh-wecom@npm:^0.2.3-alpha.4": "file:vendor/dsh-runtime/0.2.3-alpha.4/deepseek-ai-dsh-wecom-0.2.3-alpha.4.tgz",
     "dshmarket@npm:1.86.1": "patch:dshmarket@npm%3A1.86.1#./.yarn/patches/dshmarket-desktop.patch",
     "@agents-anywhere/dsh-organize": "file:vendor/dsh-organize/agents-anywhere-dsh-organize-0.1.0-desktop.ca079f298b4b8.rb01f0359.tgz",
-    "@agents-anywhere/dsh-agent-bridge": "file:vendor/dsh-agent-bridge/agents-anywhere-dsh-agent-bridge-1.0.0-desktop.cd9f88aadb3e2.r4bb6505a.tgz"
+    "@agents-anywhere/dsh-agent-bridge": "file:vendor/dsh-agent-bridge/agents-anywhere-dsh-agent-bridge-1.0.0-desktop.cb5b8c4f49fc0.r4bb6505a.tgz"
   },
   "dependenciesMeta": {
     "@deepseek-ai/dsh-subprocess-local": {

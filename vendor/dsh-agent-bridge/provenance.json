@@ -1,12 +1,12 @@
 {
   "repository": "https://github.com/anywhere-labs/dsh-agent-bridge.git",
   "branch": "main",
-  "commit": "d9f88aadb3e209b257cd4dfe19c0dc0defc00d9f",
+  "commit": "b5b8c4f49fc00a80f5816c0203bf55d4d35185c7",
   "packageDirectory": ".",
   "sourceVersion": "1.0.0",
-  "desktopVersion": "1.0.0-desktop.cd9f88aadb3e2.r4bb6505a",
-  "artifact": "agents-anywhere-dsh-agent-bridge-1.0.0-desktop.cd9f88aadb3e2.r4bb6505a.tgz",
-  "sha256": "0643ec7d52ddb2ed9dc52a203a1397ca115e2ea8276ab726307dcf7c2325983e",
+  "desktopVersion": "1.0.0-desktop.cb5b8c4f49fc0.r4bb6505a",
+  "artifact": "agents-anywhere-dsh-agent-bridge-1.0.0-desktop.cb5b8c4f49fc0.r4bb6505a.tgz",
+  "sha256": "67e80bcc394233c5de0656a1e62594aab60d13bad9eaa6d433b9cdc9c00d3fff",
   "runtimePeers": {
     "@deepseek-ai/dsh-client-connection": "0.2.3-alpha.4",
     "@deepseek-ai/dsh-home-paths": "0.2.3-alpha.4",
@@ -15,7 +15,7 @@
     "@deepseek-ai/dsh-typert-protocol": "0.2.3-alpha.4"
   },
   "manifestChanges": [
-    "version set to 1.0.0-desktop.cd9f88aadb3e2.r4bb6505a",
+    "version set to 1.0.0-desktop.cb5b8c4f49fc0.r4bb6505a",
     "release staging removes prepare/prepack/postpack/prepublishOnly hooks after running pnpm run check",
     "@deepseek-ai/dsh-client-connection peer accepts 0.2.3-alpha.4",
     "@deepseek-ai/dsh-home-paths peer accepts 0.2.3-alpha.4",
