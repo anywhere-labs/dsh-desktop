@@ -35,6 +35,25 @@ describe('Windows NSIS running-app handoff', () => {
     expect(script).not.toContain('getProcessInfo.nsh')
   })
 
+  it('stops processes still running from the installation before replacing it', () => {
+    const script = readFileSync(join(process.cwd(), 'build', 'installer.nsh'), 'utf8')
+    const stopped = script.indexOf('dsh_installer_app_stopped:')
+    const call = script.indexOf('Call dshStopLeftoverInstallationProcesses')
+
+    // Detached helpers outlive the orderly quit handoff and keep the installation folder open,
+    // which makes the directory transaction fail to rename it with Win32 error 5.
+    expect(script).toContain('Function dshStopLeftoverInstallationProcesses')
+    expect(stopped).toBeGreaterThanOrEqual(0)
+    expect(call).toBeGreaterThan(stopped)
+    expect(script).toContain('!ifdef DSH_SEVENZIP_PATH')
+    // Match by image path so helpers of another installation or unrelated programs are left alone.
+    expect(script).toContain("$$_.Path.StartsWith('$INSTDIR\\', 'CurrentCultureIgnoreCase')")
+    expect(script).toContain('Stop-Process -Id $$_.ProcessId')
+    // PowerShell is the only matcher; without it the cleanup is skipped rather than killed by name.
+    expect(script).toContain('PowerShell is unavailable; leftover processes under $INSTDIR were not stopped')
+    expect(script).not.toContain('taskkill')
+  })
+
   it('skips wizard pages during --updated and auto-relaunches when --force-run completes visibly', () => {
     const script = readFileSync(join(process.cwd(), 'build', 'installer.nsh'), 'utf8')
 

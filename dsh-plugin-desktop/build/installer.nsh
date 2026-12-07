@@ -87,6 +87,15 @@ Var pid
     Goto dsh_installer_wait_for_fallback
 
   dsh_installer_app_stopped:
+  ; The orderly quit handoff closes only ${APP_EXECUTABLE_FILENAME}. Detached
+  ; helpers (the Computer Use driver, the AA bridge router) keep running from
+  ; $INSTDIR, hold the folder open, and make the directory transaction fail to
+  ; rename the installation with Win32 error 5. Stop them before staging.
+  !ifdef DSH_SEVENZIP_PATH
+    !ifndef BUILD_UNINSTALLER
+      Call dshStopLeftoverInstallationProcesses
+    !endif
+  !endif
 !macroend
 
 ; .onInit inserts this first. An in-app update starts Setup in the application's
@@ -169,6 +178,31 @@ Var pid
       Var dshLabelPath
 
       !include "${DSH_INSTALLER_SCRIPTS_DIR}\installer-directories.nsh"
+
+      ; Detached helpers that outlive the app's quit handoff still run from
+      ; $INSTDIR and keep the folder open, so the directory transaction cannot
+      ; rename it (Win32 error 5). Match by image path, not by file name, so a
+      ; helper of another installation or an unrelated program with the same
+      ; name is left alone. PowerShell is required for the path match; without
+      ; it the cleanup is skipped rather than guessing by name.
+      Function dshStopLeftoverInstallationProcesses
+        Push $0
+        Push $1
+        ${if} $IsPowerShellAvailable == 0
+          nsExec::ExecToStack `"$PowerShellPath" -NoProfile -NonInteractive -C "Get-CimInstance -ClassName Win32_Process | ? {$$_.Path -and $$_.Path.StartsWith('$INSTDIR\', 'CurrentCultureIgnoreCase')} | % { Stop-Process -Id $$_.ProcessId -Force -ErrorAction SilentlyContinue }"`
+          Pop $0
+          Pop $1
+          !insertmacro dshLog "Stopped leftover processes under $INSTDIR (PowerShell exit $0)"
+          ${if} $0 != 0
+            DetailPrint "Leftover process cleanup under $INSTDIR failed: $1"
+          ${endIf}
+        ${else}
+          !insertmacro dshLog "PowerShell is unavailable; leftover processes under $INSTDIR were not stopped"
+        ${endIf}
+        Sleep 300
+        Pop $1
+        Pop $0
+      FunctionEnd
 
       ; Read only LABEL_SECURITY_INFORMATION from the actual file. A directory label
       ; may apply to directories alone, or may stop propagating before this file.
