@@ -51,6 +51,14 @@ describe('Windows NSIS running-app handoff', () => {
     expect(script).toContain('Stop-Process -Id $$_.ProcessId')
     // PowerShell is the only matcher; without it the cleanup is skipped rather than killed by name.
     expect(script).toContain('PowerShell is unavailable; leftover processes under $INSTDIR were not stopped')
+    // The builder declares its probe Vars only where customCheckAppRunning expands, far below the
+    // header that compiles the cleanup function; the call site copies the result into header Vars.
+    expect(script).toContain('Var dshStopHelpersPowerShell')
+    expect(script).toContain('StrCpy $dshStopHelpersPowerShell $IsPowerShellAvailable')
+    expect(script).toContain('StrCpy $dshStopHelpersPowerShellPath $PowerShellPath')
+    // The uninstaller build inserts the same macro but has no header cleanup Vars.
+    expect(script).toMatch(/!ifdef DSH_SEVENZIP_PATH\s+;[\s\S]{0,400}!ifndef BUILD_UNINSTALLER[\s\S]{0,400}StrCpy \$dshStopHelpersPowerShell \$IsPowerShellAvailable/u)
+    expect(script).toContain('${if} $dshStopHelpersPowerShell == 0')
     expect(script).not.toContain('taskkill')
   })
 

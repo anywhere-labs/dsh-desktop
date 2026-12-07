@@ -30,6 +30,16 @@ Var pid
     BringToFront
   ${endIf}
   !insertmacro IS_POWERSHELL_AVAILABLE
+  !ifdef DSH_SEVENZIP_PATH
+    ; The header declares these Vars only for the installer, so the uninstaller build
+    ; must not touch them here even though it also inserts this macro.
+    !ifndef BUILD_UNINSTALLER
+      ; dshStopLeftoverInstallationProcesses compiles before this macro expands, so it
+      ; reads the probe's result and path through these header Vars.
+      StrCpy $dshStopHelpersPowerShell $IsPowerShellAvailable
+      StrCpy $dshStopHelpersPowerShellPath $PowerShellPath
+    !endif
+  !endif
   !insertmacro FIND_PROCESS "${APP_EXECUTABLE_FILENAME}" $R0
   ${if} $R0 != 0
     Goto dsh_installer_app_stopped
@@ -176,6 +186,11 @@ Var pid
       Var dshMessage
       Var dshIntegrity
       Var dshLabelPath
+      ; Set from the builder's PowerShell probe in customCheckAppRunning, which
+      ; compiles later than this header, so the cleanup function cannot read the
+      ; probe macro's own Vars.
+      Var dshStopHelpersPowerShell
+      Var dshStopHelpersPowerShellPath
 
       !include "${DSH_INSTALLER_SCRIPTS_DIR}\installer-directories.nsh"
 
@@ -188,8 +203,8 @@ Var pid
       Function dshStopLeftoverInstallationProcesses
         Push $0
         Push $1
-        ${if} $IsPowerShellAvailable == 0
-          nsExec::ExecToStack `"$PowerShellPath" -NoProfile -NonInteractive -C "Get-CimInstance -ClassName Win32_Process | ? {$$_.Path -and $$_.Path.StartsWith('$INSTDIR\', 'CurrentCultureIgnoreCase')} | % { Stop-Process -Id $$_.ProcessId -Force -ErrorAction SilentlyContinue }"`
+        ${if} $dshStopHelpersPowerShell == 0
+          nsExec::ExecToStack `"$dshStopHelpersPowerShellPath" -NoProfile -NonInteractive -C "Get-CimInstance -ClassName Win32_Process | ? {$$_.Path -and $$_.Path.StartsWith('$INSTDIR\', 'CurrentCultureIgnoreCase')} | % { Stop-Process -Id $$_.ProcessId -Force -ErrorAction SilentlyContinue }"`
           Pop $0
           Pop $1
           !insertmacro dshLog "Stopped leftover processes under $INSTDIR (PowerShell exit $0)"
