@@ -1,5 +1,5 @@
 diff --git a/lib/index.js b/lib/index.js
-index 7aded8f..a139995 100644
+index 21806bc..19e66b2 100644
 --- a/lib/index.js
 +++ b/lib/index.js
 @@ -8238,7 +8238,14 @@ function prefixes(path) {
@@ -17,7 +17,48 @@ index 7aded8f..a139995 100644
  		entries: new Map(resolution.entries.map((entry) => [entry.name, {
  			...entry,
  			realDir: canonicalPath(entry.packageDir)
-@@ -8551,6 +8558,11 @@ var ResolutionRouter = class {
+@@ -8469,6 +8476,9 @@ var ResolutionRouter = class {
+ 		this.nodeModulePaths = nodeModulePaths;
+ 		this.current = compileResolution(resolution);
+ 		this.linkedTargets = new Map(resolution.linkedRoots.map((root) => [root.name, root.realPath]));
++		if (resolution.profileDir !== void 0) {
++			for (const name of resolution.localPackageNames) if (!this.linkedTargets.has(name)) this.linkedTargets.set(name, canonicalPath(join(resolution.profileDir, "node_modules", name)));
++		}
+ 	}
+ 	replace(successor) {
+ 		const entries = new Map(successor.entries.map((entry) => [entry.name, entry]));
+@@ -8491,19 +8501,28 @@ var ResolutionRouter = class {
+ 		for (const [name, previous] of this.linkedTargets) {
+ 			const root = successor.linkedRoots.find((candidate) => candidate.name === name);
+ 			const entry = entries.get(name);
+-			const target = root?.realPath ?? (entry?.scope === "profile" ? canonicalPath(entry.packageDir) : void 0);
+-			if (target === void 0 || sameResolution(previous, target)) continue;
++			const localTarget = localPackageNames.has(name) && successor.profileDir !== void 0
++				? canonicalPath(join(successor.profileDir, "node_modules", name))
++				: void 0;
++			const target = root?.realPath ?? localTarget ?? (entry !== void 0 ? canonicalPath(entry.packageDir) : void 0);
++			if (target === void 0 || previous === target) continue;
+ 			moves.push([previous, target]);
+ 			targets.set(name, target);
+ 		}
+ 		if (rejected.length > 0) throw new ResolutionRestartRequired(rejected.join("; "));
+ 		const next = compileResolution(successor);
+ 		for (const { name, realPath } of successor.linkedRoots) targets.set(name, realPath);
++		if (successor.profileDir !== void 0) {
++			for (const name of localPackageNames) if (!targets.has(name)) targets.set(name, canonicalPath(join(successor.profileDir, "node_modules", name)));
++		}
+ 		this.linkedTargets = targets;
+ 		for (const [from, to] of moves) this.moved.record(from, to);
+ 		const current = [];
+ 		for (const entry of next.entries.values()) current.push(entry.realDir);
+ 		for (const root of successor.linkedRoots) current.push(root.realPath);
++		if (successor.profileDir !== void 0) {
++			for (const name of successor.localPackageNames) current.push(canonicalPath(join(successor.profileDir, "node_modules", name)));
++		}
+ 		this.moved.forget(current);
+ 		this.current = next;
+ 	}
+@@ -8551,6 +8570,11 @@ var ResolutionRouter = class {
  		const memo = layer.kind === "profile" && (cjs === void 0 || cjs.cacheable);
  		const name = barePackageName(request);
  		if (name === void 0) return void 0;
@@ -29,7 +70,7 @@ index 7aded8f..a139995 100644
  		if (parentRoutes.selfReferenceName === void 0 || !memo) parentRoutes.selfReferenceName = selfReferenceName(parent);
  		if (parentRoutes.selfReferenceName === name || parentRoutes.selfReferenceName === null) {
  			const state = { route: { kind: "native" } };
-@@ -8668,6 +8680,8 @@ var ResolutionRouter = class {
+@@ -8668,6 +8692,8 @@ var ResolutionRouter = class {
  		const name = barePackageName(request);
  		const { layer } = parentRoutes;
  		if (name === void 0 || layer.kind !== "profile" || !layer.active || !resolution.localPackageNames.has(name)) return void 0;
@@ -38,7 +79,7 @@ index 7aded8f..a139995 100644
  		const state = { route: { kind: "native" } };
  		parentRoutes.requests.set(request, state);
  		return state;
-@@ -9584,6 +9598,12 @@ function packageDirFromAnchor(anchor, packageName) {
+@@ -9584,6 +9610,12 @@ function packageDirFromAnchor(anchor, packageName) {
  * @returns the bundle package's absolute directory.
  */
  function resolveBundleDir(binName, packageName, installAnchor, profileDir) {
@@ -51,7 +92,7 @@ index 7aded8f..a139995 100644
  	for (const anchor of [installAnchor, join(profileDir, "package.json")]) {
  		const dir = packageDirFromAnchor(anchor, packageName);
  		if (dir !== void 0) return dir;
-@@ -9719,6 +9739,10 @@ function readBundlePatches(binName, context, initialProfile) {
+@@ -9719,6 +9751,10 @@ function readBundlePatches(binName, context, initialProfile) {
  * @throws When a present patch file or any overlay file is missing, unreadable, or not a patch list.
  */
  function readProfilePatches(binName, context, initialProfile) {
@@ -79,3 +120,48 @@ index 7192c2f..e43f7ba 100644
      readonly name: string;
      /** Packaged applications supply their bundled runtime instead of a PATH executable. */
      readonly packageManager?: ProfilePnpmInvocation;
+diff --git a/lib/worker/profile-resolution-bootstrap.js b/lib/worker/profile-resolution-bootstrap.js
+index 74e2f66..0e8e338 100644
+--- a/lib/worker/profile-resolution-bootstrap.js
++++ b/lib/worker/profile-resolution-bootstrap.js
+@@ -318,6 +318,9 @@ var ResolutionRouter = class {
+ 		this.nodeModulePaths = nodeModulePaths;
+ 		this.current = compileResolution(resolution);
+ 		this.linkedTargets = new Map(resolution.linkedRoots.map((root) => [root.name, root.realPath]));
++		if (resolution.profileDir !== void 0) {
++			for (const name of resolution.localPackageNames) if (!this.linkedTargets.has(name)) this.linkedTargets.set(name, canonicalPath(join(resolution.profileDir, "node_modules", name)));
++		}
+ 	}
+ 	replace(successor) {
+ 		const entries = new Map(successor.entries.map((entry) => [entry.name, entry]));
+@@ -340,19 +343,28 @@ var ResolutionRouter = class {
+ 		for (const [name, previous] of this.linkedTargets) {
+ 			const root = successor.linkedRoots.find((candidate) => candidate.name === name);
+ 			const entry = entries.get(name);
+-			const target = root?.realPath ?? (entry?.scope === "profile" ? canonicalPath(entry.packageDir) : void 0);
+-			if (target === void 0 || sameResolution(previous, target)) continue;
++			const localTarget = localPackageNames.has(name) && successor.profileDir !== void 0
++				? canonicalPath(join(successor.profileDir, "node_modules", name))
++				: void 0;
++			const target = root?.realPath ?? localTarget ?? (entry !== void 0 ? canonicalPath(entry.packageDir) : void 0);
++			if (target === void 0 || previous === target) continue;
+ 			moves.push([previous, target]);
+ 			targets.set(name, target);
+ 		}
+ 		if (rejected.length > 0) throw new ResolutionRestartRequired(rejected.join("; "));
+ 		const next = compileResolution(successor);
+ 		for (const { name, realPath } of successor.linkedRoots) targets.set(name, realPath);
++		if (successor.profileDir !== void 0) {
++			for (const name of localPackageNames) if (!targets.has(name)) targets.set(name, canonicalPath(join(successor.profileDir, "node_modules", name)));
++		}
+ 		this.linkedTargets = targets;
+ 		for (const [from, to] of moves) this.moved.record(from, to);
+ 		const current = [];
+ 		for (const entry of next.entries.values()) current.push(entry.realDir);
+ 		for (const root of successor.linkedRoots) current.push(root.realPath);
++		if (successor.profileDir !== void 0) {
++			for (const name of successor.localPackageNames) current.push(canonicalPath(join(successor.profileDir, "node_modules", name)));
++		}
+ 		this.moved.forget(current);
+ 		this.current = next;
+ 	}
