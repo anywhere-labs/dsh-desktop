@@ -2462,7 +2462,7 @@ __metadata:
 
 "@deepseek-ai/dsh-app-boot@patch:@deepseek-ai/dsh-app-boot@file%3Avendor/dsh-runtime/0.2.3-alpha.4/deepseek-ai-dsh-app-boot-0.2.3-alpha.4.tgz#./patches/dsh-app-boot@0.2.3-alpha.4.patch::locator=deepseek-harness-desktop%40workspace%3A.":
   version: 0.2.3-alpha.4
-  resolution: "@deepseek-ai/dsh-app-boot@patch:@deepseek-ai/dsh-app-boot@file%3Avendor/dsh-runtime/0.2.3-alpha.4/deepseek-ai-dsh-app-boot-0.2.3-alpha.4.tgz%23vendor/dsh-runtime/0.2.3-alpha.4/deepseek-ai-dsh-app-boot-0.2.3-alpha.4.tgz%3A%3Ahash=e99fe8&locator=deepseek-harness-desktop%2540workspace%253A.#./patches/dsh-app-boot@0.2.3-alpha.4.patch::version=0.2.3-alpha.4&hash=a31a4b&locator=deepseek-harness-desktop%40workspace%3A."
+  resolution: "@deepseek-ai/dsh-app-boot@patch:@deepseek-ai/dsh-app-boot@file%3Avendor/dsh-runtime/0.2.3-alpha.4/deepseek-ai-dsh-app-boot-0.2.3-alpha.4.tgz%23vendor/dsh-runtime/0.2.3-alpha.4/deepseek-ai-dsh-app-boot-0.2.3-alpha.4.tgz%3A%3Ahash=e99fe8&locator=deepseek-harness-desktop%2540workspace%253A.#./patches/dsh-app-boot@0.2.3-alpha.4.patch::version=0.2.3-alpha.4&hash=0b8fcf&locator=deepseek-harness-desktop%40workspace%3A."
   dependencies:
     "@deepseek-ai/dsh-atomic-write": "npm:0.2.3-alpha.4"
     "@deepseek-ai/dsh-native-command": "npm:0.2.3-alpha.4"
@@ -2480,7 +2480,7 @@ __metadata:
     "@deepseek-ai/cordis-plugin-loader": ~1.2.0-alpha.3
     "@deepseek-ai/dsh-home-paths": 0.2.3-alpha.4
     "@deepseek-ai/dsh-launch-environment": 0.2.3-alpha.4
-  checksum: 10c0/d58a00c0b93b7ec6c80cea97c77a8dcdc548230758a4593acb2f7d4b22bd88b20a139644dbd5eaa71c782e075ed4a4a256b363aab565a3709493a00d3d3b8474
+  checksum: 10c0/7bff959d6d70d7cc0b464f9ac4a2a1dc750b64d66c840b58b2c9dfb6dd7008b3c58d86167bff399f26e19fd2fd4caed62f61d668eba4ba4abbe56009fa83dfbb
   languageName: node
   linkType: hard
 
@@ -8354,7 +8354,7 @@ __metadata:
 
 "@deepseek-ai/dsh-plugin-manager@patch:@deepseek-ai/dsh-plugin-manager@file%3Avendor/dsh-runtime/0.2.3-alpha.4/deepseek-ai-dsh-plugin-manager-0.2.3-alpha.4.tgz#./patches/dsh-plugin-manager@0.2.3-alpha.4.patch::locator=deepseek-harness-desktop%40workspace%3A.":
   version: 0.2.3-alpha.4
-  resolution: "@deepseek-ai/dsh-plugin-manager@patch:@deepseek-ai/dsh-plugin-manager@file%3Avendor/dsh-runtime/0.2.3-alpha.4/deepseek-ai-dsh-plugin-manager-0.2.3-alpha.4.tgz%23vendor/dsh-runtime/0.2.3-alpha.4/deepseek-ai-dsh-plugin-manager-0.2.3-alpha.4.tgz%3A%3Ahash=2b8963&locator=deepseek-harness-desktop%2540workspace%253A.#./patches/dsh-plugin-manager@0.2.3-alpha.4.patch::version=0.2.3-alpha.4&hash=2dd920&locator=deepseek-harness-desktop%40workspace%3A."
+  resolution: "@deepseek-ai/dsh-plugin-manager@patch:@deepseek-ai/dsh-plugin-manager@file%3Avendor/dsh-runtime/0.2.3-alpha.4/deepseek-ai-dsh-plugin-manager-0.2.3-alpha.4.tgz%23vendor/dsh-runtime/0.2.3-alpha.4/deepseek-ai-dsh-plugin-manager-0.2.3-alpha.4.tgz%3A%3Ahash=2b8963&locator=deepseek-harness-desktop%2540workspace%253A.#./patches/dsh-plugin-manager@0.2.3-alpha.4.patch::version=0.2.3-alpha.4&hash=2b4de9&locator=deepseek-harness-desktop%40workspace%3A."
   dependencies:
     "@deepseek-ai/dsh-app-boot": "npm:0.2.3-alpha.4"
     "@deepseek-ai/dsh-atomic-write": "npm:0.2.3-alpha.4"
@@ -8386,7 +8386,7 @@ __metadata:
       optional: true
     "@deepseek-ai/dsh-user-approval":
       optional: true
-  checksum: 10c0/1240fc859b3020d4e21e9e820354b809a57fcb2066e2b43a870a678fd3f0b3c8cc0e60898b4952101e6cf40c3fd62953e263bd981372712d69427993abea8fe2
+  checksum: 10c0/840637b121754b1128ea4f3b177feda8924febcc3afa22b5916d9b957ae2cfe137cdd2d940eb98a956d9c233fca0aa55ec958331ce732ad50c0448fc1f90be44
   languageName: node
   linkType: hard
 
