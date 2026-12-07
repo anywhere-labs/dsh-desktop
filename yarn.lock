@@ -23,11 +23,14 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@agents-anywhere/dsh-agent-bridge@file:vendor/dsh-agent-bridge/agents-anywhere-dsh-agent-bridge-1.0.0-desktop.cd9f88aadb3e2.r4bb6505a.tgz::locator=deepseek-harness-desktop%40workspace%3A.":
-  version: 1.0.0-desktop.cd9f88aadb3e2.r4bb6505a
-  resolution: "@agents-anywhere/dsh-agent-bridge@file:vendor/dsh-agent-bridge/agents-anywhere-dsh-agent-bridge-1.0.0-desktop.cd9f88aadb3e2.r4bb6505a.tgz#vendor/dsh-agent-bridge/agents-anywhere-dsh-agent-bridge-1.0.0-desktop.cd9f88aadb3e2.r4bb6505a.tgz::hash=d0da66&locator=deepseek-harness-desktop%40workspace%3A."
+"@agents-anywhere/dsh-agent-bridge@file:vendor/dsh-agent-bridge/agents-anywhere-dsh-agent-bridge-1.0.0-desktop.cb5b8c4f49fc0.r4bb6505a.tgz::locator=deepseek-harness-desktop%40workspace%3A.":
+  version: 1.0.0-desktop.cb5b8c4f49fc0.r4bb6505a
+  resolution: "@agents-anywhere/dsh-agent-bridge@file:vendor/dsh-agent-bridge/agents-anywhere-dsh-agent-bridge-1.0.0-desktop.cb5b8c4f49fc0.r4bb6505a.tgz#vendor/dsh-agent-bridge/agents-anywhere-dsh-agent-bridge-1.0.0-desktop.cb5b8c4f49fc0.r4bb6505a.tgz::hash=0ac036&locator=deepseek-harness-desktop%40workspace%3A."
   dependencies:
     "@agentclientprotocol/sdk": "npm:1.4.0"
+    "@anthropic-ai/claude-agent-sdk": "npm:0.3.336"
+    "@xterm/addon-serialize": "npm:^0.14.0"
+    "@xterm/headless": "npm:^6.0.0"
     meshcall: "npm:0.5.0"
     ws: "npm:^8.18.0"
     zod: "npm:^4.1.0"
@@ -41,13 +44,13 @@ __metadata:
     "@deepseek-ai/schemastery": ~3.18.4 || ~3.19.0 || ~3.20.0-alpha.1
   bin:
     dsh-agent-bridge: ./lib/stdio.js
-  checksum: 10c0/36c951f9fc0037043541b384490d79b7ee8cdfc8ad94b71692501784674aa22b853ec4b3daab09b79149515e414a4ebe571377d1306751f71404687674126b12
+  checksum: 10c0/e6d97111564804eba77a4a3ac87bee7c259af6c1115c53525536cd13cd3e267395dfadba53066eeac8b9e74982d9fa9d58df598eb8bae1682d5b54b001d67c8d
   languageName: node
   linkType: hard
 
-"@agents-anywhere/dsh-bridge-next@file:vendor/agents-anywhere/agents-anywhere-dsh-bridge-next-2.2.0-desktop.cd404c51ead41.re8ee9da3.tgz::locator=deepseek-harness-desktop%40workspace%3A.":
-  version: 2.2.0-desktop.cd404c51ead41.re8ee9da3
-  resolution: "@agents-anywhere/dsh-bridge-next@file:vendor/agents-anywhere/agents-anywhere-dsh-bridge-next-2.2.0-desktop.cd404c51ead41.re8ee9da3.tgz#vendor/agents-anywhere/agents-anywhere-dsh-bridge-next-2.2.0-desktop.cd404c51ead41.re8ee9da3.tgz::hash=a47321&locator=deepseek-harness-desktop%40workspace%3A."
+"@agents-anywhere/dsh-bridge-next@file:vendor/agents-anywhere/agents-anywhere-dsh-bridge-next-2.2.0-desktop.c72de8f6e0daa.re8ee9da3.tgz::locator=deepseek-harness-desktop%40workspace%3A.":
+  version: 2.2.0-desktop.c72de8f6e0daa.re8ee9da3
+  resolution: "@agents-anywhere/dsh-bridge-next@file:vendor/agents-anywhere/agents-anywhere-dsh-bridge-next-2.2.0-desktop.c72de8f6e0daa.re8ee9da3.tgz#vendor/agents-anywhere/agents-anywhere-dsh-bridge-next-2.2.0-desktop.c72de8f6e0daa.re8ee9da3.tgz::hash=2fefc6&locator=deepseek-harness-desktop%40workspace%3A."
   dependencies:
     "@dataiku/uv": "npm:0.12.0"
     clsx: "npm:2.1.1"
@@ -61,7 +64,7 @@ __metadata:
     "@deepseek-ai/dsh-typert-protocol": 0.2.1-rc.3 || 0.2.3-alpha.4
     "@deepseek-ai/schemastery": ~3.18.4 || ~3.19.0 || ~3.20.0-alpha.1
     react: ^18.3.1 || ^19.3.1
-  checksum: 10c0/2c380663a38d1c72ee35c52419e4c69565a29223a37a1e2263b156fee5256468fa16c41c4c1b08026fbc5818ebb49af6cfd905816697e9ce88e6099eda52a7b5
+  checksum: 10c0/f03d85ca3cb85bb72c11ae0138a68ea90e9eba5bd133f8db6583d0fd651117943e2bfc3b1d5efd8b4c47d9c46252651a63e622a1857965092c00a4ad0d37f14a
   languageName: node
   linkType: hard
 
@@ -72,6 +75,99 @@ __metadata:
     "@deepseek-ai/cordis": ~4.1.0 || ~4.2.0-alpha.1
     "@deepseek-ai/dsh-client-ui-primitives": 0.2.3-alpha.4
   checksum: 10c0/6ecdf855c049585e30fecb15d113b1ec1bd8ce751f92c6f7fa9b3ec51eb26a335ba4c22862c67a07d8dc8a508122e7e3551581b102886a4a9f85f1afcec6d8ab
+  languageName: node
+  linkType: hard
+
+"@anthropic-ai/claude-agent-sdk-darwin-arm64@npm:0.3.336":
+  version: 0.3.336
+  resolution: "@anthropic-ai/claude-agent-sdk-darwin-arm64@npm:0.3.336"
+  conditions: os=darwin & cpu=arm64
+  languageName: node
+  linkType: hard
+
+"@anthropic-ai/claude-agent-sdk-darwin-x64@npm:0.3.336":
+  version: 0.3.336
+  resolution: "@anthropic-ai/claude-agent-sdk-darwin-x64@npm:0.3.336"
+  conditions: os=darwin & cpu=x64
+  languageName: node
+  linkType: hard
+
+"@anthropic-ai/claude-agent-sdk-linux-arm64-musl@npm:0.3.336":
+  version: 0.3.336
+  resolution: "@anthropic-ai/claude-agent-sdk-linux-arm64-musl@npm:0.3.336"
+  conditions: os=linux & cpu=arm64 & libc=musl
+  languageName: node
+  linkType: hard
+
+"@anthropic-ai/claude-agent-sdk-linux-arm64@npm:0.3.336":
+  version: 0.3.336
+  resolution: "@anthropic-ai/claude-agent-sdk-linux-arm64@npm:0.3.336"
+  conditions: os=linux & cpu=arm64 & libc=glibc
+  languageName: node
+  linkType: hard
+
+"@anthropic-ai/claude-agent-sdk-linux-x64-musl@npm:0.3.336":
+  version: 0.3.336
+  resolution: "@anthropic-ai/claude-agent-sdk-linux-x64-musl@npm:0.3.336"
+  conditions: os=linux & cpu=x64 & libc=musl
+  languageName: node
+  linkType: hard
+
+"@anthropic-ai/claude-agent-sdk-linux-x64@npm:0.3.336":
+  version: 0.3.336
+  resolution: "@anthropic-ai/claude-agent-sdk-linux-x64@npm:0.3.336"
+  conditions: os=linux & cpu=x64 & libc=glibc
+  languageName: node
+  linkType: hard
+
+"@anthropic-ai/claude-agent-sdk-win32-arm64@npm:0.3.336":
+  version: 0.3.336
+  resolution: "@anthropic-ai/claude-agent-sdk-win32-arm64@npm:0.3.336"
+  conditions: os=win32 & cpu=arm64
+  languageName: node
+  linkType: hard
+
+"@anthropic-ai/claude-agent-sdk-win32-x64@npm:0.3.336":
+  version: 0.3.336
+  resolution: "@anthropic-ai/claude-agent-sdk-win32-x64@npm:0.3.336"
+  conditions: os=win32 & cpu=x64
+  languageName: node
+  linkType: hard
+
+"@anthropic-ai/claude-agent-sdk@npm:0.3.336":
+  version: 0.3.336
+  resolution: "@anthropic-ai/claude-agent-sdk@npm:0.3.336"
+  dependencies:
+    "@anthropic-ai/claude-agent-sdk-darwin-arm64": "npm:0.3.336"
+    "@anthropic-ai/claude-agent-sdk-darwin-x64": "npm:0.3.336"
+    "@anthropic-ai/claude-agent-sdk-linux-arm64": "npm:0.3.336"
+    "@anthropic-ai/claude-agent-sdk-linux-arm64-musl": "npm:0.3.336"
+    "@anthropic-ai/claude-agent-sdk-linux-x64": "npm:0.3.336"
+    "@anthropic-ai/claude-agent-sdk-linux-x64-musl": "npm:0.3.336"
+    "@anthropic-ai/claude-agent-sdk-win32-arm64": "npm:0.3.336"
+    "@anthropic-ai/claude-agent-sdk-win32-x64": "npm:0.3.336"
+  peerDependencies:
+    "@anthropic-ai/sdk": ">=0.93.0"
+    "@modelcontextprotocol/sdk": ^1.29.0
+    zod: ^4.0.0
+  dependenciesMeta:
+    "@anthropic-ai/claude-agent-sdk-darwin-arm64":
+      optional: true
+    "@anthropic-ai/claude-agent-sdk-darwin-x64":
+      optional: true
+    "@anthropic-ai/claude-agent-sdk-linux-arm64":
+      optional: true
+    "@anthropic-ai/claude-agent-sdk-linux-arm64-musl":
+      optional: true
+    "@anthropic-ai/claude-agent-sdk-linux-x64":
+      optional: true
+    "@anthropic-ai/claude-agent-sdk-linux-x64-musl":
+      optional: true
+    "@anthropic-ai/claude-agent-sdk-win32-arm64":
+      optional: true
+    "@anthropic-ai/claude-agent-sdk-win32-x64":
+      optional: true
+  checksum: 10c0/833c2b8d700030c4e8db663321e0966048b073ac90979e51d44904f073b4b948fbf41934e0146384c215348ca11e5930965be91e98572ee68dda9274b1a05b0e
   languageName: node
   linkType: hard
 
@@ -18796,8 +18892,8 @@ __metadata:
   version: 0.0.0-use.local
   resolution: "dsh-desktop-next@workspace:dsh-desktop-next"
   dependencies:
-    "@agents-anywhere/dsh-agent-bridge": "file:../vendor/dsh-agent-bridge/agents-anywhere-dsh-agent-bridge-1.0.0-desktop.cd9f88aadb3e2.r4bb6505a.tgz"
-    "@agents-anywhere/dsh-bridge-next": "file:../vendor/agents-anywhere/agents-anywhere-dsh-bridge-next-2.2.0-desktop.cd404c51ead41.re8ee9da3.tgz"
+    "@agents-anywhere/dsh-agent-bridge": "file:../vendor/dsh-agent-bridge/agents-anywhere-dsh-agent-bridge-1.0.0-desktop.cb5b8c4f49fc0.r4bb6505a.tgz"
+    "@agents-anywhere/dsh-bridge-next": "file:../vendor/agents-anywhere/agents-anywhere-dsh-bridge-next-2.2.0-desktop.c72de8f6e0daa.re8ee9da3.tgz"
     "@agents-anywhere/dsh-organize": "file:../vendor/dsh-organize/agents-anywhere-dsh-organize-0.1.0-desktop.ca079f298b4b8.rb01f0359.tgz"
     "@base-ui/react": "npm:^1.7.0"
     "@deepseek-ai/cordis": "npm:4.2.0-alpha.3"
@@ -19076,8 +19172,8 @@ __metadata:
   version: 0.0.0-use.local
   resolution: "dsh-plugin-desktop-beta@workspace:dsh-plugin-desktop-beta"
   dependencies:
-    "@agents-anywhere/dsh-agent-bridge": "file:../vendor/dsh-agent-bridge/agents-anywhere-dsh-agent-bridge-1.0.0-desktop.cd9f88aadb3e2.r4bb6505a.tgz"
-    "@agents-anywhere/dsh-bridge-next": "file:../vendor/agents-anywhere/agents-anywhere-dsh-bridge-next-2.2.0-desktop.cd404c51ead41.re8ee9da3.tgz"
+    "@agents-anywhere/dsh-agent-bridge": "file:../vendor/dsh-agent-bridge/agents-anywhere-dsh-agent-bridge-1.0.0-desktop.cb5b8c4f49fc0.r4bb6505a.tgz"
+    "@agents-anywhere/dsh-bridge-next": "file:../vendor/agents-anywhere/agents-anywhere-dsh-bridge-next-2.2.0-desktop.c72de8f6e0daa.re8ee9da3.tgz"
     "@agents-anywhere/dsh-organize": "file:../vendor/dsh-organize/agents-anywhere-dsh-organize-0.1.0-desktop.ca079f298b4b8.rb01f0359.tgz"
     "@base-ui/react": "npm:^1.7.0"
     "@deepseek-ai/cordis": "npm:4.2.0-alpha.3"
@@ -19356,7 +19452,7 @@ __metadata:
   version: 0.0.0-use.local
   resolution: "dsh-plugin-desktop@workspace:dsh-plugin-desktop"
   dependencies:
-    "@agents-anywhere/dsh-bridge-next": "file:../vendor/agents-anywhere/agents-anywhere-dsh-bridge-next-2.2.0-desktop.cd404c51ead41.re8ee9da3.tgz"
+    "@agents-anywhere/dsh-bridge-next": "file:../vendor/agents-anywhere/agents-anywhere-dsh-bridge-next-2.2.0-desktop.c72de8f6e0daa.re8ee9da3.tgz"
     "@base-ui/react": "npm:^1.7.0"
     "@deepseek-ai/cordis": "npm:4.0.5"
     "@deepseek-ai/cordis-plugin-group": "npm:1.0.5"
