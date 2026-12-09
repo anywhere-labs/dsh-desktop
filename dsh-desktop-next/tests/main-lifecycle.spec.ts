@@ -1,4 +1,5 @@
 /** Native lifecycle contracts exercised without starting Electron or a Host. */
+import { spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
@@ -7,6 +8,7 @@ import { DEFAULT_PREFERENCES, SAFE_MODE_PREFERENCES } from '../src/desktop-contr
 import type { NextDesktopRuntime } from '../src/desktop-runtime.ts'
 import { NEXT_PACKAGE, NextProfiles } from '../src/profiles.ts'
 import { NextRecovery } from '../src/recovery.ts'
+import { createSafeRuntimeHome, prepareSafeElectronData } from '../src/safe-mode.ts'
 import { installDesktopFileDrag, installFileActions } from '../src/upstream-family.ts'
 
 const originalMonitors = new Set(process.listeners('uncaughtExceptionMonitor'))
@@ -3297,5 +3299,32 @@ it('falls back to a temporary Safe Mode desktop state, skips shell/proxy probes,
     process.argv.splice(0, process.argv.length, ...argv)
     vi.unstubAllEnvs()
     rmSync(home, { recursive: true, force: true })
+  }
+})
+
+it('sweeps stale Safe Mode fallback temp directories owned by this home on normal boot while sparing other homes and live PIDs', async () => {
+  const home = mkdtempSync(join(tmpdir(), 'next-safe-sweep-boot-'))
+  const otherHome = mkdtempSync(join(tmpdir(), 'next-safe-sweep-other-'))
+  const deadPid = spawnSync(process.execPath, ['-e', '']).pid!
+  const recoveryDir = join(home, 'recovery')
+  const staleElectron = prepareSafeElectronData(join(home, 'electron-user-data'), { preferFallback: true, owner: home, pid: deadPid }).directory
+  const staleRuntime = createSafeRuntimeHome(recoveryDir, { owner: home, pid: deadPid }).directory
+  const staleRecoveryRuntime = createSafeRuntimeHome(recoveryDir, { tempRoot: () => { throw new Error('tmpdir unavailable') }, owner: home, pid: deadPid }).directory
+  const liveElectron = prepareSafeElectronData(join(home, 'electron-user-data'), { preferFallback: true, owner: home, pid: process.pid }).directory
+  const otherElectron = prepareSafeElectronData(join(otherHome, 'electron-user-data'), { preferFallback: true, owner: otherHome, pid: deadPid }).directory
+  vi.stubEnv('DSH_DESKTOP_NEXT_HOME', home)
+  try {
+    await import('../src/main.ts')
+    await vi.waitFor(() => expect(fixture.windows).toHaveLength(1))
+    expect(existsSync(staleElectron)).toBe(false)
+    expect(existsSync(staleRuntime)).toBe(false)
+    expect(existsSync(staleRecoveryRuntime)).toBe(false)
+    expect(existsSync(liveElectron)).toBe(true)
+    expect(existsSync(otherElectron)).toBe(true)
+  } finally {
+    vi.unstubAllEnvs()
+    for (const path of [home, otherHome, staleElectron, staleRuntime, liveElectron, otherElectron]) {
+      rmSync(path, { recursive: true, force: true })
+    }
   }
 })

@@ -56,7 +56,7 @@ import { windowMaterial } from './window-material.ts'
 import { syncWindowFullscreenState, WindowHideController } from './window-fullscreen.ts'
 import { captureMainWindowState, FileMainWindowStateStore, fitMainWindowBounds, sameMainWindowState, type MainWindowState } from './main-window-state.ts'
 import { BACKGROUND_ARGUMENT, DE_ELEVATED_ARGUMENT, ONBOARDING_ARGUMENT, RECOVERY_ARGUMENT, SAFE_ARGUMENT, relaunchApp, relaunchArguments } from './relaunch.ts'
-import { prepareSafeElectronData } from './safe-mode.ts'
+import { prepareSafeElectronData, sweepStaleSafeModeDirectories } from './safe-mode.ts'
 import { DESKTOP_RUNTIME_FILE, readInstalledPackageVersion, verifyPackagedRuntimeIdentity } from './runtime-tree.ts'
 import { createNativePermissions, installMediaPermissions } from './electron-permissions.ts'
 import { DATA_DIRECTORY_VARIABLE, dataDirectoryChange, dataDirectoryLocationFile, dataDirectoryLocationRoot, normalizeDataDirectoryInput, readDataDirectory, rememberDataDirectory, sameDirectory, validateDataDirectory } from './data-directory.ts'
@@ -133,7 +133,7 @@ try {
 let safeElectronData = join(normalElectronData, 'safe-mode')
 let lockUserData = normalElectronData
 if (!normalElectronDataReady && safeModeRequested) {
-  const prepared = prepareSafeElectronData(normalElectronData, { preferFallback: true })
+  const prepared = prepareSafeElectronData(normalElectronData, { preferFallback: true, owner: home })
   safeElectronData = prepared.directory
   lockUserData = prepared.directory
   if (prepared.warning !== undefined) safeStartupWarnings.push(prepared.warning)
@@ -155,7 +155,7 @@ const ownsInstance = !startupElevation.relaunched
 if (ownsInstance) {
   if (safeModeRequested) {
     if (normalElectronDataReady) {
-      const prepared = prepareSafeElectronData(normalElectronData)
+      const prepared = prepareSafeElectronData(normalElectronData, { owner: home })
       safeElectronData = prepared.directory
       if (prepared.warning !== undefined) safeStartupWarnings.push(prepared.warning)
     }
@@ -163,6 +163,12 @@ if (ownsInstance) {
     try { cleanupDisposableTree(safeElectronData) }
     catch (error) { console.error('Next Safe Mode state cleanup failed', error) }
   }
+  const swept = sweepStaleSafeModeDirectories({
+    owner: home,
+    recoveryDir: join(home, 'recovery'),
+    exclude: safeModeRequested ? [safeElectronData] : [],
+  })
+  safeStartupWarnings.push(...swept.warnings)
 }
 const electronData = ownsInstance && safeModeRequested ? safeElectronData : lockUserData
 const nativeLocale = new NativeLocaleStore(safeModeRequested ? electronData : home)

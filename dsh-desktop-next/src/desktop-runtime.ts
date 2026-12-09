@@ -227,7 +227,7 @@ export class NextDesktopRuntime {
       await this.options.prepareEnvironment?.()
       this.hostStage = 'profile-composition'
       if (this.safeMode && !this.safeHome) {
-        const created = createSafeRuntimeHome(this.recovery.directory)
+        const created = createSafeRuntimeHome(this.recovery.directory, { owner: this.options.home })
         this.safeHome = created.directory
         if (created.warning !== undefined) this.diagnostics.append(created.warning, 'warn')
         const safe = new NextProfiles(this.safeHome)
