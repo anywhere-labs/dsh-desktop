@@ -1,8 +1,8 @@
-import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, join, sep } from 'node:path'
 import { afterEach, expect, it } from 'vitest'
-import { createSafeRuntimeHome, prepareSafeElectronData, safeModeHostEnvironment } from '../src/safe-mode.ts'
+import { createSafeRuntimeHome, prepareSafeElectronData, safeModeHostEnvironment, sweepStaleSafeModeDirectories } from '../src/safe-mode.ts'
 
 const cleanup: string[] = []
 afterEach(() => {
@@ -101,4 +101,124 @@ it('strips toxic Node, DSH, test runner, and proxy environment variables for Saf
     SYSTEMROOT: 'C:\\Windows',
     LANG: 'zh_CN.UTF-8',
   })
+})
+
+it('sweeps only stale Safe Mode directories owned by this home whose processes have exited', () => {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'safe-mode-sweep-')))
+  cleanup.push(root)
+  const tempBase = join(root, 'temp')
+  const owner = join(root, 'owner-home')
+  const otherOwner = join(root, 'other-home')
+  const recoveryDir = join(owner, 'recovery')
+  mkdirSync(tempBase, { recursive: true })
+  mkdirSync(recoveryDir, { recursive: true })
+
+  const deadPid = 999_001
+  const livePid = process.pid
+
+  const staleElectron = prepareSafeElectronData(join(owner, 'electron-user-data'), {
+    preferFallback: true,
+    tempRoot: () => tempBase,
+    owner,
+    pid: deadPid,
+  }).directory
+  const excludedElectron = prepareSafeElectronData(join(owner, 'electron-user-data'), {
+    preferFallback: true,
+    tempRoot: () => tempBase,
+    owner,
+    pid: deadPid,
+  }).directory
+  const liveElectron = prepareSafeElectronData(join(owner, 'electron-user-data'), {
+    preferFallback: true,
+    tempRoot: () => tempBase,
+    owner,
+    pid: livePid,
+  }).directory
+  const otherElectron = prepareSafeElectronData(join(otherOwner, 'electron-user-data'), {
+    preferFallback: true,
+    tempRoot: () => tempBase,
+    owner: otherOwner,
+    pid: deadPid,
+  }).directory
+  const staleRuntime = createSafeRuntimeHome(recoveryDir, {
+    tempRoot: () => tempBase,
+    owner,
+    pid: deadPid,
+  }).directory
+  const fallbackRuntime = createSafeRuntimeHome(recoveryDir, {
+    tempRoot: () => { throw new Error('tmpdir unavailable') },
+    owner,
+    pid: deadPid,
+  }).directory
+  const legacyFallbackRuntime = join(recoveryDir, 'safe-runtime-legacy')
+  mkdirSync(legacyFallbackRuntime, { recursive: true })
+
+  const unmarkedTemp = join(tempBase, 'dsh-safe-electron-unmarked')
+  mkdirSync(unmarkedTemp, { recursive: true })
+  const symlinkTarget = join(root, 'outside-target')
+  mkdirSync(symlinkTarget, { recursive: true })
+  const linkedTemp = join(tempBase, 'dsh-safe-electron-symlink')
+  symlinkSync(symlinkTarget, linkedTemp, process.platform === 'win32' ? 'junction' : 'dir')
+
+  const swept = sweepStaleSafeModeDirectories({
+    owner,
+    recoveryDir,
+    exclude: [excludedElectron],
+    tempRoot: () => tempBase,
+    isAlive: pid => pid === livePid,
+  })
+
+  expect(swept.warnings).toEqual([])
+  expect(new Set(swept.removed)).toEqual(new Set([staleElectron, staleRuntime, fallbackRuntime, legacyFallbackRuntime]))
+  expect(existsSync(staleElectron)).toBe(false)
+  expect(existsSync(staleRuntime)).toBe(false)
+  expect(existsSync(fallbackRuntime)).toBe(false)
+  expect(existsSync(legacyFallbackRuntime)).toBe(false)
+
+  expect(existsSync(excludedElectron)).toBe(true)
+  expect(existsSync(liveElectron)).toBe(true)
+  expect(existsSync(otherElectron)).toBe(true)
+  expect(existsSync(unmarkedTemp)).toBe(true)
+  expect(existsSync(linkedTemp)).toBe(true)
+  expect(existsSync(symlinkTarget)).toBe(true)
+})
+
+it('collects warnings without failing when a stale Safe Mode directory stays locked', () => {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'safe-mode-sweep-locked-')))
+  cleanup.push(root)
+  const tempBase = join(root, 'temp')
+  const owner = join(root, 'owner-home')
+  mkdirSync(tempBase, { recursive: true })
+
+  const lockedDir = prepareSafeElectronData(join(owner, 'electron-user-data'), {
+    preferFallback: true,
+    tempRoot: () => tempBase,
+    owner,
+    pid: 999_001,
+  }).directory
+  const removableDir = createSafeRuntimeHome(join(owner, 'recovery'), {
+    tempRoot: () => tempBase,
+    owner,
+    pid: 999_001,
+  }).directory
+
+  const removed: string[] = []
+  const swept = sweepStaleSafeModeDirectories({
+    owner,
+    tempRoot: () => tempBase,
+    isAlive: () => false,
+    cleanup: path => {
+      if (path === lockedDir) throw Object.assign(new Error('EBUSY: resource busy or locked'), { code: 'EBUSY' })
+      rmSync(path, { recursive: true, force: true })
+      removed.push(path)
+      return true
+    },
+  })
+
+  expect(removed).toEqual([removableDir])
+  expect(swept.removed).toEqual([removableDir])
+  expect(swept.warnings).toHaveLength(1)
+  expect(swept.warnings[0]).toContain('EBUSY: resource busy or locked')
+  expect(existsSync(lockedDir)).toBe(true)
+  expect(existsSync(removableDir)).toBe(false)
 })
