@@ -316,7 +316,7 @@ const runtime = new NextDesktopRuntime({
     // A system browser reaches the Host's loopback callback only while browser access is on;
     // otherwise the built-in window replays the callback with the native credentials.
     if (runtime.state().browserUrl !== null) {
-      void shell.openExternal(url).catch(error => runtime.diagnostics.append(String(error), 'warn'))
+      void shell.openExternal(url).catch(error => handleOpenExternalFailure(url, error, 'platform-login'))
     } else platformLogin.open(url)
   },
   anywhere: {
@@ -330,7 +330,7 @@ const runtime = new NextDesktopRuntime({
         process.stdout.write(`${t('在浏览器中打开以登录', 'Open in a browser to sign in')}: ${request.url}\n`)
         return
       }
-      void shell.openExternal(request.url).catch(error => runtime.diagnostics.append(String(error), 'warn'))
+      void shell.openExternal(request.url).catch(error => handleOpenExternalFailure(request.url, error, 'anywhere-login'))
     },
     // Shown in the file manager, not opened: the credentials document holds every provider's key.
     reveal: (file) => {
@@ -550,7 +550,68 @@ function state(withLogs = false): DesktopState {
     ...(['darwin', 'win32', 'linux'].includes(process.platform) ? { updates: updates.snapshot() } : {}),
     trayAvailable: native.available, notificationsAvailable: Notification.isSupported() }
 }
-function run(value: DesktopCommand): void { void command(value, 'native').catch(error => runtime.report(error)) }
+let showingActionError = false
+
+/** Show a non-fatal warning dialog for an action that failed without an in-page error handler. */
+function showActionErrorDialog(options: {
+  owner?: BrowserWindow | undefined
+  message: string
+  detail: string
+  copyUrl?: string | undefined
+}): void {
+  if (quitting || displayless || showingActionError) return
+  showingActionError = true
+  const owner = options.owner && !options.owner.isDestroyed() ? options.owner : raiseDialogOwner()
+  const buttons = options.copyUrl === undefined
+    ? [t('关闭', 'Close')]
+    : [t('复制链接', 'Copy link'), t('关闭', 'Close')]
+  const box = {
+    type: 'warning' as const,
+    title: 'DSH Desktop Beta',
+    message: options.message,
+    detail: options.detail,
+    buttons,
+    defaultId: 0,
+    cancelId: buttons.length - 1,
+    noLink: true,
+  }
+  void (owner === undefined ? dialog.showMessageBox(box) : dialog.showMessageBox(owner, box))
+    .then(result => {
+      if (options.copyUrl !== undefined && result.response === 0) clipboard.writeText(options.copyUrl)
+    })
+    .catch(dialogError => runtime.diagnostics.append(String(dialogError), 'warn'))
+    .finally(() => { showingActionError = false })
+}
+
+function handleOpenExternalFailure(url: string, error: unknown, action = 'open-external', owner?: BrowserWindow): void {
+  const message = runtime.reportActionFailure(action, error)
+  let protocol = ''
+  try { protocol = new URL(url).protocol } catch { /* Ignore malformed URLs. */ }
+  const displayUrl = url.length > 512 ? `${url.slice(0, 512)}…` : url
+  const heading = protocol === 'mailto:'
+    ? t('无法打开邮件链接', 'Could not open mail link')
+    : t('无法在默认浏览器中打开链接', 'Could not open link in default browser')
+  const hint = protocol === 'mailto:'
+    ? t('系统未配置默认邮件应用，或外部应用启动失败。可复制链接后手动打开。', 'No default mail application is configured, or the external application failed to launch. You can copy the link and open it manually.')
+    : t('系统未配置默认浏览器，或浏览器启动失败。可复制链接后在浏览器中手动打开。', 'No default browser is configured, or the browser failed to launch. You can copy the link and open it manually in a browser.')
+  showActionErrorDialog({
+    owner,
+    message: heading,
+    detail: `${hint}\n\n${displayUrl}\n\n${message}`,
+    copyUrl: url,
+  })
+}
+
+function run(value: DesktopCommand): void {
+  void command(value, 'native').catch(error => {
+    if (runtime.recoveryMode || runtime.failure !== '' || runtime.backend.state.phase === 'error') return
+    const message = maskSecrets(error instanceof Error ? error.message : String(error))
+    showActionErrorDialog({
+      message: t('操作未完成', 'Action failed'),
+      detail: message,
+    })
+  })
+}
 
 function assertSender(event: Pick<IpcMainInvokeEvent, 'sender' | 'senderFrame'>, owner: BrowserWindow | undefined, origin: string): void {
   if (!owner || owner.isDestroyed() || event.sender !== owner.webContents
@@ -732,7 +793,11 @@ function createWindow(preload: string, primary = false): BrowserWindow {
     syncWindowFullscreenState(window, process.platform)
   }
   const openExternal = (url: string): void => {
-    try { if (['https:', 'http:', 'mailto:'].includes(new URL(url).protocol)) void shell.openExternal(url).catch(error => runtime.report(error)) } catch { /* Ignore malformed external links. */ }
+    try {
+      if (['https:', 'http:', 'mailto:'].includes(new URL(url).protocol)) {
+        void shell.openExternal(url).catch(error => handleOpenExternalFailure(url, error, 'open-external', window))
+      }
+    } catch { /* Ignore malformed external links. */ }
   }
   // Pages open their windows in the system browser, the LiveShare owner's Relay sign-in among them.
   window.webContents.setWindowOpenHandler((details) => {
@@ -822,7 +887,7 @@ function openMain(): void {
   if (mainWindow && !mainWindow.isDestroyed()) { show(mainWindow); return }
   mainWindow = createWindow('preload-app.cjs', true)
   const owner = mainWindow
-  const resetTextures = () => { void textures.reset().catch(error => runtime.report(error)) }
+  const resetTextures = () => { void textures.reset().catch(error => runtime.diagnostics.append(`Shared texture reset failed: ${String(error)}`, 'warn')) }
   owner.webContents.on('did-navigate', resetTextures)
   owner.webContents.on('render-process-gone', resetTextures)
   owner.once('closed', resetTextures)
@@ -988,7 +1053,8 @@ function confirmLanAccess(): Promise<boolean> {
 }
 /** Linux packages and portable Windows copies are not installed in the app: open the release page, which carries every package format. */
 function openUpdateDownload(version: string | undefined): void {
-  void shell.openExternal(releaseNotesUrl(version)).catch(error => runtime.diagnostics.append(String(error), 'warn'))
+  const url = releaseNotesUrl(version)
+  void shell.openExternal(url).catch(error => handleOpenExternalFailure(url, error, 'update-download'))
 }
 async function promptAvailableUpdate(): Promise<void> {
   if (quitting || runtime.busy) return
@@ -1036,10 +1102,27 @@ async function loggedCommand(input: Record<string, unknown>, type: string, sourc
   // Each action replaces the previous action's failure notice; the failure recovery shows stays.
   runtime.actionFailure = ''
   const end = runtime.diagnostics.operation('electron.commands', type, { caller: source }, true)
-  try { const result = await performCommand(input, type, source); end(); return result } catch (error) { end(error); throw error }
+  const wasRecovery = runtime.recoveryMode
+  const wasFailure = runtime.failure
+  let hostDisrupted = false
+  try {
+    const result = await performCommand(input, type, source, () => { hostDisrupted = true })
+    end()
+    return result
+  } catch (error) {
+    end(error)
+    if ((!wasRecovery && runtime.recoveryMode) || (runtime.failure !== '' && runtime.failure !== wasFailure) || runtime.backend.state.phase === 'error') {
+      // A Host/startup failure or rollback emergency stop already entered recovery with its own stage.
+    } else if (hostDisrupted && !runtime.recoveryMode && runtime.backend.state.phase !== 'ready') {
+      runtime.report(error, 'desktop-runtime')
+    } else {
+      runtime.reportActionFailure(type, error)
+    }
+    throw error
+  }
 }
 
-async function performCommand(input: Record<string, unknown>, type: string, source: CommandSource): Promise<boolean | string | null | void> {
+async function performCommand(input: Record<string, unknown>, type: string, source: CommandSource, markHostDisrupted: () => void): Promise<boolean | string | null | void> {
   const web = source === 'web'
   if (type === 'confirm-lan') return confirmLanAccess()
   if (type === 'pick-data-directory') {
@@ -1229,7 +1312,15 @@ async function performCommand(input: Record<string, unknown>, type: string, sour
       openDesktopTerminal({ platform: process.platform, appExecutable: process.execPath, dshBootstrapPath: join(root, 'lib', 'desktop-cli.js'),
         pnpmBinPath: bundledPnpmEntry(NEXT_PACKAGE), electronVersion: process.versions.electron, ...target,
         productVersion: version, stateDir: desktopTerminalStateDirectory(join(target.homeDir, 'electron-user-data'), target.profileName),
-        spawn, onLaunchError: error => runtime.report(error) })
+        spawn, onLaunchError: error => {
+          const message = runtime.reportActionFailure('terminal', error)
+          if (!runtime.recoveryMode) {
+            showActionErrorDialog({
+              message: t('无法打开 DSH 终端', 'Could not open DSH Terminal'),
+              detail: message,
+            })
+          }
+        } })
       return
     }
     if (type === 'open-home') { await openPath(home); return }
@@ -1242,15 +1333,25 @@ async function performCommand(input: Record<string, unknown>, type: string, sour
         if (input.path !== undefined && typeof input.path !== 'string') throw new Error('Invalid data directory path')
         return changeDataDirectory(false, input.path as string | undefined)
       }
-      await backupDataDirectory()
+      await backupDataDirectory(markHostDisrupted)
       return
     }
-    if (type === 'open-browser' || type === 'open-lan') { await shell.openExternal(runtime.browserLink(type === 'open-lan')); return }
+    if (type === 'open-browser' || type === 'open-lan') {
+      const url = runtime.browserLink(type === 'open-lan')
+      try { await shell.openExternal(url) } catch (error) {
+        handleOpenExternalFailure(url, error, type, source === 'app' ? mainWindow : undefined)
+      }
+      return
+    }
     if (type === 'copy-browser' || type === 'copy-lan') { clipboard.writeText(runtime.browserLink(type === 'copy-lan')); return }
     if (type === 'open-browser-url' || type === 'copy-browser-url') {
       const url = runtime.resolveBrowserLink(input.url)
       if (type === 'copy-browser-url') clipboard.writeText(url)
-      else await shell.openExternal(url)
+      else {
+        try { await shell.openExternal(url) } catch (error) {
+          handleOpenExternalFailure(url, error, type, source === 'app' ? mainWindow : undefined)
+        }
+      }
       return
     }
     if (type === 'export-ca' || type === 'diagnostics') {
@@ -1288,6 +1389,7 @@ async function performCommand(input: Record<string, unknown>, type: string, sour
           ? t('开启后，同一网络中的设备可通过 HTTPS 访问。登录链接可授予访问权限，请仅与可信设备共享。正在运行的任务会被中断。', 'Devices on your network can connect over HTTPS. Login links grant access; share only with trusted devices. Running tasks will be interrupted.')
           : undefined)) return
         rendererRecovery?.stop()
+        markHostDisrupted()
         await runtime.restart(() => runtime.writePreferences(preferences))
         if (mainWindow) await reloadMain()
       } else {
@@ -1336,6 +1438,7 @@ async function performCommand(input: Record<string, unknown>, type: string, sour
       if (type === 'safe-mode' && runtime.safeMode) return
       rendererRecovery?.stop()
       await recoveryStopping
+      markHostDisrupted()
       await runtime.backend.stop()
       relaunch = relaunchArguments(process.argv.slice(1), false, type === 'safe-mode')
       quitWithoutConfirmation()
@@ -1348,6 +1451,7 @@ async function performCommand(input: Record<string, unknown>, type: string, sour
     if (type === 'recover') {
       // Repair resets what Desktop setup chose, so the relaunched app runs setup before its Host starts;
       // the official onboarding follows, as its saved progress was in the Profile patch.
+      markHostDisrupted()
       await runtime.backend.stop()
       const backup = await runtime.profiles.recover(next)
       runtime.diagnostics.append(`Repaired Profile ${next}; its previous configuration is in ${backup}`)
@@ -1362,6 +1466,7 @@ async function performCommand(input: Record<string, unknown>, type: string, sour
       if (features) runtime.profiles.setFeatures(next, features)
     }
     if (runtime.safeMode) {
+      markHostDisrupted()
       await runtime.backend.stop()
       await change()
       relaunch = relaunchArguments(process.argv.slice(1), false, type === 'restart')
@@ -1373,6 +1478,8 @@ async function performCommand(input: Record<string, unknown>, type: string, sour
         void (async () => {
           if (quitting || runtime.busy) return
           runtime.busy = true; native.refresh()
+          const wasRecovery = runtime.recoveryMode
+          const wasFailure = runtime.failure
           try {
             rendererRecovery?.stop()
             onboarding = false
@@ -1382,7 +1489,13 @@ async function performCommand(input: Record<string, unknown>, type: string, sour
             syncStartupTheme()
             if (mainWindow && !mainWindow.isDestroyed()) await reloadMain()
           } catch (error) {
-            runtime.report(error)
+            if ((!wasRecovery && runtime.recoveryMode) || (runtime.failure !== '' && runtime.failure !== wasFailure) || runtime.backend.state.phase === 'error') {
+              // Backend already reported the failure with its own stage.
+            } else if (!runtime.recoveryMode && runtime.backend.state.phase !== 'ready') {
+              runtime.report(error, 'desktop-runtime')
+            } else {
+              runtime.reportActionFailure('restart', error)
+            }
           } finally {
             runtime.busy = false; native.refresh()
           }
@@ -1390,6 +1503,7 @@ async function performCommand(input: Record<string, unknown>, type: string, sour
       })
       return
     }
+    markHostDisrupted()
     await runtime.restart(change)
     if (type === 'rollback' || type === 'repair-global' || type === 'restart') {
       liveThemeSource = undefined
@@ -1397,11 +1511,6 @@ async function performCommand(input: Record<string, unknown>, type: string, sour
     }
     await reloadMain()
     if (!runtime.safeMode && mainWindow) shellWindow?.close()
-  } catch (error) {
-    // A refused directory, a full disk, or a rejected browser service command is shown where the user acted; it is not a Host failure.
-    if (web || ['recovery-action', 'change-data-directory', 'pick-data-directory', 'backup-data-directory'].includes(type) || onboarding && (type === 'onboarding-complete' || type === 'onboarding-skip')) runtime.diagnostics.append(String(error), 'error')
-    else runtime.report(error)
-    throw error
   } finally { runtime.busy = false; native.refresh() }
 }
 
@@ -1731,7 +1840,7 @@ async function changeDataDirectory(restoreDefault: boolean, manualPath?: string)
 }
 
 /** Copy the data directory while the Host is stopped; the Host starts again even when copying fails. */
-async function backupDataDirectory(): Promise<void> {
+async function backupDataDirectory(markHostDisrupted?: () => void): Promise<void> {
   const owner = raiseDialogOwner()
   const options: OpenDialogOptions = { title: t('选择备份保存位置', 'Choose where to save the backup'), properties: ['openDirectory', 'createDirectory'] }
   const choice = await (owner === undefined ? dialog.showOpenDialog(options) : dialog.showOpenDialog(owner, options))
@@ -1748,6 +1857,7 @@ async function backupDataDirectory(): Promise<void> {
   // The taskbar or Dock shows the copy is running while the Host, and with it the window content, is down.
   const progress = (value: number): void => { if (mainWindow && !mainWindow.isDestroyed()) mainWindow.setProgressBar(value) }
   progress(2)
+  markHostDisrupted?.()
   try {
     await runtime.restart(async () => {
       try { await copyDataDirectory(home, destination) } catch (error) { failure = error instanceof Error ? error : new Error(String(error)) }
@@ -2288,7 +2398,7 @@ if (ownsInstance) {
     exit: () => { runtime.memory.stop(); runtime.diagnostics.end(false); app.exit(1) },
   })
   app.on('child-process-gone', (_event, details) => {
-    if (details.type === 'GPU') void textures.reset({ gpuProcessGone: true }).catch(error => runtime.report(error))
+    if (details.type === 'GPU') void textures.reset({ gpuProcessGone: true }).catch(error => runtime.diagnostics.append(`Shared texture GPU reset failed: ${String(error)}`, 'warn'))
     runtime.diagnostics.record({ source: 'electron', event: 'child-process-gone', level: 'error',
       fields: { type: details.type, reason: details.reason, exitCode: details.exitCode, service: details.serviceName ?? null } })
     // A utility process may end normally, and quitting ends every child; only a crash, kill or failed

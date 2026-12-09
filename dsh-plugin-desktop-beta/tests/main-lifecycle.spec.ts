@@ -16,14 +16,14 @@ const realExecve = process.execve
 const fixture = vi.hoisted(() => ({
   windows: [] as any[], trays: [] as any[], handlers: new Map<string, (...args: any[]) => any>(), protocolHandlers: new Map<string, (request: Request) => Promise<Response> | Response>(),
   partitionProtocols: new Map<string, Map<string, (request: Request) => Promise<Response> | Response>>(),
-  load: vi.fn(), report: vi.fn(), plugin: vi.fn(), pluginDone: vi.fn(), diagnosticAppend: vi.fn(), diagnosticSnapshot: vi.fn(() => 'fixture log'),
+  load: vi.fn(), report: vi.fn(), reportActionFailure: vi.fn((_action: string, error: unknown) => error instanceof Error ? error.message : String(error)), plugin: vi.fn(), pluginDone: vi.fn(), diagnosticAppend: vi.fn(), diagnosticSnapshot: vi.fn(() => 'fixture log'),
   exportTo: vi.fn(async () => {}),
   applyPreferences: vi.fn(async (_next?: unknown) => {}),
   terminalTarget: vi.fn(), openTerminal: vi.fn(), popup: vi.fn(), registerSchemes: vi.fn(),
   crashStart: vi.fn(), memory: { start: vi.fn(), stop: vi.fn(), settle: vi.fn(), incident: vi.fn(), hostMemory: vi.fn(), hostExited: vi.fn() },
   stop: vi.fn(async () => {}),
   close: vi.fn(async () => {}), start: vi.fn(async () => {}), preferences: { closeToTray: true, browserAccess: false, networkExposure: 'loopback' as 'loopback' | 'lan' },
-  phase: 'ready' as 'ready' | 'error',
+  phase: 'ready' as 'starting' | 'ready' | 'error',
   needsOnboarding: false, corruptProfile: false, restart: vi.fn(), hostReady: false,
   appPaths: new Map<string, string>(), lockPaths: [] as string[], ownsInstance: true,
   locationRoot: '',
@@ -70,6 +70,7 @@ vi.mock('../src/desktop-runtime.ts', async () => { const { NextProfiles } = awai
   diagnostics = { file: '/fixture/logs/desktop-next.log', append: fixture.diagnosticAppend, flush: vi.fn(), hostChunk: vi.fn(), record: fixture.diagnosticAppend, operation: vi.fn(() => vi.fn()), begin: vi.fn(), end: vi.fn(), pendingOperations: vi.fn(() => []), snapshot: fixture.diagnosticSnapshot, exportTo: fixture.exportTo }
   memory = fixture.memory
   actionFailure = ''
+  failure = ''
   failureReportFile = fixture.failureReportFile
   dragResource = fixture.dragResource
   inspectQuit = fixture.inspectQuit
@@ -94,10 +95,22 @@ vi.mock('../src/desktop-runtime.ts', async () => { const { NextProfiles } = awai
   async restart(change?: () => Promise<void>) { await fixture.stop(); await change?.(); this.recoveryMode = false; await fixture.restart() }
   terminalTarget = fixture.terminalTarget
   browserLinks() { return fixture.browserLinks }
+  browserLink(lan = false) {
+    const url = lan ? fixture.browserLinks.lanUrls[0] : fixture.browserLinks.localUrl
+    if (!url) throw new Error(lan ? 'LAN HTTPS is unavailable' : 'Browser access is unavailable')
+    return url
+  }
+  resolveBrowserLink(value: unknown) {
+    if (typeof value !== 'string' || !value || (value !== fixture.browserLinks.localUrl && !fixture.browserLinks.lanUrls.includes(value))) {
+      throw new Error('Browser address is unavailable')
+    }
+    return value
+  }
   state() { return { selected: 'desktop', profiles: ['desktop'], unavailableProfiles: [], features: fixture.corruptProfile ? { remoteControl: false, market: true } : this.profiles.features(this.selected),
     preferences: this.preferences, phase: this.recoveryMode ? 'recovery' : fixture.phase, busy: this.busy, failure: 'Fixture Host failure', safeMode: this.safeMode,
-    home: 'temporary', browserUrl: null, lan: null, checkpoint: null } }
+    home: 'temporary', browserUrl: fixture.browserLinks.localUrl ? new URL(fixture.browserLinks.localUrl).origin : null, lan: null, checkpoint: null } }
   report = fixture.report
+  reportActionFailure = fixture.reportActionFailure
 } } })
 vi.mock('../src/extensions.ts', async importOriginal => {
   const { EventEmitter } = await import('node:events')
@@ -121,8 +134,9 @@ vi.mock('electron', async () => {
     visible = false
     rendererCrashed = false
     loadedUrls: string[] = []
+    windowOpenHandler: ((details: { url: string }) => { action: string }) | undefined = undefined
     webContents = Object.assign(new EventEmitter(), { id: fixture.windows.length + 1,
-      mainFrame: { url: '' }, getURL: () => this.webContents.mainFrame.url, setWindowOpenHandler() {}, send: vi.fn(), isDestroyed: () => false,
+      mainFrame: { url: '' }, getURL: () => this.webContents.mainFrame.url, setWindowOpenHandler: (handler: (details: { url: string }) => { action: string }) => { this.windowOpenHandler = handler }, send: vi.fn(), isDestroyed: () => false,
       isCrashed: () => this.rendererCrashed,
       setIgnoreMenuShortcuts() {}, isFocused: () => true, executeJavaScript: vi.fn(async () => true) })
     size: { width: number, height: number }
@@ -184,7 +198,7 @@ vi.mock('electron', async () => {
   return { app, BrowserWindow, Tray, autoUpdater: Object.assign(new EventEmitter(), { setFeedURL: vi.fn(), checkForUpdates: vi.fn(), quitAndInstall: vi.fn() }), net: { fetch: vi.fn() },
     crashReporter: { start: fixture.crashStart },
     Notification: class { static isSupported() { return false } },
-    clipboard: {}, dialog: { showMessageBox: vi.fn(async () => ({ response: 0 })), showMessageBoxSync: vi.fn(() => 0), showOpenDialog: vi.fn(async () => ({ canceled: true, filePaths: [] })) }, shell: { showItemInFolder: vi.fn(), openExternal: vi.fn(async () => {}) }, safeStorage: {}, nativeTheme: Object.assign(new EventEmitter(), { shouldUseDarkColors: true, shouldUseDarkColorsForSystemIntegratedUI: false }),
+    clipboard: { writeText: vi.fn() }, dialog: { showMessageBox: vi.fn(async () => ({ response: 0 })), showMessageBoxSync: vi.fn(() => 0), showOpenDialog: vi.fn(async () => ({ canceled: true, filePaths: [] })), showSaveDialog: vi.fn(async () => ({ canceled: true, filePath: '' })) }, shell: { showItemInFolder: vi.fn(), openExternal: vi.fn(async () => {}), openPath: vi.fn(async () => '') }, safeStorage: {}, nativeTheme: Object.assign(new EventEmitter(), { shouldUseDarkColors: true, shouldUseDarkColorsForSystemIntegratedUI: false }),
     nativeImage: { createFromPath: (path: string) => ({ path, isEmpty: () => false, setTemplateImage() {} }), createEmpty: () => ({ path: '', isEmpty: () => true }) },
     // Templates stay plain arrays for tray assertions; the popup spy is non-enumerable.
     Menu: { buildFromTemplate: (items: any) => Object.defineProperty(items, 'popup', { value: (options: unknown) => fixture.popup(items, options), configurable: true }), setApplicationMenu() {} },
@@ -232,13 +246,13 @@ beforeEach(async () => {
   fixture.phase = 'ready'
   fixture.needsOnboarding = false; fixture.corruptProfile = false; fixture.restart.mockReset(); fixture.hostReady = false
   fixture.plugin.mockReset(); fixture.pluginDone.mockReset().mockResolvedValue({ exitCode: 0 });
-  fixture.load.mockReset(); fixture.report.mockReset(); fixture.diagnosticAppend.mockReset(); fixture.diagnosticSnapshot.mockClear(); fixture.exportTo.mockClear(); fixture.applyPreferences.mockReset().mockResolvedValue(undefined);
+  fixture.load.mockReset(); fixture.report.mockReset(); fixture.reportActionFailure.mockReset().mockImplementation((_action: string, error: unknown) => error instanceof Error ? error.message : String(error)); fixture.diagnosticAppend.mockReset(); fixture.diagnosticSnapshot.mockClear(); fixture.exportTo.mockClear(); fixture.applyPreferences.mockReset().mockResolvedValue(undefined);
   fixture.saveAppIcon.mockReset(); fixture.dockIcon.mockReset()
   fixture.terminalTarget.mockReset(); fixture.openTerminal.mockClear(); fixture.popup.mockClear(); fixture.registerSchemes.mockClear()
   fixture.crashStart.mockReset(); for (const action of Object.values(fixture.memory)) action.mockReset()
   fixture.stop.mockReset().mockResolvedValue(undefined); fixture.start.mockClear(); fixture.close.mockReset().mockResolvedValue(undefined)
   fixture.startupElevation = { relaunched: false, state: {} }; fixture.elevation = undefined
-  const { app, autoUpdater, dialog, nativeTheme, powerMonitor, shell } = await import('electron')
+  const { app, autoUpdater, clipboard, dialog, nativeTheme, powerMonitor, shell } = await import('electron')
   autoUpdater.removeAllListeners()
   app.removeAllListeners()
   nativeTheme.removeAllListeners()
@@ -248,8 +262,12 @@ beforeEach(async () => {
   vi.mocked(app.quit).mockClear()
   vi.mocked(app.exit).mockClear()
   vi.mocked(app.disableHardwareAcceleration).mockClear()
+  vi.mocked(clipboard.writeText).mockClear()
   vi.mocked(dialog.showMessageBoxSync).mockClear()
+  vi.mocked(dialog.showSaveDialog).mockReset().mockResolvedValue({ canceled: true, filePath: '' })
   vi.mocked(shell.showItemInFolder).mockClear()
+  vi.mocked(shell.openExternal).mockReset().mockResolvedValue(undefined)
+  vi.mocked(shell.openPath).mockReset().mockResolvedValue('')
 })
 
 afterEach(() => {
@@ -3090,5 +3108,150 @@ it('isolates shell windows in their own dsh-shell partition separate from dsh-ap
     const shellDoc = await shellApp!(new Request('dsh-app://shell/index.html'))
     expect(shellDoc.status).toBe(200)
     expect(shellDoc.headers.get('content-security-policy')).toContain("default-src 'self'")
+  } finally { vi.unstubAllEnvs(); rmSync(home, { recursive: true, force: true }) }
+})
+
+it('shows a non-fatal copyable dialog instead of opening recovery when shell.openExternal fails (#1853)', async () => {
+  const home = mkdtempSync(join(tmpdir(), 'next-open-external-fail-'))
+  vi.stubEnv('DSH_DESKTOP_NEXT_HOME', home)
+  const { clipboard, dialog, shell } = await import('electron')
+  vi.mocked(dialog.showMessageBox).mockClear()
+  const noAssoc = new Error('Failed to open: 没有应用程序与此操作的指定文件有关联。(0x483)')
+  vi.mocked(shell.openExternal).mockRejectedValue(noAssoc)
+  try {
+    await import('../src/main.ts')
+    await vi.waitFor(() => expect(fixture.windows).toHaveLength(1))
+    const main = fixture.windows[0]
+
+    // Clicking an https link in a conversation (setWindowOpenHandler) copies when button 0 is chosen and keeps Host/window healthy.
+    vi.mocked(dialog.showMessageBox).mockResolvedValueOnce({ response: 0, checkboxChecked: false })
+    expect(main.windowOpenHandler({ url: 'https://example.com/docs' })).toEqual({ action: 'deny' })
+    await vi.waitFor(() => expect(dialog.showMessageBox).toHaveBeenCalledOnce())
+    await vi.waitFor(() => expect(clipboard.writeText).toHaveBeenCalledWith('https://example.com/docs'))
+    expect(vi.mocked(dialog.showMessageBox).mock.calls[0]![0]).toBe(main)
+    expect(vi.mocked(dialog.showMessageBox).mock.calls[0]!.at(-1)).toMatchObject({
+      type: 'warning',
+      title: 'DSH Desktop Beta',
+      message: '无法在默认浏览器中打开链接',
+      buttons: ['复制链接', '关闭'],
+      detail: expect.stringContaining('0x483'),
+    })
+    expect(fixture.reportActionFailure).toHaveBeenCalledWith('open-external', noAssoc)
+    expect(fixture.report).not.toHaveBeenCalled()
+    expect(fixture.stop).not.toHaveBeenCalled()
+    expect(main.destroyed).toBe(false)
+    expect(fixture.windows).toHaveLength(1)
+
+    // Navigating directly to a mailto: link (will-navigate) uses mail wording and stays non-fatal.
+    vi.mocked(dialog.showMessageBox).mockResolvedValueOnce({ response: 1, checkboxChecked: false })
+    main.webContents.emit('will-navigate', { preventDefault: vi.fn() }, 'mailto:help@example.com')
+    await vi.waitFor(() => expect(dialog.showMessageBox).toHaveBeenCalledTimes(2))
+    expect(vi.mocked(dialog.showMessageBox).mock.calls[1]!.at(-1)).toMatchObject({
+      type: 'warning',
+      message: '无法打开邮件链接',
+      buttons: ['复制链接', '关闭'],
+    })
+    expect(clipboard.writeText).toHaveBeenCalledTimes(1)
+    expect(fixture.report).not.toHaveBeenCalled()
+    expect(fixture.stop).not.toHaveBeenCalled()
+    expect(main.destroyed).toBe(false)
+  } finally { vi.unstubAllEnvs(); rmSync(home, { recursive: true, force: true }) }
+})
+
+it('keeps Host and main window healthy when open-browser or open-browser-url fails in shell.openExternal', async () => {
+  const home = mkdtempSync(join(tmpdir(), 'next-open-browser-fail-'))
+  vi.stubEnv('DSH_DESKTOP_NEXT_HOME', home)
+  fixture.preferences.browserAccess = true
+  fixture.browserLinks = { localUrl: 'http://127.0.0.1:41234/?token=secret', lanUrls: [] }
+  const { clipboard, dialog, shell } = await import('electron')
+  vi.mocked(dialog.showMessageBox).mockClear()
+  const error = new Error('No default browser (0x483)')
+  vi.mocked(shell.openExternal).mockRejectedValue(error)
+  try {
+    await import('../src/main.ts')
+    await vi.waitFor(() => expect(fixture.windows).toHaveLength(1))
+    const main = fixture.windows[0]
+    const sender = { sender: main.webContents, senderFrame: main.webContents.mainFrame }
+    const command = fixture.handlers.get('dsh-next:command')!
+
+    // Tray "Open in Browser" runs via `run()` with source 'native'.
+    vi.mocked(dialog.showMessageBox).mockResolvedValueOnce({ response: 0, checkboxChecked: false })
+    fixture.trays[0].menu.find((item: any) => item.label === '在浏览器中打开').click()
+    await vi.waitFor(() => expect(dialog.showMessageBox).toHaveBeenCalledOnce())
+    await vi.waitFor(() => expect(clipboard.writeText).toHaveBeenCalledWith('http://127.0.0.1:41234/?token=secret'))
+    expect(fixture.reportActionFailure).toHaveBeenCalledWith('open-browser', error)
+
+    // Settings link click invokes `open-browser-url` with source 'app'.
+    vi.mocked(dialog.showMessageBox).mockResolvedValueOnce({ response: 1, checkboxChecked: false })
+    await command(sender, { type: 'open-browser-url', url: 'http://127.0.0.1:41234/?token=secret' })
+    await vi.waitFor(() => expect(dialog.showMessageBox).toHaveBeenCalledTimes(2))
+    expect(fixture.reportActionFailure).toHaveBeenCalledWith('open-browser-url', error)
+    expect(fixture.report).not.toHaveBeenCalled()
+    expect(fixture.stop).not.toHaveBeenCalled()
+    expect(main.destroyed).toBe(false)
+  } finally { vi.unstubAllEnvs(); rmSync(home, { recursive: true, force: true }) }
+})
+
+it('treats single non-fatal Desktop action failures as action failures instead of opening recovery', async () => {
+  const home = mkdtempSync(join(tmpdir(), 'next-non-fatal-actions-'))
+  vi.stubEnv('DSH_DESKTOP_NEXT_HOME', home)
+  const { dialog, shell } = await import('electron')
+  vi.mocked(dialog.showMessageBox).mockClear()
+  try {
+    await import('../src/main.ts')
+    await vi.waitFor(() => expect(fixture.windows).toHaveLength(1))
+    const main = fixture.windows[0]
+    const sender = { sender: main.webContents, senderFrame: main.webContents.mainFrame }
+    const command = fixture.handlers.get('dsh-next:command')!
+
+    // Folder open failure from Settings throws back to the UI without calling runtime.report.
+    vi.mocked(shell.openPath).mockResolvedValueOnce('No file manager')
+    await expect(command(sender, { type: 'open-home' })).rejects.toThrow('No file manager')
+    expect(fixture.reportActionFailure).toHaveBeenCalledWith('open-home', expect.objectContaining({ message: 'No file manager' }))
+
+    // Profile validation error never opens recovery.
+    await expect(command(sender, { type: 'delete', name: 'desktop' })).rejects.toThrow()
+    expect(fixture.reportActionFailure).toHaveBeenCalledWith('delete', expect.any(Error))
+
+    // Async terminal launch error warns without opening recovery.
+    fixture.terminalTarget.mockReturnValue({ homeDir: home, profileDir: join(home, 'profiles', 'desktop'), profileName: 'desktop', mode: 'normal' })
+    await command(sender, { type: 'terminal' })
+    const terminalCall = fixture.openTerminal.mock.calls.at(-1)![0]
+    vi.mocked(dialog.showMessageBox).mockResolvedValueOnce({ response: 0, checkboxChecked: false })
+    terminalCall.onLaunchError(new Error('Terminal executable not found'))
+    await vi.waitFor(() => expect(dialog.showMessageBox).toHaveBeenCalledOnce())
+    expect(vi.mocked(dialog.showMessageBox).mock.calls[0]!.at(-1)).toMatchObject({ type: 'warning', message: '无法打开 DSH 终端' })
+    expect(fixture.reportActionFailure).toHaveBeenCalledWith('terminal', expect.objectContaining({ message: 'Terminal executable not found' }))
+
+    // Tray native command rejection shows a non-fatal warning dialog instead of opening recovery.
+    vi.mocked(dialog.showSaveDialog).mockResolvedValueOnce({ canceled: false, filePath: join(home, 'diag.json') })
+    fixture.exportTo.mockRejectedValueOnce(new Error('Cannot export logs'))
+    vi.mocked(dialog.showMessageBox).mockResolvedValueOnce({ response: 0, checkboxChecked: false })
+    fixture.trays[0].menu.find((item: any) => item.label === '导出诊断信息…').click()
+    await vi.waitFor(() => expect(dialog.showMessageBox).toHaveBeenCalledTimes(2))
+    expect(vi.mocked(dialog.showMessageBox).mock.calls[1]!.at(-1)).toMatchObject({ type: 'warning', message: '操作未完成', detail: 'Cannot export logs' })
+
+    expect(fixture.report).not.toHaveBeenCalled()
+    expect(fixture.stop).not.toHaveBeenCalled()
+    expect(main.destroyed).toBe(false)
+  } finally { vi.unstubAllEnvs(); rmSync(home, { recursive: true, force: true }) }
+})
+
+it('still reports a fatal desktop-runtime failure when a Host-disrupting command leaves the Host stopped', async () => {
+  const home = mkdtempSync(join(tmpdir(), 'next-host-disrupted-restart-'))
+  vi.stubEnv('DSH_DESKTOP_NEXT_HOME', home)
+  try {
+    await import('../src/main.ts')
+    await vi.waitFor(() => expect(fixture.windows).toHaveLength(1))
+    const main = fixture.windows[0]
+    const sender = { sender: main.webContents, senderFrame: main.webContents.mainFrame }
+    const command = fixture.handlers.get('dsh-next:command')!
+    const stopError = new Error('Host stop timed out')
+    fixture.stop.mockImplementationOnce(async () => {
+      fixture.phase = 'starting'
+      throw stopError
+    })
+    await expect(command(sender, { type: 'restart' })).rejects.toThrow('Host stop timed out')
+    expect(fixture.report).toHaveBeenCalledExactlyOnceWith(stopError, 'desktop-runtime')
   } finally { vi.unstubAllEnvs(); rmSync(home, { recursive: true, force: true }) }
 })
