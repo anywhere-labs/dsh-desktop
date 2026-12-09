@@ -1,6 +1,7 @@
 /** Isolated shadcn-backed Desktop dialog rendered as a modal BrowserWindow. */
 
-import type { BrowserWindow, MessageBoxOptions, MessageBoxReturnValue } from 'electron'
+import type { MessageBoxOptions, MessageBoxReturnValue } from 'electron'
+import { BrowserWindow, screen } from 'electron'
 import { fileURLToPath } from 'node:url'
 import {
   auxiliaryWindowChromeOptions,
@@ -135,6 +136,20 @@ export class DesktopDialogWindow {
     })
     window.accessibleTitle = this.options.title
     window.removeMenu()
+    if (parent === undefined) {
+      // Electron centers a parentless window on the primary display, so update
+      // notices always landed there even when the user works on another monitor
+      // (#1176). Follow the focused window's display instead.
+      const focused = BrowserWindow.getFocusedWindow?.() ?? undefined
+      if (focused !== undefined && !focused.isDestroyed()) {
+        const display = screen.getDisplayMatching(focused.getBounds())
+        const bounds = window.getBounds()
+        window.setPosition(
+          Math.round(display.workArea.x + Math.max(0, (display.workArea.width - bounds.width) / 2)),
+          Math.round(display.workArea.y + Math.max(0, (display.workArea.height - bounds.height) / 2)),
+        )
+      }
+    }
 
     return await new Promise<DesktopDialogResult>((resolve, reject) => {
       let settled = false

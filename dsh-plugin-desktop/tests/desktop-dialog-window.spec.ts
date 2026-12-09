@@ -3,7 +3,10 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 const electron = vi.hoisted(() => {
   type Listener = (...args: unknown[]) => void
   const windows: BrowserWindow[] = []
+  const displays: Electron.Display[] = []
   class BrowserWindow {
+    static focused: BrowserWindow | undefined
+    static readonly getFocusedWindow = vi.fn(() => BrowserWindow.focused)
     readonly onceListeners = new Map<string, Listener>()
     readonly listeners = new Map<string, Listener>()
     readonly webListeners = new Map<string, Listener>()
@@ -25,6 +28,7 @@ const electron = vi.hoisted(() => {
     private bounds: Electron.Rectangle
     readonly getBounds = vi.fn(() => ({ ...this.bounds }))
     readonly setBounds = vi.fn((bounds: Electron.Rectangle) => { this.bounds = { ...bounds } })
+    readonly setPosition = vi.fn((x: number, y: number) => { this.bounds = { ...this.bounds, x, y } })
     readonly setContentSize = vi.fn((width: number, height: number) => {
       // Model native/invisible chrome so the test distinguishes content size
       // from outer bounds instead of accidentally treating them as identical.
@@ -47,10 +51,16 @@ const electron = vi.hoisted(() => {
     app: { isHidden: vi.fn(() => false), show: vi.fn() },
     BrowserWindow,
     windows,
+    displays,
+    screen: {
+      getDisplayMatching: vi.fn((bounds: Electron.Rectangle) => displays.find(
+        display => bounds.x >= display.workArea.x && bounds.x < display.workArea.x + display.workArea.width,
+      ) ?? displays[0]!),
+    },
   }
 })
 
-vi.mock('electron', () => ({ app: electron.app, BrowserWindow: electron.BrowserWindow }))
+vi.mock('electron', () => ({ app: electron.app, BrowserWindow: electron.BrowserWindow, screen: electron.screen }))
 
 import {
   DesktopDialogWindow,
@@ -61,6 +71,8 @@ import {
 describe('DesktopDialogWindow', () => {
   beforeEach(() => {
     electron.windows.length = 0
+    electron.displays.length = 0
+    electron.BrowserWindow.focused = undefined
     vi.clearAllMocks()
   })
 
@@ -268,5 +280,40 @@ describe('DesktopDialogWindow', () => {
     )
     electron.windows[0]?.listeners.get('closed')?.()
     await expect(result).resolves.toEqual({ response: 1 })
+  })
+
+  it('centers a parentless dialog on the focused window\'s display (#1176)', async () => {
+    vi.spyOn(process, 'platform', 'get').mockReturnValue('win32')
+    electron.displays.push(
+      { workArea: { x: 0, y: 0, width: 1920, height: 1040 } } as Electron.Display,
+      { workArea: { x: 1920, y: 0, width: 2560, height: 1400 } } as Electron.Display,
+    )
+    const focused = new electron.BrowserWindow({})
+    focused.setBounds({ x: 2400, y: 100, width: 800, height: 600 })
+    electron.BrowserWindow.focused = focused
+    const result = new DesktopDialogWindow({
+      title: 'Update check',
+      message: 'DSH Desktop is up to date.',
+      buttons: ['OK'],
+    }).run()
+    await vi.waitFor(() => { expect(electron.windows).toHaveLength(2) })
+    const window = electron.windows[1]!
+    // 480-wide initial dialog centered in the second display's work area.
+    expect(window.setPosition).toHaveBeenCalledWith(2960, 550)
+    window.webListeners.get('will-navigate')?.({ preventDefault: vi.fn() }, 'dsh-desktop-dialog://response?id=0')
+    await expect(result).resolves.toEqual({ response: 0 })
+  })
+
+  it('leaves a parentless dialog untouched when no window has focus', async () => {
+    vi.spyOn(process, 'platform', 'get').mockReturnValue('win32')
+    const result = new DesktopDialogWindow({
+      title: 'Update check',
+      message: 'DSH Desktop is up to date.',
+      buttons: ['OK'],
+    }).run()
+    await vi.waitFor(() => { expect(electron.windows).toHaveLength(1) })
+    expect(electron.windows[0]?.setPosition).not.toHaveBeenCalled()
+    electron.windows[0]?.webListeners.get('will-navigate')?.({ preventDefault: vi.fn() }, 'dsh-desktop-dialog://response?id=0')
+    await expect(result).resolves.toEqual({ response: 0 })
   })
 })
