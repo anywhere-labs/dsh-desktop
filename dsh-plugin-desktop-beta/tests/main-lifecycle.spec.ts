@@ -3255,3 +3255,47 @@ it('still reports a fatal desktop-runtime failure when a Host-disrupting command
     expect(fixture.report).toHaveBeenCalledExactlyOnceWith(stopError, 'desktop-runtime')
   } finally { vi.unstubAllEnvs(); rmSync(home, { recursive: true, force: true }) }
 })
+
+it('falls back to a temporary Safe Mode desktop state, skips shell/proxy probes, and cleans up on exit when electron-user-data is blocked', async () => {
+  const home = mkdtempSync(join(tmpdir(), 'next-safe-fallback-electron-'))
+  writeFileSync(join(home, 'electron-user-data'), 'blocked by a regular file')
+  vi.stubEnv('DSH_DESKTOP_NEXT_HOME', home)
+  const argv = [...process.argv]
+  process.argv.push('--next-safe-mode')
+  const readShell = vi.fn(async () => ({ updates: {}, source: 'process' as const, fallbackReason: 'not-packaged' as const }))
+  const probeProxy = vi.fn(async () => ({ HTTP_PROXY: 'http://127.0.0.1:7890' }))
+  vi.doMock('../src/shell-environment.ts', async importOriginal => ({
+    ...await importOriginal<typeof import('../src/shell-environment.ts')>(),
+    resolveDesktopShellEnvironment: readShell,
+  }))
+  vi.doMock('../src/system-proxy.ts', async importOriginal => ({
+    ...await importOriginal<typeof import('../src/system-proxy.ts')>(),
+    probeSystemProxy: probeProxy,
+  }))
+  try {
+    await import('../src/main.ts')
+    await vi.waitFor(() => expect(fixture.windows).toHaveLength(1))
+    const fallbackState = fixture.appPaths.get('userData')!
+    expect(basename(fallbackState).startsWith('dsh-safe-electron-')).toBe(true)
+    expect(fixture.appPaths.get('sessionData')).toBe(fallbackState)
+    expect(fixture.lockPaths).toEqual([fallbackState])
+    expect(fixture.runtimeOptions).toMatchObject({ home, stateHome: fallbackState })
+    expect(existsSync(fallbackState)).toBe(true)
+    await fixture.runtimeOptions!.prepareEnvironment!()
+    expect(readShell).not.toHaveBeenCalled()
+    expect(probeProxy).not.toHaveBeenCalled()
+    expect(fixture.diagnosticAppend).toHaveBeenCalledWith(expect.objectContaining({
+      event: 'shell-environment.resolved',
+      fields: expect.objectContaining({ source: 'safe-mode', fallbackReason: 'safe-mode' }),
+    }))
+    const { app } = await import('electron')
+    app.quit()
+    await vi.waitFor(() => expect(existsSync(fallbackState)).toBe(false))
+  } finally {
+    vi.doUnmock('../src/shell-environment.ts')
+    vi.doUnmock('../src/system-proxy.ts')
+    process.argv.splice(0, process.argv.length, ...argv)
+    vi.unstubAllEnvs()
+    rmSync(home, { recursive: true, force: true })
+  }
+})
