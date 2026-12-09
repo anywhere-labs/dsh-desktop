@@ -1,5 +1,5 @@
 diff --git a/lib/index.js b/lib/index.js
-index 39401ea..71fe21d 100644
+index 39401ea..7568c62 100644
 --- a/lib/index.js
 +++ b/lib/index.js
 @@ -1125,6 +1125,10 @@ function readBundlePatches(binName, context, initialProfile) {
@@ -13,7 +13,38 @@ index 39401ea..71fe21d 100644
  	const patches = structuredClone([
  		...readBundlePatches(binName, context, initialProfile),
  		...initialProfile?.patches ?? loadOptionalPatches(binName, context.patchPath) ?? [],
-@@ -2261,10 +2265,15 @@ function patchWarning(ctx) {
+@@ -1382,8 +1386,11 @@ function localPackageCandidate(searchPath, name, flavor) {
+ 		".node"
+ 	].some((extension) => existsSync(candidate + extension))) ? candidate : void 0;
+ }
++function importerDirectory(parent) {
++	return parent.endsWith(sep) || parent.endsWith("/") ? resolve(parent) : dirname(parent);
++}
+ function selfReferenceName(parent) {
+-	let current = dirname(parent);
++	let current = importerDirectory(parent);
+ 	while (true) {
+ 		const manifestPath = join(current, "package.json");
+ 		if (existsSync(manifestPath)) {
+@@ -1403,7 +1410,7 @@ function selfReferenceName(parent) {
+ 	}
+ }
+ function packageImportsTarget(parent, request, conditions) {
+-	let current = dirname(parent);
++	let current = importerDirectory(parent);
+ 	while (true) {
+ 		const manifestPath = join(current, "package.json");
+ 		if (existsSync(manifestPath)) {
+@@ -1676,7 +1683,7 @@ var ResolutionRouter = class {
+ 	routeLinked(request, name, parent, resolution, flavor, cjs) {
+ 		const target = resolution.entries.get(name);
+ 		if (target === void 0) return { route: { kind: "native" } };
+-		const ancestors = this.nodeModulePaths(dirname(parent));
++		const ancestors = this.nodeModulePaths(importerDirectory(parent));
+ 		const ancestorSet = new Set(ancestors);
+ 		const searchPaths = flavor === "esm" ? ancestors : createRequire(parent).resolve.paths(name);
+ 		for (const searchPath of searchPaths) {
+@@ -2261,10 +2268,15 @@ function patchWarning(ctx) {
  function manifestOf(ctx, name, parentURL) {
  	if (name.startsWith("cordis:")) return void 0;
  	const specifier = name.startsWith("#") ? resolvePluginResource(name, parentURL) : name;
@@ -49,3 +80,38 @@ index ef6fc6a..77c159f 100644
      readonly name: string;
      /** Packaged applications supply their bundled runtime instead of a PATH executable. */
      readonly packageManager?: ProfilePnpmInvocation;
+diff --git a/lib/worker/profile-resolution-bootstrap.js b/lib/worker/profile-resolution-bootstrap.js
+index 4e7582b..d6639c4 100644
+--- a/lib/worker/profile-resolution-bootstrap.js
++++ b/lib/worker/profile-resolution-bootstrap.js
+@@ -166,8 +166,11 @@ function localPackageCandidate(searchPath, name, flavor) {
+ 		".node"
+ 	].some((extension) => existsSync(candidate + extension))) ? candidate : void 0;
+ }
++function importerDirectory(parent) {
++	return parent.endsWith(sep) || parent.endsWith("/") ? resolve(parent) : dirname(parent);
++}
+ function selfReferenceName(parent) {
+-	let current = dirname(parent);
++	let current = importerDirectory(parent);
+ 	while (true) {
+ 		const manifestPath = join(current, "package.json");
+ 		if (existsSync(manifestPath)) {
+@@ -187,7 +190,7 @@ function selfReferenceName(parent) {
+ 	}
+ }
+ function packageImportsTarget(parent, request, conditions) {
+-	let current = dirname(parent);
++	let current = importerDirectory(parent);
+ 	while (true) {
+ 		const manifestPath = join(current, "package.json");
+ 		if (existsSync(manifestPath)) {
+@@ -460,7 +463,7 @@ var ResolutionRouter = class {
+ 	routeLinked(request, name, parent, resolution, flavor, cjs) {
+ 		const target = resolution.entries.get(name);
+ 		if (target === void 0) return { route: { kind: "native" } };
+-		const ancestors = this.nodeModulePaths(dirname(parent));
++		const ancestors = this.nodeModulePaths(importerDirectory(parent));
+ 		const ancestorSet = new Set(ancestors);
+ 		const searchPaths = flavor === "esm" ? ancestors : createRequire(parent).resolve.paths(name);
+ 		for (const searchPath of searchPaths) {

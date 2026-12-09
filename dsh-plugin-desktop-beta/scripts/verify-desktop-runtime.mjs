@@ -1,9 +1,9 @@
 /** Real shell-owned Host/recovery/network lifecycle, without Electron windows or user data. */
 import assert from 'node:assert/strict'
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { request as requestHttp } from 'node:http'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { basename, join, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { NextDesktopRuntime } from '../lib/desktop-runtime.js'
 import { forwardWebRequest } from '../lib/web-document.js'
@@ -142,13 +142,13 @@ try {
   await runtime.restart(() => { runtime.safeMode = true })
   assert.equal(runtime.state().phase, 'ready')
   assert.equal(runtime.state().safeMode, true)
-  const safeHome = readdirSync(runtime.recovery.directory).find(name => name.startsWith('safe-runtime-'))
-  assert.ok(safeHome)
-  assert.ok(existsSync(join(runtime.recovery.directory, safeHome, 'profiles', 'desktop', 'package.json')),
-    'Safe mode must use the same desktop Profile name in its isolated home')
   const safeTarget = runtime.terminalTarget()
-  assert.deepEqual(safeTarget, { homeDir: join(runtime.recovery.directory, safeHome),
-    profileDir: join(runtime.recovery.directory, safeHome, 'profiles', 'desktop'), profileName: 'desktop', mode: 'safe' })
+  assert.ok(basename(safeTarget.homeDir).startsWith('dsh-safe-runtime-'))
+  assert.equal(safeTarget.homeDir.startsWith(realpathSync(home) + sep), false, 'Safe mode runtime home must live outside the user data directory')
+  assert.ok(existsSync(join(safeTarget.profileDir, 'package.json')),
+    'Safe mode must use the same desktop Profile name in its isolated home')
+  assert.deepEqual(safeTarget, { homeDir: safeTarget.homeDir,
+    profileDir: join(safeTarget.homeDir, 'profiles', 'desktop'), profileName: 'desktop', mode: 'safe' })
   assert.deepEqual(runtime.terminalTarget(true), { homeDir: home, profileDir: dir, profileName: 'desktop', mode: 'recovery' })
   assert.equal(runtime.state().browserUrl, null)
   assert.equal(readFileSync(join(dir, 'package.json'), 'utf8'), '{ broken manifest')

@@ -42,6 +42,8 @@ export async function main(): Promise<void> {
   const primaryRuntime = process.argv[4]
   const home = process.env.DSH_HOME
   if (!runtimeDir || !projectDir || !home || !process.send) throw new Error('Next Host requires runtime, profile, home and IPC')
+  const safeMode = process.env.DSH_SAFE_MODE === '1'
+  delete process.env.DSH_SAFE_MODE
   // The Office engine runs as a native child process, so an archived payload resolves it to its unpacked copy.
   installOfficeEngineResolution(runtimeDir)
   installOfficeSkillResolution(runtimeDir)
@@ -68,10 +70,10 @@ export async function main(): Promise<void> {
   delete process.env.DSH_NEXT_PREFERENCES
   delete process.env.DSH_NEXT_TRUSTED_HOSTS
   delete process.env[SYSTEM_PROXY_ENV]
-  const packageManager = bundledPnpmInvocation(runtimeDir)
+  const packageManager = safeMode ? undefined : bundledPnpmInvocation(runtimeDir)
   const profile = loadNextProfile(projectDir, home, NEXT_PACKAGE, packageManager)
   recordSkippedBundles(profile.skippedBundles, hostLog)
-  const office = resolveOfficeConfig(runtimeDir, primaryRuntime, home)
+  const office = safeMode ? undefined : resolveOfficeConfig(runtimeDir, primaryRuntime, home)
   const runtimePatch = join(projectDir, 'desktop-next.runtime.patch.json')
   atomicJson(runtimePatch, [
     { id: 'desktop-next-webserver', config: { host: '127.0.0.1', port: preferences.port } },
@@ -233,7 +235,7 @@ export async function main(): Promise<void> {
   // The shell signs the official account plugin's embedded Platform pages (top-up, usage) in with this grant.
   if (!stopping) installPlatformSessionPublisher(ctx, (session) => { void send({ type: 'platform-session', session }).catch(() => {}) })
   // The runtime patch above mounts Office from the bundled payload; a development tree without a prepared payload runs without it.
-  if (office === undefined) hostLog({ source: 'host', event: 'office.unavailable', level: 'warn', fields: { source: primaryRuntime } })
+  if (!safeMode && office === undefined) hostLog({ source: 'host', event: 'office.unavailable', level: 'warn', fields: { source: primaryRuntime } })
   const missingCore = ['storageDomain', 'workspaceRegistry', 'sessionController'].filter(name => ctx.get(name) === undefined)
   if (missingCore.length > 0) {
     throw new Error(`Desktop core services unavailable: ${missingCore.join(', ')}. Check plugin compatibility and startup errors in the recovery report.`)

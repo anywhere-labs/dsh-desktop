@@ -1,6 +1,5 @@
 /** Headless owner of the Host, desktop preferences, Profiles and recovery. */
 import { randomBytes } from 'node:crypto'
-import { mkdtempSync } from 'node:fs'
 import { cleanupDisposableTree } from '../../dsh-plugin-desktop/src/disposable-tree.ts'
 import { dirname, join } from 'node:path'
 import type { PlatformSession } from '@deepseek-ai/dsh-deepseek-account'
@@ -18,9 +17,9 @@ import { DEFAULT_HOST_STARTUP_TIMEOUT, DesktopHostStartupTimeoutError, HOST_STAR
 import { collectRendererDiagnostics, rendererDiagnosticsFields, RENDERER_FAILURE_SAMPLE_MS, RENDERER_FAILURE_TIMEOUT_MS, type RendererDiagnostics, type RendererDiagnosticsTarget, type RendererEvidence } from './renderer-diagnostics.ts'
 import { DesktopMemoryMonitor, type DesktopMemoryProbe } from './memory-monitor.ts'
 import { NextRecovery } from './recovery.ts'
+import { createSafeRuntimeHome, safeModeHostEnvironment } from './safe-mode.ts'
 import { maskSecrets } from './mask-secrets.ts'
 import { portConflict } from './port-conflict.ts'
-import { privateDirectory } from './private-files.ts'
 import { authenticateWebHost } from './web-document.ts'
 import { DesktopLanHttpsRuntime } from './lan-https-runtime.ts'
 import type { DesktopLanHttpsCertificate } from './lan-https-certificate.ts'
@@ -228,8 +227,9 @@ export class NextDesktopRuntime {
       await this.options.prepareEnvironment?.()
       this.hostStage = 'profile-composition'
       if (this.safeMode && !this.safeHome) {
-        privateDirectory(this.recovery.directory)
-        this.safeHome = mkdtempSync(join(this.recovery.directory, 'safe-runtime-'))
+        const created = createSafeRuntimeHome(this.recovery.directory)
+        this.safeHome = created.directory
+        if (created.warning !== undefined) this.diagnostics.append(created.warning, 'warn')
         const safe = new NextProfiles(this.safeHome)
         safe.ensure(DEFAULT_PROFILE)
         safe.setFeatures(DEFAULT_PROFILE, { remoteControl: false, market: false })
@@ -399,7 +399,7 @@ export class NextDesktopRuntime {
       failure = maskSecrets(String(error))
       failureStage = 'profile-selection'
     }
-    try { profiles = this.profiles.list() } catch (error) { unreadable(error) }
+    try { profiles = this.profiles.list() } catch (error) { if (!this.safeMode) unreadable(error) }
     if (!this.safeMode) try { features = this.profiles.features(this.selected) } catch (error) { unreadable(error) }
     try { const saved = this.recovery.latest(this.selected); if (saved) checkpoint = { created: saved.created } } catch { /* Recovery remains usable without backups. */ }
     // The Host's own diagnostic in the frozen context names a port another program holds.
@@ -608,19 +608,19 @@ export class NextDesktopRuntime {
     this.lan = lan
     let stopped = false
     const host = new DesktopHostProcess(options.executable, options.root, new NextProfiles(actualHome).directory(profile), undefined,
-      { ...process.env, DSH_HOME: actualHome, DSH_NEXT_NATIVE_TOKEN: token,
+      { ...(this.safeMode ? safeModeHostEnvironment(process.env) : process.env), DSH_HOME: actualHome, DSH_NEXT_NATIVE_TOKEN: token,
         DSH_NEXT_PREFERENCES: JSON.stringify(effective), DSH_NEXT_TRUSTED_HOSTS: JSON.stringify(addresses),
-        [SYSTEM_PROXY_ENV]: JSON.stringify(options.systemProxy?.() ?? {}),
-        ...(this.safeMode ? { DSH_TELEMETRY_DISABLED: '1' } : {}) },
+        [SYSTEM_PROXY_ENV]: JSON.stringify(this.safeMode ? {} : (options.systemProxy?.() ?? {})),
+        ...(this.safeMode ? { DSH_SAFE_MODE: '1', DSH_TELEMETRY_DISABLED: '1' } : {}) },
       error => {
         void options.textures?.service.dispose().catch(cause => this.diagnostics.append(`Shared texture dispose failed: ${String(cause)}`, 'warn'))
         onFailure(error)
-      }, options.primaryRuntime, undefined, join(options.root, 'lib', 'host.js'), options.onRestart, options.onNotification,
+      }, this.safeMode ? undefined : options.primaryRuntime, undefined, join(options.root, 'lib', 'host.js'), options.onRestart, options.onNotification,
       (chunk, stream, pid) => this.diagnostics.hostChunk(chunk, stream, pid), options.onTerminal, options.onPermission, options.onPlatformSession, options.onPlatformLogin,
       input => { if (input.event === 'spawn') this.memory.hostStarted(input.pid); if (input.event === 'exit') this.diagnostics.hostClosed(input.pid); this.diagnostics.record(input) },
       { memory: (usage, pid) => { this.memory.hostMemory(usage, pid) }, exited: (exit, pid) => { this.memory.hostExited(exit, pid) },
         ...(this.operationHistory === undefined ? {} : { operation: this.operationHistory.host() }) },
-      options.textures && { channel: options.textures.service.channel, receiver: options.textures.receiver },
+      this.safeMode ? undefined : (options.textures && { channel: options.textures.service.channel, receiver: options.textures.receiver }),
       options.anywhere,
       options.onServiceSettings)
     this.hostProcess = host

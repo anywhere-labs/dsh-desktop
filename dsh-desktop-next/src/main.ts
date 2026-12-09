@@ -56,6 +56,7 @@ import { windowMaterial } from './window-material.ts'
 import { syncWindowFullscreenState, WindowHideController } from './window-fullscreen.ts'
 import { captureMainWindowState, FileMainWindowStateStore, fitMainWindowBounds, sameMainWindowState, type MainWindowState } from './main-window-state.ts'
 import { BACKGROUND_ARGUMENT, DE_ELEVATED_ARGUMENT, ONBOARDING_ARGUMENT, RECOVERY_ARGUMENT, SAFE_ARGUMENT, relaunchApp, relaunchArguments } from './relaunch.ts'
+import { prepareSafeElectronData } from './safe-mode.ts'
 import { DESKTOP_RUNTIME_FILE, readInstalledPackageVersion, verifyPackagedRuntimeIdentity } from './runtime-tree.ts'
 import { createNativePermissions, installMediaPermissions } from './electron-permissions.ts'
 import { DATA_DIRECTORY_VARIABLE, dataDirectoryChange, dataDirectoryLocationFile, dataDirectoryLocationRoot, normalizeDataDirectoryInput, readDataDirectory, rememberDataDirectory, sameDirectory, validateDataDirectory } from './data-directory.ts'
@@ -118,12 +119,29 @@ const displaylessArguments = displaylessRestartArguments(process.platform, proce
 if (displaylessArguments !== undefined) process.execve!(process.execPath, [process.execPath, ...displaylessArguments], process.env)
 const displayless = displaylessLaunch(process.platform, process.argv)
 if (displayless) app.disableHardwareAcceleration()
+const safeModeRequested = process.argv.includes(SAFE_ARGUMENT)
 const normalElectronData = join(home, 'electron-user-data')
-privateDirectory(normalElectronData)
+const safeStartupWarnings: string[] = []
+let normalElectronDataReady = false
+try {
+  privateDirectory(normalElectronData)
+  normalElectronDataReady = true
+} catch (error) {
+  if (!safeModeRequested) throw error
+  safeStartupWarnings.push(`Safe Mode normal state directory unavailable (${normalElectronData}): ${error instanceof Error ? error.message : String(error)}`)
+}
+let safeElectronData = join(normalElectronData, 'safe-mode')
+let lockUserData = normalElectronData
+if (!normalElectronDataReady && safeModeRequested) {
+  const prepared = prepareSafeElectronData(normalElectronData, { preferFallback: true })
+  safeElectronData = prepared.directory
+  lockUserData = prepared.directory
+  if (prepared.warning !== undefined) safeStartupWarnings.push(prepared.warning)
+}
 app.setName('DSH NEXT')
 // Keep one application owner across normal and safe launches, before switching
 // Chromium storage to the disposable environment.
-app.setPath('userData', normalElectronData)
+app.setPath('userData', lockUserData)
 // app.exit() before the message loop exits at once; never let the replaced launch own the instance regardless.
 // Without a display, another launch can only ask for the browser link again.
 const ownsInstance = !startupElevation.relaunched
@@ -134,18 +152,19 @@ const ownsInstance = !startupElevation.relaunched
       if (argv.some(isAnywhereLoginLink)) openAnywhereLink()
     }
   })
-const safeModeRequested = process.argv.includes(SAFE_ARGUMENT)
-const safeElectronData = join(normalElectronData, 'safe-mode')
 if (ownsInstance) {
   if (safeModeRequested) {
-    cleanupDisposableTree(safeElectronData)
-    privateDirectory(safeElectronData)
+    if (normalElectronDataReady) {
+      const prepared = prepareSafeElectronData(normalElectronData)
+      safeElectronData = prepared.directory
+      if (prepared.warning !== undefined) safeStartupWarnings.push(prepared.warning)
+    }
   } else {
     try { cleanupDisposableTree(safeElectronData) }
     catch (error) { console.error('Next Safe Mode state cleanup failed', error) }
   }
 }
-const electronData = ownsInstance && safeModeRequested ? safeElectronData : normalElectronData
+const electronData = ownsInstance && safeModeRequested ? safeElectronData : lockUserData
 const nativeLocale = new NativeLocaleStore(safeModeRequested ? electronData : home)
 const nativeThemeStore = new NativeThemeStore(safeModeRequested ? electronData : home)
 const mainWindowState = new FileMainWindowStateStore(safeModeRequested ? electronData : home)
@@ -229,7 +248,7 @@ if (ownsInstance) {
 }
 // Finder and Dock launches carry no login-shell exports. Reading them takes one login shell's startup
 // and no Electron API, so it overlaps Electron's own startup; the Host still waits for the result.
-const shellEnvironment = ownsInstance ? readShellEnvironment() : undefined
+const shellEnvironment = ownsInstance && !safeModeRequested ? readShellEnvironment() : undefined
 const language = (): 'zh' | 'en' => windowsLanguage.toLowerCase().startsWith('zh') ? 'zh' : 'en'
 const t = (zh: string, en: string): string => language() === 'zh' ? zh : en
 if (!ownsInstance && displayless) {
@@ -250,10 +269,10 @@ const primaryRuntime = join(app.isPackaged ? join(process.resourcesPath, 'runtim
  */
 const rendererEvidence = new RollingRendererEvidence(() => mainWindow?.webContents)
 const nativeRoot = unpackedPath(root)
-const textures = createDesktopSharedTextures(nativeRoot, () =>
+const textures = safeModeRequested ? undefined : createDesktopSharedTextures(nativeRoot, () =>
   mainWindow && !mainWindow.isDestroyed() && mainWindow.webContents.getURL().startsWith(APP_URL) ? mainWindow : undefined)
 const runtime = new NextDesktopRuntime({
-  textures: { service: textures, receiver: join(nativeRoot, 'lib/native', `${process.platform}-${process.arch}`, 'frame-forwarding.node') },
+  ...(textures === undefined ? {} : { textures: { service: textures, receiver: join(nativeRoot, 'lib/native', `${process.platform}-${process.arch}`, 'frame-forwarding.node') } }),
   home, root, primaryRuntime, executable: process.execPath, addresses: () => [...desktopLanAddresses()], systemProxy: () => systemProxy,
   prepareEnvironment: () => prepareHostEnvironment(),
   memoryProbe: {
@@ -887,7 +906,7 @@ function openMain(): void {
   if (mainWindow && !mainWindow.isDestroyed()) { show(mainWindow); return }
   mainWindow = createWindow('preload-app.cjs', true)
   const owner = mainWindow
-  const resetTextures = () => { void textures.reset().catch(error => runtime.diagnostics.append(`Shared texture reset failed: ${String(error)}`, 'warn')) }
+  const resetTextures = () => { void textures?.reset().catch(error => runtime.diagnostics.append(`Shared texture reset failed: ${String(error)}`, 'warn')) }
   owner.webContents.on('did-navigate', resetTextures)
   owner.webContents.on('render-process-gone', resetTextures)
   owner.once('closed', resetTextures)
@@ -1884,6 +1903,14 @@ async function backupDataDirectory(markHostDisrupted?: () => void): Promise<void
  */
 function prepareHostEnvironment(): Promise<void> {
   return hostEnvironmentReady ??= (async () => {
+    if (runtime.safeMode) {
+      const fallbackLocale = ensureUtf8Locale(process.env, process.platform, app.getPreferredSystemLanguages())
+      systemProxy = {}
+      runtime.diagnostics.record({ source: 'desktop', event: 'shell-environment.resolved', fields: { source: 'safe-mode',
+        fallbackReason: 'safe-mode', shell: null, shellFailures: null, recovered: null, fallbackLocale: fallbackLocale ?? null,
+        shellMs: 0, systemProxyMs: 0, systemProxyConfiguration: 'none' } })
+      return
+    }
     const configuration = readSystemProxyConfiguration(process.platform)
     const [shell, proxy, proxyConfiguration] = await Promise.all([
       shellEnvironment ?? readShellEnvironment(),
@@ -1975,11 +2002,11 @@ async function main(): Promise<void> {
   // Sent without an answer, so a rejected sender or report is dropped here rather than thrown.
   ipcMain.on('dsh-desktop:shared-texture-imported', (event, id: unknown, result: unknown) => {
     try { assertSender(event, mainWindow, APP_URL) } catch { return }
-    if (typeof id === 'number') textures.rendererImported(id, result)
+    if (typeof id === 'number') textures?.rendererImported(id, result)
   })
   ipcMain.on('dsh-desktop:shared-texture-released', (event, id: unknown) => {
     try { assertSender(event, mainWindow, APP_URL) } catch { return }
-    if (typeof id === 'number') textures.rendererReleased(id)
+    if (typeof id === 'number') textures?.rendererReleased(id)
   })
   ipcMain.on(IPC.rendererDiagnostic, (event, documentId: unknown, value: unknown) => {
     try { assertSender(event, mainWindow, APP_URL) } catch { return }
@@ -2398,7 +2425,7 @@ if (ownsInstance) {
     exit: () => { runtime.memory.stop(); runtime.diagnostics.end(false); app.exit(1) },
   })
   app.on('child-process-gone', (_event, details) => {
-    if (details.type === 'GPU') void textures.reset({ gpuProcessGone: true }).catch(error => runtime.diagnostics.append(`Shared texture GPU reset failed: ${String(error)}`, 'warn'))
+    if (details.type === 'GPU') void textures?.reset({ gpuProcessGone: true }).catch(error => runtime.diagnostics.append(`Shared texture GPU reset failed: ${String(error)}`, 'warn'))
     runtime.diagnostics.record({ source: 'electron', event: 'child-process-gone', level: 'error',
       fields: { type: details.type, reason: details.reason, exitCode: details.exitCode, service: details.serviceName ?? null } })
     // A utility process may end normally, and quitting ends every child; only a crash, kill or failed
@@ -2420,6 +2447,7 @@ if (ownsInstance) {
     ...(dshVersion === undefined ? {} : { dsh: dshVersion }),
     ...(elevation === undefined ? {} : { elevated: elevation.elevated, elevationType: elevation.type }),
     ...(process.argv.includes(DE_ELEVATED_ARGUMENT) ? { deElevated: true } : {}) })
+  for (const warning of safeStartupWarnings) runtime.diagnostics.append(warning, 'warn')
   if (kept !== undefined || error !== undefined) {
     runtime.diagnostics.record({ source: 'electron', event: elevation === undefined ? 'elevation.unknown' : 'elevation.kept', level: 'warn',
       ...(error === undefined ? {} : { message: error }), fields: { reason: kept ?? null, win32Code: win32Code ?? null } })

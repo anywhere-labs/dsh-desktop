@@ -1,7 +1,7 @@
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { cleanupDisposableTree } from '../../dsh-plugin-desktop/src/disposable-tree.ts'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { basename, join, sep } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
 import { NextDesktopRuntime } from '../src/desktop-runtime.ts'
 import { DEFAULT_PREFERENCES, SAFE_MODE_PREFERENCES } from '../src/desktop-contract.ts'
@@ -32,6 +32,7 @@ async function fixture(prepare?: (home: string) => Partial<ConstructorParameters
   runtime.initialize()
   await runtime.start()
   const safeHome = runtime.terminalTarget().homeDir
+  cleanup.push(() => { rmSync(safeHome, { recursive: true, force: true }) })
   return { runtime, home, safeHome }
 }
 
@@ -47,7 +48,9 @@ it('keeps Next safe-home preparation and bypasses broken original settings and P
   expect(runtime.options.onFailure).not.toHaveBeenCalled()
   expect(runtime.preferences).toEqual(SAFE_MODE_PREFERENCES)
   expect(runtime.settings.file).toBe(join(home, 'electron-user-data', 'safe-mode', 'desktop-preferences.json'))
-  expect(safeHome).toContain(join(runtime.recovery.directory, 'safe-runtime-'))
+  expect(safeHome.startsWith(realpathSync(tmpdir()) + sep)).toBe(true)
+  expect(basename(safeHome).startsWith('dsh-safe-runtime-')).toBe(true)
+  expect(safeHome.startsWith(realpathSync(home) + sep)).toBe(false)
   expect(runtime.terminalTarget().profileName).toBe('desktop')
   expect(new NextProfiles(safeHome).features('desktop')).toEqual({ remoteControl: false, market: false })
   expect(runtime.state().features).toEqual({ remoteControl: false, market: false })
@@ -105,4 +108,16 @@ it('still rejects close when the Host cannot stop and leaves its safe home intac
   await expect(runtime.close()).rejects.toThrow('Host did not exit')
   expect(cleanupDisposableTree).not.toHaveBeenCalled()
   expect(existsSync(safeHome)).toBe(true)
+})
+
+it('starts Safe Mode cleanly even when original profiles and recovery directories are blocked by files', async () => {
+  const { runtime, home, safeHome } = await fixture(home => {
+    writeFileSync(join(home, 'profiles'), 'not a directory')
+    writeFileSync(join(home, 'recovery'), 'not a directory')
+    return {}
+  })
+  expect(runtime.options.onFailure).not.toHaveBeenCalled()
+  expect(safeHome.startsWith(realpathSync(tmpdir()) + sep)).toBe(true)
+  expect(runtime.state().phase).not.toBe('error')
+  expect(runtime.state().failure).toBe('')
 })
