@@ -1,13 +1,15 @@
 /**
  * How long a Host start may take before recovery opens (#1569), and what a slow start is still loading (#1617).
- * Upstream Desktop waits for its Host without a limit; the 60-second limit is the Desktop's own.
+ * Upstream Desktop waits for its Host without a limit; the finite startup limit is the Desktop's own.
  */
 
 /** Seconds a Host start may take, or `'none'` to wait for it like upstream Desktop. */
 export type HostStartupTimeout = number | 'none'
 
-/** The limit every release before #1569 applied: the default, and Safe Mode's fixed limit. */
-export const DEFAULT_HOST_STARTUP_TIMEOUT = 60
+/** The default limit applied when no custom limit is saved. */
+export const DEFAULT_HOST_STARTUP_TIMEOUT = 120
+/** Safe Mode's fixed limit, matching releases before #1569. */
+export const SAFE_MODE_HOST_STARTUP_TIMEOUT: HostStartupTimeout = 60
 /** A shorter limit would only turn slow starts into failures. */
 export const MIN_HOST_STARTUP_TIMEOUT = 60
 /** The longest finite limit; a longer wait is the unlimited choice. */
