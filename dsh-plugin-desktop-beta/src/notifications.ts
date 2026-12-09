@@ -66,26 +66,52 @@ export function notificationEnabled(preferences: DesktopPreferences, outcome: No
   return preferences.notifications && preferences[key[outcome]]
 }
 
+interface TrackedTurn { source: 'user' | 'schedule' | undefined; userMessage: string; assistantMessage: string }
+
 export class TurnAttention {
-  private readonly open = new Map<string, { turn: number; source: 'user' | 'schedule' | undefined; userMessage: string; assistantMessage: string }>()
+  /** Session id -> turn number -> record. Sessions interleave turns: a user prompt, an injected
+   * schedule round, and an agent continuation each open their own turn in one session log. */
+  private readonly open = new Map<string, Map<number, TrackedTurn>>()
   constructor(private readonly notify: (notification: DesktopNotification) => void) {}
   event(session: Session, event: SessionEvent): void {
     if (session.header.origin === 'subagent') return
     const id = String(session.header.id)
-    if (event.type === 'turn/start') { this.open.set(id, { turn: event.data.turn, source: undefined, userMessage: '', assistantMessage: '' }); return }
-    const turn = this.open.get(id)
-    if (!turn) return
+    if (event.type === 'turn/start') {
+      // Never clobber a turn still in flight: an injected or continued turn in the same session
+      // must not erase the user turn it interrupted (#1373, #1225).
+      const turns = this.open.get(id) ?? new Map<number, TrackedTurn>()
+      if (!turns.has(event.data.turn)) turns.set(event.data.turn, { source: undefined, userMessage: '', assistantMessage: '' })
+      this.open.set(id, turns)
+      return
+    }
+    const turns = this.open.get(id)
+    if (!turns || turns.size === 0) return
     if (event.type === 'user/message') {
       const source = event.data.source.kind as string
       if (source !== 'user' && source !== 'schedule') return
+      // A user/message event cannot name its turn, so the newest turn still missing a source
+      // claims it. First source wins: a later injected message inside an attributed turn must
+      // not flip it into a scheduled round (#1225).
+      let turn: TrackedTurn | undefined
+      for (const [number, record] of [...turns.entries()].sort((left, right) => right[0] - left[0])) {
+        if (record.source === undefined) { turn = record; break }
+      }
+      if (turn === undefined) return
       turn.source = source
-      if (turn.source === 'user') turn.userMessage = preview(event.data.content, TITLE_LIMIT)
+      if (source === 'user') turn.userMessage = preview(event.data.content, TITLE_LIMIT)
+      return
     }
-    if (event.type === 'assistant/message' && turn.source === 'user' && event.data.turn === turn.turn && !event.data.interrupted) {
-      turn.assistantMessage = preview(event.data.message.content, BODY_LIMIT)
+    if (event.type === 'assistant/message') {
+      if (event.data.interrupted) return
+      const turn = turns.get(event.data.turn)
+      if (turn?.source === 'user') turn.assistantMessage = preview(event.data.message.content, BODY_LIMIT)
+      return
     }
-    if (event.type !== 'turn/end' || event.data.turn !== turn.turn) return
-    this.open.delete(id)
+    if (event.type !== 'turn/end') return
+    const turn = turns.get(event.data.turn)
+    if (!turn) return
+    turns.delete(event.data.turn)
+    if (turns.size === 0) this.open.delete(id)
     if (!turn.source) return
     const reason = event.data.reason.kind
     if (turn.source === 'schedule') {

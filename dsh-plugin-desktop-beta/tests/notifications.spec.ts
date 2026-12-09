@@ -136,3 +136,50 @@ it('subscribes only to sessions', () => {
   installNotifications({ inject } as unknown as Context, vi.fn())
   expect(inject.mock.calls.map(([dependencies]) => dependencies)).toEqual([['sessions']])
 })
+
+it('does not flip an attributed user turn when a producer injects a message mid-turn (#1225)', () => {
+  const notify = vi.fn()
+  const tracker = new TurnAttention(notify)
+  tracker.event(session, event('turn/start', { turn: 1 }))
+  tracker.event(session, user('前台命令'))
+  tracker.event(session, user('注入的文件变更', 'schedule'))
+  tracker.event(session, assistant(1, '命令结果'))
+  tracker.event(session, end(1))
+  expect(notify.mock.calls.map(([value]) => value)).toEqual([
+    { outcome: 'turn-completed', userMessage: '前台命令', assistantMessage: '命令结果' },
+  ])
+})
+
+it('keeps the user turn record when an automation opens its own turn first (#1373)', () => {
+  const notify = vi.fn()
+  const tracker = new TurnAttention(notify)
+  tracker.event(session, event('turn/start', { turn: 1 }))
+  tracker.event(session, user('用户回合'))
+  // An agent-launched automation opens its own turn in the same session while the user turn runs.
+  tracker.event(session, event('turn/start', { turn: 2 }))
+  tracker.event(session, user('自动化注入', 'schedule'))
+  tracker.event(session, assistant(2, '自动化结果'))
+  tracker.event(session, end(2))
+  tracker.event(session, assistant(1, '用户回合结果'))
+  tracker.event(session, end(1))
+  expect(notify.mock.calls.map(([value]) => value)).toEqual([
+    { outcome: 'schedule-completed' },
+    { outcome: 'turn-completed', userMessage: '用户回合', assistantMessage: '用户回合结果' },
+  ])
+})
+
+it('leaves unattributed continued turns silent and starts fresh records per turn', () => {
+  const notify = vi.fn()
+  const tracker = new TurnAttention(notify)
+  tracker.event(session, event('turn/start', { turn: 1 }))
+  tracker.event(session, user('用户回合'))
+  // The agent continues with its own turn whose producer kind is neither user nor schedule.
+  tracker.event(session, event('turn/start', { turn: 2 }))
+  tracker.event(session, user('上下文注入', 'file-change'))
+  tracker.event(session, end(2))
+  expect(notify.mock.calls).toEqual([])
+  tracker.event(session, end(1))
+  expect(notify.mock.calls.map(([value]) => value)).toEqual([
+    { outcome: 'turn-completed', userMessage: '用户回合', assistantMessage: '' },
+  ])
+})
