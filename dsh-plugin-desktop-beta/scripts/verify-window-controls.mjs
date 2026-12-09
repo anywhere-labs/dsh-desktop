@@ -1073,7 +1073,7 @@ try {
   assert.equal(controlCommands.at(-1).type, 'open-logs')
   const startupLimit = settings.locator('[data-next-startup-limit]')
   const startupLimitValue = () => page.evaluate(() => document.querySelector('[data-next-startup-limit] .dshDesktopSettingsSelect')?.textContent)
-  assert.equal(await startupLimitValue(), '60 秒（默认）')
+  assert.equal(await startupLimitValue(), '120 秒（默认）')
   await startupLimit.getByText('插件服务（Host）启动时限', { exact: true }).waitFor()
   assert.equal(await startupLimit.getByText(/官方/).count(), 0)
   await startupLimit.getByRole('button', { name: /^(插件服务（Host）启动时限|Plugin service \(Host\) startup limit)$/ }).click()

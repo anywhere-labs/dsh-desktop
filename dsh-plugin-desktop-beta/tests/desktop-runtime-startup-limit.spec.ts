@@ -59,27 +59,27 @@ it('fails a start at its saved limit after one notice, naming what the Host stil
   const entries = vi.spyOn(DesktopHostProcess.prototype, 'startupEntries').mockResolvedValue([mcp])
   const withdraw = vi.fn()
   const onStartupSlow = vi.fn(() => withdraw)
-  const { runtime, onFailure, history } = await fixture({ onStartupSlow }, home => writeFile(extraFile(home), JSON.stringify({ hostStartupTimeout: 120 })))
+  const { runtime, onFailure, history } = await fixture({ onStartupSlow }, home => writeFile(extraFile(home), JSON.stringify({ hostStartupTimeout: 180 })))
   runtime.initialize()
-  const failed = expect(runtime.start()).rejects.toThrow('Host startup exceeded 120 seconds\nStill loading: magpie-mcp-deepwiki (@deepseek-ai/dsh-mcp-client, starting, 47 s).')
+  const failed = expect(runtime.start()).rejects.toThrow('Host startup exceeded 180 seconds\nStill loading: magpie-mcp-deepwiki (@deepseek-ai/dsh-mcp-client, starting, 47 s).')
   await vi.advanceTimersByTimeAsync(59_999)
   expect(onStartupSlow).not.toHaveBeenCalled()
   await vi.advanceTimersByTimeAsync(1)
-  expect(onStartupSlow).toHaveBeenCalledExactlyOnceWith({ limit: 120, pending: [mcp] })
+  expect(onStartupSlow).toHaveBeenCalledExactlyOnceWith({ limit: 180, pending: [mcp] })
   expect(withdraw).not.toHaveBeenCalled()
-  await vi.advanceTimersByTimeAsync(60_000)
+  await vi.advanceTimersByTimeAsync(120_000)
   await failed
   await vi.waitFor(() => expect(onFailure).toHaveBeenCalledOnce())
   expect(withdraw).toHaveBeenCalledOnce()
   expect(entries).toHaveBeenCalledTimes(2)
-  expect(runtime.state()).toMatchObject({ failureStage: 'host-boot', failureTimeout: { seconds: 120, pending: [mcp] }, hostStartupTimeout: 120 })
+  expect(runtime.state()).toMatchObject({ failureStage: 'host-boot', failureTimeout: { seconds: 180, pending: [mcp] }, hostStartupTimeout: 180 })
   const report = readFileSync((await runtime.failureReportFile())!, 'utf8')
-  expect(report).toContain('--- plugins still loading at the 120-second startup limit ---\nmagpie-mcp-deepwiki (@deepseek-ai/dsh-mcp-client): starting, 47 s since the Host created it\n')
+  expect(report).toContain('--- plugins still loading at the 180-second startup limit ---\nmagpie-mcp-deepwiki (@deepseek-ai/dsh-mcp-client): starting, 47 s since the Host created it\n')
   expect(report).not.toContain('--- error details ---')
   const records = history()
-  expect(records.find(record => record.event === 'host.start.start')?.fields).toMatchObject({ limit: 120 })
-  expect(records.find(record => record.event === 'host.start.slow')).toMatchObject({ level: 'warn', fields: { limit: 120, pending: 1 }, data: { entries: [mcp] } })
-  expect(records.find(record => record.event === 'host.start.pending')).toMatchObject({ level: 'error', fields: { limit: 120, pending: 1 }, data: { entries: [mcp] } })
+  expect(records.find(record => record.event === 'host.start.start')?.fields).toMatchObject({ limit: 180 })
+  expect(records.find(record => record.event === 'host.start.slow')).toMatchObject({ level: 'warn', fields: { limit: 180, pending: 1 }, data: { entries: [mcp] } })
+  expect(records.find(record => record.event === 'host.start.pending')).toMatchObject({ level: 'error', fields: { limit: 180, pending: 1 }, data: { entries: [mcp] } })
   expect(records.find(record => record.event === 'host.start.failed')?.error).toMatchObject({ message: expect.stringContaining('magpie-mcp-deepwiki') })
 })
 
@@ -102,13 +102,27 @@ it('waits for the Host without a limit like upstream Desktop, and withdraws the 
   expect(onFailure).not.toHaveBeenCalled()
 })
 
-it('keeps the 60-second limit by default and in Safe Mode, without a notice', async () => {
+it('uses the 120-second limit by default after one notice, and keeps 60 seconds when saved or in Safe Mode without a notice', async () => {
   vi.useFakeTimers()
   hostStarts()
   vi.spyOn(DesktopHostProcess.prototype, 'startupEntries').mockRejectedValue(new Error('Startup entry query timed out'))
+  {
+    const onStartupSlow = vi.fn(() => () => {})
+    const { runtime, history } = await fixture({ onStartupSlow })
+    runtime.initialize()
+    const failed = expect(runtime.start()).rejects.toThrow('Host startup exceeded 120 seconds\nThe Host did not say which plugins were still loading (Startup entry query timed out).')
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(onStartupSlow).toHaveBeenCalledExactlyOnceWith({ limit: 120, pending: undefined })
+    await vi.advanceTimersByTimeAsync(60_000)
+    await failed
+    expect(runtime.state()).toMatchObject({ failureTimeout: { seconds: 120, unanswered: 'Startup entry query timed out' }, hostStartupTimeout: 120 })
+    expect(runtime.state().failureTimeout).not.toHaveProperty('pending')
+    expect(history().find(record => record.event === 'host.start.pending')).toMatchObject({ level: 'error',
+      message: 'The Host did not say which plugins were still loading (Startup entry query timed out).', fields: { limit: 120, pending: null } })
+  }
   for (const safeMode of [false, true]) {
     const onStartupSlow = vi.fn(() => () => {})
-    const { runtime, history } = await fixture({ onStartupSlow }, safeMode ? home => writeFile(extraFile(home), JSON.stringify({ hostStartupTimeout: 'none' })) : undefined)
+    const { runtime, history } = await fixture({ onStartupSlow }, home => writeFile(extraFile(home), JSON.stringify({ hostStartupTimeout: safeMode ? 'none' : 60 })))
     runtime.safeMode = safeMode
     runtime.initialize()
     const failed = expect(runtime.start()).rejects.toThrow('Host startup exceeded 60 seconds\nThe Host did not say which plugins were still loading (Startup entry query timed out).')
@@ -131,7 +145,7 @@ it('lets a Host that becomes ready while it is being asked finish starting', asy
   const { runtime, onFailure, history } = await fixture()
   runtime.initialize()
   const starting = runtime.start()
-  await vi.advanceTimersByTimeAsync(60_000)
+  await vi.advanceTimersByTimeAsync(120_000)
   host.ready(READY)
   await starting
   answer([mcp])
@@ -166,8 +180,8 @@ it('saves the original limit from recovery and Safe Mode without replacing a bro
 
   const { runtime: normal, home: settings } = await fixture()
   normal.initialize()
-  normal.writePreferences({ ...normal.preferences, hostStartupTimeout: 120 })
-  expect(normal.state().hostStartupTimeout).toBe(120)
-  expect(JSON.parse(readFileSync(extraFile(settings), 'utf8'))).toEqual({ hostStartupTimeout: 120, appIcon: 'default', topbarRestart: true })
+  normal.writePreferences({ ...normal.preferences, hostStartupTimeout: 180 })
+  expect(normal.state().hostStartupTimeout).toBe(180)
+  expect(JSON.parse(readFileSync(extraFile(settings), 'utf8'))).toEqual({ hostStartupTimeout: 180, appIcon: 'default', topbarRestart: true })
   expect(JSON.parse(readFileSync(join(settings, 'desktop-preferences.json'), 'utf8'))).not.toHaveProperty('hostStartupTimeout')
 })

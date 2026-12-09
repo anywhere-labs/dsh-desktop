@@ -10,8 +10,8 @@ it('accepts whole seconds from 60 through 600 or no limit, and reads the recover
   expect(hostStartupTimeoutFromId('180')).toBe(180)
   expect(hostStartupTimeoutFromId('none')).toBe('none')
   for (const id of ['30', '1e3', ' 120', '601', '', undefined, 180]) expect(() => hostStartupTimeoutFromId(id)).toThrow('Invalid Host startup limit')
-  expect([60, 180, 'none'].map(value => hostStartupTimeoutLabel(value as 60 | 180 | 'none', true))).toEqual(['60 秒（默认）', '180 秒', '不限时'])
-  expect([600, 'none'].map(value => hostStartupTimeoutLabel(value as 600 | 'none', false))).toEqual(['600 seconds', 'No limit'])
+  expect([60, 120, 180, 'none'].map(value => hostStartupTimeoutLabel(value as 60 | 120 | 180 | 'none', true))).toEqual(['60 秒', '120 秒（默认）', '180 秒', '不限时'])
+  expect([120, 600, 'none'].map(value => hostStartupTimeoutLabel(value as 120 | 600 | 'none', false))).toEqual(['120 seconds (default)', '600 seconds', 'No limit'])
   expect([hostStartupLimitTitle(true), hostStartupLimitTitle(false)]).toEqual(['插件服务（Host）启动时限', 'Plugin service (Host) startup limit'])
 })
 
