@@ -34,7 +34,7 @@ async function fixture(options: Partial<ConstructorParameters<typeof NextDesktop
     ...options,
   })
   runtimes.push(runtime)
-  const history = () => historyFiles(join(home, 'logs')).flatMap(file => readFileSync(file.file, 'utf8').trim().split('\n').filter(Boolean).map(line => JSON.parse(line) as { event: string; fields?: Record<string, unknown> }))
+  const history = () => historyFiles(join(home, 'logs')).flatMap(file => readFileSync(file.file, 'utf8').trim().split('\n').filter(Boolean).map(line => JSON.parse(line) as { event: string; level?: string; fields?: Record<string, unknown> }))
   return { runtime, onFailure, history }
 }
 
@@ -85,7 +85,7 @@ it('names preparation and Desktop action failures without inventing a Host exit'
   expect(runtime.state()).toMatchObject({ failureStage: 'shell-environment', failure: 'login shell timed out' })
   expect(runtime.state()).not.toHaveProperty('failureExit')
   const { runtime: actions } = await fixture()
-  actions.report(new Error('Profile is unavailable for Desktop Next'))
+  actions.report(new Error('Profile is unavailable for Desktop Next'), 'desktop-runtime')
   expect(actions.state()).toMatchObject({ failureStage: 'desktop-runtime', failure: 'Profile is unavailable for Desktop Next' })
 })
 
@@ -99,7 +99,7 @@ it('keeps the failure that opened recovery and reports a later failed action bes
   expect(context).toContain('initial activation failed; token=****')
   expect(context).not.toContain('abcdef')
   runtime.diagnostics.append('later recovery action')
-  runtime.report(new Error('Diagnostics export failed: token=abcdef'))
+  runtime.report(new Error('Diagnostics export failed: token=abcdef'), 'desktop-runtime')
   expect(runtime.state()).toMatchObject({ failureStage: 'shell-environment', failure: 'login shell timed out', actionFailure: 'Diagnostics export failed: token=****' })
   runtime.report(new Error('Renderer recovery exhausted'), 'renderer-runtime')
   expect(runtime.state()).toMatchObject({ failureStage: 'shell-environment', failure: 'login shell timed out' })
@@ -116,8 +116,8 @@ it('keeps the failure that opened recovery and reports a later failed action bes
 
 it('lets a failure of the Desktop itself replace a failed action as the reason', async () => {
   const { runtime, onFailure } = await fixture()
-  runtime.report(new Error('Could not open the terminal'))
-  runtime.report(new Error('Diagnostics export failed'))
+  runtime.report(new Error('Could not open the terminal'), 'desktop-runtime')
+  runtime.report(new Error('Diagnostics export failed'), 'desktop-runtime')
   expect(runtime.state()).toMatchObject({ failureStage: 'desktop-runtime', failure: 'Could not open the terminal', actionFailure: 'Diagnostics export failed' })
   runtime.report(new DesktopHostExitError(1, null, ''), 'host-runtime')
   expect(runtime.state()).toMatchObject({ failureStage: 'host-runtime', failureExit: { code: 1, signal: null, output: '' } })
@@ -214,7 +214,7 @@ it('appends what the renderer was drawing to the failure report it writes', asyn
     longTasks: null,
   }))
   const { runtime, history } = await fixture({ renderer: () => ({ isDestroyed: () => false, executeJavaScript }) })
-  runtime.report(new Error('the interface failed'))
+  runtime.report(new Error('the interface failed'), 'desktop-runtime')
   const file = await runtime.failureReportFile()
   if (file === undefined) throw new Error('expected a saved failure report')
   await vi.waitFor(() => { expect(readFileSync(file, 'utf8')).toContain('--- renderer at failure ---') })
@@ -248,4 +248,66 @@ it('falls back to the last known renderer sample when the page cannot answer', a
   if (file === undefined) throw new Error('expected a saved failure report')
   await vi.waitFor(() => { expect(readFileSync(file, 'utf8')).toContain('last known: 42 s before the failure') })
   expect(readFileSync(file, 'utf8')).toContain('dom: 12 elements\nlong tasks: unmeasured\nanimations: not listed by the periodic sample\n')
+})
+
+it('records non-fatal action failures without stopping the Host or opening recovery (#1853)', async () => {
+  const { runtime, onFailure, history } = await fixture()
+  runtime.profiles.ensure('desktop')
+  const message = runtime.reportActionFailure('open-external', new Error('Failed to open: 0x483; token=abcdef'))
+  expect(message).toBe('Failed to open: 0x483; token=****')
+  expect(onFailure).not.toHaveBeenCalled()
+  expect(await runtime.failureReportFile()).toBeUndefined()
+  expect(runtime.state()).toMatchObject({ failure: '' })
+  expect(runtime.state()).not.toHaveProperty('failureStage')
+  expect(runtime.state()).not.toHaveProperty('actionFailure')
+  runtime.diagnostics.flush(true)
+  expect(history().filter(record => record.event === 'action.failed').map(record => ({ level: record.level, fields: record.fields }))).toEqual([
+    { level: 'warn', fields: { action: 'open-external' } },
+  ])
+  expect(history().some(record => record.event === 'runtime.failed')).toBe(false)
+})
+
+it('publishes actionFailure without replacing recovery reason when recovery is already open', async () => {
+  const { runtime, onFailure } = await fixture({ prepareEnvironment: async () => { throw new Error('login shell timed out') } })
+  await expect(runtime.start()).rejects.toThrow('login shell timed out')
+  await vi.waitFor(() => expect(onFailure).toHaveBeenCalledOnce())
+  const report = await runtime.failureReportFile()
+  runtime.reportActionFailure('open-logs', new Error('Could not open logs: token=abcdef'))
+  expect(onFailure).toHaveBeenCalledOnce()
+  expect(await runtime.failureReportFile()).toBe(report)
+  expect(runtime.state()).toMatchObject({
+    failureStage: 'shell-environment',
+    failure: 'login shell timed out',
+    actionFailure: 'Could not open logs: token=****',
+  })
+
+  // Manual recovery mode also surfaces non-fatal action failures without filing a crash report.
+  const { runtime: manual, onFailure: manualFailure } = await fixture()
+  manual.profiles.ensure('desktop')
+  manual.recoveryMode = true
+  manual.reportActionFailure('open-home', new Error('Permission denied'))
+  expect(manualFailure).not.toHaveBeenCalled()
+  expect(await manual.failureReportFile()).toBeUndefined()
+  expect(manual.state()).toMatchObject({ phase: 'recovery', failure: '', actionFailure: 'Permission denied' })
+})
+
+it('reports a fatal desktop-runtime failure only when applyPreferences rollback stops the Host', async () => {
+  vi.spyOn(DesktopHostProcess.prototype, 'stop').mockResolvedValue()
+  vi.spyOn(DesktopHostProcess.prototype, 'start').mockResolvedValue({ url: 'http://127.0.0.1:43120/?token=fixture', injections: [] })
+  const setBrowserAccess = vi.spyOn(DesktopHostProcess.prototype, 'setBrowserAccess')
+  const { runtime, onFailure } = await fixture()
+  await runtime.start()
+  expect(runtime.backend.state.phase).toBe('ready')
+
+  // When rollback succeeds, the running Host stays healthy and recovery is not opened.
+  setBrowserAccess.mockRejectedValueOnce(new Error('transient toggle error')).mockResolvedValueOnce(undefined)
+  await expect(runtime.applyPreferences({ ...runtime.preferences, browserAccess: true })).rejects.toThrow('transient toggle error')
+  expect(onFailure).not.toHaveBeenCalled()
+  expect(runtime.backend.state.phase).toBe('ready')
+
+  // When rollback itself fails, the Host is stopped for safety and desktop-runtime failure is reported.
+  setBrowserAccess.mockRejectedValue(new Error('Host control channel closed'))
+  await expect(runtime.applyPreferences({ ...runtime.preferences, browserAccess: true })).rejects.toThrow('Host control channel closed')
+  expect(onFailure).toHaveBeenCalledOnce()
+  expect(runtime.state()).toMatchObject({ failureStage: 'desktop-runtime', failure: 'Host control channel closed' })
 })

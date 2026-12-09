@@ -149,14 +149,16 @@ export class NextDesktopRuntime {
   }
 
   /**
-   * Enter the failed state shown by the recovery assistant and save a report of it. The failure that
-   * opened recovery stays its reason: a Desktop action failing afterwards becomes `actionFailure`, and a
-   * later failure of another stage is only logged. A failure of the Desktop itself replaces a failed
-   * action as the reason.
+   * Enter the failed state shown by the recovery assistant and save a report of it. Only failures
+   * that stop the Desktop, Host or renderer and require recovery belong here; non-fatal Desktop
+   * actions that fail while the app can keep running must use {@link reportActionFailure} instead.
+   * The failure that opened recovery stays its reason: a Desktop action failing afterwards becomes
+   * `actionFailure`, and a later failure of another stage is only logged. A failure of the Desktop
+   * itself replaces a failed action as the reason.
    * @param error - The failure; a Host exit also keeps its code and last stderr for display.
-   * @param stage - Where the failure stopped the Desktop; failed Desktop actions by default.
+   * @param stage - Where the failure stopped the Desktop.
    */
-  report(error: unknown, stage: DesktopFailureStage = 'desktop-runtime'): void {
+  report(error: unknown, stage: DesktopFailureStage): void {
     if (this.closing) return
     const message = maskSecrets(error instanceof Error ? error.message : String(error))
     if (this.failure && (stage === 'desktop-runtime' || this.failureStage !== 'desktop-runtime')) {
@@ -182,6 +184,25 @@ export class NextDesktopRuntime {
     this.saveFailureReport(error, stage)
     this.options.onFailure()
     this.options.onChange()
+  }
+
+  /**
+   * Record a failed Desktop action (such as opening an external link, folder or terminal) without
+   * stopping the Host or opening recovery. While recovery is already open, the masked message is also
+   * published as `actionFailure` so actions triggered outside the recovery page remain visible there.
+   * @param action - Short identifier of the action that failed, for structured diagnostics.
+   * @param error - The error raised by the action.
+   * @returns The masked failure message suitable for display.
+   */
+  reportActionFailure(action: string, error: unknown): string {
+    const message = maskSecrets(error instanceof Error ? error.message : String(error))
+    if (this.closing) return message
+    this.diagnostics.record({ source: 'desktop', event: 'action.failed', level: 'warn', error, fields: { action } })
+    if (this.recoveryMode || this.failure !== '') {
+      this.actionFailure = message
+      this.options.onChange()
+    }
+    return message
   }
 
   /**
@@ -357,7 +378,9 @@ export class NextDesktopRuntime {
           await lan.setEnabled(previous.browserAccess && previous.networkExposure === 'lan')
         } catch {
           // An unacknowledged access policy must never remain publicly reachable.
-          await this.backend.stop()
+          try { await this.backend.stop() } finally {
+            if (!this.closing) this.report(error, 'desktop-runtime')
+          }
         }
       }
       throw error
@@ -590,7 +613,7 @@ export class NextDesktopRuntime {
         [SYSTEM_PROXY_ENV]: JSON.stringify(options.systemProxy?.() ?? {}),
         ...(this.safeMode ? { DSH_TELEMETRY_DISABLED: '1' } : {}) },
       error => {
-        void options.textures?.service.dispose().catch(cause => this.report(cause))
+        void options.textures?.service.dispose().catch(cause => this.diagnostics.append(`Shared texture dispose failed: ${String(cause)}`, 'warn'))
         onFailure(error)
       }, options.primaryRuntime, undefined, join(options.root, 'lib', 'host.js'), options.onRestart, options.onNotification,
       (chunk, stream, pid) => this.diagnostics.hostChunk(chunk, stream, pid), options.onTerminal, options.onPermission, options.onPlatformSession, options.onPlatformLogin,
