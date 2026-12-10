@@ -23,15 +23,15 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@agents-anywhere/dsh-agent-bridge@file:vendor/dsh-agent-bridge/agents-anywhere-dsh-agent-bridge-1.0.0-desktop.cb5b8c4f49fc0.r4bb6505a.tgz::locator=deepseek-harness-desktop%40workspace%3A.":
-  version: 1.0.0-desktop.cb5b8c4f49fc0.r4bb6505a
-  resolution: "@agents-anywhere/dsh-agent-bridge@file:vendor/dsh-agent-bridge/agents-anywhere-dsh-agent-bridge-1.0.0-desktop.cb5b8c4f49fc0.r4bb6505a.tgz#vendor/dsh-agent-bridge/agents-anywhere-dsh-agent-bridge-1.0.0-desktop.cb5b8c4f49fc0.r4bb6505a.tgz::hash=0ac036&locator=deepseek-harness-desktop%40workspace%3A."
+"@agents-anywhere/dsh-agent-bridge@file:vendor/dsh-agent-bridge/agents-anywhere-dsh-agent-bridge-1.1.0-desktop.c9c475b59cef4.r4bb6505a.tgz::locator=deepseek-harness-desktop%40workspace%3A.":
+  version: 1.1.0-desktop.c9c475b59cef4.r4bb6505a
+  resolution: "@agents-anywhere/dsh-agent-bridge@file:vendor/dsh-agent-bridge/agents-anywhere-dsh-agent-bridge-1.1.0-desktop.c9c475b59cef4.r4bb6505a.tgz#vendor/dsh-agent-bridge/agents-anywhere-dsh-agent-bridge-1.1.0-desktop.c9c475b59cef4.r4bb6505a.tgz::hash=1acfe0&locator=deepseek-harness-desktop%40workspace%3A."
   dependencies:
     "@agentclientprotocol/sdk": "npm:1.4.0"
     "@anthropic-ai/claude-agent-sdk": "npm:0.3.336"
     "@xterm/addon-serialize": "npm:^0.14.0"
     "@xterm/headless": "npm:^6.0.0"
-    meshcall: "npm:0.5.0"
+    meshcall: "npm:^0.5.0"
     ws: "npm:^8.18.0"
     zod: "npm:^4.1.0"
   peerDependencies:
@@ -44,7 +44,7 @@ __metadata:
     "@deepseek-ai/schemastery": ~3.18.4 || ~3.19.0 || ~3.20.0-alpha.1
   bin:
     dsh-agent-bridge: ./lib/stdio.js
-  checksum: 10c0/e6d97111564804eba77a4a3ac87bee7c259af6c1115c53525536cd13cd3e267395dfadba53066eeac8b9e74982d9fa9d58df598eb8bae1682d5b54b001d67c8d
+  checksum: 10c0/72fdca80fa85be95fdb3223adc1d626e8f4b2bc6d935a735ff3ce5303b82e93387474a653e4b9a774c9ef9c5638f02e52158b909f7ab904a4fb2bef8709dbae0
   languageName: node
   linkType: hard
 
@@ -18903,7 +18903,7 @@ __metadata:
   version: 0.0.0-use.local
   resolution: "dsh-desktop-next@workspace:dsh-desktop-next"
   dependencies:
-    "@agents-anywhere/dsh-agent-bridge": "file:../vendor/dsh-agent-bridge/agents-anywhere-dsh-agent-bridge-1.0.0-desktop.cb5b8c4f49fc0.r4bb6505a.tgz"
+    "@agents-anywhere/dsh-agent-bridge": "file:../vendor/dsh-agent-bridge/agents-anywhere-dsh-agent-bridge-1.1.0-desktop.c9c475b59cef4.r4bb6505a.tgz"
     "@agents-anywhere/dsh-bridge-next": "file:../vendor/agents-anywhere/agents-anywhere-dsh-bridge-next-2.2.0-desktop.c72de8f6e0daa.re8ee9da3.tgz"
     "@agents-anywhere/dsh-organize": "file:../vendor/dsh-organize/agents-anywhere-dsh-organize-0.1.0-desktop.ca079f298b4b8.rb01f0359.tgz"
     "@agents-anywhere/dsh-tokens-anywhere": "file:../vendor/dsh-tokens-anywhere/agents-anywhere-dsh-tokens-anywhere-1.0.0-desktop.ce5e44c3b5c13.ra48fb755.tgz"
@@ -19184,7 +19184,7 @@ __metadata:
   version: 0.0.0-use.local
   resolution: "dsh-plugin-desktop-beta@workspace:dsh-plugin-desktop-beta"
   dependencies:
-    "@agents-anywhere/dsh-agent-bridge": "file:../vendor/dsh-agent-bridge/agents-anywhere-dsh-agent-bridge-1.0.0-desktop.cb5b8c4f49fc0.r4bb6505a.tgz"
+    "@agents-anywhere/dsh-agent-bridge": "file:../vendor/dsh-agent-bridge/agents-anywhere-dsh-agent-bridge-1.1.0-desktop.c9c475b59cef4.r4bb6505a.tgz"
     "@agents-anywhere/dsh-bridge-next": "file:../vendor/agents-anywhere/agents-anywhere-dsh-bridge-next-2.2.0-desktop.c72de8f6e0daa.re8ee9da3.tgz"
     "@agents-anywhere/dsh-organize": "file:../vendor/dsh-organize/agents-anywhere-dsh-organize-0.1.0-desktop.ca079f298b4b8.rb01f0359.tgz"
     "@agents-anywhere/dsh-tokens-anywhere": "file:../vendor/dsh-tokens-anywhere/agents-anywhere-dsh-tokens-anywhere-1.0.0-desktop.ce5e44c3b5c13.ra48fb755.tgz"
@@ -22476,9 +22476,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"meshcall-router-darwin-arm64@npm:0.5.0":
-  version: 0.5.0
-  resolution: "meshcall-router-darwin-arm64@npm:0.5.0"
+"meshcall-router-darwin-arm64@npm:0.5.1":
+  version: 0.5.1
+  resolution: "meshcall-router-darwin-arm64@npm:0.5.1"
   conditions: os=darwin & cpu=arm64
   languageName: node
   linkType: hard
@@ -22490,9 +22490,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"meshcall-router-darwin-x64@npm:0.5.0":
-  version: 0.5.0
-  resolution: "meshcall-router-darwin-x64@npm:0.5.0"
+"meshcall-router-darwin-x64@npm:0.5.1":
+  version: 0.5.1
+  resolution: "meshcall-router-darwin-x64@npm:0.5.1"
   conditions: os=darwin & cpu=x64
   languageName: node
   linkType: hard
@@ -22504,9 +22504,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"meshcall-router-freebsd-arm64@npm:0.5.0":
-  version: 0.5.0
-  resolution: "meshcall-router-freebsd-arm64@npm:0.5.0"
+"meshcall-router-freebsd-arm64@npm:0.5.1":
+  version: 0.5.1
+  resolution: "meshcall-router-freebsd-arm64@npm:0.5.1"
   conditions: os=freebsd & cpu=arm64
   languageName: node
   linkType: hard
@@ -22518,9 +22518,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"meshcall-router-freebsd-x64@npm:0.5.0":
-  version: 0.5.0
-  resolution: "meshcall-router-freebsd-x64@npm:0.5.0"
+"meshcall-router-freebsd-x64@npm:0.5.1":
+  version: 0.5.1
+  resolution: "meshcall-router-freebsd-x64@npm:0.5.1"
   conditions: os=freebsd & cpu=x64
   languageName: node
   linkType: hard
@@ -22532,9 +22532,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"meshcall-router-linux-arm64@npm:0.5.0":
-  version: 0.5.0
-  resolution: "meshcall-router-linux-arm64@npm:0.5.0"
+"meshcall-router-linux-arm64@npm:0.5.1":
+  version: 0.5.1
+  resolution: "meshcall-router-linux-arm64@npm:0.5.1"
   conditions: os=linux & cpu=arm64
   languageName: node
   linkType: hard
@@ -22546,9 +22546,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"meshcall-router-linux-arm@npm:0.5.0":
-  version: 0.5.0
-  resolution: "meshcall-router-linux-arm@npm:0.5.0"
+"meshcall-router-linux-arm@npm:0.5.1":
+  version: 0.5.1
+  resolution: "meshcall-router-linux-arm@npm:0.5.1"
   conditions: os=linux & cpu=arm
   languageName: node
   linkType: hard
@@ -22560,9 +22560,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"meshcall-router-linux-ia32@npm:0.5.0":
-  version: 0.5.0
-  resolution: "meshcall-router-linux-ia32@npm:0.5.0"
+"meshcall-router-linux-ia32@npm:0.5.1":
+  version: 0.5.1
+  resolution: "meshcall-router-linux-ia32@npm:0.5.1"
   conditions: os=linux & cpu=ia32
   languageName: node
   linkType: hard
@@ -22574,9 +22574,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"meshcall-router-linux-ppc64@npm:0.5.0":
-  version: 0.5.0
-  resolution: "meshcall-router-linux-ppc64@npm:0.5.0"
+"meshcall-router-linux-ppc64@npm:0.5.1":
+  version: 0.5.1
+  resolution: "meshcall-router-linux-ppc64@npm:0.5.1"
   conditions: os=linux & cpu=ppc64
   languageName: node
   linkType: hard
@@ -22588,9 +22588,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"meshcall-router-linux-riscv64@npm:0.5.0":
-  version: 0.5.0
-  resolution: "meshcall-router-linux-riscv64@npm:0.5.0"
+"meshcall-router-linux-riscv64@npm:0.5.1":
+  version: 0.5.1
+  resolution: "meshcall-router-linux-riscv64@npm:0.5.1"
   conditions: os=linux & cpu=riscv64
   languageName: node
   linkType: hard
@@ -22602,9 +22602,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"meshcall-router-linux-s390x@npm:0.5.0":
-  version: 0.5.0
-  resolution: "meshcall-router-linux-s390x@npm:0.5.0"
+"meshcall-router-linux-s390x@npm:0.5.1":
+  version: 0.5.1
+  resolution: "meshcall-router-linux-s390x@npm:0.5.1"
   conditions: os=linux & cpu=s390x
   languageName: node
   linkType: hard
@@ -22616,9 +22616,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"meshcall-router-linux-x64@npm:0.5.0":
-  version: 0.5.0
-  resolution: "meshcall-router-linux-x64@npm:0.5.0"
+"meshcall-router-linux-x64@npm:0.5.1":
+  version: 0.5.1
+  resolution: "meshcall-router-linux-x64@npm:0.5.1"
   conditions: os=linux & cpu=x64
   languageName: node
   linkType: hard
@@ -22630,9 +22630,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"meshcall-router-win32-arm64@npm:0.5.0":
-  version: 0.5.0
-  resolution: "meshcall-router-win32-arm64@npm:0.5.0"
+"meshcall-router-win32-arm64@npm:0.5.1":
+  version: 0.5.1
+  resolution: "meshcall-router-win32-arm64@npm:0.5.1"
   conditions: os=win32 & cpu=arm64
   languageName: node
   linkType: hard
@@ -22644,9 +22644,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"meshcall-router-win32-ia32@npm:0.5.0":
-  version: 0.5.0
-  resolution: "meshcall-router-win32-ia32@npm:0.5.0"
+"meshcall-router-win32-ia32@npm:0.5.1":
+  version: 0.5.1
+  resolution: "meshcall-router-win32-ia32@npm:0.5.1"
   conditions: os=win32 & cpu=ia32
   languageName: node
   linkType: hard
@@ -22658,9 +22658,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"meshcall-router-win32-x64@npm:0.5.0":
-  version: 0.5.0
-  resolution: "meshcall-router-win32-x64@npm:0.5.0"
+"meshcall-router-win32-x64@npm:0.5.1":
+  version: 0.5.1
+  resolution: "meshcall-router-win32-x64@npm:0.5.1"
   conditions: os=win32 & cpu=x64
   languageName: node
   linkType: hard
@@ -22727,26 +22727,26 @@ __metadata:
   languageName: node
   linkType: hard
 
-"meshcall@npm:0.5.0":
-  version: 0.5.0
-  resolution: "meshcall@npm:0.5.0"
+"meshcall@npm:^0.5.0":
+  version: 0.5.1
+  resolution: "meshcall@npm:0.5.1"
   dependencies:
     ajv: "npm:^8"
     ajv-formats: "npm:^3"
-    meshcall-router-darwin-arm64: "npm:0.5.0"
-    meshcall-router-darwin-x64: "npm:0.5.0"
-    meshcall-router-freebsd-arm64: "npm:0.5.0"
-    meshcall-router-freebsd-x64: "npm:0.5.0"
-    meshcall-router-linux-arm: "npm:0.5.0"
-    meshcall-router-linux-arm64: "npm:0.5.0"
-    meshcall-router-linux-ia32: "npm:0.5.0"
-    meshcall-router-linux-ppc64: "npm:0.5.0"
-    meshcall-router-linux-riscv64: "npm:0.5.0"
-    meshcall-router-linux-s390x: "npm:0.5.0"
-    meshcall-router-linux-x64: "npm:0.5.0"
-    meshcall-router-win32-arm64: "npm:0.5.0"
-    meshcall-router-win32-ia32: "npm:0.5.0"
-    meshcall-router-win32-x64: "npm:0.5.0"
+    meshcall-router-darwin-arm64: "npm:0.5.1"
+    meshcall-router-darwin-x64: "npm:0.5.1"
+    meshcall-router-freebsd-arm64: "npm:0.5.1"
+    meshcall-router-freebsd-x64: "npm:0.5.1"
+    meshcall-router-linux-arm: "npm:0.5.1"
+    meshcall-router-linux-arm64: "npm:0.5.1"
+    meshcall-router-linux-ia32: "npm:0.5.1"
+    meshcall-router-linux-ppc64: "npm:0.5.1"
+    meshcall-router-linux-riscv64: "npm:0.5.1"
+    meshcall-router-linux-s390x: "npm:0.5.1"
+    meshcall-router-linux-x64: "npm:0.5.1"
+    meshcall-router-win32-arm64: "npm:0.5.1"
+    meshcall-router-win32-ia32: "npm:0.5.1"
+    meshcall-router-win32-x64: "npm:0.5.1"
     ws: "npm:^8.21.3"
     zod: "npm:^4"
   peerDependencies:
@@ -22785,7 +22785,7 @@ __metadata:
       optional: true
   bin:
     meshcall: dist/src/launcher.js
-  checksum: 10c0/5ed292d8d605efb353c1d2a9c66e521c34e1562d18ef051b7472ebfc5ac1d1b6e3ef60d6f570012a3956dbae87153d8a3f62de41f5982ff9466a2a3ab8946a63
+  checksum: 10c0/12675d32e215f57fb2647f9a897788ece22f140a7d60e0859559c54da333654285d827667414c726d69b9dba3fc11016507b8e55d46579d47634f2c0d855b3b1
   languageName: node
   linkType: hard
 
