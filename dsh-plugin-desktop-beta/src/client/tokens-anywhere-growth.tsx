@@ -1133,7 +1133,7 @@ function TokensAnywhereGrowthPicker({
         </div>
       ) : (
         <p className="auGrowthThanks" data-tokens-growth-thanks="">
-          {t('感谢使用 DSH Desktop，诚邀体验。', 'Thanks for using DSH Desktop — you are invited to try it early.')}
+          {t('选择站点登录，免配置使用主流模型。', 'Choose a site to sign in and use leading models with zero setup.')}
         </p>
       )}
 
@@ -1172,7 +1172,7 @@ function TokensAnywhereGrowthPicker({
               {busySite === 'cn' ? t('正在连接中国站…', 'Connecting…') : t('中国站', 'China site')}
             </span>
             <span className="auGrowthSiteCaption" data-tokens-growth-cn-notice="">
-              {t('国内站支持国内主流模型', 'China site supports China leading models')}
+              {t('支持国内主流模型', 'Supports China leading models')}
             </span>
           </span>
           <span className="auGrowthSiteAction" aria-hidden="true">
@@ -1841,12 +1841,12 @@ function GrowthModalOverlay({
     : ''
   const hideHeaderTitle = cloudModalActive && cloudModalTitle === ''
   const dialogTitle = closeStage === 'confirm'
-    ? (zh ? '真的不需要吗？' : 'Skip your free credits?')
+    ? (zh ? '确认关闭吗？' : 'Close for now?')
     : closeStage === 'farewell'
-      ? (zh ? '感谢您的使用' : 'Thank you for using DSH Desktop')
+      ? (zh ? '随时可以开启' : 'Available anytime')
       : cloudModalActive
         ? (cloudModalTitle || (zh ? 'Tokens Anywhere 礼遇' : 'Tokens Anywhere Offer'))
-        : (zh ? 'Tokens Anywhere 灰测邀请' : 'Tokens Anywhere Early Access')
+        : (zh ? '连接 Tokens Anywhere' : 'Connect Tokens Anywhere')
 
   return (
     <BaseDialog.Root open={open} onOpenChange={(nextOpen) => { if (!nextOpen) handleCloseRequest() }}>
@@ -1879,18 +1879,14 @@ function GrowthModalOverlay({
             </BaseDialog.Close>
           </div>
           <BaseDialog.Description className="auSrOnly">
-            {zh ? '感谢使用 DSH Desktop，诚邀体验 Tokens Anywhere 灰测。' : 'Thanks for using DSH Desktop — try Tokens Anywhere early.'}
+            {zh ? '选择站点连接 Tokens Anywhere。' : 'Choose a site to connect Tokens Anywhere.'}
           </BaseDialog.Description>
           {closeStage === 'confirm' ? (
             <div className="auCloseStageBody" data-tokens-growth-close-confirm="">
               <p className="auCloseStageText">
-                {hasBonusOffer
-                  ? (zh
-                    ? '我们将为您赠送免费的额度，连接即可免配置使用模型，您真的不需要吗 QWQ'
-                    : 'We have free starter credits ready for you — connect once to use models with zero setup. Are you sure you would like to skip?')
-                  : (zh
-                    ? '连接 Tokens Anywhere 即可免配置使用主流模型，您真的暂不需要吗？'
-                    : 'Connect Tokens Anywhere to use leading models with zero setup. Are you sure you want to skip?')}
+                {zh
+                  ? '您将失去本次活动赠送的额度，后续无法手动领取'
+                  : 'You will lose the promotional credits from this event and cannot claim them manually later.'}
               </p>
               <div className="auCloseStageActions">
                 <BaseButton
@@ -1911,7 +1907,7 @@ function GrowthModalOverlay({
                 >
                   {hasBonusOffer
                     ? (zh ? '去领取免费额度' : 'Claim free credits')
-                    : (zh ? '再去看看' : 'Take another look')}
+                    : (zh ? '去连接' : 'Connect')}
                 </BaseButton>
               </div>
             </div>
@@ -1919,8 +1915,8 @@ function GrowthModalOverlay({
             <div className="auCloseStageBody" data-tokens-growth-close-farewell="">
               <p className="auCloseStageText">
                 {zh
-                  ? '感谢您选择和使用 DSH Desktop。后续若想体验，随时可以在内置的 Tokens Anywhere 插件中一键开启，祝您使用愉快。'
-                  : 'Thank you for using DSH Desktop. Whenever you want to try it later, you can enable it anytime in the built-in Tokens Anywhere plugin. Enjoy building!'}
+                  ? '后续可在内置的 Tokens Anywhere 插件中随时开启。'
+                  : 'You can enable it anytime in the built-in Tokens Anywhere plugin.'}
               </p>
               <div className="auCloseStageActionsSingle">
                 <BaseButton
@@ -2005,7 +2001,7 @@ function GrowthStandalonePanel({
       <div className="auGrowthStandaloneCard" data-au-card="">
         <div data-slot="dialog-header" style={{ paddingRight: 0 }}>
           <h2 data-slot="dialog-title">
-            {zh ? 'Tokens Anywhere 灰测邀请' : 'Tokens Anywhere Early Access'}
+            {zh ? '连接 Tokens Anywhere' : 'Connect Tokens Anywhere'}
           </h2>
         </div>
         <TokensAnywhereGrowthPicker
