@@ -194,6 +194,7 @@ export interface CloudModalFooter {
   readonly note?: CloudLocalizedCopy
   readonly prefix?: CloudLocalizedCopy
   readonly linkText?: CloudLocalizedCopy
+  readonly suffix?: CloudLocalizedCopy
   readonly href?: string
 }
 
