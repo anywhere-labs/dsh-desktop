@@ -3,6 +3,11 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
+  buildCloudModalImgSrcCsp,
+  isAllowedCloudLinkUrl,
+  isSafeCloudModalHtml,
+} from '../src/cloud-link-policy.ts'
+import {
   CloudExperimentService,
   DEFAULT_CLOUD_API_BASE_URL,
   computeNextCloudRefreshDelayMs,
@@ -166,9 +171,17 @@ describe('User Experience Improvement Program preferences & cloud services', () 
         buttons: [{ label: { zh: 'Go', en: 'Go' }, action: 'redirect', href: 'http://127.0.0.1:8090/v1/experiments/accept?ticket=x&site=global' }],
       },
     }, 0, true)).toBe(true)
-    // Rejects scripts, forms, and untrusted button URLs inside modal config
+    // Rejects scripts, forms, meta-refresh, anchor navigation, CSS escapes, and untrusted button URLs inside modal config
     expect(isSafeCloudPayload({ entryType: 'modal', modal: { html: '<script>alert(1)</script>' } }, 0, true)).toBe(false)
     expect(isSafeCloudPayload({ entryType: 'modal', modal: { html: '<form><input /></form>' } }, 0, true)).toBe(false)
+    expect(isSafeCloudModalHtml('<meta http-equiv="refresh" content="0;url=https://evil.example">')).toBe(false)
+    expect(isSafeCloudModalHtml('<a href="https://evil.example">click</a>')).toBe(false)
+    expect(isSafeCloudModalHtml('<div onmouseover="alert(1)">hi</div>')).toBe(false)
+    expect(isSafeCloudModalHtml('<style>.x{background:image-set(url("https://evil.example/a.png") 1x)}</style>')).toBe(false)
+    expect(isSafeCloudModalHtml('<style>@\\69mport "https://evil.example/a.css";</style>')).toBe(false)
+    expect(isAllowedCloudLinkUrl('https://user:pass@tokens-anywhere.com/sign-in', true)).toBe(false)
+    expect(buildCloudModalImgSrcCsp()).not.toContain(' https: ')
+    expect(buildCloudModalImgSrcCsp()).toContain('https://dshdesktop.cn')
     expect(isSafeCloudPayload({
       entryType: 'modal',
       modal: { html: '<p>Hi</p>', buttons: [{ label: { zh: 'Phish', en: 'Phish' }, action: 'redirect', href: 'https://evil.example/steal' }] },
@@ -308,9 +321,11 @@ describe('User Experience Improvement Program preferences & cloud services', () 
     expect(src).not.toContain('cloud-modal-timing')
     expect(src).not.toContain('activeUsageMs')
     expect(src).toContain('isScheduleTriggerActive')
-    // Sandboxed zero-JS middle iframe + outer side-by-side native button row
+    // Sandboxed zero-JS middle iframe + outer side-by-side native button row + no legacy ta_bonus_sig leak
     expect(src).toContain('sandbox=""')
     expect(src).toContain("script-src 'none'")
+    expect(src).toContain('buildCloudModalImgSrcCsp')
+    expect(src).not.toContain('ta_bonus_sig')
     expect(src).toContain('auCloudModalButtonsRow')
     expect(src).toContain('grid-template-columns: repeat(2, minmax(0, 1fr))')
     // International hero card appears before China site card and account button

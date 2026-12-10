@@ -27,6 +27,7 @@ import type {} from '@deepseek-ai/dsh-client-locale/client'
 import type {} from '@deepseek-ai/dsh-client-ui-layout/client'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type {} from '@deepseek-ai/dsh-client-ui-sidebar/client'
+import { buildCloudModalImgSrcCsp, isAllowedCloudLinkUrl } from '../cloud-link-policy.ts'
 import type {
   CloudBonusDecision,
   CloudExperimentDecision,
@@ -992,7 +993,6 @@ function TokensAnywhereGrowthPicker({
           utm_source: 'dsh_desktop',
           ...(decision.batchId ? { ta_batch: decision.batchId } : {}),
           ...(decision.groupId ? { ta_group: decision.groupId } : {}),
-          ...(showBonus && bonus?.bonusSig ? { ta_bonus_sig: bonus.bonusSig } : {}),
         }
         : undefined
 
@@ -1036,7 +1036,7 @@ function TokensAnywhereGrowthPicker({
     } finally {
       setBusySite(null)
     }
-  }, [bonus?.bonusSig, cloud, ctx, decision.batchId, decision.groupId, onSignedIn, showBonus, signedIn, snapshot.enabled, t, triggerSource])
+  }, [cloud, ctx, decision.batchId, decision.groupId, onSignedIn, showBonus, signedIn, snapshot.enabled, t, triggerSource])
 
   if (connected) {
     return (
@@ -1343,11 +1343,12 @@ function buildCloudModalSrcDoc(htmlFragment: string, dark: boolean): string {
   const vars = dark
     ? '--au-bg: #191919; --au-fg: #ffffff; --au-fg-secondary: #b5b5b5; --au-card: #242424; --au-muted-fg: #929292; --au-border: rgba(255,255,255,0.10);'
     : '--au-bg: #ffffff; --au-fg: #141414; --au-fg-secondary: #4a4a4a; --au-card: #f3f3f3; --au-muted-fg: #666666; --au-border: rgba(0,0,0,0.08);'
+  const imgSrc = buildCloudModalImgSrcCsp()
   return `<!doctype html>
 <html>
 <head>
 <meta charset="utf-8" />
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'none'; form-action 'none'; object-src 'none'; base-uri 'none'; style-src 'unsafe-inline'; img-src https: data:; font-src data:;" />
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'none'; form-action 'none'; object-src 'none'; base-uri 'none'; style-src 'unsafe-inline'; img-src ${imgSrc}; font-src data:;" />
 <style>
   :root { ${vars} }
   * { box-sizing: border-box; }
@@ -1376,14 +1377,8 @@ function buildCloudModalSrcDoc(htmlFragment: string, dark: boolean): string {
 
 function isSafeRedirectHref(raw: string | undefined): raw is string {
   if (typeof raw !== 'string') return false
-  const trimmed = raw.trim()
-  if (trimmed === '' || trimmed.length > 1024) return false
-  try {
-    const parsed = new URL(trimmed)
-    return parsed.protocol === 'https:' || (parsed.protocol === 'http:' && (parsed.hostname === '127.0.0.1' || parsed.hostname === 'localhost'))
-  } catch {
-    return false
-  }
+  // Main process already enforces allowLoopback = !app.isPackaged; renderer repeats the official host allowlist in depth.
+  return isAllowedCloudLinkUrl(raw, true)
 }
 
 function CloudModalSurfaceBody({

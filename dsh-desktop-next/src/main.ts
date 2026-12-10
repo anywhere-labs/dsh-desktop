@@ -881,6 +881,12 @@ function createWindow(preload: string, primary = false): BrowserWindow {
   window.webContents.on('will-navigate', (event, url) => {
     if (!url.startsWith(primary ? APP_URL : SHELL_URL)) { event.preventDefault(); openExternal(url) }
   })
+  window.webContents.on('will-frame-navigate', (event) => {
+    if (!event.isMainFrame && event.url !== 'about:srcdoc' && event.url !== 'about:blank'
+      && !event.url.startsWith('blob:') && !event.url.startsWith(primary ? APP_URL : SHELL_URL)) {
+      event.preventDefault()
+    }
+  })
   window.webContents.on('will-redirect', (event, url) => { if (!url.startsWith(primary ? APP_URL : SHELL_URL)) event.preventDefault() })
   // The official Desktop pops the same editing menu: native roles without shortcut
   // labels, availability from Chromium, and Windows labels in the application language.
