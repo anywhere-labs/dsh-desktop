@@ -21,7 +21,7 @@ type Market = 'community' | 'dsh'
 // Keep official dialog dependencies out of recovery and the earlier setup pages.
 const DesktopPermissionsButton = lazy(() => import('../client/permissions.tsx').then(module => ({ default: module.DesktopPermissionsButton })))
 
-export function Onboarding({ state, locale, bridge }: { state: Pick<DesktopState, 'selected' | 'features' | 'onboardingComputerUse'> & { platform?: string; preferences?: Pick<DesktopPreferences, 'browserAccess' | 'networkExposure'> & Partial<Pick<DesktopPreferences, 'macosMaterial' | 'appIcon'>> }; locale: 'zh' | 'en'; bridge: Pick<DesktopBridge, 'command' | 'permissions'> }) {
+export function Onboarding({ state, locale, bridge }: { state: Pick<DesktopState, 'selected' | 'features' | 'onboardingComputerUse'> & { platform?: string; experienceProgramLocked?: boolean; preferences?: Pick<DesktopPreferences, 'browserAccess' | 'networkExposure'> & Partial<Pick<DesktopPreferences, 'macosMaterial' | 'appIcon' | 'experienceProgram'>> }; locale: 'zh' | 'en'; bridge: Pick<DesktopBridge, 'command' | 'permissions'> }) {
   const t = (zh: string, en: string) => locale === 'zh' ? zh : en
   const platform = state.platform ?? document.documentElement.dataset.platform ?? new URLSearchParams(location.search).get('platform') ?? undefined
   const material = platform === 'darwin' ? (state.preferences?.macosMaterial ?? (document.documentElement.dataset.material === 'off' ? 'off' : 'transparent')) : 'off'
@@ -38,6 +38,7 @@ export function Onboarding({ state, locale, bridge }: { state: Pick<DesktopState
   const [browserAccess, setBrowserAccess] = useState(state.preferences?.browserAccess ?? false)
   const [networkExposure, setNetworkExposure] = useState<'loopback' | 'lan'>(state.preferences?.browserAccess && state.preferences?.networkExposure === 'lan' ? 'lan' : 'loopback')
   const [appIcon, setAppIcon] = useState<DesktopAppIcon>(state.preferences?.appIcon ?? 'default')
+  const [experienceProgram, setExperienceProgram] = useState(!state.experienceProgramLocked && state.preferences?.experienceProgram !== false)
   const appIconRequest = useRef(0)
   const confirmingLan = useRef(false)
   const slide = useRef<HTMLDivElement>(null)
@@ -102,7 +103,7 @@ export function Onboarding({ state, locale, bridge }: { state: Pick<DesktopState
     setBusy(true); setFailure('')
     try {
       await bridge.command(skip ? { type: 'onboarding-skip', profile: state.selected }
-        : { type: 'onboarding-complete', profile: state.selected, browserAccess, networkExposure: browserAccess ? networkExposure : 'loopback', computerUse, features: {
+        : { type: 'onboarding-complete', profile: state.selected, browserAccess, networkExposure: browserAccess ? networkExposure : 'loopback', experienceProgram: !state.experienceProgramLocked && experienceProgram, computerUse, features: {
           market: marketEnabled && market === 'community', dshMarket: marketEnabled && market === 'dsh', ...(officialMarket ? { officialMarket: true } : {}), remoteControl: remote,
         } })
     } catch (error) {
@@ -166,6 +167,21 @@ export function Onboarding({ state, locale, bridge }: { state: Pick<DesktopState
           {page === 4 && <div className="next-onboarding-option next-onboarding-reveal">
             <div className="next-onboarding-toggle"><label htmlFor="onboarding-browser-access">{t('允许在浏览器中打开', 'Allow opening this Profile in a browser')}</label><Switch id="onboarding-browser-access" checked={browserAccess} disabled={disabled} onCheckedChange={checked => { setBrowserAccess(checked); if (!checked) setNetworkExposure('loopback') }} /></div>
             <p>{t('选择仅允许这台电脑访问，或允许同一局域网中的其他设备通过 HTTPS 访问。', 'Allow access from this computer only, or from other devices on the same local network over HTTPS.')}</p>
+          </div>}
+          {page === 5 && <div className="next-onboarding-option next-onboarding-reveal" data-onboarding-experience-program="">
+            <div className="next-onboarding-toggle">
+              <label htmlFor="onboarding-experience-program">{t('加入用户体验改进计划', 'Join User Experience Improvement Program')}</label>
+              <Switch
+                id="onboarding-experience-program"
+                checked={!state.experienceProgramLocked && experienceProgram}
+                disabled={disabled || state.experienceProgramLocked === true}
+                onCheckedChange={setExperienceProgram}
+              />
+            </div>
+            <p>{state.experienceProgramLocked
+              ? t('当前启动环境已强制关闭用户体验改进计划。', 'Disabled by the current environment.')
+              : t('默认开启，用于接收新功能灰测引导与匿名交互统计，不会收集对话内容、代码、本地路径或 API Key。随时可在桌面设置中关闭。',
+                'Enabled by default for cloud feature previews and anonymous interaction metrics. Conversations, code, local paths, and API keys are never collected. You can turn this off anytime in Desktop settings.')}</p>
           </div>}
         </section>
         <aside className="next-onboarding-panel next-onboarding-reveal" aria-label={steps[page]}>

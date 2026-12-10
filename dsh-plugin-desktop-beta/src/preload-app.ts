@@ -19,6 +19,12 @@ if (location.protocol === 'dsh-app:' && location.hostname === 'app') {
   let profile = ''
   let diagnosticLevel: 'standard' | 'developer' = 'standard'
   const diagnosticLevelListeners = new Set<(level: 'standard' | 'developer') => void>()
+  const cloudListeners = new Set<(snapshot: unknown) => void>()
+  ipcRenderer.on(IPC.cloudChanged, (_event, snapshot: unknown) => {
+    for (const listener of cloudListeners) {
+      try { listener(snapshot) } catch { /* One listener's failure leaves the others informed. */ }
+    }
+  })
   ipcRenderer.on(IPC.diagnosticLevel, (_event, level: unknown) => {
     if (level !== 'standard' && level !== 'developer') return
     diagnosticLevel = level
@@ -51,6 +57,16 @@ if (location.protocol === 'dsh-app:' && location.hostname === 'app') {
       },
     },
     permissions: permissionBridge(),
+    cloud: {
+      snapshot: () => ipcRenderer.invoke(IPC.cloudSnapshot),
+      subscribe: (listener: (snapshot: unknown) => void) => {
+        cloudListeners.add(listener)
+        return () => { cloudListeners.delete(listener) }
+      },
+      refresh: (context?: unknown) => ipcRenderer.invoke(IPC.cloudRefresh, context),
+      dismiss: (experimentKey: string, batchId: string) => ipcRenderer.invoke(IPC.cloudDismiss, experimentKey, batchId),
+      track: (event: unknown) => { ipcRenderer.send(IPC.cloudTrack, event) },
+    },
     onOpenSettings,
     state: () => ipcRenderer.invoke(IPC.state),
     browserLinks: () => ipcRenderer.invoke(IPC.browserLinks),

@@ -286,6 +286,18 @@ function NextGeneralOptions({ adapter, state, language }: { adapter: NextSetting
       </div>
     </DesktopSettingsGroup>
     <NextUpdateSettings state={state} language={language} run={command} />
+    <DesktopSettingsGroup heading={t('用户体验改进计划', 'User Experience Improvement Program')} data-next-experience-program="">
+      <DesktopSettingsToggleRow
+        label={t('加入用户体验改进计划', 'Join User Experience Improvement Program')}
+        description={state.experienceProgramLocked
+          ? t('当前启动环境已通过 DSH_EXPERIENCE_PROGRAM_DISABLED 强制关闭用户体验改进计划。', 'Disabled by DSH_EXPERIENCE_PROGRAM_DISABLED in the current environment.')
+          : t('开启后，将接收云端新功能灰测与体验引导，并仅发送匿名的功能触达与使用统计，帮助我们持续改进 DSH Desktop。不会收集对话内容、代码、本地路径或 API Key。更改后立即生效。',
+            'Receive cloud-managed feature previews and send anonymous feature interaction metrics to help improve DSH Desktop. Conversations, code, local paths, and API keys are never collected. Changes apply immediately.')}
+        checked={!state.safeMode && !state.experienceProgramLocked && state.preferences.experienceProgram !== false}
+        disabled={state.safeMode || state.experienceProgramLocked === true}
+        onChange={experienceProgram => { void savePreference({ experienceProgram }) }}
+      />
+    </DesktopSettingsGroup>
   </>
 }
 

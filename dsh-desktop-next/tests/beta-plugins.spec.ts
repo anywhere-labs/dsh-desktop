@@ -34,6 +34,7 @@ const BASE_BUNDLES = [
   'dsh-community-market',
   'dshmarket',
   '@agents-anywhere/dsh-bridge-next',
+  '@agents-anywhere/dsh-tokens-anywhere',
   '@agents-anywhere/dsh-organize',
   '@agents-anywhere/dsh-agent-bridge',
 ]
@@ -94,26 +95,42 @@ it('lists OAR subagents, Environment and on-demand IM and sidechat in Beta plugi
   expect(options.label()).toBe('Beta plugins')
 })
 
-it('keeps Remote Control, Computer Use (Next), Plugin Organize and Agent Bridge as the cards above the official groups', async () => {
+it('keeps Remote Control, Tokens Anywhere, Computer Use (Next), Plugin Organize and Agent Bridge as the cards above the official groups', async () => {
   const page = overview([
     ...BASE_BUNDLES.map(name => ({ name, enabled: false, installed: false, optional: true, availability: 'installation' })),
     { name: OFFICIAL_OAR_SUBAGENTS.bundle, enabled: false },
   ])
   const cards = named(page.tree(), 'PluginCard')
-  expect(cards.map(node => node.props.title)).toEqual(['远程控制', 'Computer Use（Next）', '插件整理', 'Agent 接入'])
-  const [remoteCard, , organizeCard, agentBridgeCard] = cards
+  expect(cards.map(node => node.props.title)).toEqual(['远程控制', 'Tokens Anywhere', 'Computer Use（Next）', '插件整理', 'Agent 接入'])
+  const [remoteCard, tokensCard, , organizeCard, agentBridgeCard] = cards
   expect(typeof remoteCard!.props.icon.type === 'function' && remoteCard!.props.icon.type.name).toBe('BundleArtwork')
+  expect(typeof tokensCard!.props.icon.type === 'function' && tokensCard!.props.icon.type.name).toBe('BundleArtwork')
   expect(typeof organizeCard!.props.icon.type === 'function' && organizeCard!.props.icon.type.name).toBe('BundleArtwork')
   expect(typeof agentBridgeCard!.props.icon.type === 'function' && agentBridgeCard!.props.icon.type.name).toBe('BundleArtwork')
   hooks.states = []; hooks.cursor = 0
   const remoteFallback = (remoteCard!.props.icon.type as (props: any) => Node)(remoteCard!.props.icon.props)
   expect(typeof remoteFallback.type === 'function' && remoteFallback.type.name).toBe('RemoteControlPluginArtwork')
   hooks.states = []; hooks.cursor = 0
+  const tokensFallback = (tokensCard!.props.icon.type as (props: any) => Node)(tokensCard!.props.icon.props)
+  expect(typeof tokensFallback.type === 'function' && tokensFallback.type.name).toBe('TokensAnywherePluginArtwork')
+  hooks.states = []; hooks.cursor = 0
   const organizeFallback = (organizeCard!.props.icon.type as (props: any) => Node)(organizeCard!.props.icon.props)
   expect(typeof organizeFallback.type === 'function' && organizeFallback.type.name).toBe('OrganizePluginArtwork')
   hooks.states = []; hooks.cursor = 0
   const agentBridgeFallback = (agentBridgeCard!.props.icon.type as (props: any) => Node)(agentBridgeCard!.props.icon.props)
   expect(typeof agentBridgeFallback.type === 'function' && agentBridgeFallback.type.name).toBe('AgentBridgePluginArtwork')
+  tokensCard!.props.onOpen()
+  expect(page.onOpenBundle).toHaveBeenCalledWith('@agents-anywhere/dsh-tokens-anywhere')
+  const tokensSettings = named(tokensCard, 'TokensAnywhereSettings')[0]!
+  const renderedTokens = (tokensSettings.type as (props: any) => Node)(tokensSettings.props)
+  const tokensOpenButton = nodes(renderedTokens).find(node => node.type === 'button' && node.props.children === '打开配置')!
+  expect(tokensOpenButton.props.disabled).toBe(true)
+  const tokensToggle = nodes(renderedTokens).find(node => node.type === 'input' && node.props.label === '启用 Tokens Anywhere')!
+  expect(tokensToggle.props.checked).toBe(false)
+  expect(tokensToggle.props.disabled).toBe(false)
+  tokensToggle.props.onChange(true)
+  await Promise.resolve()
+  expect(page.setBundleEnabled).toHaveBeenCalledWith('@agents-anywhere/dsh-tokens-anywhere', true)
   organizeCard!.props.onOpen()
   expect(page.onOpenBundle).toHaveBeenCalledWith('@agents-anywhere/dsh-organize')
   const organizeSettings = named(organizeCard, 'OrganizeSettings')[0]!
@@ -139,6 +156,22 @@ it('keeps Remote Control, Computer Use (Next), Plugin Organize and Agent Bridge 
   agentBridgeToggle.props.onChange(true)
   await Promise.resolve()
   expect(page.setBundleEnabled).toHaveBeenCalledWith('@agents-anywhere/dsh-agent-bridge', true)
+})
+
+it('reflects enabled state on the built-in Tokens Anywhere card', () => {
+  const page = overview([
+    { name: '@agents-anywhere/dsh-tokens-anywhere', enabled: true, installed: false, optional: true, availability: 'installation' },
+  ])
+  const tokensCard = named(page.tree(), 'PluginCard').find(node => node.props.title === 'Tokens Anywhere')!
+  const tokensSettings = named(tokensCard, 'TokensAnywhereSettings')[0]!
+  const renderedTokens = (tokensSettings.type as (props: any) => Node)(tokensSettings.props)
+  const tokensOpenButton = nodes(renderedTokens).find(node => node.type === 'button' && node.props.children === '打开配置')!
+  expect(tokensOpenButton.props.disabled).toBe(false)
+  tokensOpenButton.props.onClick()
+  expect(page.onOpenBundle).toHaveBeenCalledWith('@agents-anywhere/dsh-tokens-anywhere')
+  const tokensToggle = nodes(renderedTokens).find(node => node.type === 'input' && node.props.label === '启用 Tokens Anywhere')!
+  expect(tokensToggle.props.checked).toBe(true)
+  expect(tokensToggle.props.disabled).toBe(false)
 })
 
 it('reflects enabled state on the built-in Plugin Organize card', () => {
@@ -186,15 +219,17 @@ it('leaves the official IM bundle detail slot to the official IM connector UI', 
   expect(page.configs.has('@deepseek-ai/dsh-im-bundle')).toBe(false)
 })
 
-it('renders Remote Control, Plugin Organize and Agent Bridge card icons from bundle meta.icon and falls back on load error', () => {
+it('renders Remote Control, Tokens Anywhere, Plugin Organize and Agent Bridge card icons from bundle meta.icon and falls back on load error', () => {
   const iconDataUrl = 'data:image/svg+xml;base64,PHN2Zz48L3N2Zz4='
   const page = overview([
     { name: '@agents-anywhere/dsh-bridge-next', enabled: true, meta: { icon: iconDataUrl } },
+    { name: '@agents-anywhere/dsh-tokens-anywhere', enabled: true, meta: { icon: iconDataUrl } },
     { name: '@agents-anywhere/dsh-organize', enabled: false },
     { name: '@agents-anywhere/dsh-agent-bridge', enabled: true, meta: { icon: iconDataUrl } },
   ])
   const cards = named(page.tree(), 'PluginCard')
   const remoteCard = cards.find(node => node.props.title === '远程控制')!
+  const tokensCard = cards.find(node => node.props.title === 'Tokens Anywhere')!
   const organizeCard = cards.find(node => node.props.title === '插件整理')!
   const agentBridgeCard = cards.find(node => node.props.title === 'Agent 接入')!
 
@@ -213,6 +248,18 @@ it('renders Remote Control, Plugin Organize and Agent Bridge card icons from bun
   remoteImg.props.onError()
   const remoteAfterError = renderRemoteIcon()
   expect(typeof remoteAfterError.type === 'function' && remoteAfterError.type.name).toBe('RemoteControlPluginArtwork')
+
+  hooks.states = []; hooks.cursor = 0
+  const renderTokensIcon = () => {
+    hooks.cursor = 0
+    return (tokensCard.props.icon.type as (props: any) => Node)(tokensCard.props.icon.props)
+  }
+  const tokensImg = renderTokensIcon()
+  expect(tokensImg.type).toBe('img')
+  expect(tokensImg.props.src).toBe(iconDataUrl)
+  tokensImg.props.onError()
+  const tokensAfterError = renderTokensIcon()
+  expect(typeof tokensAfterError.type === 'function' && tokensAfterError.type.name).toBe('TokensAnywherePluginArtwork')
 
   hooks.states = []; hooks.cursor = 0
   const organizeFallback = (organizeCard.props.icon.type as (props: any) => Node)(organizeCard.props.icon.props)

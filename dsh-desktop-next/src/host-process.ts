@@ -52,12 +52,23 @@ export type DesktopAnywhereLoginRequest =
 /** Local files the Anywhere account writes: the active Profile's configuration, and the credentials document. */
 export type DesktopAnywhereFile = 'profile-config' | 'credentials'
 
+/** Terminal sign-in outcome reported by the Tokens Anywhere plugin to the Electron shell. */
+export interface DesktopAnywhereSignInOutcome {
+  readonly attemptId: string
+  readonly initialOrigin: string
+  readonly finalOrigin: string
+  readonly status: 'succeeded' | 'failed' | 'cancelled' | 'expired'
+  readonly errorCode?: string
+}
+
 /** What the Anywhere account asks of the Electron shell. */
 export interface DesktopAnywhereBridge {
   /** Show an attempt's authorize page in the built-in window, or settle the attempt once it ended. */
   login(request: DesktopAnywhereLoginRequest): void
   /** Show one of the files the account writes in the system file manager. */
   reveal(file: DesktopAnywhereFile): void
+  /** Optional hook receiving terminal sign-in outcomes for host-level telemetry. */
+  outcome?(outcome: DesktopAnywhereSignInOutcome): void
 }
 
 type AnywhereLoginEvent = { readonly type: 'anywhere-login' } & DesktopAnywhereLoginRequest
@@ -66,6 +77,8 @@ interface AnywhereRevealEvent {
   readonly type: 'anywhere-reveal'
   readonly file: DesktopAnywhereFile
 }
+
+type AnywhereOutcomeEvent = { readonly type: 'anywhere-outcome' } & DesktopAnywhereSignInOutcome
 
 /** The loopback redirect URI Tokens Anywhere accepts from DSH (anywhere-tokenhub docs/oauth-provider-design.md §3). */
 function isAnywhereCallback(value: unknown): boolean {
@@ -128,7 +141,7 @@ export const HOT_RELOAD_DEADLINE_MS = 30_000
 /** Handles browser-safe service settings queries and commands forwarded from the Host over IPC. */
 export type DesktopServiceSettingsHandler = (request: ServiceSettingsHostAction) => Promise<unknown>
 
-type DesktopHostEvent = ReadyEvent | FatalEvent | PlatformSessionEvent | PlatformLoginEvent | AnywhereLoginEvent | AnywhereRevealEvent | InjectionsEvent | StartupEntriesEvent | QuitInspectionEvent | HotReloadEvent | ({ readonly type: 'memory' } & HostMemoryUsage) | { type: 'permission'; requestId: number; action: DesktopPermissionAction; permission: DesktopPermission } | ({ readonly type: 'service-settings'; readonly requestId: number } & ServiceSettingsHostAction) | { type: 'logging-config'; requestId: number; error?: string } | { type: 'browser-access'; requestId: number; error?: string } | { type: 'notification'; notification: DesktopNotification } | { readonly type: 'shutdown-complete' } | { readonly type: 'desktop-action'; readonly action: 'restart' | 'terminal' } | {
+type DesktopHostEvent = ReadyEvent | FatalEvent | PlatformSessionEvent | PlatformLoginEvent | AnywhereLoginEvent | AnywhereRevealEvent | AnywhereOutcomeEvent | InjectionsEvent | StartupEntriesEvent | QuitInspectionEvent | HotReloadEvent | ({ readonly type: 'memory' } & HostMemoryUsage) | { type: 'permission'; requestId: number; action: DesktopPermissionAction; permission: DesktopPermission } | ({ readonly type: 'service-settings'; readonly requestId: number } & ServiceSettingsHostAction) | { type: 'logging-config'; requestId: number; error?: string } | { type: 'browser-access'; requestId: number; error?: string } | { type: 'notification'; notification: DesktopNotification } | { readonly type: 'shutdown-complete' } | { readonly type: 'desktop-action'; readonly action: 'restart' | 'terminal' } | {
   readonly type: 'update-tasks'
   readonly requestId: number
   readonly active: boolean
@@ -178,6 +191,12 @@ function isDesktopHostEvent(message: unknown): message is DesktopHostEvent {
         || (candidate.action === 'open' && isPlatformLoginDestination(candidate.url) && isAnywhereCallback(candidate.callback))
     case 'anywhere-reveal':
       return candidate.file === 'profile-config' || candidate.file === 'credentials'
+    case 'anywhere-outcome':
+      return typeof candidate.attemptId === 'string' && candidate.attemptId.length > 0 && candidate.attemptId.length <= 64
+        && typeof candidate.initialOrigin === 'string' && candidate.initialOrigin.length <= 256
+        && typeof candidate.finalOrigin === 'string' && candidate.finalOrigin.length <= 256
+        && typeof candidate.status === 'string' && ['succeeded', 'failed', 'cancelled', 'expired'].includes(candidate.status)
+        && (candidate.errorCode === undefined || (typeof candidate.errorCode === 'string' && candidate.errorCode.length <= 64))
     case 'fatal':
       return typeof candidate.message === 'string' && (candidate.diagnostic === undefined || typeof candidate.diagnostic === 'string')
     case 'notification':
@@ -471,6 +490,17 @@ export class DesktopHostProcess {
       }
       else if (message.type === 'anywhere-reveal') {
         if (!this.stopping && !this.failureReported) this.onAnywhere?.reveal(message.file)
+      }
+      else if (message.type === 'anywhere-outcome') {
+        if (!this.stopping && !this.failureReported) {
+          this.onAnywhere?.outcome?.({
+            attemptId: message.attemptId,
+            initialOrigin: message.initialOrigin,
+            finalOrigin: message.finalOrigin,
+            status: message.status,
+            ...(message.errorCode === undefined ? {} : { errorCode: message.errorCode }),
+          })
+        }
       }
       else if (message.type === 'shutdown-complete') {
         if (this.stopping) this.shutdownCompleted = true

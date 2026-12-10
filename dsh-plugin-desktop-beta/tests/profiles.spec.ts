@@ -888,35 +888,39 @@ it('leaves no Profile link into an archived installation and points the AA bridg
   expect(JSON.parse(readFileSync(join(dir, 'desktop-next.cordis.patch.json'), 'utf8'))).toEqual([{ id: 'agents-anywhere-bridge-next', config: { dshHome: manager.home } }])
 })
 
-it('does not bundle Tokens Anywhere, retires stale built-in selections, and keeps user-installed copies across feature changes', () => {
+it('bundles Tokens Anywhere as an opt-in built-in plugin, preserves selections across feature changes, and migrates Profile-installed copies to Desktop’s copy', () => {
   const pkg = JSON.parse(readFileSync(NEXT_PACKAGE, 'utf8')) as {
     dependencies?: Record<string, string>
     dsh?: { optionalBundles?: string[] }
   }
-  expect(pkg.dependencies?.[TOKENS_ANYWHERE_PACKAGE]).toBeUndefined()
-  expect(pkg.dsh?.optionalBundles ?? []).not.toContain(TOKENS_ANYWHERE_PACKAGE)
+  expect(pkg.dependencies?.[TOKENS_ANYWHERE_PACKAGE]).toMatch(/^file:\.\.\/vendor\/dsh-tokens-anywhere\//)
+  expect(pkg.dsh?.optionalBundles ?? []).toContain(TOKENS_ANYWHERE_PACKAGE)
 
   const manager = profiles()
-  const staleDir = manager.ensure('desktop')
-  const staleManifestPath = join(staleDir, 'package.json')
-  const staleManifest = JSON.parse(readFileSync(staleManifestPath, 'utf8'))
-  staleManifest.dsh.profile.bundles.push(TOKENS_ANYWHERE_PACKAGE)
-  writeFileSync(staleManifestPath, JSON.stringify(staleManifest))
-  const loadedStale = loadNextProfile(staleDir, manager.home)
-  expect(loadedStale.skippedBundles).toEqual([])
-  expect(JSON.parse(readFileSync(staleManifestPath, 'utf8')).dsh.profile.bundles).not.toContain(TOKENS_ANYWHERE_PACKAGE)
-  expect(readdirSync(join(manager.home, 'recovery'))).toHaveLength(1)
+  const builtInDir = manager.ensure('desktop')
+  const builtInManifestPath = join(builtInDir, 'package.json')
+  const builtInManifest = JSON.parse(readFileSync(builtInManifestPath, 'utf8'))
+  builtInManifest.dsh.profile.bundles.push(TOKENS_ANYWHERE_PACKAGE)
+  writeFileSync(builtInManifestPath, JSON.stringify(builtInManifest))
+  const loadedBuiltIn = loadNextProfile(builtInDir, manager.home)
+  expect(loadedBuiltIn.skippedBundles).toEqual([])
+  expect(loadedBuiltIn.layers.map(layer => layer.packageName)).toContain(TOKENS_ANYWHERE_PACKAGE)
+  expect(JSON.parse(readFileSync(builtInManifestPath, 'utf8')).dsh.profile.bundles).toContain(TOKENS_ANYWHERE_PACKAGE)
+  manager.setFeatures('desktop', { remoteControl: true, market: false })
+  expect(JSON.parse(readFileSync(builtInManifestPath, 'utf8')).dsh.profile.bundles).toContain(TOKENS_ANYWHERE_PACKAGE)
+  manager.finishOnboarding('desktop', { features: { remoteControl: false, market: false, dshMarket: true }, computerUse: false })
+  expect(JSON.parse(readFileSync(builtInManifestPath, 'utf8')).dsh.profile.bundles).toContain(TOKENS_ANYWHERE_PACKAGE)
 
   const installedDir = manager.create('installed')
-  const installedManifestPath = join(installedDir, 'package.json')
-  const installedManifest = JSON.parse(readFileSync(installedManifestPath, 'utf8'))
-  installedManifest.dependencies = { [TOKENS_ANYWHERE_PACKAGE]: '1.0.0' }
-  installedManifest.dsh.profile.bundles.push(TOKENS_ANYWHERE_PACKAGE)
-  writeFileSync(installedManifestPath, JSON.stringify(installedManifest))
-  manager.ensure('installed')
-  expect(JSON.parse(readFileSync(installedManifestPath, 'utf8')).dsh.profile.bundles).toContain(TOKENS_ANYWHERE_PACKAGE)
-  manager.setFeatures('installed', { remoteControl: true, market: false })
-  expect(JSON.parse(readFileSync(installedManifestPath, 'utf8')).dsh.profile.bundles).toContain(TOKENS_ANYWHERE_PACKAGE)
-  manager.finishOnboarding('installed', { features: { remoteControl: false, market: false, dshMarket: true }, computerUse: false })
-  expect(JSON.parse(readFileSync(installedManifestPath, 'utf8')).dsh.profile.bundles).toContain(TOKENS_ANYWHERE_PACKAGE)
+  saveOnDemand(installedDir, { [TOKENS_ANYWHERE_PACKAGE]: '1.0.0' })
+  const pnpm = fakePnpm(manager.home)
+  const stderr = vi.spyOn(process.stderr, 'write').mockImplementation(() => true)
+  try {
+    const migrated = loadNextProfile(installedDir, manager.home, NEXT_PACKAGE, pnpm.invocation)
+    expect(pnpm.calls()).toEqual([{ args: ['--config.offline=true', 'remove', TOKENS_ANYWHERE_PACKAGE], cwd: realpathSync(installedDir) }])
+    const migratedManifest = JSON.parse(readFileSync(join(installedDir, 'package.json'), 'utf8'))
+    expect(migratedManifest.dependencies).toEqual({})
+    expect(migratedManifest.dsh.profile.bundles).toContain(TOKENS_ANYWHERE_PACKAGE)
+    expect(migrated.layers.map(layer => layer.packageName)).toContain(TOKENS_ANYWHERE_PACKAGE)
+  } finally { stderr.mockRestore() }
 })

@@ -83,6 +83,16 @@ Version-check data may be used only to:
 
 We do not use the installation UUID for advertising profiles or cross-service tracking, and we do not sell it. A version check requires no login, and the client sends no name, email address, or DSH Desktop account ID in that request.
 
+### 3.5 User Experience Improvement Program (Cloud Previews & Anonymous Metrics)
+
+DSH Desktop (Beta and Next) enables the **User Experience Improvement Program** by default to receive data-only cloud feature previews and send allowlisted anonymous interaction metrics:
+
+- **Prior choice & quiet modes**: the first-run setup wizard displays an explicit switch before setup completes; no cloud experiment or telemetry requests are sent during onboarding, Safe Mode, Recovery Mode, or headless execution;
+- **What is sent**: the local installation UUID (`X-DSH-Desktop-Installation-Id`), app version, release channel, OS platform, CPU architecture, UI locale, boolean capability flags, and strictly allowlisted feature-exposure and sign-in outcome enum events. Packaged builds lock to the fixed official endpoint and ignore external URL override environment variables;
+- **Never collected**: conversations, prompts, code, local file paths, workspace names, model configs, or API keys;
+- **Data-only & non-intrusive guardrails**: cloud responses contain only structured configuration and text, never executable code, HTML, or arbitrary redirect URLs. Promotional modals appear at most once per session, never interrupt onboarding or open dialogs, and respect at least a 24-hour dismissal cooldown;
+- **Instant opt-out & retention**: you can turn off the program at any time in **Desktop settings → General → User Experience Improvement Program** (or lock it off via `DSH_EXPERIENCE_PROGRAM_DISABLED=1`). Turning it off takes effect immediately: in-flight cloud requests are aborted, polling stops, cloud preview UI hides, local experiment cache and buffered telemetry queues are cleared, and enabled plugins continue working normally. Raw anonymous telemetry events on the server are retained for at most 90 days by default after aggregate rollups are computed.
+
 ## 4. Installer downloads, the website, and project communications
 
 | Scenario | Trigger | Information that may be processed | Purpose and recipients |
@@ -207,7 +217,7 @@ Depending on applicable law, you may have rights to access, copy, correct, delet
 
 We cannot remotely delete files on your device. You can remove relevant local data while the application is closed; deleting the installation UUID causes a new value to be generated at the next launch. Data that has already been irreversibly aggregated or can no longer be linked to you may not be recoverable or individually deletable.
 
-This policy is a notice, not automatic consent where law requires separate or affirmative consent. The current release sends a stable installation UUID by default and does not yet expose a dedicated user interface that disables only that identifier. Where applicable law requires consent before transmission, the product also needs an appropriate prior-choice mechanism; installing or continuing to use the software does not replace legally required separate consent.
+This policy is a notice, not automatic consent where law requires separate or affirmative consent. You can turn off cloud feature previews and anonymous interaction metrics immediately at any time in Desktop settings → General → User Experience Improvement Program; standard version checks still send the stable installation UUID by default. Where applicable law requires consent before transmission, the product also needs an appropriate prior-choice mechanism; installing or continuing to use the software does not replace legally required separate consent.
 
 We do not make decisions with legal or similarly significant effects about you solely from the data described in this policy.
 

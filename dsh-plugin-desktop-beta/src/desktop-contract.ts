@@ -45,6 +45,8 @@ export interface DesktopPreferences {
   appIcon: DesktopAppIcon
   /** Show the hot-reload and restart button in the top bar; stored apart, see desktop-preferences.ts. */
   topbarRestart: boolean
+  /** Join the User Experience Improvement Program (cloud feature previews & anonymous metrics); stored apart. */
+  experienceProgram: boolean
 }
 
 export const DEFAULT_PREFERENCES: Readonly<DesktopPreferences> = Object.freeze({
@@ -52,6 +54,7 @@ export const DEFAULT_PREFERENCES: Readonly<DesktopPreferences> = Object.freeze({
   browserAccess: false, networkExposure: 'loopback', port: 0, lanPort: 0, logLevel: 'info', developerLogging: false,
   sidebarFooterCompat: true, sidebarFooterBalanced: true, notifications: true, turnCompleted: true, turnFailed: true, jobCompleted: false, jobFailed: false,
   scheduleCompleted: true, scheduleFailed: true, hostStartupTimeout: DEFAULT_HOST_STARTUP_TIMEOUT, appIcon: 'default', topbarRestart: true,
+  experienceProgram: true,
 })
 
 /** Fixed startup defaults matching Beta's disposable Safe Mode settings. */
@@ -59,7 +62,7 @@ export const SAFE_MODE_PREFERENCES: Readonly<DesktopPreferences> = Object.freeze
   ...DEFAULT_PREFERENCES, macosMaterial: 'off', windowsMaterial: 'off', linuxMaterial: 'off',
   browserAccess: false, networkExposure: 'loopback', port: 0, lanPort: 0, logLevel: 'info', developerLogging: false,
   sidebarFooterCompat: true, sidebarFooterBalanced: true, notifications: false, turnCompleted: false, turnFailed: false, jobCompleted: false, jobFailed: false,
-  scheduleCompleted: false, scheduleFailed: false, hostStartupTimeout: SAFE_MODE_HOST_STARTUP_TIMEOUT,
+  scheduleCompleted: false, scheduleFailed: false, hostStartupTimeout: SAFE_MODE_HOST_STARTUP_TIMEOUT, experienceProgram: false,
 })
 
 /** A failure report being written, saved to `file`, or not written. */
@@ -89,6 +92,8 @@ export interface DesktopState {
   /** A Desktop action that failed after `failure`; shown beside it, never replacing it. */
   actionFailure?: string
   safeMode: boolean
+  /** True when `DSH_EXPERIENCE_PROGRAM_DISABLED` forces the User Experience Improvement Program off. */
+  experienceProgramLocked?: boolean
   /** The Host startup limit saved for the original environment, which Safe Mode does not apply. */
   hostStartupTimeout?: HostStartupTimeout
   /** The selected Profile needs Desktop setup in the running official client. */
@@ -129,7 +134,7 @@ export interface DesktopBrowserLinks {
 export type DesktopCommand =
   | { type: 'check-updates' | 'download-update' | 'install-update' }
   | { type: 'recovery-action'; action: string; id?: string; path?: string }
-  | ({ type: 'onboarding-complete'; profile: string; browserAccess?: boolean; networkExposure?: 'loopback' | 'lan' } & OnboardingChoices)
+  | ({ type: 'onboarding-complete'; profile: string; browserAccess?: boolean; networkExposure?: 'loopback' | 'lan'; experienceProgram?: boolean } & OnboardingChoices)
   | { type: 'onboarding-skip'; profile: string }
   | { type: 'confirm-lan' }
   /** Save and show an app icon at once; Safe Mode keeps the default. */
@@ -146,9 +151,125 @@ export type DesktopCommand =
     | 'reload' | 'devtools' | 'terminal' | 'open-home' | 'open-profile' | 'open-logs' | 'open-backups'
     | 'diagnostics' | 'open-browser' | 'open-lan' | 'copy-browser' | 'copy-lan' | 'export-ca' | 'quit' }
 
+/** Localized copy pair delivered by cloud experiment payloads. */
+export interface CloudLocalizedCopy {
+  readonly zh: string
+  readonly en: string
+}
+
+/** Bonus metadata attached to an active cloud experiment decision. */
+export interface CloudBonusDecision {
+  readonly enabled: boolean
+  readonly amount?: string
+  readonly currency?: string
+  readonly exhausted: boolean
+  readonly onExhausted: 'fallback_no_bonus' | 'pause_experiment'
+  readonly badge?: CloudLocalizedCopy
+  readonly headline?: CloudLocalizedCopy
+  readonly bonusSig?: string
+}
+
+/** Cloud-scheduled popup trigger state delivered by the control plane. */
+export interface CloudPopupScheduleDecision {
+  readonly enabled: boolean
+  readonly scheduleId?: string
+  readonly triggerId?: string | null
+  readonly triggeredAt?: string | null
+  readonly expiresAt?: string | null
+  readonly nextTriggerAt?: string | null
+}
+
+/** One native capsule action button rendered below the sandboxed modal iframe. */
+export interface CloudModalButton {
+  readonly label: CloudLocalizedCopy
+  readonly caption?: CloudLocalizedCopy
+  readonly variant: 'primary' | 'outline' | 'secondary'
+  readonly action: 'redirect' | 'dismiss'
+  readonly site?: 'global' | 'cn'
+  readonly href?: string
+}
+
+/** Optional footer row rendered beneath the modal action buttons. */
+export interface CloudModalFooter {
+  readonly prefix?: CloudLocalizedCopy
+  readonly linkText?: CloudLocalizedCopy
+  readonly href?: string
+}
+
+/** Cloud-defined modal layout: display-only zero-JS iframe canvas + outer native redirect/dismiss buttons. */
+export interface CloudModalSurface {
+  readonly title?: CloudLocalizedCopy
+  readonly html: string
+  readonly height: number
+  readonly width: number
+  readonly buttonLayout: 'row' | 'stack'
+  readonly buttons: readonly CloudModalButton[]
+  readonly footer?: CloudModalFooter
+}
+
+/** Pure-data payload for the `tokens_anywhere_growth` cloud experiment. */
+export interface CloudTokensGrowthPayload {
+  readonly entryType?: 'modal' | 'sidebar' | 'none'
+  readonly dismissCooldownHours?: number
+  readonly popupDelaySeconds?: number
+  readonly sidebarLabel?: CloudLocalizedCopy
+  readonly bonus?: CloudBonusDecision
+  readonly schedule?: CloudPopupScheduleDecision
+  readonly modal?: CloudModalSurface
+}
+
+/** One active or disabled cloud experiment decision. */
+export interface CloudExperimentDecision {
+  readonly enabled: boolean
+  readonly batchId?: string
+  readonly batchName?: string
+  readonly groupId?: string
+  readonly payload: Readonly<Record<string, unknown>>
+}
+
+/** Live renderer snapshot of the User Experience Improvement Program cloud state. */
+export interface CloudExperimentsSnapshot {
+  readonly enabled: boolean
+  readonly locked: boolean
+  readonly killSwitch: boolean
+  readonly fetchedAt: string | null
+  readonly experiments: Readonly<Record<string, CloudExperimentDecision>>
+  readonly dismissed: Readonly<Record<string, string>>
+}
+
+/** Client context hints sent when refreshing cloud experiments. */
+export interface CloudClientContext {
+  readonly locale?: string
+  readonly tokensAnywhereBundled?: boolean
+  readonly tokensAnywhereEnabled?: boolean
+  readonly tokensAnywhereSignedIn?: boolean
+}
+
+/** Allowlisted anonymous interaction event sent by the renderer when experienceProgram is enabled. */
+export interface CloudTelemetryEventInput {
+  readonly eventName: string
+  readonly attemptId?: string
+  readonly experimentKey?: string
+  readonly batchId?: string
+  readonly groupId?: string
+  readonly site?: string
+  readonly initialSite?: string
+  readonly props?: Readonly<Record<string, string | number | boolean>>
+}
+
+/** Renderer bridge for cloud experiments and anonymous interaction telemetry. */
+export interface DesktopCloudBridge {
+  snapshot(): Promise<CloudExperimentsSnapshot>
+  subscribe(listener: (snapshot: CloudExperimentsSnapshot) => void): () => void
+  refresh(context?: CloudClientContext): Promise<CloudExperimentsSnapshot>
+  dismiss(experimentKey: string, batchId: string): Promise<CloudExperimentsSnapshot>
+  track(event: CloudTelemetryEventInput): void
+}
+
 export interface DesktopBridge {
   readonly renderer?: DesktopRendererBridge
   readonly permissions?: DesktopPermissions
+  readonly cloud?: DesktopCloudBridge
   /** Native menu/Host requests, delivered only to the main app. */
   onOpenSettings?(listener: (page: DesktopSettingsPage) => void): () => void
   state(): Promise<DesktopState>

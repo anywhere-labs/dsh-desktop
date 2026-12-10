@@ -44,9 +44,9 @@ it('keeps the Host startup limit out of the file released builds validate, and r
   store.write({ ...DEFAULT_PREFERENCES, closeToTray: false, hostStartupTimeout: 300 })
   // 2.0.22 and earlier reject any unknown key in desktop-preferences.json, so a downgrade must find none there.
   const main = JSON.parse(readFileSync(store.file, 'utf8')) as Record<string, unknown>
-  expect(Object.keys(main).sort()).toEqual(Object.keys(DEFAULT_PREFERENCES).filter(key => !['hostStartupTimeout', 'appIcon', 'topbarRestart'].includes(key)).sort())
-  expect(JSON.parse(readFileSync(store.extraFile, 'utf8'))).toEqual({ hostStartupTimeout: 300, appIcon: 'default', topbarRestart: true })
-  expect(new DesktopPreferenceStore(home).read()).toMatchObject({ closeToTray: false, hostStartupTimeout: 300, topbarRestart: true })
+  expect(Object.keys(main).sort()).toEqual(Object.keys(DEFAULT_PREFERENCES).filter(key => !['hostStartupTimeout', 'appIcon', 'topbarRestart', 'experienceProgram'].includes(key)).sort())
+  expect(JSON.parse(readFileSync(store.extraFile, 'utf8'))).toEqual({ hostStartupTimeout: 300, appIcon: 'default', topbarRestart: true, experienceProgram: true })
+  expect(new DesktopPreferenceStore(home).read()).toMatchObject({ closeToTray: false, hostStartupTimeout: 300, topbarRestart: true, experienceProgram: true })
   // A later release's keys survive, and an invalid value falls back to the default instead of opening recovery.
   writeFileSync(store.extraFile, JSON.stringify({ hostStartupTimeout: 5, laterPreference: 'kept' }))
   expect(store.read().hostStartupTimeout).toBe(120)
@@ -56,13 +56,13 @@ it('keeps the Host startup limit out of the file released builds validate, and r
   expect(() => store.writeExtra({ hostStartupTimeout: 30 })).toThrow('hostStartupTimeout')
   for (const text of ['{broken', '[]', 'null']) {
     writeFileSync(store.extraFile, text)
-    expect(store.readExtra()).toEqual({ hostStartupTimeout: 120, appIcon: 'default', topbarRestart: true })
+    expect(store.readExtra()).toEqual({ hostStartupTimeout: 120, appIcon: 'default', topbarRestart: true, experienceProgram: true })
   }
   // Only the extra file changes: an unreadable main file is never replaced by defaults.
   writeFileSync(store.file, '{broken preferences')
   store.writeExtra({ hostStartupTimeout: 180 })
   expect(readFileSync(store.file, 'utf8')).toBe('{broken preferences')
-  expect(store.readExtra()).toEqual({ hostStartupTimeout: 180, appIcon: 'default', topbarRestart: true })
+  expect(store.readExtra()).toEqual({ hostStartupTimeout: 180, appIcon: 'default', topbarRestart: true, experienceProgram: true })
   expect(() => store.read()).toThrow()
 })
 
@@ -77,11 +77,12 @@ it('keeps the app icon and topbar restart toggle beside the startup limit, out o
   store.write({ ...DEFAULT_PREFERENCES, appIcon: 'classic', topbarRestart: false })
   expect(JSON.parse(readFileSync(store.file, 'utf8'))).not.toHaveProperty('appIcon')
   expect(JSON.parse(readFileSync(store.file, 'utf8'))).not.toHaveProperty('topbarRestart')
-  expect(JSON.parse(readFileSync(store.extraFile, 'utf8'))).toEqual({ hostStartupTimeout: 120, appIcon: 'classic', topbarRestart: false })
-  expect(new DesktopPreferenceStore(home).read()).toMatchObject({ appIcon: 'classic', topbarRestart: false })
-  // Setup saves the icon alone; an earlier extra file without appIcon or topbarRestart reads as the defaults.
+  expect(JSON.parse(readFileSync(store.file, 'utf8'))).not.toHaveProperty('experienceProgram')
+  expect(JSON.parse(readFileSync(store.extraFile, 'utf8'))).toEqual({ hostStartupTimeout: 120, appIcon: 'classic', topbarRestart: false, experienceProgram: true })
+  expect(new DesktopPreferenceStore(home).read()).toMatchObject({ appIcon: 'classic', topbarRestart: false, experienceProgram: true })
+  // Setup saves the icon alone; an earlier extra file without appIcon, topbarRestart or experienceProgram reads as the defaults.
   writeFileSync(store.extraFile, JSON.stringify({ hostStartupTimeout: 300 }))
-  expect(store.readExtra()).toEqual({ hostStartupTimeout: 300, appIcon: 'default', topbarRestart: true })
+  expect(store.readExtra()).toEqual({ hostStartupTimeout: 300, appIcon: 'default', topbarRestart: true, experienceProgram: true })
   store.writeExtra({ appIcon: 'classic' })
   expect(JSON.parse(readFileSync(store.extraFile, 'utf8'))).toEqual({ hostStartupTimeout: 300, appIcon: 'classic' })
   expect(() => store.writeExtra({ appIcon: 'neon' as 'classic' })).toThrow('appIcon')

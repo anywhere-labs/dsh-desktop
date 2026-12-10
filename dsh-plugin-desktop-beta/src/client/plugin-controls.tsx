@@ -26,6 +26,7 @@ import type { LaunchPresetBundle } from '../launch-presets.ts'
 import { registerLaunchPresets } from './launch-presets.tsx'
 
 const REMOTE = '@agents-anywhere/dsh-bridge-next'
+const TOKENS_ANYWHERE = '@agents-anywhere/dsh-tokens-anywhere'
 const ORGANIZE = '@agents-anywhere/dsh-organize'
 const AGENT_BRIDGE = '@agents-anywhere/dsh-agent-bridge'
 const COMPUTER_ITEM = 'desktop-next-computer-use'
@@ -89,7 +90,7 @@ export function registerPluginControls(ctx: Context): void {
       const dispose = inner.slots.register({ name: 'plugins.overview', id: 'desktop-next', order: 0,
         locale: 'desktop-next', inject: () => ({ context: inner }),
       }, PluginControls)
-      const hidden = [COMMUNITY, MARKET, REMOTE, ORGANIZE, AGENT_BRIDGE]
+      const hidden = [COMMUNITY, MARKET, REMOTE, TOKENS_ANYWHERE, ORGANIZE, AGENT_BRIDGE]
         .map(key => inner.slots.register({ name: 'plugins.bundle.hidden', key }, () => null))
       // The members leave the official lists for this group's section and More page, which draw the official cards.
       const group = BETA_PLUGIN_BUNDLES.length === 0 ? () => {} : inner.slots.register({ name: 'plugins.group', id: BETA_PLUGINS_GROUP,
@@ -160,6 +161,7 @@ function PluginControls({ context, t: translate, onOpenBundle, onOpenItem }: Pro
   const community = bundles.find(row => row.name === COMMUNITY)
   const market = bundles.find(row => row.name === MARKET)
   const remoteRow = bundles.find(row => row.name === REMOTE)
+  const tokensRow = bundles.find(row => row.name === TOKENS_ANYWHERE)
   const organizeRow = bundles.find(row => row.name === ORGANIZE)
   const agentBridgeRow = bundles.find(row => row.name === AGENT_BRIDGE)
   useEffect(() => {
@@ -228,6 +230,12 @@ function PluginControls({ context, t: translate, onOpenBundle, onOpenItem }: Pro
       <PluginCard title={t('远程控制', 'Remote Control')} description={remoteDescription(t)}
         icon={<BundleArtwork key={remoteRow?.meta?.icon} src={remoteRow?.meta?.icon} fallback={<RemoteControlPluginArtwork size={36} />} />} onOpen={() => { onOpenBundle(REMOTE) }}>
         <RemoteControlSettings context={context} t={t} row={remoteRow} loading={loading}
+          onChanged={() => { refresh(value => value + 1) }} />
+      </PluginCard>
+      <PluginCard title="Tokens Anywhere" description={tokensAnywhereDescription(t)}
+        icon={<BundleArtwork key={tokensRow?.meta?.icon} src={tokensRow?.meta?.icon} fallback={<TokensAnywherePluginArtwork size={36} />} />} onOpen={() => { onOpenBundle(TOKENS_ANYWHERE) }}>
+        <TokensAnywhereSettings context={context} t={t} row={tokensRow} loading={loading}
+          onOpen={() => { onOpenBundle(TOKENS_ANYWHERE) }}
           onChanged={() => { refresh(value => value + 1) }} />
       </PluginCard>
       <PluginCard title={t('Computer Use（Next）', 'Computer Use (Next)')} description={computerDescription(t)}
@@ -530,6 +538,11 @@ const remoteDescription = (t: Translate): string => t(
   'Connect from your phone or another device with Agents Anywhere. After enabling, pair it from Remote Control in the sidebar.',
 )
 
+const tokensAnywhereDescription = (t: Translate): string => t(
+  '登录 Tokens Anywhere 账户，自动配置模型，查看余额和用量。',
+  'Sign in to your Tokens Anywhere account to get its models set up and see your balance and usage.',
+)
+
 const computerDescription = (t: Translate): string => t(
   '让 AI 查看屏幕、操作鼠标和键盘，支持 macOS、Windows 和 Linux。截图理解需要支持图片输入的模型。',
   'Let AI view the screen and control the mouse and keyboard on macOS, Windows and Linux. Understanding screenshots requires a model with image input.',
@@ -568,6 +581,23 @@ function RemoteControlPluginArtwork({ size }: { size: number }) {
         <stop offset="1" stopColor="#4A65E8" />
       </linearGradient>
       <linearGradient id="dsh-remote-control-overview-flap" x1="23.7" y1="10.3" x2="28.9" y2="18.1" gradientUnits="userSpaceOnUse">
+        <stop stopColor="#5CE2EE" />
+        <stop offset="1" stopColor="#2BB5D6" />
+      </linearGradient>
+    </defs>
+  </svg>
+}
+
+function TokensAnywherePluginArtwork({ size }: { size: number }) {
+  return <svg width={size} height={size} viewBox="0 0 36 36" fill="none" aria-hidden="true">
+    <path d="M9.5 9.6L16.7 16.3L9.5 23.0" stroke="url(#tokens-anywhere-overview-chevron)" strokeWidth="4.5" strokeLinecap="round" strokeLinejoin="round" />
+    <rect x="14.5" y="25.3" width="14.3" height="3.5" rx="1.4" fill="url(#tokens-anywhere-overview-bar)" />
+    <defs>
+      <linearGradient id="tokens-anywhere-overview-chevron" x1="8" y1="8" x2="19" y2="25" gradientUnits="userSpaceOnUse">
+        <stop stopColor="#7AC2FF" />
+        <stop offset="1" stopColor="#4A65E8" />
+      </linearGradient>
+      <linearGradient id="tokens-anywhere-overview-bar" x1="14.5" y1="27" x2="28.8" y2="27" gradientUnits="userSpaceOnUse">
         <stop stopColor="#5CE2EE" />
         <stop offset="1" stopColor="#2BB5D6" />
       </linearGradient>
@@ -710,6 +740,42 @@ function AgentBridgeSettings({ context, t, row, loading, onOpen, onChanged }: {
     <div className="dshNextPluginActions">
       <Button variant="outline" size="sm" disabled={!row?.enabled || loading || busy} onClick={onOpen}>{t('打开配置', 'Open settings')}</Button>
       <Switch label={t('启用 Agent 接入', 'Enable Agent Bridge')} checked={row?.enabled ?? false}
+        disabled={loading || busy || !row || row.readOnlyReason !== undefined || row.error !== undefined}
+        onChange={enabled => { void change(enabled) }} />
+    </div>
+    {notice && <span role="status" className="dshDesktopSettingsHint">{notice}</span>}
+    {error && <span role="alert" className="dshDesktopSettingsError">{error}</span>}
+  </div>
+}
+
+function TokensAnywhereSettings({ context, t, row, loading, onOpen, onChanged }: {
+  context: Context
+  t: Translate
+  row: BundleInfo | undefined
+  loading: boolean
+  onOpen(): void
+  onChanged(): void
+}) {
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const [notice, setNotice] = useState('')
+  const change = async (enabled: boolean): Promise<void> => {
+    if (busy || loading || !row) return
+    setBusy(true); setError(''); setNotice('')
+    try {
+      const result = await context.remote.pluginManager.setBundleEnabled(TOKENS_ANYWHERE, enabled)
+      if (!result.ok) throw new Error(result.error.message)
+      const change = result.value
+      if (change.application === 'failed' || change.application === 'cancelled') throw new Error(change.error?.diagnostic ?? t('无法更改插件状态。', 'Could not change the plugin state.'))
+      if (change.application === 'restart-required') setNotice(t('已保存，请重启后台服务以应用。', 'Saved. Restart the background service to apply.'))
+      if (change.application === 'overridden') setNotice(t('已保存，但当前配置覆盖了此选择。', 'Saved, but another configuration overrides this choice.'))
+    } catch (failure) { setError(failure instanceof Error ? failure.message : String(failure)) }
+    finally { setBusy(false); onChanged() }
+  }
+  return <div className="dshNextPluginDetail" data-next-tokens-anywhere>
+    <div className="dshNextPluginActions">
+      <Button variant="outline" size="sm" disabled={!row?.enabled || loading || busy} onClick={onOpen}>{t('打开配置', 'Open settings')}</Button>
+      <Switch label={t('启用 Tokens Anywhere', 'Enable Tokens Anywhere')} checked={row?.enabled ?? false}
         disabled={loading || busy || !row || row.readOnlyReason !== undefined || row.error !== undefined}
         onChange={enabled => { void change(enabled) }} />
     </div>
