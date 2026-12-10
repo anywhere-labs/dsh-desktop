@@ -81,14 +81,15 @@ function isDismissedWithinCooldown(
   cooldownHours: number,
 ): boolean {
   if (!batchId) return false
-  const effectiveHours = typeof cooldownHours === 'number' && Number.isFinite(cooldownHours)
-    ? Math.max(0, cooldownHours)
-    : DEFAULT_COOLDOWN_HOURS
-  if (effectiveHours <= 0) return false
   const stamp = dismissed[`${EXPERIMENT_KEY}:${batchId}`]
   if (!stamp) return false
   const ts = Date.parse(stamp)
   if (!Number.isFinite(ts)) return false
+  const effectiveHours = typeof cooldownHours === 'number' && Number.isFinite(cooldownHours)
+    ? Math.max(0, cooldownHours)
+    : DEFAULT_COOLDOWN_HOURS
+  // 0 means permanently suppressed for the entire active batch (this round of the experiment).
+  if (effectiveHours <= 0) return true
   return Date.now() - ts < effectiveHours * 60 * 60 * 1000
 }
 
@@ -1696,12 +1697,16 @@ function GrowthModalOverlay({
   const verifiedReady = activeModalKey !== null && verifiedModalKey === activeModalKey
   const modalShownInSession = activeModalKey !== null && shownModalKey === activeModalKey
 
-  const dismissTarget = decision?.batchId
-    ? (scheduledTriggerId ? `${decision.batchId}:${scheduledTriggerId}` : decision.batchId)
-    : undefined
-  const dismissedByUser = scheduledTriggerId !== undefined && dismissTarget !== undefined
-    ? Boolean(snapshot?.dismissed[`${EXPERIMENT_KEY}:${dismissTarget}`])
-    : isDismissedWithinCooldown(snapshot?.dismissed ?? {}, decision?.batchId, payload?.dismissCooldownHours ?? DEFAULT_COOLDOWN_HOURS)
+  const batchId = decision?.batchId
+  const batchDismissed = isDismissedWithinCooldown(
+    snapshot?.dismissed ?? {},
+    batchId,
+    payload?.dismissCooldownHours ?? DEFAULT_COOLDOWN_HOURS,
+  )
+  const triggerDismissed = scheduledTriggerId !== undefined && batchId !== undefined
+    ? Boolean(snapshot?.dismissed[`${EXPERIMENT_KEY}:${batchId}:${scheduledTriggerId}`])
+    : false
+  const dismissedByUser = batchDismissed || triggerDismissed
 
   const eligible = !onboardingActive
     && !localDismissed
@@ -1771,11 +1776,16 @@ function GrowthModalOverlay({
     return () => { cancelled = true }
   }, [activeModalKey, delayReady, eligible, markModalShown, markSignedInState, modalShownInSession, retryTick, signedIn, verifiedReady])
 
-  const open = eligible && verifiedReady
+  const open = verifiedReady && (eligible || closeStage === 'farewell')
+
+  const persistBatchDismiss = useCallback((): void => {
+    if (batchId) void cloud.dismiss(EXPERIMENT_KEY, batchId)
+  }, [batchId, cloud])
 
   const finalizeClose = useCallback((reason?: string): void => {
     setCloseStage('main')
     setDismissedModalKey(activeModalKey)
+    setVerifiedModalKey(null)
     if (!decision || (activeModalKey !== null && dismissRecordedRef.current === activeModalKey)) return
     dismissRecordedRef.current = activeModalKey
     cloud.track({
@@ -1789,8 +1799,8 @@ function GrowthModalOverlay({
         ...(scheduledTriggerId ? { triggerId: scheduledTriggerId } : {}),
       },
     })
-    if (dismissTarget) void cloud.dismiss(EXPERIMENT_KEY, dismissTarget)
-  }, [activeModalKey, cloud, decision, dismissTarget, scheduledTriggerId])
+    persistBatchDismiss()
+  }, [activeModalKey, cloud, decision, persistBatchDismiss, scheduledTriggerId])
 
   useEffect(() => {
     if (!open || closeStage !== 'farewell') return
@@ -1823,13 +1833,19 @@ function GrowthModalOverlay({
   const cloudModal = payload.modal
   const hasBonusOffer = payload.bonus?.enabled === true && !payload.bonus.exhausted
 
+  const enterFarewellStage = (): void => {
+    // Persist dismissal immediately upon confirming decline so even quitting the app before farewell closes won't re-show this batch.
+    persistBatchDismiss()
+    setCloseStage('farewell')
+  }
+
   const handleCloseRequest = (): void => {
     if (closeStage === 'main') {
       setCloseStage('confirm')
       return
     }
     if (closeStage === 'confirm') {
-      setCloseStage('farewell')
+      enterFarewellStage()
       return
     }
     finalizeClose('declined_after_prompt')
@@ -1894,7 +1910,7 @@ function GrowthModalOverlay({
                   data-slot="button"
                   data-variant="outline"
                   data-tokens-growth-confirm-decline=""
-                  onClick={() => { setCloseStage('farewell') }}
+                  onClick={enterFarewellStage}
                 >
                   {zh ? '暂不需要' : 'No thanks'}
                 </BaseButton>
