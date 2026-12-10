@@ -661,7 +661,7 @@ body[data-ds-dark-theme] [data-anywhere-ui],
 .auCloudModalButtons {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 12px;
+  gap: 10px;
 }
 
 .auCloudModalButtonsRow {
@@ -678,8 +678,8 @@ body[data-ds-dark-theme] [data-anywhere-ui],
 
 [data-anywhere-ui] [data-slot="button"].auCloudModalBtnPill {
   width: 100%;
-  height: 46px;
-  padding: 0 20px;
+  height: 44px;
+  padding: 0 18px;
   border-radius: 9999px;
   justify-content: center;
   white-space: nowrap;
@@ -687,8 +687,8 @@ body[data-ds-dark-theme] [data-anywhere-ui],
 
 [data-anywhere-ui] [data-slot="button"].auCloudModalBtnSplit {
   width: 100%;
-  height: 50px;
-  padding: 0 22px;
+  height: 48px;
+  padding: 0 20px;
   border-radius: 16px;
   justify-content: space-between;
   gap: 12px;
@@ -701,7 +701,7 @@ body[data-ds-dark-theme] [data-anywhere-ui],
 
 .auCloudModalBtnSplitLabel {
   flex: none;
-  font-size: 16px;
+  font-size: 15px;
   font-weight: 500;
   line-height: 1.3;
 }
@@ -710,13 +710,27 @@ body[data-ds-dark-theme] [data-anywhere-ui],
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
-  font-size: 14px;
+  font-size: 13px;
   font-weight: 400;
   line-height: 1.3;
   color: var(--au-muted-foreground);
 }
 
 [data-anywhere-ui] [data-slot="button"][data-variant="default"] .auCloudModalBtnSplitCaption {
+  color: color-mix(in srgb, var(--au-background) 70%, transparent);
+}
+
+[data-anywhere-ui] [data-slot="button"].auCloudModalBtnSplit[data-variant="outline"]:hover:not(:disabled),
+[data-anywhere-ui] [data-slot="button"].auCloudModalBtnSplit[data-variant="outline"]:focus-visible:not(:disabled),
+[data-anywhere-ui] [data-slot="button"].auCloudModalBtnSplit[data-variant="outline"]:active:not(:disabled) {
+  background: var(--au-foreground);
+  border-color: var(--au-foreground);
+  color: var(--au-background);
+}
+
+[data-anywhere-ui] [data-slot="button"].auCloudModalBtnSplit[data-variant="outline"]:hover:not(:disabled) .auCloudModalBtnSplitCaption,
+[data-anywhere-ui] [data-slot="button"].auCloudModalBtnSplit[data-variant="outline"]:focus-visible:not(:disabled) .auCloudModalBtnSplitCaption,
+[data-anywhere-ui] [data-slot="button"].auCloudModalBtnSplit[data-variant="outline"]:active:not(:disabled) .auCloudModalBtnSplitCaption {
   color: color-mix(in srgb, var(--au-background) 70%, transparent);
 }
 
@@ -743,7 +757,7 @@ body[data-ds-dark-theme] [data-anywhere-ui],
 
 .auCloudModalFooterNote {
   margin: 0;
-  font-size: 13px;
+  font-size: 12px;
   line-height: 1.5;
   color: var(--au-muted-foreground);
 }
