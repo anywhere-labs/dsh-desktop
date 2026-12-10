@@ -24,6 +24,7 @@ export interface DesktopShellSettings {
   readonly sidebarFooterCompat?: boolean
   readonly sidebarFooterBalanced?: boolean
   readonly topbarRestart?: boolean
+  readonly experienceProgram?: boolean
   readonly logLevel: 'debug' | 'info' | 'warn' | 'error'
 }
 

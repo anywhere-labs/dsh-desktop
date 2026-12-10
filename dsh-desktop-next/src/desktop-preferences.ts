@@ -15,6 +15,7 @@ const EXTRA_PREFERENCES = {
   hostStartupTimeout: isHostStartupTimeout,
   appIcon: isDesktopAppIcon,
   topbarRestart: (value: unknown): value is boolean => typeof value === 'boolean',
+  experienceProgram: (value: unknown): value is boolean => typeof value === 'boolean',
 } as const satisfies { readonly [K in keyof DesktopPreferences]?: (value: unknown) => value is DesktopPreferences[K] }
 
 type ExtraPreferenceKey = keyof typeof EXTRA_PREFERENCES

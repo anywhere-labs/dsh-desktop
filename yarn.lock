@@ -78,6 +78,17 @@ __metadata:
   languageName: node
   linkType: hard
 
+"@agents-anywhere/dsh-tokens-anywhere@file:vendor/dsh-tokens-anywhere/agents-anywhere-dsh-tokens-anywhere-1.0.0-desktop.cfd51788cf1e7.ra48fb755.tgz::locator=deepseek-harness-desktop%40workspace%3A.":
+  version: 1.0.0-desktop.cfd51788cf1e7.ra48fb755
+  resolution: "@agents-anywhere/dsh-tokens-anywhere@file:vendor/dsh-tokens-anywhere/agents-anywhere-dsh-tokens-anywhere-1.0.0-desktop.cfd51788cf1e7.ra48fb755.tgz#vendor/dsh-tokens-anywhere/agents-anywhere-dsh-tokens-anywhere-1.0.0-desktop.cfd51788cf1e7.ra48fb755.tgz::hash=a8ecd7&locator=deepseek-harness-desktop%40workspace%3A."
+  peerDependencies:
+    "@deepseek-ai/cordis": ~4.1.0 || ~4.2.0-alpha.1
+    "@deepseek-ai/dsh-credentials": 0.2.3-alpha.4
+    "@deepseek-ai/schemastery": ~3.19.0 || ~3.20.0-alpha.1
+  checksum: 10c0/ab11454b7754a5ac94ee501db5ab6ab8dff3ca3e430286166ea63ba54c9a880f9481fb1f6e0d5f29929bc7ab646fb5893719cd951d7bf62911630991093daf30
+  languageName: node
+  linkType: hard
+
 "@anthropic-ai/claude-agent-sdk-darwin-arm64@npm:0.3.336":
   version: 0.3.336
   resolution: "@anthropic-ai/claude-agent-sdk-darwin-arm64@npm:0.3.336"
@@ -18895,6 +18906,7 @@ __metadata:
     "@agents-anywhere/dsh-agent-bridge": "file:../vendor/dsh-agent-bridge/agents-anywhere-dsh-agent-bridge-1.0.0-desktop.cb5b8c4f49fc0.r4bb6505a.tgz"
     "@agents-anywhere/dsh-bridge-next": "file:../vendor/agents-anywhere/agents-anywhere-dsh-bridge-next-2.2.0-desktop.c72de8f6e0daa.re8ee9da3.tgz"
     "@agents-anywhere/dsh-organize": "file:../vendor/dsh-organize/agents-anywhere-dsh-organize-0.1.0-desktop.ca079f298b4b8.rb01f0359.tgz"
+    "@agents-anywhere/dsh-tokens-anywhere": "file:../vendor/dsh-tokens-anywhere/agents-anywhere-dsh-tokens-anywhere-1.0.0-desktop.cfd51788cf1e7.ra48fb755.tgz"
     "@base-ui/react": "npm:^1.7.0"
     "@deepseek-ai/cordis": "npm:4.2.0-alpha.3"
     "@deepseek-ai/cordis-plugin-group": "npm:1.2.0-alpha.3"
@@ -19175,6 +19187,7 @@ __metadata:
     "@agents-anywhere/dsh-agent-bridge": "file:../vendor/dsh-agent-bridge/agents-anywhere-dsh-agent-bridge-1.0.0-desktop.cb5b8c4f49fc0.r4bb6505a.tgz"
     "@agents-anywhere/dsh-bridge-next": "file:../vendor/agents-anywhere/agents-anywhere-dsh-bridge-next-2.2.0-desktop.c72de8f6e0daa.re8ee9da3.tgz"
     "@agents-anywhere/dsh-organize": "file:../vendor/dsh-organize/agents-anywhere-dsh-organize-0.1.0-desktop.ca079f298b4b8.rb01f0359.tgz"
+    "@agents-anywhere/dsh-tokens-anywhere": "file:../vendor/dsh-tokens-anywhere/agents-anywhere-dsh-tokens-anywhere-1.0.0-desktop.cfd51788cf1e7.ra48fb755.tgz"
     "@base-ui/react": "npm:^1.7.0"
     "@deepseek-ai/cordis": "npm:4.2.0-alpha.3"
     "@deepseek-ai/cordis-plugin-group": "npm:1.2.0-alpha.3"

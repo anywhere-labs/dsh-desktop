@@ -67,6 +67,8 @@ import { PlatformLoginWindow } from './platform-login-window.ts'
 import { DesktopPlatformView, platformBounds } from './platform-view.ts'
 import { PLATFORM_IPC } from './platform-ipc.ts'
 import { DSH_URL_SCHEME, isAnywhereLoginLink } from './anywhere-login.ts'
+import { CloudExperimentService, isExperienceProgramEnvDisabled } from './cloud-experiments.ts'
+import { CloudTelemetryClient } from './cloud-telemetry.ts'
 import { NextUpdates } from './updates.ts'
 import { updateDownloadDirectory } from './update-downloads.ts'
 import { isWindowsPortableCopy } from './update-portable.ts'
@@ -364,6 +366,18 @@ const runtime = new NextDesktopRuntime({
       void access(path).then(() => { shell.showItemInFolder(path) }, () => openPath(dirname(path)))
         .catch((error: unknown) => { runtime.diagnostics.append(String(error), 'warn') })
     },
+    outcome: (outcome) => {
+      if (quitting) return
+      const growth = cloudExperiments.snapshot().experiments.tokens_anywhere_growth
+      cloudTelemetry.trackSignInOutcome(outcome, {
+        experimentKey: 'tokens_anywhere_growth',
+        batchId: growth?.batchId,
+        groupId: growth?.groupId,
+      })
+      if (outcome.status === 'succeeded') {
+        void cloudExperiments.refresh({ tokensAnywhereEnabled: true, tokensAnywhereSignedIn: true })
+      }
+    },
   },
   onPermission: async (action, permission) => {
     if (quitting) throw new Error('Desktop is shutting down')
@@ -437,6 +451,40 @@ const permissions = createNativePermissions()
 const updateInstaller = new NextUpdateInstaller({ platform: process.platform, executable: process.execPath,
   language: () => windowsLanguage,
   log: error => runtime.diagnostics.append(String(error), 'warn') })
+const experienceProgramLocked = isExperienceProgramEnvDisabled()
+const effectiveExperienceProgram = (preferences: DesktopPreferences = runtime.preferences): boolean =>
+  !displayless && !onboarding && !runtime.safeMode && !runtime.recoveryMode && !experienceProgramLocked && preferences.experienceProgram !== false
+const cloudRequest = (url: string, init: RequestInit): Promise<Response> => net.fetch(url, { ...init, credentials: 'omit' })
+const cloudExperiments = new CloudExperimentService({
+  version,
+  channel: 'next',
+  platform: process.platform,
+  arch: process.arch,
+  packaged: app.isPackaged,
+  userData: electronData,
+  initialEnabled: false,
+  locked: experienceProgramLocked,
+  locale: () => windowsLanguage,
+  request: cloudRequest,
+  onChange: snapshot => {
+    if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send(IPC.cloudChanged, snapshot)
+  },
+  log: error => runtime.diagnostics.append(String(error), 'warn'),
+})
+const cloudTelemetry = new CloudTelemetryClient({
+  version,
+  channel: 'next',
+  packaged: app.isPackaged,
+  userData: electronData,
+  initialEnabled: false,
+  locked: experienceProgramLocked,
+  request: cloudRequest,
+})
+function syncExperienceProgram(preferences: DesktopPreferences): void {
+  const enabled = effectiveExperienceProgram(preferences)
+  cloudExperiments.setEnabled(enabled)
+  cloudTelemetry.setEnabled(enabled)
+}
 const updates = new NextUpdates({ version, platform: process.platform, packaged: app.isPackaged, userData: electronData,
   portable: isWindowsPortableCopy(process.platform, app.isPackaged, process.execPath),
   downloads: updateDownloadDirectory(process.platform),
@@ -571,7 +619,7 @@ function state(withLogs = false): DesktopState {
       usingDefaultDirectory, error: String(error), diagnosticsFile, notice: recoveryNotice }
   }
   return { ...runtime.state(), logs: withLogs ? runtime.diagnostics.snapshot() : '', recovery, dataDirectory: { source: dataSource, environmentHome: environmentHome === undefined ? null : resolve(environmentHome) },
-    onboarding, ...(onboarding ? { onboardingComputerUse } : {}), platform: process.platform, version,
+    onboarding, ...(onboarding ? { onboardingComputerUse } : {}), ...(experienceProgramLocked ? { experienceProgramLocked: true } : {}), platform: process.platform, version,
     ...(['darwin', 'win32', 'linux'].includes(process.platform) ? { updates: updates.snapshot() } : {}),
     trayAvailable: native.available, notificationsAvailable: Notification.isSupported() }
 }
@@ -814,6 +862,7 @@ function createWindow(preload: string, primary = false): BrowserWindow {
     })
     const schedule = (): void => scheduleMainWindowState(window)
     window.on('move', schedule).on('resize', schedule).on('maximize', schedule).on('unmaximize', schedule)
+    window.on('focus', () => { cloudExperiments.onWindowFocus() })
     // Only the application document marks its platform, which the official fullscreen rules are scoped to.
     syncWindowFullscreenState(window, process.platform)
   }
@@ -1199,18 +1248,24 @@ async function performCommand(input: Record<string, unknown>, type: string, sour
     if (type === 'onboarding-complete' || type === 'onboarding-skip') {
       if (!onboarding || runtime.safeMode || runtime.recoveryMode || input.profile !== runtime.selected) throw new Error('Onboarding is unavailable for this Profile')
       if (type === 'onboarding-complete' && ((input.browserAccess !== undefined && typeof input.browserAccess !== 'boolean')
-        || (input.networkExposure !== undefined && input.networkExposure !== 'loopback' && input.networkExposure !== 'lan'))) throw new Error('Invalid setup choices')
+        || (input.networkExposure !== undefined && input.networkExposure !== 'loopback' && input.networkExposure !== 'lan')
+        || (input.experienceProgram !== undefined && typeof input.experienceProgram !== 'boolean'))) throw new Error('Invalid setup choices')
       // The Host has not loaded this Profile yet. Commit choices before starting it.
       runtime.profiles.finishOnboarding(runtime.selected, type === 'onboarding-complete'
         ? { features: input.features, computerUse: input.computerUse } : undefined)
-      if (type === 'onboarding-complete' && typeof input.browserAccess === 'boolean') {
+      if (type === 'onboarding-complete' && (typeof input.browserAccess === 'boolean' || typeof input.experienceProgram === 'boolean')) {
+        const nextBrowserAccess = typeof input.browserAccess === 'boolean' ? input.browserAccess : runtime.preferences.browserAccess
+        const nextExperienceProgram = typeof input.experienceProgram === 'boolean' ? input.experienceProgram : runtime.preferences.experienceProgram
         runtime.writePreferences({
           ...runtime.preferences,
-          browserAccess: input.browserAccess,
-          networkExposure: input.browserAccess ? (input.networkExposure ?? runtime.preferences.networkExposure) : 'loopback',
+          browserAccess: nextBrowserAccess,
+          networkExposure: nextBrowserAccess ? (input.networkExposure ?? runtime.preferences.networkExposure) : 'loopback',
+          experienceProgram: nextExperienceProgram,
         })
       }
       onboarding = false
+      syncExperienceProgram(runtime.preferences)
+      if (effectiveExperienceProgram()) cloudExperiments.start()
       if (shellWindow) windowHide.hide(shellWindow)
       void runtime.start().catch(() => {})
       openMain()
@@ -1424,6 +1479,7 @@ async function performCommand(input: Record<string, unknown>, type: string, sour
         await runtime.applyPreferences(preferences)
       }
       updateWindowMaterials(preferences)
+      syncExperienceProgram(preferences)
       return
     }
     if (!['switch', 'features', 'restart', 'recover', 'safe-mode', 'normal-mode', 'rollback', 'repair-global'].includes(String(type))) throw new Error('Invalid Next command')
@@ -2039,6 +2095,44 @@ async function main(): Promise<void> {
     failRenderer(mainWindow!, new Error(message.slice(0, 4096)))
   })
   ipcMain.handle(IPC.state, event => { assertDesktopSender(event); return state(event.sender !== mainWindow?.webContents) })
+  ipcMain.handle(IPC.cloudSnapshot, event => {
+    assertSender(event, mainWindow, APP_URL)
+    return cloudExperiments.snapshot()
+  })
+  ipcMain.handle(IPC.cloudRefresh, (event, context: unknown) => {
+    assertSender(event, mainWindow, APP_URL)
+    const parsed = typeof context === 'object' && context !== null && !Array.isArray(context)
+      ? context as Record<string, unknown>
+      : undefined
+    return cloudExperiments.refresh(parsed === undefined ? undefined : {
+      ...(typeof parsed.locale === 'string' ? { locale: parsed.locale.slice(0, 32) } : {}),
+      ...(typeof parsed.tokensAnywhereBundled === 'boolean' ? { tokensAnywhereBundled: parsed.tokensAnywhereBundled } : {}),
+      ...(typeof parsed.tokensAnywhereEnabled === 'boolean' ? { tokensAnywhereEnabled: parsed.tokensAnywhereEnabled } : {}),
+      ...(typeof parsed.tokensAnywhereSignedIn === 'boolean' ? { tokensAnywhereSignedIn: parsed.tokensAnywhereSignedIn } : {}),
+    })
+  })
+  ipcMain.handle(IPC.cloudDismiss, (event, experimentKey: unknown, batchId: unknown) => {
+    assertSender(event, mainWindow, APP_URL)
+    if (typeof experimentKey !== 'string' || typeof batchId !== 'string') return cloudExperiments.snapshot()
+    return cloudExperiments.dismiss(experimentKey.slice(0, 64), batchId.slice(0, 128))
+  })
+  ipcMain.on(IPC.cloudTrack, (event, raw: unknown) => {
+    try { assertSender(event, mainWindow, APP_URL) } catch { return }
+    if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return
+    const item = raw as Record<string, unknown>
+    if (typeof item.eventName !== 'string') return
+    cloudTelemetry.track({
+      eventName: item.eventName,
+      ...(typeof item.attemptId === 'string' ? { attemptId: item.attemptId } : {}),
+      ...(typeof item.experimentKey === 'string' ? { experimentKey: item.experimentKey } : {}),
+      ...(typeof item.batchId === 'string' ? { batchId: item.batchId } : {}),
+      ...(typeof item.groupId === 'string' ? { groupId: item.groupId } : {}),
+      ...(typeof item.site === 'string' ? { site: item.site } : {}),
+      ...(typeof item.initialSite === 'string' ? { initialSite: item.initialSite } : {}),
+      ...(typeof item.props === 'object' && item.props !== null && !Array.isArray(item.props)
+        ? { props: item.props as Record<string, string | number | boolean> } : {}),
+    })
+  })
   ipcMain.handle('dsh-desktop:setup-onboarding', async (event, request: unknown) => {
     assertSender(event, mainWindow, APP_URL)
     if (!request || typeof request !== 'object' || Array.isArray(request)) throw new Error('Invalid setup request')
@@ -2203,6 +2297,8 @@ async function main(): Promise<void> {
   if (!displayless) {
     native.createTray()
     updates.start()
+    syncExperienceProgram(runtime.preferences)
+    if (effectiveExperienceProgram()) cloudExperiments.start()
   }
   Menu.setApplicationMenu(process.platform === 'win32' ? null : Menu.buildFromTemplate(
     roleApplicationMenuTemplate(native.items(), windowsLanguage),
@@ -2391,12 +2487,15 @@ function shutDown(): void {
   }
   native.close()
   platformLogin.close()
+  cloudExperiments.dispose()
   const updatesDone = runtime.diagnostics.operation('electron', 'updates.dispose')
   const recoveryDone = runtime.diagnostics.operation('electron', 'recovery.dispose')
   // Clears the Platform page's sign-in before exit or an installer handoff; a failed cleanup is recorded,
   // not a failed shutdown, and the next page open clears that storage again.
   const platformDone = runtime.diagnostics.operation('electron', 'platform.dispose')
-  void Promise.all([updates.dispose(installingUpdate).then(() => updatesDone(), error => { updatesDone(error); throw error }), (async () => { try { await recoveryRunner?.dispose(); recoveryDone() } catch (error) { recoveryDone(error); throw error }; await runtime.close() })(),
+  void Promise.all([updates.dispose(installingUpdate).then(() => updatesDone(), error => { updatesDone(error); throw error }),
+    cloudTelemetry.flushAndDispose().catch(() => {}),
+    (async () => { try { await recoveryRunner?.dispose(); recoveryDone() } catch (error) { recoveryDone(error); throw error }; await runtime.close() })(),
     platformView.dispose().then(() => platformDone(), error => platformDone(error)),
     // A temporary drag export that cannot be removed is recorded, not a failed shutdown.
     disposeFileDrag?.().catch(error => runtime.diagnostics.append(`File drag cleanup: ${String(error)}`, 'warn'))]).then(async () => {

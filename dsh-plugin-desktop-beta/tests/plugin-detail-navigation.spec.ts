@@ -767,3 +767,37 @@ it('hides the uninstall button on installation-shipped bundles even when install
   expect(readOnlyUninstall).toBeDefined()
   expect(readOnlyUninstall!.props.disabled).toBe(true)
 })
+
+it('opens the bundled Tokens Anywhere overview entry through the official detail with an active enable switch and no uninstall action', () => {
+  const app = fixture()
+  const tokens = {
+    name: '@agents-anywhere/dsh-tokens-anywhere',
+    enabled: false,
+    installed: false,
+    optional: true,
+    official: true,
+    removable: false,
+    availability: 'installation',
+    version: '1.0.0',
+    meta: { title: { zh: 'Tokens Anywhere', en: 'Tokens Anywhere' }, description: { zh: 'desc', en: 'desc' } },
+    rows: [],
+  }
+  app.state.packages.push(tokens as any)
+  app.ledger.hiddenBundles.add(tokens.name)
+
+  const list = app.page()
+  expect(groups(list)).toEqual(['extensions'])
+  expect(cardCount(list)).toBe(1)
+
+  app.overview().onOpenBundle(tokens.name)
+  const detail = component(app.page(), 'PackageDetail')!
+  expect(detail.props.pkg.name).toBe(tokens.name)
+  const body = render(detail)
+  expect(nodes(body).some(node => node.props.children === 'statusNotInstalled')).toBe(false)
+  const top = component(body, 'DetailTop')!
+  expect(nodes(top.props.actions).find(node => node.props['aria-label'] === 'uninstallLabel')).toBeUndefined()
+  const toggle = switchOf(component(top.props.actions, 'EnableSwitch')!)
+  expect(toggle.props.disabled).toBe(false)
+  toggle.props.onChange(true)
+  expect(app.setEnabled).toHaveBeenCalledWith(tokens.name, true)
+})

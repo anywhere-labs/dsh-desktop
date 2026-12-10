@@ -138,7 +138,6 @@ export class NextProfiles {
     } else this.setFeatures(name, DEFAULT_FEATURES)
     this.migrateSchedule(name)
     this.retireUpstreamBundles(name)
-    this.retireUnbundledTokensAnywhere(name)
     return dir
   }
   create(name: string): string {
@@ -149,7 +148,6 @@ export class NextProfiles {
     this.setFeatures(name, DEFAULT_FEATURES)
     this.migrateSchedule(name)
     this.retireUpstreamBundles(name)
-    this.retireUnbundledTokensAnywhere(name)
     return dir
   }
   /** Remove obsolete upstream bundle selections after a recovery backup; keep all user patches. */
@@ -161,18 +159,6 @@ export class NextProfiles {
     new NextRecovery(this).backup(name, 'before-upstream-bundle-retirement')
     manifest.dsh.profile.bundles = bundles
     atomicJson(join(this.directory(name), 'package.json'), manifest)
-  }
-  /** Drop a stale built-in Tokens Anywhere selection if the Profile did not install it locally. */
-  private retireUnbundledTokensAnywhere(name: string): void {
-    const dir = this.directory(name)
-    const manifest = this.manifest(name)
-    if (!manifest.dsh.profile.bundles.includes(TOKENS_ANYWHERE_PACKAGE)) return
-    const dependencies = isRecord(manifest.dependencies) ? manifest.dependencies : {}
-    if (Object.hasOwn(dependencies, TOKENS_ANYWHERE_PACKAGE)
-      || existsSync(join(dir, 'node_modules', TOKENS_ANYWHERE_PACKAGE, 'package.json'))) return
-    new NextRecovery(this).backup(name, 'before-unbundled-tokens-anywhere-retirement')
-    manifest.dsh.profile.bundles = manifest.dsh.profile.bundles.filter(bundle => bundle !== TOKENS_ANYWHERE_PACKAGE)
-    atomicJson(join(dir, 'package.json'), manifest)
   }
   features(name: string): Features {
     const manifest = this.manifest(name)

@@ -241,6 +241,7 @@ try {
     profile: 'desktop',
     browserAccess: true,
     networkExposure: 'lan',
+    experienceProgram: true,
     computerUse: true,
     features: { market: false, dshMarket: true, remoteControl: true },
   })

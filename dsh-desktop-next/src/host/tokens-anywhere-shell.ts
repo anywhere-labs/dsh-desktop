@@ -66,6 +66,24 @@ export class TokensAnywhereShell {
     this.post({ type: 'anywhere-reveal', file })
   }
 
+  /** Forward a terminal sign-in outcome to the Electron shell for host-level attribution telemetry. */
+  reportSignInOutcome(outcome: {
+    readonly attemptId: string
+    readonly initialOrigin: string
+    readonly finalOrigin: string
+    readonly status: 'succeeded' | 'failed' | 'cancelled' | 'expired'
+    readonly errorCode?: string
+  }): void {
+    this.post({
+      type: 'anywhere-outcome',
+      attemptId: outcome.attemptId,
+      initialOrigin: outcome.initialOrigin,
+      finalOrigin: outcome.finalOrigin,
+      status: outcome.status,
+      ...(outcome.errorCode === undefined ? {} : { errorCode: outcome.errorCode }),
+    })
+  }
+
   /** The user closed the sign-in window before the attempt ended. */
   onLoginClosed(listener: () => void): () => void {
     this.closedListeners.add(listener)

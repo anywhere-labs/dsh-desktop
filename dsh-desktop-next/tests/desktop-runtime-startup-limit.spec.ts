@@ -182,6 +182,6 @@ it('saves the original limit from recovery and Safe Mode without replacing a bro
   normal.initialize()
   normal.writePreferences({ ...normal.preferences, hostStartupTimeout: 180 })
   expect(normal.state().hostStartupTimeout).toBe(180)
-  expect(JSON.parse(readFileSync(extraFile(settings), 'utf8'))).toEqual({ hostStartupTimeout: 180, appIcon: 'default', topbarRestart: true })
+  expect(JSON.parse(readFileSync(extraFile(settings), 'utf8'))).toEqual({ hostStartupTimeout: 180, appIcon: 'default', topbarRestart: true, experienceProgram: true })
   expect(JSON.parse(readFileSync(join(settings, 'desktop-preferences.json'), 'utf8'))).not.toHaveProperty('hostStartupTimeout')
 })
