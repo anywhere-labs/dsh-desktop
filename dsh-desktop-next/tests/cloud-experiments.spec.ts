@@ -135,6 +135,26 @@ describe('User Experience Improvement Program preferences & cloud services', () 
     await service.refresh()
     expect(calls).toBe(1)
     service.dispose()
+
+    // Simulating real app restart where main.ts constructs with initialEnabled: false then calls setEnabled(true):
+    // persisted batch dismissals must survive restart and subsequent cloud refreshes.
+    const restarted = new CloudExperimentService({
+      version: '2.0.25-next',
+      channel: 'next',
+      platform: 'win32',
+      arch: 'x64',
+      packaged: false,
+      userData,
+      initialEnabled: false,
+      baseUrl: 'http://127.0.0.1:8090/v1',
+      request: mockFetch,
+      now: () => nowMs + 2_000,
+    })
+    const afterRestartEnable = restarted.setEnabled(true)
+    expect(isExperimentDismissed(afterRestartEnable.dismissed, 'tokens_anywhere_growth', '202612_batch1', 0, nowMs + 2_000)).toBe(true)
+    const afterRestartRefresh = await restarted.refresh({ tokensAnywhereBundled: true })
+    expect(isExperimentDismissed(afterRestartRefresh.dismissed, 'tokens_anywhere_growth', '202612_batch1', 0, nowMs + 5_000)).toBe(true)
+    restarted.dispose()
   })
 
   it('validates safe cloud payloads, cooldown floor, and packaged endpoint lock', () => {
@@ -217,10 +237,13 @@ describe('User Experience Improvement Program preferences & cloud services', () 
       },
     }, nowMs)).toBe(121_000)
 
-    // Client honors exact cloud-configured dismiss cooldown without enforcing a hardcoded 24h floor.
+    // Cooldown 0 suppresses permanently for the rest of the dismissed batch (a new batchId still shows);
+    // positive cooldown values still re-show after the configured hour window elapses.
     const dismissedAt = Date.parse('2026-12-09T02:00:00Z')
     const dismissed = { 'tokens_anywhere_growth:b1': new Date(dismissedAt).toISOString() }
-    expect(isExperimentDismissed(dismissed, 'tokens_anywhere_growth', 'b1', 0, dismissedAt + 1_000)).toBe(false)
+    expect(isExperimentDismissed(dismissed, 'tokens_anywhere_growth', 'b1', 0, dismissedAt + 1_000)).toBe(true)
+    expect(isExperimentDismissed(dismissed, 'tokens_anywhere_growth', 'b1', 0, dismissedAt + 30 * 24 * 3600_000)).toBe(true)
+    expect(isExperimentDismissed(dismissed, 'tokens_anywhere_growth', 'b2', 0, dismissedAt + 1_000)).toBe(false)
     expect(isExperimentDismissed(dismissed, 'tokens_anywhere_growth', 'b1', 1, dismissedAt + 30 * 60_000)).toBe(true)
     expect(isExperimentDismissed(dismissed, 'tokens_anywhere_growth', 'b1', 1, dismissedAt + 61 * 60_000)).toBe(false)
     expect(isExperimentDismissed(dismissed, 'tokens_anywhere_growth', 'b1', 24, dismissedAt + 12 * 3600_000)).toBe(true)

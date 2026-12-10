@@ -231,7 +231,12 @@ export function computeNextCloudRefreshDelayMs(
   return delayMs
 }
 
-/** Check whether an experiment batch is still within its cloud-configured dismiss cooldown window. */
+/**
+ * Check whether an experiment batch has been dismissed by the user.
+ * When `cooldownHours <= 0` (the default), a dismissal suppresses the modal for
+ * the entire active batch (`batchId`) so it will not reappear until a new batch starts.
+ * When `cooldownHours > 0`, it suppresses until the configured cooldown window elapses.
+ */
 export function isExperimentDismissed(
   dismissed: Readonly<Record<string, string>>,
   experimentKey: string,
@@ -240,14 +245,14 @@ export function isExperimentDismissed(
   nowMs = Date.now(),
 ): boolean {
   if (!batchId) return false
-  const effectiveHours = typeof cooldownHours === 'number' && Number.isFinite(cooldownHours)
-    ? Math.max(0, cooldownHours)
-    : 0
-  if (effectiveHours <= 0) return false
   const stamp = dismissed[`${experimentKey}:${batchId}`]
   if (!stamp) return false
   const dismissedAt = Date.parse(stamp)
   if (!Number.isFinite(dismissedAt)) return false
+  const effectiveHours = typeof cooldownHours === 'number' && Number.isFinite(cooldownHours)
+    ? Math.max(0, cooldownHours)
+    : 0
+  if (effectiveHours <= 0) return true
   const cooldownMs = effectiveHours * 60 * 60 * 1000
   return nowMs - dismissedAt < cooldownMs
 }
@@ -314,6 +319,7 @@ export class CloudExperimentService {
       this.emit()
       return this.snapshot()
     }
+    this.loadCache()
     this.emit()
     void this.refresh()
     return this.snapshot()
