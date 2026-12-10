@@ -155,9 +155,16 @@ function parseModalSurface(raw: unknown): CloudModalSurface | undefined {
     const note = parseCopy(f.note)
     const prefix = parseCopy(f.prefix)
     const linkText = parseCopy(f.linkText)
+    const suffix = parseCopy(f.suffix)
     const href = typeof f.href === 'string' && f.href.trim().length > 0 ? f.href.trim() : undefined
-    if (note || prefix || linkText) {
-      footer = { ...(note ? { note } : {}), ...(prefix ? { prefix } : {}), ...(linkText ? { linkText } : {}), ...(href ? { href } : {}) }
+    if (note || prefix || linkText || suffix) {
+      footer = {
+        ...(note ? { note } : {}),
+        ...(prefix ? { prefix } : {}),
+        ...(linkText ? { linkText } : {}),
+        ...(suffix ? { suffix } : {}),
+        ...(href ? { href } : {}),
+      }
     }
   }
   return {
@@ -1560,37 +1567,47 @@ function CloudModalSurfaceBody({
         </div>
       )}
 
-      {modal.footer && (
-        <div className="auCloudModalFooter">
-          {modal.footer.note && (
-            <p className="auCloudModalFooterNote">
-              {localized(modal.footer.note, zh, '', '')}
-            </p>
-          )}
-          {(modal.footer.prefix || modal.footer.linkText) && (
-            <span>
-              {modal.footer.prefix ? localized(modal.footer.prefix, zh, '', '') : ''}
-              {modal.footer.linkText && (
-                <button
-                  type="button"
-                  className="auGrowthFooterLink"
-                  data-tokens-growth-plugin-link=""
-                  onClick={() => {
-                    if (isSafeRedirectHref(modal.footer?.href)) {
-                      window.open(modal.footer.href, '_blank', 'noopener,noreferrer')
-                    } else {
-                      openTokensAnywherePluginConfig(ctx)
-                    }
-                    onClose('footer')
-                  }}
-                >
-                  {localized(modal.footer.linkText, zh, 'Tokens Anywhere', 'Tokens Anywhere')}
-                </button>
-              )}
-            </span>
-          )}
-        </div>
-      )}
+      {modal.footer && (() => {
+        const prefixText = modal.footer.prefix ? localized(modal.footer.prefix, zh, '', '') : ''
+        const linkLabel = modal.footer.linkText ? localized(modal.footer.linkText, zh, 'Tokens Anywhere', 'Tokens Anywhere') : ''
+        const suffixText = modal.footer.suffix ? localized(modal.footer.suffix, zh, '', '') : ''
+        const spaceBeforeLink = prefixText.length > 0 && linkLabel.length > 0 && !/\s$/u.test(prefixText)
+        const spaceAfterLink = linkLabel.length > 0 && suffixText.length > 0 && !/^[\s.,。，、；;!?！？]/u.test(suffixText)
+        return (
+          <div className="auCloudModalFooter">
+            {modal.footer.note && (
+              <p className="auCloudModalFooterNote">
+                {localized(modal.footer.note, zh, '', '')}
+              </p>
+            )}
+            {(prefixText || linkLabel || suffixText) && (
+              <span>
+                {prefixText}
+                {spaceBeforeLink ? ' ' : ''}
+                {linkLabel && (
+                  <button
+                    type="button"
+                    className="auGrowthFooterLink"
+                    data-tokens-growth-plugin-link=""
+                    onClick={() => {
+                      if (isSafeRedirectHref(modal.footer?.href)) {
+                        window.open(modal.footer.href, '_blank', 'noopener,noreferrer')
+                      } else {
+                        openTokensAnywherePluginConfig(ctx)
+                      }
+                      onClose('footer')
+                    }}
+                  >
+                    {linkLabel}
+                  </button>
+                )}
+                {spaceAfterLink ? ' ' : ''}
+                {suffixText}
+              </span>
+            )}
+          </div>
+        )
+      })()}
     </div>
   )
 }
