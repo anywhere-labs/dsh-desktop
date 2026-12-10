@@ -191,6 +191,7 @@ export interface CloudModalButton {
 
 /** Optional footer row rendered beneath the modal action buttons. */
 export interface CloudModalFooter {
+  readonly note?: CloudLocalizedCopy
   readonly prefix?: CloudLocalizedCopy
   readonly linkText?: CloudLocalizedCopy
   readonly href?: string
