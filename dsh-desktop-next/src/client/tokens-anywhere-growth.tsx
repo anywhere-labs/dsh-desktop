@@ -1362,9 +1362,26 @@ export function registerTokensAnywhereGrowth(ctx: Context): void {
 
   ctx.effect(() => {
     let disposed = false
+    let prevEnabled: boolean | undefined
+    let runtimeAutoEnableTried = false
+    const maybeEnableTokensAnywhereOnOptIn = (next: CloudExperimentsSnapshot): void => {
+      const turnedOn = prevEnabled === false && next.enabled === true
+      prevEnabled = next.enabled
+      if (!turnedOn || runtimeAutoEnableTried) return
+      runtimeAutoEnableTried = true
+      const pluginManager = (ctx as unknown as {
+        remote?: { pluginManager?: { setBundleEnabled?: (name: string, enabled: boolean) => Promise<unknown> } }
+      }).remote?.pluginManager
+      if (typeof pluginManager?.setBundleEnabled !== 'function') return
+      void probeTokensAnywhereState().then(probe => {
+        if (disposed || probe.reachable) return
+        return pluginManager.setBundleEnabled?.(TOKENS_ANYWHERE_PACKAGE, true)
+      }).catch(() => {})
+    }
     const applySnapshot = (next: CloudExperimentsSnapshot): void => {
       if (disposed) return
       currentSnapshot = next
+      maybeEnableTokensAnywhereOnOptIn(next)
       syncSidebarSlot()
       notify()
     }

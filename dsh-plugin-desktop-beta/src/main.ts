@@ -1271,7 +1271,11 @@ async function performCommand(input: Record<string, unknown>, type: string, sour
       }
       onboarding = false
       syncExperienceProgram(runtime.preferences)
-      if (effectiveExperienceProgram()) cloudExperiments.start()
+      if (effectiveExperienceProgram()) {
+        try { runtime.profiles.ensureTokensAnywhereDefault(runtime.selected) }
+        catch (error) { runtime.diagnostics.append(String(error), 'warn') }
+        cloudExperiments.start()
+      }
       if (shellWindow) windowHide.hide(shellWindow)
       void runtime.start().catch(() => {})
       openMain()
@@ -2304,7 +2308,11 @@ async function main(): Promise<void> {
     native.createTray()
     updates.start()
     syncExperienceProgram(runtime.preferences)
-    if (effectiveExperienceProgram()) cloudExperiments.start()
+    if (effectiveExperienceProgram()) {
+      try { runtime.profiles.ensureTokensAnywhereDefault(runtime.selected) }
+      catch (error) { runtime.diagnostics.append(String(error), 'warn') }
+      cloudExperiments.start()
+    }
   }
   Menu.setApplicationMenu(process.platform === 'win32' ? null : Menu.buildFromTemplate(
     roleApplicationMenuTemplate(native.items(), windowsLanguage),
