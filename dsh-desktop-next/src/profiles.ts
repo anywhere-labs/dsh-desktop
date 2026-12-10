@@ -40,6 +40,8 @@ interface ProfileManifest {
      * rc.2 optional bundle, 2 retired that bundle once upstream removed it.
      */
     desktopNextScheduleBundle?: number
+    /** One-time marker recording that Tokens Anywhere was enabled by default under the experience program. */
+    desktopNextTokensAnywhereDefault?: number
     desktopNextOnboarding?: { version: number; outcome: 'completed' | 'skipped'; accountPending?: boolean }
     profile: { bundles: string[] }
   }
@@ -228,6 +230,21 @@ export class NextProfiles {
       throw error
     }
   }
+  /**
+   * Once per Profile, enable the bundled Tokens Anywhere plugin when the user participates in
+   * the User Experience Improvement Program. A later manual toggle in Plugins keeps ownership
+   * of the bundle entry and is never overridden again unless the Profile is repaired.
+   */
+  ensureTokensAnywhereDefault(name: string): boolean {
+    const manifest = this.manifest(name)
+    if (manifest.dsh.desktopNextTokensAnywhereDefault === 1) return false
+    if (!manifest.dsh.profile.bundles.includes(TOKENS_ANYWHERE_PACKAGE)) {
+      manifest.dsh.profile.bundles = [...manifest.dsh.profile.bundles, TOKENS_ANYWHERE_PACKAGE]
+    }
+    manifest.dsh.desktopNextTokensAnywhereDefault = 1
+    atomicJson(join(this.directory(name), 'package.json'), manifest)
+    return true
+  }
   /** Once per Profile, preserve the old choices without overriding future plugin-manager edits. */
   migrateFeatures(name: string): void {
     const manifest = this.manifest(name)
@@ -336,6 +353,7 @@ export class NextProfiles {
       sanitizeProfile('dsh-desktop-next', dir, WEB_BUNDLES)
       const repaired = this.manifest(name)
       delete repaired.dsh.desktopNextOnboarding
+      delete repaired.dsh.desktopNextTokensAnywhereDefault
       atomicJson(join(dir, 'package.json'), repaired)
       atomicText(join(dir, 'cordis.patch.yml'), '[]\n')
       this.setFeatures(name, { remoteControl: false, market: false })

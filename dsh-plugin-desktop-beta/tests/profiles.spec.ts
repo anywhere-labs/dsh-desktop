@@ -924,3 +924,30 @@ it('bundles Tokens Anywhere as an opt-in built-in plugin, preserves selections a
     expect(migrated.layers.map(layer => layer.packageName)).toContain(TOKENS_ANYWHERE_PACKAGE)
   } finally { stderr.mockRestore() }
 })
+
+it('enables Tokens Anywhere once by default under the experience program while keeping Agent Bridge off and respecting manual disable', async () => {
+  const manager = profiles()
+  const dir = manager.ensure('desktop')
+  const manifestPath = join(dir, 'package.json')
+  expect(JSON.parse(readFileSync(manifestPath, 'utf8')).dsh.profile.bundles).not.toContain(TOKENS_ANYWHERE_PACKAGE)
+  expect(JSON.parse(readFileSync(manifestPath, 'utf8')).dsh.profile.bundles).not.toContain('@agents-anywhere/dsh-agent-bridge')
+
+  expect(manager.ensureTokensAnywhereDefault('desktop')).toBe(true)
+  const enabledManifest = JSON.parse(readFileSync(manifestPath, 'utf8'))
+  expect(enabledManifest.dsh.profile.bundles).toContain(TOKENS_ANYWHERE_PACKAGE)
+  expect(enabledManifest.dsh.profile.bundles).not.toContain('@agents-anywhere/dsh-agent-bridge')
+  expect(enabledManifest.dsh.desktopNextTokensAnywhereDefault).toBe(1)
+
+  // Calling again is a no-op, and a later manual disable in Plugins stays respected.
+  expect(manager.ensureTokensAnywhereDefault('desktop')).toBe(false)
+  enabledManifest.dsh.profile.bundles = enabledManifest.dsh.profile.bundles.filter((name: string) => name !== TOKENS_ANYWHERE_PACKAGE)
+  writeFileSync(manifestPath, JSON.stringify(enabledManifest))
+  expect(manager.ensureTokensAnywhereDefault('desktop')).toBe(false)
+  expect(JSON.parse(readFileSync(manifestPath, 'utf8')).dsh.profile.bundles).not.toContain(TOKENS_ANYWHERE_PACKAGE)
+
+  // Repairing the Profile clears the one-time marker so a fresh experience-program start can re-apply it.
+  await manager.recover('desktop')
+  expect(JSON.parse(readFileSync(manifestPath, 'utf8')).dsh.desktopNextTokensAnywhereDefault).toBeUndefined()
+  expect(manager.ensureTokensAnywhereDefault('desktop')).toBe(true)
+  expect(JSON.parse(readFileSync(manifestPath, 'utf8')).dsh.profile.bundles).toContain(TOKENS_ANYWHERE_PACKAGE)
+})
