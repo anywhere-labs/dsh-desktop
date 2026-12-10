@@ -41,6 +41,7 @@ import type {
   DesktopCloudBridge,
 } from '../desktop-contract.ts'
 import { ONBOARDING_STYLE_ATTRIBUTE } from './onboarding-style-scope.ts'
+import { TOKENS_ANYWHERE_WORDMARK_MASK_URI } from './tokens-anywhere-wordmark.ts'
 
 const EXPERIMENT_KEY = 'tokens_anywhere_growth'
 const TOKENS_ANYWHERE_PACKAGE = '@agents-anywhere/dsh-tokens-anywhere'
@@ -151,11 +152,12 @@ function parseModalSurface(raw: unknown): CloudModalSurface | undefined {
   let footer: CloudModalFooter | undefined
   if (typeof value.footer === 'object' && value.footer !== null && !Array.isArray(value.footer)) {
     const f = value.footer as Record<string, unknown>
+    const note = parseCopy(f.note)
     const prefix = parseCopy(f.prefix)
     const linkText = parseCopy(f.linkText)
     const href = typeof f.href === 'string' && f.href.trim().length > 0 ? f.href.trim() : undefined
-    if (prefix || linkText) {
-      footer = { ...(prefix ? { prefix } : {}), ...(linkText ? { linkText } : {}), ...(href ? { href } : {}) }
+    if (note || prefix || linkText) {
+      footer = { ...(note ? { note } : {}), ...(prefix ? { prefix } : {}), ...(linkText ? { linkText } : {}), ...(href ? { href } : {}) }
     }
   }
   return {
@@ -356,6 +358,29 @@ body[data-ds-dark-theme] [data-anywhere-ui],
   align-items: center;
   justify-content: space-between;
   gap: 12px;
+}
+
+[data-anywhere-ui][data-slot="dialog-content"].auCloudModalDialog {
+  gap: 24px;
+  padding: 40px 44px 32px;
+  border-radius: 28px;
+}
+
+[data-anywhere-ui][data-slot="dialog-content"].auCloudModalDialog.auCloudModalDialogTitleless {
+  padding-top: 44px;
+}
+
+.auDialogHeaderRowTitleless {
+  position: absolute;
+  top: 18px;
+  right: 18px;
+  z-index: 2;
+}
+
+.auDialogHeaderRowTitleless .auDialogCloseBtn {
+  margin-right: 0;
+  width: 36px;
+  height: 36px;
 }
 
 [data-anywhere-ui] [data-slot="dialog-title"] {
@@ -623,7 +648,7 @@ body[data-ds-dark-theme] [data-anywhere-ui],
 .auCloudModalBody {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 26px;
 }
 
 .auCloudModalIframe {
@@ -636,7 +661,7 @@ body[data-ds-dark-theme] [data-anywhere-ui],
 .auCloudModalButtons {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 10px;
+  gap: 12px;
 }
 
 .auCloudModalButtonsRow {
@@ -653,8 +678,8 @@ body[data-ds-dark-theme] [data-anywhere-ui],
 
 [data-anywhere-ui] [data-slot="button"].auCloudModalBtnPill {
   width: 100%;
-  height: 44px;
-  padding: 0 18px;
+  height: 46px;
+  padding: 0 20px;
   border-radius: 9999px;
   justify-content: center;
   white-space: nowrap;
@@ -662,8 +687,8 @@ body[data-ds-dark-theme] [data-anywhere-ui],
 
 [data-anywhere-ui] [data-slot="button"].auCloudModalBtnSplit {
   width: 100%;
-  height: 48px;
-  padding: 0 20px;
+  height: 50px;
+  padding: 0 22px;
   border-radius: 16px;
   justify-content: space-between;
   gap: 12px;
@@ -676,7 +701,7 @@ body[data-ds-dark-theme] [data-anywhere-ui],
 
 .auCloudModalBtnSplitLabel {
   flex: none;
-  font-size: 15px;
+  font-size: 16px;
   font-weight: 500;
   line-height: 1.3;
 }
@@ -685,7 +710,7 @@ body[data-ds-dark-theme] [data-anywhere-ui],
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 400;
   line-height: 1.3;
   color: var(--au-muted-foreground);
@@ -705,10 +730,21 @@ body[data-ds-dark-theme] [data-anywhere-ui],
 }
 
 .auCloudModalFooter {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
   padding-top: 2px;
   font-size: 12px;
   line-height: 1.5;
   text-align: center;
+  color: var(--au-muted-foreground);
+}
+
+.auCloudModalFooterNote {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
   color: var(--au-muted-foreground);
 }
 
@@ -1369,6 +1405,27 @@ function buildCloudModalSrcDoc(htmlFragment: string, dark: boolean): string {
   ::-webkit-scrollbar { width: 4px; height: 4px; }
   ::-webkit-scrollbar-track { background: transparent; }
   ::-webkit-scrollbar-thumb { background: var(--au-border); border-radius: 9999px; }
+  .au-wordmark-tokens {
+    position: relative;
+    display: inline-block;
+    font-size: 1.16em;
+    width: 5.67em;
+    height: 0.942em;
+    line-height: 1;
+    vertical-align: -0.21em;
+    margin: 0 0.06em;
+    color: transparent;
+    overflow: hidden;
+    white-space: nowrap;
+  }
+  .au-wordmark-tokens::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background-color: var(--au-fg);
+    -webkit-mask: url("${TOKENS_ANYWHERE_WORDMARK_MASK_URI}") no-repeat center / contain;
+    mask: url("${TOKENS_ANYWHERE_WORDMARK_MASK_URI}") no-repeat center / contain;
+  }
 </style>
 </head>
 <body>${htmlFragment}</body>
@@ -1491,26 +1548,33 @@ function CloudModalSurfaceBody({
 
       {modal.footer && (
         <div className="auCloudModalFooter">
-          <span>
-            {modal.footer.prefix ? localized(modal.footer.prefix, zh, '', '') : ''}
-            {modal.footer.linkText && (
-              <button
-                type="button"
-                className="auGrowthFooterLink"
-                data-tokens-growth-plugin-link=""
-                onClick={() => {
-                  if (isSafeRedirectHref(modal.footer?.href)) {
-                    window.open(modal.footer.href, '_blank', 'noopener,noreferrer')
-                  } else {
-                    openTokensAnywherePluginConfig(ctx)
-                  }
-                  onClose('footer')
-                }}
-              >
-                {localized(modal.footer.linkText, zh, 'Tokens Anywhere', 'Tokens Anywhere')}
-              </button>
-            )}
-          </span>
+          {modal.footer.note && (
+            <p className="auCloudModalFooterNote">
+              {localized(modal.footer.note, zh, '', '')}
+            </p>
+          )}
+          {(modal.footer.prefix || modal.footer.linkText) && (
+            <span>
+              {modal.footer.prefix ? localized(modal.footer.prefix, zh, '', '') : ''}
+              {modal.footer.linkText && (
+                <button
+                  type="button"
+                  className="auGrowthFooterLink"
+                  data-tokens-growth-plugin-link=""
+                  onClick={() => {
+                    if (isSafeRedirectHref(modal.footer?.href)) {
+                      window.open(modal.footer.href, '_blank', 'noopener,noreferrer')
+                    } else {
+                      openTokensAnywherePluginConfig(ctx)
+                    }
+                    onClose('footer')
+                  }}
+                >
+                  {localized(modal.footer.linkText, zh, 'Tokens Anywhere', 'Tokens Anywhere')}
+                </button>
+              )}
+            </span>
+          )}
         </div>
       )}
     </div>
@@ -1740,13 +1804,18 @@ function GrowthModalOverlay({
     finalizeClose('declined_after_prompt')
   }
 
+  const cloudModalActive = closeStage === 'main' && Boolean(cloudModal)
+  const cloudModalTitle = cloudModalActive && cloudModal?.title
+    ? localized(cloudModal.title, zh, '', '').trim()
+    : ''
+  const hideHeaderTitle = cloudModalActive && cloudModalTitle === ''
   const dialogTitle = closeStage === 'confirm'
     ? (zh ? '真的不需要吗？' : 'Skip your free credits?')
     : closeStage === 'farewell'
       ? (zh ? '感谢您的使用' : 'Thank you for using DSH Desktop')
-      : (cloudModal?.title
-        ? localized(cloudModal.title, zh, 'Tokens Anywhere 灰测邀请', 'Tokens Anywhere Early Access')
-        : (zh ? 'Tokens Anywhere 灰测邀请' : 'Tokens Anywhere Early Access'))
+      : cloudModalActive
+        ? (cloudModalTitle || (zh ? 'Tokens Anywhere 礼遇' : 'Tokens Anywhere Offer'))
+        : (zh ? 'Tokens Anywhere 灰测邀请' : 'Tokens Anywhere Early Access')
 
   return (
     <BaseDialog.Root open={open} onOpenChange={(nextOpen) => { if (!nextOpen) handleCloseRequest() }}>
@@ -1755,10 +1824,13 @@ function GrowthModalOverlay({
         <BaseDialog.Popup
           data-anywhere-ui=""
           data-slot="dialog-content"
-          style={cloudModal ? { width: `min(calc(100% - 2rem), ${cloudModal.width}px)` } : undefined}
+          className={cloudModalActive
+            ? (hideHeaderTitle ? 'auCloudModalDialog auCloudModalDialogTitleless' : 'auCloudModalDialog')
+            : undefined}
+          style={cloudModalActive && cloudModal ? { width: `min(calc(100% - 2rem), ${cloudModal.width}px)` } : undefined}
         >
-          <div className="auDialogHeaderRow" data-slot="dialog-header">
-            <BaseDialog.Title data-slot="dialog-title">
+          <div className={hideHeaderTitle ? 'auDialogHeaderRowTitleless' : 'auDialogHeaderRow'} data-slot="dialog-header">
+            <BaseDialog.Title data-slot="dialog-title" className={hideHeaderTitle ? 'auSrOnly' : undefined}>
               {dialogTitle}
             </BaseDialog.Title>
             <BaseDialog.Close
@@ -1772,7 +1844,7 @@ function GrowthModalOverlay({
                 />
               }
             >
-              <XIcon size={16} strokeWidth={1.75} />
+              <XIcon size={hideHeaderTitle ? 18 : 16} strokeWidth={1.75} />
             </BaseDialog.Close>
           </div>
           <BaseDialog.Description className="auSrOnly">
