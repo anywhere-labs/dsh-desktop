@@ -5,12 +5,15 @@
  */
 import { join } from 'node:path'
 import { getOrCreateDesktopInstallationId } from '../../dsh-plugin-desktop/src/desktop-installation-id.ts'
+import { isAllowedCloudLinkUrl, isSafeCloudModalHtml } from './cloud-link-policy.ts'
 import type {
   CloudClientContext,
   CloudExperimentDecision,
   CloudExperimentsSnapshot,
 } from './desktop-contract.ts'
 import { atomicJson, privateDirectory, readPrivateFile } from './private-files.ts'
+
+export { isAllowedCloudLinkUrl, isSafeCloudModalHtml } from './cloud-link-policy.ts'
 
 export const DEFAULT_CLOUD_API_BASE_URL = 'https://www.dshdesktop.cn/api/v1'
 export const CLOUD_CONFIG_URL_ENV = 'DSH_CLOUD_CONFIG_URL'
@@ -25,30 +28,7 @@ const FOCUS_REFRESH_COOLDOWN_MS = 15_000
 const FAILED_REFRESH_RETRY_MS = 30_000
 const REQUEST_TIMEOUT_MS = 5_000
 const MAX_RESPONSE_BYTES = 128 * 1024
-const MAX_MODAL_HTML_BYTES = 24 * 1024
 const FORBIDDEN_SNIPPETS = ['<script', 'javascript:', 'data:text/html', 'onerror=', 'onload=', 'onclick=']
-const FORBIDDEN_MODAL_HTML_SNIPPETS = [
-  '<script',
-  '<iframe',
-  '<object',
-  '<embed',
-  '<form',
-  '<input',
-  '<svg',
-  'javascript:',
-  'data:text/html',
-  '@import',
-  'expression(',
-  'onerror=',
-  'onload=',
-  'onclick=',
-]
-const ALLOWED_CLOUD_LINK_HOSTS = [
-  'agents-anywhere.com',
-  'tokens-anywhere.com',
-  'tokens-anywhere.cn',
-  'dshdesktop.cn',
-] as const
 
 export type CloudFetch = (url: string, init: RequestInit) => Promise<Response>
 
@@ -119,37 +99,10 @@ export function resolveCloudApiBaseUrl(
   return DEFAULT_CLOUD_API_BASE_URL
 }
 
-/** Verify that a cloud button/footer URL targets an official Anywhere/DSH HTTPS host (or loopback in dev). */
-export function isAllowedCloudLinkUrl(raw: string, allowLoopback = false): boolean {
-  const trimmed = raw.trim()
-  if (trimmed === '' || trimmed.length > 1024) return false
-  try {
-    const parsed = new URL(trimmed)
-    if (parsed.username !== '' || parsed.password !== '') return false
-    const host = parsed.hostname.toLowerCase()
-    const isLoopback = host === '127.0.0.1' || host === 'localhost'
-    if (parsed.protocol === 'http:') {
-      return allowLoopback && isLoopback
-    }
-    if (parsed.protocol !== 'https:') return false
-    if (isLoopback) return allowLoopback
-    return ALLOWED_CLOUD_LINK_HOSTS.some(suffix => host === suffix || host.endsWith(`.${suffix}`))
-  } catch {
-    return false
-  }
-}
-
-function isSafeModalHtml(raw: unknown): boolean {
-  if (typeof raw !== 'string') return false
-  if (Buffer.byteLength(raw, 'utf8') > MAX_MODAL_HTML_BYTES) return false
-  const lower = raw.toLowerCase()
-  return !FORBIDDEN_MODAL_HTML_SNIPPETS.some(pattern => lower.includes(pattern))
-}
-
 function isSafeModalBlock(raw: unknown, allowLoopback: boolean): boolean {
   if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return false
   const modal = raw as Record<string, unknown>
-  if ('html' in modal && !isSafeModalHtml(modal.html)) return false
+  if ('html' in modal && !isSafeCloudModalHtml(modal.html)) return false
   if ('title' in modal && modal.title !== undefined && !isSafeGenericValue(modal.title, 1)) return false
   if ('height' in modal && modal.height !== undefined && (typeof modal.height !== 'number' || !Number.isFinite(modal.height))) return false
   if ('width' in modal && modal.width !== undefined && (typeof modal.width !== 'number' || !Number.isFinite(modal.width))) return false
