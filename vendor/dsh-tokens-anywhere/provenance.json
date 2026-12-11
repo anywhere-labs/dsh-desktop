@@ -1,6 +1,6 @@
 {
-  "repository": "file:///D:/anywhere-labs/dsh-tokens-anywhere/dsh-tokens-anywhere",
-  "branch": "feat/adapt-dsh-0.3.0-alpha.1",
+  "repository": "https://github.com/anywhere-labs/dsh-tokens-anywhere.git",
+  "branch": "main",
   "commit": "c44c02f06ed32a2ae9d4864cda1aff25e5982e70",
   "packageDirectory": ".",
   "sourceVersion": "1.0.0",

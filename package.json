@@ -724,7 +724,7 @@
     "@deepseek-ai/dsh-webhook@npm:^0.2.1-rc.3": "file:vendor/dsh-runtime/0.2.1-rc.3/deepseek-ai-dsh-webhook-0.2.1-rc.3.tgz",
     "@deepseek-ai/dsh-webhook-github@npm:0.2.1-rc.3": "file:vendor/dsh-runtime/0.2.1-rc.3/deepseek-ai-dsh-webhook-github-0.2.1-rc.3.tgz",
     "@deepseek-ai/dsh-webhook-github@npm:^0.2.1-rc.3": "file:vendor/dsh-runtime/0.2.1-rc.3/deepseek-ai-dsh-webhook-github-0.2.1-rc.3.tgz",
-    "@agents-anywhere/dsh-bridge-next": "file:vendor/agents-anywhere/agents-anywhere-dsh-bridge-next-2.2.0-desktop.c0de0cd2072a3.r915dfb23.tgz",
+    "@agents-anywhere/dsh-bridge-next": "file:vendor/agents-anywhere/agents-anywhere-dsh-bridge-next-2.2.0-desktop.cc331148fa022.r915dfb23.tgz",
     "@deepseek-ai/dsh-brand@npm:0.2.3-alpha.4": "file:vendor/dsh-runtime/0.2.3-alpha.4/deepseek-ai-dsh-brand-0.2.3-alpha.4.tgz",
     "@deepseek-ai/dsh-brand@npm:^0.2.3-alpha.4": "file:vendor/dsh-runtime/0.2.3-alpha.4/deepseek-ai-dsh-brand-0.2.3-alpha.4.tgz",
     "@deepseek-ai/dsh-timeout@npm:0.2.3-alpha.4": "file:vendor/dsh-runtime/0.2.3-alpha.4/deepseek-ai-dsh-timeout-0.2.3-alpha.4.tgz",

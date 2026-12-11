@@ -1,6 +1,6 @@
 {
-  "repository": "file:///D:/anywhere-labs/dsh-organize/dsh-organize",
-  "branch": "feat/adapt-dsh-0.3.0-alpha.1",
+  "repository": "https://github.com/anywhere-labs/dsh-organize.git",
+  "branch": "main",
   "commit": "f7f4a69f409b5bd92996c36c43ce9180915eb40a",
   "packageDirectory": ".",
   "sourceVersion": "0.1.0",
