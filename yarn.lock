@@ -23,9 +23,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@agents-anywhere/dsh-agent-bridge@file:vendor/dsh-agent-bridge/agents-anywhere-dsh-agent-bridge-1.1.0-desktop.c9c475b59cef4.r4bb6505a.tgz::locator=deepseek-harness-desktop%40workspace%3A.":
-  version: 1.1.0-desktop.c9c475b59cef4.r4bb6505a
-  resolution: "@agents-anywhere/dsh-agent-bridge@file:vendor/dsh-agent-bridge/agents-anywhere-dsh-agent-bridge-1.1.0-desktop.c9c475b59cef4.r4bb6505a.tgz#vendor/dsh-agent-bridge/agents-anywhere-dsh-agent-bridge-1.1.0-desktop.c9c475b59cef4.r4bb6505a.tgz::hash=1acfe0&locator=deepseek-harness-desktop%40workspace%3A."
+"@agents-anywhere/dsh-agent-bridge@npm:^1.1.0":
+  version: 1.1.0
+  resolution: "@agents-anywhere/dsh-agent-bridge@npm:1.1.0"
   dependencies:
     "@agentclientprotocol/sdk": "npm:1.4.0"
     "@anthropic-ai/claude-agent-sdk": "npm:0.3.336"
@@ -36,15 +36,15 @@ __metadata:
     zod: "npm:^4.1.0"
   peerDependencies:
     "@deepseek-ai/cordis": ~4.0.4 || ~4.1.0 || ~4.2.0-alpha.1
-    "@deepseek-ai/dsh-client-connection": 0.2.3-alpha.4
-    "@deepseek-ai/dsh-home-paths": 0.2.3-alpha.4
-    "@deepseek-ai/dsh-mcp-client": 0.2.3-alpha.4
-    "@deepseek-ai/dsh-scope": 0.2.3-alpha.4
-    "@deepseek-ai/dsh-typert-protocol": 0.2.3-alpha.4
+    "@deepseek-ai/dsh-client-connection": ">=0.2.2-rc.1 <0.3.0-0 || >=0.2.3-alpha.1 <0.3.0-0"
+    "@deepseek-ai/dsh-home-paths": ">=0.2.2-rc.1 <0.3.0-0 || >=0.2.3-alpha.1 <0.3.0-0"
+    "@deepseek-ai/dsh-mcp-client": ">=0.2.2-rc.1 <0.3.0-0 || >=0.2.3-alpha.1 <0.3.0-0"
+    "@deepseek-ai/dsh-scope": ">=0.2.2-rc.1 <0.3.0-0 || >=0.2.3-alpha.1 <0.3.0-0"
+    "@deepseek-ai/dsh-typert-protocol": ">=0.2.2-rc.1 <0.3.0-0 || >=0.2.3-alpha.1 <0.3.0-0"
     "@deepseek-ai/schemastery": ~3.18.4 || ~3.19.0 || ~3.20.0-alpha.1
   bin:
-    dsh-agent-bridge: ./lib/stdio.js
-  checksum: 10c0/72fdca80fa85be95fdb3223adc1d626e8f4b2bc6d935a735ff3ce5303b82e93387474a653e4b9a774c9ef9c5638f02e52158b909f7ab904a4fb2bef8709dbae0
+    dsh-agent-bridge: lib/stdio.js
+  checksum: 10c0/5e5370e4ddb2ebf26e472a3c40f5f4b5e53cf573a8d7cfdfb9be196ecca4bfde341a98dc9cfca84815899339d795e702482026d395082f6e866603672c0a7345
   languageName: node
   linkType: hard
 
@@ -18903,7 +18903,7 @@ __metadata:
   version: 0.0.0-use.local
   resolution: "dsh-desktop-next@workspace:dsh-desktop-next"
   dependencies:
-    "@agents-anywhere/dsh-agent-bridge": "file:../vendor/dsh-agent-bridge/agents-anywhere-dsh-agent-bridge-1.1.0-desktop.c9c475b59cef4.r4bb6505a.tgz"
+    "@agents-anywhere/dsh-agent-bridge": "npm:^1.1.0"
     "@agents-anywhere/dsh-bridge-next": "file:../vendor/agents-anywhere/agents-anywhere-dsh-bridge-next-2.2.0-desktop.c72de8f6e0daa.re8ee9da3.tgz"
     "@agents-anywhere/dsh-organize": "file:../vendor/dsh-organize/agents-anywhere-dsh-organize-0.1.0-desktop.ca079f298b4b8.rb01f0359.tgz"
     "@agents-anywhere/dsh-tokens-anywhere": "file:../vendor/dsh-tokens-anywhere/agents-anywhere-dsh-tokens-anywhere-1.0.0-desktop.ce5e44c3b5c13.ra48fb755.tgz"
@@ -19184,7 +19184,7 @@ __metadata:
   version: 0.0.0-use.local
   resolution: "dsh-plugin-desktop-beta@workspace:dsh-plugin-desktop-beta"
   dependencies:
-    "@agents-anywhere/dsh-agent-bridge": "file:../vendor/dsh-agent-bridge/agents-anywhere-dsh-agent-bridge-1.1.0-desktop.c9c475b59cef4.r4bb6505a.tgz"
+    "@agents-anywhere/dsh-agent-bridge": "npm:^1.1.0"
     "@agents-anywhere/dsh-bridge-next": "file:../vendor/agents-anywhere/agents-anywhere-dsh-bridge-next-2.2.0-desktop.c72de8f6e0daa.re8ee9da3.tgz"
     "@agents-anywhere/dsh-organize": "file:../vendor/dsh-organize/agents-anywhere-dsh-organize-0.1.0-desktop.ca079f298b4b8.rb01f0359.tgz"
     "@agents-anywhere/dsh-tokens-anywhere": "file:../vendor/dsh-tokens-anywhere/agents-anywhere-dsh-tokens-anywhere-1.0.0-desktop.ce5e44c3b5c13.ra48fb755.tgz"
