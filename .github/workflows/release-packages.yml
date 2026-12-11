@@ -1,0 +1,516 @@
+name: Release Packages
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      channel:
+        description: Desktop channel to package (next, beta, or both)
+        type: choice
+        default: next
+        options:
+          - next
+          - beta
+          - both
+      platforms:
+        description: Platforms to package (both, windows, or linux)
+        type: choice
+        default: both
+        options:
+          - both
+          - windows
+          - linux
+      arch:
+        description: Target CPU architecture (both, x64, or arm64)
+        type: choice
+        default: both
+        options:
+          - both
+          - x64
+          - arm64
+      compression:
+        description: Package compression level (normal for release artifacts, store for fast checks)
+        type: choice
+        default: normal
+        options:
+          - normal
+          - store
+      release_tag:
+        description: Optional existing GitHub Release tag to attach built assets to (leave empty for Artifacts only)
+        type: string
+        default: ''
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-packages-${{ github.event.release.tag_name || format('{0}-{1}-{2}-{3}', github.ref, inputs.channel, inputs.platforms, inputs.arch) }}
+  cancel-in-progress: false
+
+env:
+  DSH_TELEMETRY_DISABLED: '1'
+  PACKAGING_CACHE_INPUTS: >-
+    const m = require('./' + (process.env.DSH_PACKAGE_WORKSPACE ?? 'dsh-desktop-next') + '/package.json');
+    [m.version, 'electron' + m.devDependencies.electron, 'builder' + m.devDependencies['electron-builder'], 'pnpm' + m.dependencies.pnpm].join('-')
+
+jobs:
+  # Determine target channel(s), architectures, and release upload mode from the Release tag or manual inputs.
+  resolve-release:
+    runs-on: ubuntu-latest
+    outputs:
+      should_run: ${{ steps.resolve.outputs.should_run }}
+      channels: ${{ steps.resolve.outputs.channels }}
+      archs: ${{ steps.resolve.outputs.archs }}
+      run_windows: ${{ steps.resolve.outputs.run_windows }}
+      run_linux: ${{ steps.resolve.outputs.run_linux }}
+      compression: ${{ steps.resolve.outputs.compression }}
+      release_tag: ${{ steps.resolve.outputs.release_tag }}
+      upload_to_release: ${{ steps.resolve.outputs.upload_to_release }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 1
+          persist-credentials: false
+      - name: Resolve release packaging matrix
+        id: resolve
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          EVENT_TAG: ${{ github.event.release.tag_name }}
+          INPUT_CHANNEL: ${{ inputs.channel }}
+          INPUT_PLATFORMS: ${{ inputs.platforms }}
+          INPUT_ARCH: ${{ inputs.arch }}
+          INPUT_COMPRESSION: ${{ inputs.compression }}
+          INPUT_RELEASE_TAG: ${{ inputs.release_tag }}
+        run: |
+          set -euo pipefail
+          node - <<'EOF'
+          const fs = require('node:fs')
+
+          const out = []
+          const emit = (k, v) => out.push(`${k}=${v}`)
+          const nextVersion = JSON.parse(fs.readFileSync('dsh-desktop-next/package.json', 'utf8')).version
+          const betaVersion = JSON.parse(fs.readFileSync('dsh-plugin-desktop-beta/package.json', 'utf8')).version
+
+          const eventName = process.env.EVENT_NAME
+          if (eventName === 'release') {
+            const tag = (process.env.EVENT_TAG || '').trim()
+            if (/^v[0-9]+\.[0-9]+\.[0-9]+-next(?:\.[0-9]+)?$/u.test(tag)) {
+              const expected = tag.slice(1)
+              if (nextVersion !== expected) {
+                throw new Error(`Release tag ${tag} does not match dsh-desktop-next/package.json version ${nextVersion}`)
+              }
+              emit('should_run', 'true')
+              emit('channels', '["next"]')
+            } else if (/^v[0-9]+\.[0-9]+\.[0-9]+-beta\.[0-9]+$/u.test(tag)) {
+              const expected = tag.slice(1)
+              if (betaVersion !== expected) {
+                throw new Error(`Release tag ${tag} does not match dsh-plugin-desktop-beta/package.json version ${betaVersion}`)
+              }
+              emit('should_run', 'true')
+              emit('channels', '["beta"]')
+            } else {
+              console.log(`Skipping Release Packages: tag ${tag} does not match v*-next or v*-beta.*`)
+              emit('should_run', 'false')
+              emit('channels', '[]')
+            }
+            emit('archs', '["x64","arm64"]')
+            emit('run_windows', 'true')
+            emit('run_linux', 'true')
+            emit('compression', 'normal')
+            emit('release_tag', tag)
+            emit('upload_to_release', 'true')
+          } else {
+            const channel = process.env.INPUT_CHANNEL || 'next'
+            const platforms = process.env.INPUT_PLATFORMS || 'both'
+            const arch = process.env.INPUT_ARCH || 'both'
+            const compression = process.env.INPUT_COMPRESSION || 'normal'
+            const releaseTag = (process.env.INPUT_RELEASE_TAG || '').trim()
+
+            const channels = channel === 'both' ? ['beta', 'next'] : [channel]
+            const archs = arch === 'both' ? ['x64', 'arm64'] : [arch]
+            if (releaseTag && channels.length > 1) {
+              throw new Error('When release_tag is set, choose a single channel (next or beta) matching that Release.')
+            }
+            if (releaseTag) {
+              const expected = releaseTag.replace(/^v/u, '')
+              const actual = channels[0] === 'next' ? nextVersion : betaVersion
+              if (actual !== expected) {
+                throw new Error(`release_tag ${releaseTag} does not match ${channels[0]} package.json version ${actual}`)
+              }
+            }
+            emit('should_run', 'true')
+            emit('channels', JSON.stringify(channels))
+            emit('archs', JSON.stringify(archs))
+            emit('run_windows', String(platforms === 'both' || platforms === 'windows'))
+            emit('run_linux', String(platforms === 'both' || platforms === 'linux'))
+            emit('compression', compression)
+            emit('release_tag', releaseTag)
+            emit('upload_to_release', String(releaseTag !== ''))
+          }
+
+          fs.appendFileSync(process.env.GITHUB_OUTPUT, `${out.join('\n')}\n`)
+          console.log(out.join('\n'))
+          EOF
+
+  # Build Windows x64 / arm64 unsigned NSIS installer + Portable zip, upload Artifact & attach to Release.
+  package-windows:
+    needs: resolve-release
+    if: needs.resolve-release.outputs.should_run == 'true' && needs.resolve-release.outputs.run_windows == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        channel: ${{ fromJSON(needs.resolve-release.outputs.channels) }}
+        arch: ${{ fromJSON(needs.resolve-release.outputs.archs) }}
+    runs-on: ${{ matrix.arch == 'arm64' && 'windows-11-arm' || 'windows-latest' }}
+    timeout-minutes: 60
+    env:
+      DSH_PACKAGE_WORKSPACE: ${{ matrix.channel == 'next' && 'dsh-desktop-next' || 'dsh-plugin-desktop-beta' }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          submodules: recursive
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24.22.3
+          architecture: ${{ matrix.arch }}
+      - run: corepack enable
+      - name: Resolve the upstream toolchain
+        run: yarn upstream:version
+      - name: Resolve Yarn cache folder
+        id: yarn-cache-dir
+        run: echo "dir=$(yarn config get cacheFolder)" >> "$env:GITHUB_OUTPUT"
+      - name: Restore Yarn cache
+        id: yarn-cache
+        uses: actions/cache/restore@v6
+        with:
+          path: ${{ steps.yarn-cache-dir.outputs.dir }}
+          key: yarn-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('yarn.lock', '.yarnrc.yml') }}
+          restore-keys: |
+            yarn-${{ runner.os }}-${{ runner.arch }}-
+      - name: Install the packaging workspaces
+        run: yarn workspaces focus ${{ env.DSH_PACKAGE_WORKSPACE }} dsh-plugin-desktop dsh-community-market
+      - name: Resolve packaging cache inputs
+        id: packaging-inputs
+        run: |
+          $versions = node -p $env:PACKAGING_CACHE_INPUTS
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $runtime = node "${{ env.DSH_PACKAGE_WORKSPACE }}/scripts/prepare-runtime.ts" --cache-key
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          "versions=$versions" >> $env:GITHUB_OUTPUT
+          "runtime=$runtime" >> $env:GITHUB_OUTPUT
+      - name: Restore primary runtime and Electron Builder downloads
+        id: packaging-cache
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            ${{ env.DSH_PACKAGE_WORKSPACE }}/.desktop-build/downloads
+            ${{ env.DSH_PACKAGE_WORKSPACE }}/.desktop-build/runtime
+            ~/AppData/Local/electron/Cache
+            ~/AppData/Local/electron-builder/Cache
+          key: packaging-downloads-${{ runner.os }}-${{ runner.arch }}-${{ env.DSH_PACKAGE_WORKSPACE }}-${{ steps.packaging-inputs.outputs.versions }}-${{ steps.packaging-inputs.outputs.runtime }}
+          restore-keys: |
+            packaging-downloads-${{ runner.os }}-${{ runner.arch }}-${{ env.DSH_PACKAGE_WORKSPACE }}-
+      - name: Save Yarn cache
+        if: steps.yarn-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: ${{ steps.yarn-cache-dir.outputs.dir }}
+          key: ${{ steps.yarn-cache.outputs.cache-primary-key }}
+      - run: yarn workspace ${{ env.DSH_PACKAGE_WORKSPACE }} check:win-package:platform
+      - name: Restore the official Windows Computer Use helper
+        id: cua-windows-helper
+        uses: actions/cache/restore@v6
+        with:
+          path: ${{ env.DSH_PACKAGE_WORKSPACE }}/.desktop-build/cua-windows
+          key: cua-windows-helper-${{ runner.os }}-${{ matrix.arch }}-${{ hashFiles('deepseek-harness/packages/experimental/cua-windows/native/Directory.Build.props', 'deepseek-harness/packages/experimental/cua-windows/native/protocol.schema.json', 'deepseek-harness/packages/experimental/cua-windows/native/entry/**', 'deepseek-harness/packages/experimental/cua-windows/native/protocol/**', format('{0}/scripts/upstream-family/cua-windows-native.ts', env.DSH_PACKAGE_WORKSPACE)) }}
+      - name: Install .NET 10 for the official Windows Computer Use helper
+        if: steps.cua-windows-helper.outputs.cache-hit != 'true'
+        uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: '10.0.x'
+      - name: Build Windows installer
+        env:
+          DSH_PACKAGE_CHECK_ALREADY_RAN: '1'
+          DSH_WINDOWS_PACKAGE_COMPRESSION: ${{ needs.resolve-release.outputs.compression }}
+          DSH_DESKTOP_PACKAGING_RUN_DIR: ${{ runner.temp }}
+        run: yarn workspace ${{ env.DSH_PACKAGE_WORKSPACE }} dist:win
+      - name: Smoke the Windows directory installer
+        timeout-minutes: 10
+        run: yarn workspace ${{ env.DSH_PACKAGE_WORKSPACE }} verify:installer-directories
+      - name: Build Windows portable archive
+        env:
+          DSH_PACKAGE_CHECK_ALREADY_RAN: '1'
+          DSH_WINDOWS_PACKAGE_COMPRESSION: ${{ needs.resolve-release.outputs.compression }}
+          DSH_WINDOWS_REUSE_UNPACKED: '1'
+          DSH_DESKTOP_PACKAGING_RUN_DIR: ${{ runner.temp }}
+        run: yarn workspace ${{ env.DSH_PACKAGE_WORKSPACE }} dist:win-portable
+      - name: Summarize packaging phases
+        if: ${{ !cancelled() }}
+        run: node scripts/summarize-packaging-run.mjs "${{ runner.temp }}" "Windows packaging phases (${{ matrix.channel }} ${{ matrix.arch }})"
+      - name: Save primary runtime and Electron Builder downloads
+        if: steps.packaging-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: |
+            ${{ env.DSH_PACKAGE_WORKSPACE }}/.desktop-build/downloads
+            ${{ env.DSH_PACKAGE_WORKSPACE }}/.desktop-build/runtime
+            ~/AppData/Local/electron/Cache
+            ~/AppData/Local/electron-builder/Cache
+          key: ${{ steps.packaging-cache.outputs.cache-primary-key }}
+      - name: Save the official Windows Computer Use helper
+        if: steps.cua-windows-helper.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: ${{ env.DSH_PACKAGE_WORKSPACE }}/.desktop-build/cua-windows
+          key: ${{ steps.cua-windows-helper.outputs.cache-primary-key }}
+      - name: Write release artifact checksums
+        run: |
+          $artifacts = Get-ChildItem -LiteralPath '${{ env.DSH_PACKAGE_WORKSPACE }}/dist' -File | Where-Object { $_.Name -like '*-${{ matrix.arch }}-Setup.exe' -or $_.Name -like '*-${{ matrix.arch }}-Portable.zip' } | Sort-Object Name
+          if ($artifacts.Count -ne 2) { throw "Expected one installer and one portable archive, found $($artifacts.Count)" }
+          $checksums = $artifacts | ForEach-Object { '{0}  {1}' -f (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant(), $_.Name }
+          [IO.File]::WriteAllText('${{ env.DSH_PACKAGE_WORKSPACE }}/dist/SHA256SUMS-windows-${{ matrix.arch }}.txt', ($checksums -join "`n") + "`n", [Text.UTF8Encoding]::new($false))
+          Get-Content -LiteralPath '${{ env.DSH_PACKAGE_WORKSPACE }}/dist/SHA256SUMS-windows-${{ matrix.arch }}.txt'
+      - name: Upload Windows release artifact
+        uses: actions/upload-artifact@v6
+        with:
+          name: windows-${{ matrix.channel }}-${{ matrix.arch }}
+          path: |
+            ${{ env.DSH_PACKAGE_WORKSPACE }}/dist/*-${{ matrix.arch }}-Setup.exe
+            ${{ env.DSH_PACKAGE_WORKSPACE }}/dist/*-${{ matrix.arch }}-Portable.zip
+            ${{ env.DSH_PACKAGE_WORKSPACE }}/dist/SHA256SUMS-windows-${{ matrix.arch }}.txt
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
+      - name: Upload checksum fragment
+        if: needs.resolve-release.outputs.upload_to_release == 'true'
+        uses: actions/upload-artifact@v6
+        with:
+          name: checksums-windows-${{ matrix.channel }}-${{ matrix.arch }}
+          path: ${{ env.DSH_PACKAGE_WORKSPACE }}/dist/SHA256SUMS-windows-${{ matrix.arch }}.txt
+          if-no-files-found: error
+          retention-days: 1
+      - name: Attach Windows assets to GitHub Release
+        if: needs.resolve-release.outputs.upload_to_release == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_TAG: ${{ needs.resolve-release.outputs.release_tag }}
+        run: |
+          $files = @(Get-ChildItem -LiteralPath '${{ env.DSH_PACKAGE_WORKSPACE }}/dist' -File | Where-Object { $_.Name -like '*-${{ matrix.arch }}-Setup.exe' -or $_.Name -like '*-${{ matrix.arch }}-Portable.zip' } | ForEach-Object { $_.FullName })
+          if ($files.Count -ne 2) { throw "Expected 2 Windows assets to upload, found $($files.Count)" }
+          for ($attempt = 1; $attempt -le 3; $attempt++) {
+            gh release upload $env:RELEASE_TAG @files --repo $env:GITHUB_REPOSITORY --clobber
+            if ($LASTEXITCODE -eq 0) { break }
+            if ($attempt -eq 3) { exit $LASTEXITCODE }
+            Start-Sleep -Seconds (5 * $attempt)
+          }
+
+  # Build Linux x64 / arm64 AppImage + deb + tar.gz, upload Artifact & attach to Release.
+  package-linux:
+    needs: resolve-release
+    if: needs.resolve-release.outputs.should_run == 'true' && needs.resolve-release.outputs.run_linux == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        channel: ${{ fromJSON(needs.resolve-release.outputs.channels) }}
+        arch: ${{ fromJSON(needs.resolve-release.outputs.archs) }}
+    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-latest' }}
+    timeout-minutes: 60
+    env:
+      DSH_PACKAGE_WORKSPACE: ${{ matrix.channel == 'next' && 'dsh-desktop-next' || 'dsh-plugin-desktop-beta' }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          submodules: recursive
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24.22.3
+      - run: corepack enable
+      - name: Resolve Yarn cache folder
+        id: yarn-cache-dir
+        run: echo "dir=$(yarn config get cacheFolder)" >> "$GITHUB_OUTPUT"
+      - name: Restore Yarn cache
+        id: yarn-cache
+        uses: actions/cache/restore@v6
+        with:
+          path: ${{ steps.yarn-cache-dir.outputs.dir }}
+          key: yarn-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('yarn.lock', '.yarnrc.yml') }}
+          restore-keys: |
+            yarn-${{ runner.os }}-${{ runner.arch }}-
+      - name: Install the packaging workspaces
+        run: yarn workspaces focus ${{ env.DSH_PACKAGE_WORKSPACE }} dsh-plugin-desktop dsh-community-market
+      - name: Resolve packaging cache inputs
+        id: packaging-inputs
+        run: |
+          versions=$(node -p "$PACKAGING_CACHE_INPUTS")
+          runtime=$(node "${DSH_PACKAGE_WORKSPACE}/scripts/prepare-runtime.ts" --cache-key)
+          echo "versions=$versions" >> "$GITHUB_OUTPUT"
+          echo "runtime=$runtime" >> "$GITHUB_OUTPUT"
+      - name: Restore primary runtime and Electron Builder downloads
+        id: packaging-cache
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            ${{ env.DSH_PACKAGE_WORKSPACE }}/.desktop-build/downloads
+            ${{ env.DSH_PACKAGE_WORKSPACE }}/.desktop-build/runtime
+            ~/.cache/electron
+            ~/.cache/electron-builder
+            ~/.cache/node-gyp
+          key: packaging-downloads-${{ runner.os }}-${{ runner.arch }}-${{ env.DSH_PACKAGE_WORKSPACE }}-${{ steps.packaging-inputs.outputs.versions }}-${{ steps.packaging-inputs.outputs.runtime }}
+          restore-keys: |
+            packaging-downloads-${{ runner.os }}-${{ runner.arch }}-${{ env.DSH_PACKAGE_WORKSPACE }}-
+      - name: Save Yarn cache
+        if: steps.yarn-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: ${{ steps.yarn-cache-dir.outputs.dir }}
+          key: ${{ steps.yarn-cache.outputs.cache-primary-key }}
+      - run: yarn workspace ${{ env.DSH_PACKAGE_WORKSPACE }} check:linux-package:platform
+      - name: Build Linux AppImage and Debian package
+        env:
+          DSH_PACKAGE_CHECK_ALREADY_RAN: '1'
+          DSH_LINUX_PACKAGE_COMPRESSION: ${{ needs.resolve-release.outputs.compression }}
+          DSH_LINUX_PACKAGE_TARGETS: AppImage,deb
+          DSH_DESKTOP_PACKAGING_RUN_DIR: ${{ runner.temp }}
+        run: yarn workspace ${{ env.DSH_PACKAGE_WORKSPACE }} dist:linux
+      - name: Build Linux tar.gz archive
+        env:
+          MATRIX_CHANNEL: ${{ matrix.channel }}
+          MATRIX_ARCH: ${{ matrix.arch }}
+        run: |
+          set -euo pipefail
+          version=$(node -p "require('./${DSH_PACKAGE_WORKSPACE}/package.json').version")
+          prefix=$([[ "$MATRIX_CHANNEL" == "next" ]] && echo "DSH-NEXT" || echo "DSH-Desktop-Beta")
+          unpacked=$([[ "$MATRIX_ARCH" == "arm64" ]] && echo "linux-arm64-unpacked" || echo "linux-unpacked")
+          archive_base="${prefix}-${version}-linux-${MATRIX_ARCH}"
+          tar -czf "${DSH_PACKAGE_WORKSPACE}/dist/${archive_base}.tar.gz" \
+            -C "${DSH_PACKAGE_WORKSPACE}/dist" \
+            --transform "s|^${unpacked}|${archive_base}|" \
+            "${unpacked}"
+          ls -lh "${DSH_PACKAGE_WORKSPACE}/dist/${archive_base}.tar.gz"
+      - name: Summarize packaging phases
+        if: ${{ !cancelled() }}
+        run: node scripts/summarize-packaging-run.mjs "${{ runner.temp }}" "Linux packaging phases (${{ matrix.channel }} ${{ matrix.arch }})"
+      - name: Save primary runtime and Electron Builder downloads
+        if: steps.packaging-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: |
+            ${{ env.DSH_PACKAGE_WORKSPACE }}/.desktop-build/downloads
+            ${{ env.DSH_PACKAGE_WORKSPACE }}/.desktop-build/runtime
+            ~/.cache/electron
+            ~/.cache/electron-builder
+            ~/.cache/node-gyp
+          key: ${{ steps.packaging-cache.outputs.cache-primary-key }}
+      - name: Write release artifact checksums
+        env:
+          MATRIX_ARCH: ${{ matrix.arch }}
+        run: |
+          set -euo pipefail
+          cd "${DSH_PACKAGE_WORKSPACE}/dist"
+          shopt -s nullglob
+          artifacts=(*.AppImage *.deb *-linux-"${MATRIX_ARCH}".tar.gz)
+          if [[ "${#artifacts[@]}" -ne 3 ]]; then
+            echo "Expected AppImage, deb, and tar.gz, found ${#artifacts[@]}: ${artifacts[*]}" >&2
+            exit 1
+          fi
+          sha256sum "${artifacts[@]}" > "SHA256SUMS-linux-${MATRIX_ARCH}.txt"
+          cat "SHA256SUMS-linux-${MATRIX_ARCH}.txt"
+      - name: Upload Linux release artifact
+        uses: actions/upload-artifact@v6
+        with:
+          name: linux-${{ matrix.channel }}-${{ matrix.arch }}
+          path: |
+            ${{ env.DSH_PACKAGE_WORKSPACE }}/dist/*.AppImage
+            ${{ env.DSH_PACKAGE_WORKSPACE }}/dist/*.deb
+            ${{ env.DSH_PACKAGE_WORKSPACE }}/dist/*-linux-${{ matrix.arch }}.tar.gz
+            ${{ env.DSH_PACKAGE_WORKSPACE }}/dist/SHA256SUMS-linux-${{ matrix.arch }}.txt
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
+      - name: Upload checksum fragment
+        if: needs.resolve-release.outputs.upload_to_release == 'true'
+        uses: actions/upload-artifact@v6
+        with:
+          name: checksums-linux-${{ matrix.channel }}-${{ matrix.arch }}
+          path: ${{ env.DSH_PACKAGE_WORKSPACE }}/dist/SHA256SUMS-linux-${{ matrix.arch }}.txt
+          if-no-files-found: error
+          retention-days: 1
+      - name: Attach Linux assets to GitHub Release
+        if: needs.resolve-release.outputs.upload_to_release == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_TAG: ${{ needs.resolve-release.outputs.release_tag }}
+          MATRIX_ARCH: ${{ matrix.arch }}
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          files=("${DSH_PACKAGE_WORKSPACE}/dist/"*.AppImage "${DSH_PACKAGE_WORKSPACE}/dist/"*.deb "${DSH_PACKAGE_WORKSPACE}/dist/"*-linux-"${MATRIX_ARCH}".tar.gz)
+          if [[ "${#files[@]}" -ne 3 ]]; then
+            echo "Expected 3 Linux assets to upload, found ${#files[@]}" >&2
+            exit 1
+          fi
+          for attempt in 1 2 3; do
+            if gh release upload "$RELEASE_TAG" "${files[@]}" --repo "$GITHUB_REPOSITORY" --clobber; then
+              break
+            fi
+            if [[ "$attempt" -eq 3 ]]; then
+              exit 1
+            fi
+            sleep $((5 * attempt))
+          done
+
+  # Merge all CI SHA256 checksums with any pre-existing SHA256SUMS.txt (e.g. macOS DMGs) on the Release.
+  publish-checksums:
+    needs: [resolve-release, package-windows, package-linux]
+    if: >-
+      ${{ !failure() && !cancelled()
+      && needs.resolve-release.outputs.should_run == 'true'
+      && needs.resolve-release.outputs.upload_to_release == 'true'
+      && (needs.package-windows.result == 'success' || needs.package-linux.result == 'success') }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download checksum fragments
+        uses: actions/download-artifact@v6
+        with:
+          pattern: checksums-*
+          path: checksums
+          merge-multiple: true
+      - name: Merge and upload SHA256SUMS.txt to GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_TAG: ${{ needs.resolve-release.outputs.release_tag }}
+        run: |
+          set -euo pipefail
+          gh release download "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --pattern "SHA256SUMS.txt" --output existing-SHA256SUMS.txt 2>/dev/null || true
+          node - <<'EOF'
+          const fs = require('node:fs')
+          const path = require('node:path')
+
+          const entries = new Map()
+          const ingest = (file) => {
+            if (!fs.existsSync(file)) return
+            for (const raw of fs.readFileSync(file, 'utf8').split(/\r?\n/u)) {
+              const match = /^([0-9a-f]{64})\s+\*?(.+)$/iu.exec(raw.trim())
+              if (match) entries.set(match[2].trim(), match[1].toLowerCase())
+            }
+          }
+
+          ingest('existing-SHA256SUMS.txt')
+          for (const name of fs.readdirSync('checksums').sort()) {
+            if (name.endsWith('.txt')) ingest(path.join('checksums', name))
+          }
+          if (entries.size === 0) throw new Error('No SHA256 checksum entries found')
+          const lines = [...entries.entries()]
+            .sort(([a], [b]) => a.localeCompare(b))
+            .map(([file, hash]) => `${hash}  ${file}`)
+          fs.writeFileSync('SHA256SUMS.txt', `${lines.join('\n')}\n`)
+          console.log(lines.join('\n'))
+          EOF
+          gh release upload "$RELEASE_TAG" SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --clobber
