@@ -799,6 +799,10 @@ function createWindow(preload: string, primary = false): BrowserWindow {
       // A click on an inactive window also reaches the page, so one click both activates and acts.
       acceptFirstMouse: true,
     } : {}),
+    // Linux keeps the full application menu (and its accelerators) but out of sight;
+    // a single Alt reveals it. Windows has no native menu bar either: its application
+    // and Edit menus live in the caption instead.
+    ...(process.platform === 'linux' ? { autoHideMenuBar: true } : {}),
     // `webviewTag` only on the application document: every attachment is still refused unless
     // `DesktopBrowserGuests` issued the lease, and the guest itself never gets the tag.
     // Auxiliary shell windows run in their own partition so only the main application window shares defaultSession.
