@@ -5,10 +5,6 @@ on:
     branches: [master]
   push:
     branches: [master]
-  # Pull requests and pushes package the arm64 macOS app; the universal macOS smoke runs nightly.
-  # 19:23 UTC is 03:23 in Beijing.
-  schedule:
-    - cron: '23 19 * * *'
   workflow_dispatch:
     inputs:
       mac_universal:
@@ -78,10 +74,8 @@ jobs:
           echo "scope=$scope" >> "$GITHUB_OUTPUT"
 
   # Product gate: a documentation-only change already passed diff validation in `changes`.
-  # The nightly schedule runs only the universal macOS smoke.
   check:
     needs: changes
-    if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
     steps:
       - name: Documentation-only gate
@@ -173,12 +167,11 @@ jobs:
             "xvfb-run --auto-servernum yarn workspace dsh-plugin-desktop-beta verify:protocol --no-sandbox" \
             "xvfb-run --auto-servernum yarn workspace dsh-plugin-desktop-beta verify:sidebar-browser --no-sandbox"
 
-  # Windows on a real runner: the upstream toolchain smoke, then the unsigned NSIS build, its directory
-  # installer smoke, and the portable build.
+  # Windows on a real runner: manual smoke / release-candidate trigger only (release builds run in release-packages.yml).
   # The package gate runs once; both artifacts reuse its build output.
   desktop-windows:
     needs: changes
-    if: needs.changes.outputs.scope == 'full' && github.event_name != 'schedule'
+    if: github.event_name == 'workflow_dispatch' && needs.changes.outputs.scope == 'full'
     strategy:
       fail-fast: false
       matrix:
@@ -331,11 +324,10 @@ jobs:
           compression-level: 0
           retention-days: 7
 
-  # Linux x64 distribution artifacts built on a stock ubuntu runner, mirroring the Windows packaging
-  # job: the unsigned AppImage, plus the Debian package outside pull requests.
+  # Linux x64 smoke built on a stock ubuntu runner: manual trigger only (release builds run in release-packages.yml).
   desktop-linux:
     needs: changes
-    if: needs.changes.outputs.scope == 'full' && github.event_name != 'schedule'
+    if: github.event_name == 'workflow_dispatch' && needs.changes.outputs.scope == 'full'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -410,18 +402,14 @@ jobs:
             ~/.cache/node-gyp
           key: ${{ steps.packaging-cache.outputs.cache-primary-key }}
 
-  # Unsigned macOS packaging smoke on a real macOS runner; the signed release is built manually on a
-  # credentialed machine and no signing secrets ever reach this job. Pull requests and pushes package
-  # the runner's native arm64 app and check it against the universal merge's x64ArchFiles rule. The
-  # merge alone takes 7-17 minutes, so the full universal app is packaged by the nightly schedule and
-  # by manual runs that ask for it.
+  # Unsigned macOS packaging smoke on a real macOS runner: manual trigger only (signed releases are built on a credentialed Mac).
   desktop-macos:
     needs: changes
-    if: needs.changes.outputs.scope == 'full'
+    if: github.event_name == 'workflow_dispatch' && needs.changes.outputs.scope == 'full'
     runs-on: macos-latest
     timeout-minutes: 60
     env:
-      MAC_SMOKE_ARCH: ${{ (github.event_name == 'schedule' || inputs.mac_universal) && 'universal' || 'arm64' }}
+      MAC_SMOKE_ARCH: ${{ inputs.mac_universal && 'universal' || 'arm64' }}
     steps:
       - uses: actions/checkout@v6
         with:
