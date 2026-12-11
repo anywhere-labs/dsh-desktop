@@ -11,6 +11,8 @@ interface RendererRecoveryOptions {
   available(): boolean
   reload(): Promise<void>
   exhausted(detail: string): void
+  /** A repair retry is scheduled: the user needs a visible sign while the page is still blank. */
+  retrying?(attempt: number): void
   /** A document has loaded and its interface has mounted. */
   healthy(): void
   record(event: string, fields: Record<string, string | number>): void
@@ -80,6 +82,7 @@ export class NextRendererRecovery {
     }
     this.phase = 'scheduled'
     this.options.record('renderer.recovery.scheduled', { attempt: this.attempts + 1, delayMs: delay, detail })
+    this.options.retrying?.(this.attempts + 1)
     this.timer = setTimeout(() => {
       this.timer = undefined
       if (!this.available()) return

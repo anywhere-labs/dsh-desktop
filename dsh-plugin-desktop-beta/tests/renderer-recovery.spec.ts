@@ -6,7 +6,7 @@ afterEach(() => vi.useRealTimers())
 
 function fixture() {
   const options = {
-    available: vi.fn(() => true), reload: vi.fn(async () => {}), exhausted: vi.fn(), healthy: vi.fn(), record: vi.fn(),
+    available: vi.fn(() => true), reload: vi.fn(async () => {}), exhausted: vi.fn(), healthy: vi.fn(), record: vi.fn(), retrying: vi.fn(),
   }
   const recovery = new NextRendererRecovery(options)
   return { recovery, ...options }
@@ -167,5 +167,23 @@ it('ignores a rejected navigation after a newer document or shutdown supersedes 
   reject(new Error('old load failed'))
   await vi.advanceTimersByTimeAsync(30_000)
   expect(f.reload).toHaveBeenCalledOnce()
+  f.recovery.stop()
+})
+
+
+it('tells the shell when a retry is scheduled so the blank page gets a visible notice', async () => {
+  const f = fixture()
+  f.recovery.navigating('open')
+  f.recovery.fail('first crash')
+  expect(f.retrying).toHaveBeenCalledWith(1)
+  await vi.advanceTimersByTimeAsync(1000)
+  f.recovery.fail('second crash')
+  expect(f.retrying).toHaveBeenCalledWith(2)
+  await vi.advanceTimersByTimeAsync(3000)
+  f.recovery.fail('third crash')
+  expect(f.retrying).toHaveBeenCalledTimes(3)
+  await vi.advanceTimersByTimeAsync(0)
+  f.recovery.fail('exhausted')
+  expect(f.retrying).toHaveBeenCalledTimes(3)
   f.recovery.stop()
 })
