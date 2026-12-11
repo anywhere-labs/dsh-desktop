@@ -12,9 +12,21 @@ interface GuestLease {
   releaseInput?: () => void
 }
 
+/** One workspace's process-lifetime partition and the number of leases holding it. */
+interface WorkspacePartition {
+  readonly partition: string
+  active: number
+}
+
+/** Distinct workspace identities remembered at once; beyond this, the oldest idle partitions are recycled. */
+const WORKSPACE_PARTITION_LIMIT = 16
+
+/** Reserved leases remembered at once; a hostile renderer cannot reserve unbounded sessions through acquire. */
+const LEASE_LIMIT = 256
+
 /** Owns workspace storage partitions independently from individual tab guests. */
 export class DesktopBrowserGuests {
-  private readonly partitions = new Map<string, string>()
+  private readonly partitions = new Map<string, WorkspacePartition>()
   private readonly leases = new Map<DesktopBrowserLeaseId, GuestLease>()
 
   /** @param hostOrigins - current authenticated DSH Host origins, which guests cannot request. */
@@ -30,15 +42,58 @@ export class DesktopBrowserGuests {
     if (typeof workspace !== 'string' || workspace.length === 0 || workspace.length > 4096) {
       throw new Error('desktop browser: a workspace storage identity is required')
     }
-    let partition = this.partitions.get(workspace)
-    if (partition === undefined) {
-      partition = `dsh-sidebar-browser-${randomUUID()}`
-      this.configureSession(session.fromPartition(partition))
-      this.partitions.set(workspace, partition)
+    let known = this.partitions.get(workspace)
+    if (known !== undefined) {
+      // Map insertion order is the recency order: refresh the workspace so the
+      // partitions the user still revisits survive capacity pressure longest.
+      this.partitions.delete(workspace)
+    } else {
+      // The map must stay bounded: a renderer can send arbitrary distinct identities, and every
+      // remembered partition pins an Electron Session with its Chromium storage backend (#1773).
+      // Recycle the oldest partitions that no lease holds anymore before remembering a new one.
+      while (this.partitions.size >= WORKSPACE_PARTITION_LIMIT) {
+        const idle = [...this.partitions.entries()].find(([, known]) => known.active === 0)
+        if (idle === undefined) break
+        this.forgetPartition(idle[0], idle[1])
+      }
+      known = { partition: `dsh-sidebar-browser-${randomUUID()}`, active: 0 }
+      this.configureSession(session.fromPartition(known.partition))
     }
+    this.partitions.set(workspace, known)
+    known.active += 1
     const lease = randomUUID() as DesktopBrowserLeaseId
-    this.leases.set(lease, { owner, partition, attached: false })
-    return { lease, partition }
+    this.leases.set(lease, { owner, partition: known.partition, attached: false })
+    // Reservation requests are renderer-controlled, so the lease record itself must stay
+    // bounded too: retire the oldest reserved-but-never-attached leases beyond the limit.
+    while (this.leases.size > LEASE_LIMIT) {
+      const retired = [...this.leases.entries()].find(([, lease]) => !lease.attached)
+      if (retired === undefined) break
+      retired[1].releaseInput?.()
+      this.retireLease(retired[0], retired[1])
+    }
+    return { lease, partition: known.partition }
+  }
+
+  /** Drop one lease, refresh its workspace's recency, and let its partition go idle. */
+  private retireLease(key: DesktopBrowserLeaseId, lease: GuestLease): void {
+    this.leases.delete(key)
+    for (const [workspace, known] of this.partitions) {
+      if (known.partition !== lease.partition) continue
+      known.active -= 1
+      this.partitions.delete(workspace)
+      this.partitions.set(workspace, known)
+      break
+    }
+  }
+
+  /** Recycle a workspace partition: close its connections and clear the memory-only session storage. */
+  private forgetPartition(workspace: string, known: WorkspacePartition): void {
+    this.partitions.delete(workspace)
+    try {
+      const browserSession = session.fromPartition(known.partition)
+      void browserSession.closeAllConnections().catch(() => { /* the session dies either way */ })
+      void browserSession.clearStorageData().catch(() => { /* the session dies either way */ })
+    } catch { /* the session dies either way */ }
   }
 
   /**
@@ -52,8 +107,7 @@ export class DesktopBrowserGuests {
     const lease = this.leases.get(key)
     if (lease === undefined) return
     if (lease.owner !== owner) throw new Error('desktop browser: guest belongs to another window')
-    lease.releaseInput?.()
-    this.leases.delete(key)
+    this.retireLease(key, lease)
     const guest = lease.guest
     if (guest !== undefined && !guest.isDestroyed()) {
       const destroyed = new Promise<void>((resolve) => { guest.once('destroyed', resolve) })
@@ -106,7 +160,7 @@ export class DesktopBrowserGuests {
         lease.guest = guest
         attachedLease = id
         lease.releaseInput = attachInput(guest, id)
-        guest.once('destroyed', () => { lease.releaseInput?.(); this.leases.delete(id) })
+        guest.once('destroyed', () => { this.retireLease(id, lease) })
       })
       guest.setWindowOpenHandler(({ url, postBody }) => {
         const lease = attachedLease === undefined ? undefined : this.leases.get(attachedLease)
