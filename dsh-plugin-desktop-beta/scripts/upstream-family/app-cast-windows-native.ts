@@ -24,6 +24,8 @@ export const APP_CAST_WINDOWS_FILES = [
 
 const BUILD_FORMAT = 'dsh-desktop-app-cast-windows-1'
 const ENVIRONMENT_MARKER = '--- dsh app-cast native build environment ---'
+/** Visual Studio 18 / MSVC 14.52+ raises STL1011 on C++/WinRT's C++17 <experimental/coroutine> include unless silenced. */
+const MSVC_COROUTINE_FLAG = '/D_SILENCE_EXPERIMENTAL_COROUTINE_DEPRECATION_WARNINGS'
 
 interface LibreOfficeKitSdkManifest {
   readonly version?: unknown
@@ -93,8 +95,25 @@ export function msvcBuildEnvironment(arch: WindowsArchitecture, environment: Nod
   return parseDeveloperEnvironment(result.stdout)
 }
 
+/**
+ * Ensure MSVC `CL` includes {@link MSVC_COROUTINE_FLAG} so `@deepseek-ai/dsh-app-cast`'s `/std:c++17` build succeeds on
+ * Visual Studio 18 / MSVC 14.52+ while preserving any caller-supplied flags.
+ * @param environment - MSVC developer environment returned by {@link msvcBuildEnvironment}.
+ * @returns Environment carrying {@link MSVC_COROUTINE_FLAG} in `CL`.
+ */
+export function withAppCastMsvcFlags(environment: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+  const existingKey = Object.keys(environment).find(name => name.toLowerCase() === 'cl')
+  const existing = (existingKey === undefined ? undefined : environment[existingKey])?.trim() ?? ''
+  if (existing.includes('_SILENCE_EXPERIMENTAL_COROUTINE_DEPRECATION_WARNINGS')) return environment
+  const key = existingKey ?? 'CL'
+  return {
+    ...environment,
+    [key]: existing === '' ? MSVC_COROUTINE_FLAG : `${existing} ${MSVC_COROUTINE_FLAG}`,
+  }
+}
+
 const runAppCastBuild: RunAppCastBuild = (buildScript, args, arch, cwd) => {
-  const env = msvcBuildEnvironment(arch)
+  const env = withAppCastMsvcFlags(msvcBuildEnvironment(arch))
   const result = spawnSync(process.execPath, [buildScript, ...args], {
     cwd, env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer: 32 * 1024 * 1024, timeout: 10 * 60_000, windowsHide: true,
   })

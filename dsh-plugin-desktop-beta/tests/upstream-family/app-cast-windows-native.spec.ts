@@ -8,7 +8,7 @@ import { nextRuntimeFileExclusion } from '../../scripts/runtime-file-policy.ts'
 import { OFFICIAL_CUA_UNPACKED } from '../../scripts/upstream-family.ts'
 import {
   appCastNativeExclusion, appCastWindowsHelperRoot, parseDeveloperEnvironment, prepareAppCastWindowsNative, vcvarsallTarget,
-  verifyAppCastWindowsHelper, type RunAppCastBuild,
+  verifyAppCastWindowsHelper, withAppCastMsvcFlags, type RunAppCastBuild,
 } from '../../scripts/upstream-family/app-cast-windows-native.ts'
 
 const roots: string[] = []
@@ -96,6 +96,15 @@ it('selects vcvarsall target architecture and parses environment output after th
   expect(parseDeveloperEnvironment('banner\r\n--- dsh app-cast native build environment --- \r\nVSCMD_ARG_TGT_ARCH=x64\r\nPATH=C:\\bin;C:\\cl\r\n'))
     .toEqual({ VSCMD_ARG_TGT_ARCH: 'x64', PATH: 'C:\\bin;C:\\cl' })
   expect(() => parseDeveloperEnvironment('no marker here')).toThrow(/printed no environment/u)
+})
+
+it('appends the MSVC coroutine deprecation silence flag to CL without clobbering existing flags', () => {
+  expect(withAppCastMsvcFlags({ PATH: 'C:\\cl' }))
+    .toEqual({ PATH: 'C:\\cl', CL: '/D_SILENCE_EXPERIMENTAL_COROUTINE_DEPRECATION_WARNINGS' })
+  expect(withAppCastMsvcFlags({ cl: '/WX' }))
+    .toEqual({ cl: '/WX /D_SILENCE_EXPERIMENTAL_COROUTINE_DEPRECATION_WARNINGS' })
+  const already = { CL: '/O2 /D_SILENCE_EXPERIMENTAL_COROUTINE_DEPRECATION_WARNINGS' }
+  expect(withAppCastMsvcFlags(already)).toBe(already)
 })
 
 it('builds, caches, invalidates on source or LibreOffice Kit SDK change, and installs into native/bin/win32-<arch>', () => {
