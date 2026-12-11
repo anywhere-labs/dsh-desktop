@@ -24,6 +24,7 @@ const NEXT_BUNDLE_PATCH = fileURLToPath(new URL('../cordis.patch.yml', import.me
 const ON_DEMAND_REMOVAL_TIMEOUT_MS = 30_000
 export const AA_PACKAGE = '@agents-anywhere/dsh-bridge-next'
 export const TOKENS_ANYWHERE_PACKAGE = '@agents-anywhere/dsh-tokens-anywhere'
+export const AGENT_BRIDGE_PACKAGE = '@agents-anywhere/dsh-agent-bridge'
 export const COMMUNITY_MARKET_PACKAGE = 'dsh-community-market'
 export const DSH_MARKET_PACKAGE = 'dshmarket'
 export const OFFICIAL_MARKET_PACKAGE = '@deepseek-ai/dsh-experimental-plugin-market-bundle'
@@ -42,6 +43,8 @@ interface ProfileManifest {
     desktopNextScheduleBundle?: number
     /** One-time marker recording that Tokens Anywhere was enabled by default under the experience program. */
     desktopNextTokensAnywhereDefault?: number
+    /** One-time marker recording that Agent Bridge was enabled by default on desktop startup. */
+    desktopNextAgentBridgeDefault?: number
     desktopNextOnboarding?: { version: number; outcome: 'completed' | 'skipped'; accountPending?: boolean }
     profile: { bundles: string[] }
   }
@@ -245,6 +248,21 @@ export class NextProfiles {
     atomicJson(join(this.directory(name), 'package.json'), manifest)
     return true
   }
+  /**
+   * Once per Profile, enable the bundled Agent Bridge plugin by default on normal desktop startup.
+   * A later manual toggle in Plugins keeps ownership of the bundle entry and is never overridden
+   * again unless the Profile is repaired.
+   */
+  ensureAgentBridgeDefault(name: string): boolean {
+    const manifest = this.manifest(name)
+    if (manifest.dsh.desktopNextAgentBridgeDefault === 1) return false
+    if (!manifest.dsh.profile.bundles.includes(AGENT_BRIDGE_PACKAGE)) {
+      manifest.dsh.profile.bundles = [...manifest.dsh.profile.bundles, AGENT_BRIDGE_PACKAGE]
+    }
+    manifest.dsh.desktopNextAgentBridgeDefault = 1
+    atomicJson(join(this.directory(name), 'package.json'), manifest)
+    return true
+  }
   /** Once per Profile, preserve the old choices without overriding future plugin-manager edits. */
   migrateFeatures(name: string): void {
     const manifest = this.manifest(name)
@@ -354,6 +372,7 @@ export class NextProfiles {
       const repaired = this.manifest(name)
       delete repaired.dsh.desktopNextOnboarding
       delete repaired.dsh.desktopNextTokensAnywhereDefault
+      delete repaired.dsh.desktopNextAgentBridgeDefault
       atomicJson(join(dir, 'package.json'), repaired)
       atomicText(join(dir, 'cordis.patch.yml'), '[]\n')
       this.setFeatures(name, { remoteControl: false, market: false })
