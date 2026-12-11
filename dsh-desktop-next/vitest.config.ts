@@ -8,5 +8,7 @@ export default defineConfig({ resolve: { dedupe: ['electron'], alias: [
   { find: /^react$/, replacement: createRequire(import.meta.url).resolve('react') },
   { find: '@deepseek-ai/dsh-client-ui-primitives', replacement: createRequire(import.meta.url).resolve('@deepseek-ai/dsh-client-ui-primitives') },
 ] }, test: { include: ['tests/**/*.spec.ts'], testTimeout: 20_000,
+  // Electron installs lazily; prewarm it before Windows workers extract the same binary concurrently.
+  globalSetup: process.platform === 'win32' ? ['../scripts/prepare-test-electron.mjs'] : [],
   server: { deps: { inline: ['@deepseek-ai/dsh-experimental-computer-use-cua-driver-native', '@deepseek-ai/dsh-fs-local', '@deepseek-ai/dsh-host-open-in-app', '@deepseek-ai/dsh-native-command', 'dshmarket'] } },
 } })
