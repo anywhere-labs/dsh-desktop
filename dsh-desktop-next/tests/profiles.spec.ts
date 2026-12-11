@@ -6,7 +6,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { composeEntries, createRuntimeResolution, getDshRuntimeVersion, loadOverlayPatches, loadProfileDirectory, resolveBundleDir, type ProfilePnpmInvocation } from '@deepseek-ai/dsh-app-boot'
 import { OFFICIAL_ON_DEMAND_CATALOG, ON_DEMAND_BUNDLES } from '@deepseek-ai/dsh-official-bundles'
 import { OPTIONAL_BUNDLES } from '../src/upstream-family.ts'
-import { AA_PACKAGE, COMMUNITY_MARKET_PACKAGE, DSH_MARKET_PACKAGE, loadNextProfile, NEXT_PACKAGE, NextProfiles, OFFICIAL_MARKET_PACKAGE, profileName, readNextProfilePatches, TOKENS_ANYWHERE_PACKAGE, WEB_BUNDLES } from '../src/profiles.ts'
+import { AA_PACKAGE, AGENT_BRIDGE_PACKAGE, COMMUNITY_MARKET_PACKAGE, DSH_MARKET_PACKAGE, loadNextProfile, NEXT_PACKAGE, NextProfiles, OFFICIAL_MARKET_PACKAGE, profileName, readNextProfilePatches, TOKENS_ANYWHERE_PACKAGE, WEB_BUNDLES } from '../src/profiles.ts'
 import { DEFAULT_OFFICIAL_MARKET_INDEX_URL } from '../src/profile-plugin-market.ts'
 import * as privateFiles from '../src/private-files.ts'
 import * as linkProjections from '../../dsh-plugin-desktop/src/link-projections.ts'
@@ -950,4 +950,29 @@ it('enables Tokens Anywhere once by default under the experience program while k
   expect(JSON.parse(readFileSync(manifestPath, 'utf8')).dsh.desktopNextTokensAnywhereDefault).toBeUndefined()
   expect(manager.ensureTokensAnywhereDefault('desktop')).toBe(true)
   expect(JSON.parse(readFileSync(manifestPath, 'utf8')).dsh.profile.bundles).toContain(TOKENS_ANYWHERE_PACKAGE)
+})
+
+it('enables Agent Bridge once by default on desktop startup while respecting manual disable and profile repair', async () => {
+  const manager = profiles()
+  const dir = manager.ensure('desktop')
+  const manifestPath = join(dir, 'package.json')
+  expect(JSON.parse(readFileSync(manifestPath, 'utf8')).dsh.profile.bundles).not.toContain(AGENT_BRIDGE_PACKAGE)
+
+  expect(manager.ensureAgentBridgeDefault('desktop')).toBe(true)
+  const enabledManifest = JSON.parse(readFileSync(manifestPath, 'utf8'))
+  expect(enabledManifest.dsh.profile.bundles).toContain(AGENT_BRIDGE_PACKAGE)
+  expect(enabledManifest.dsh.desktopNextAgentBridgeDefault).toBe(1)
+
+  // Calling again is a no-op, and a later manual disable in Plugins stays respected.
+  expect(manager.ensureAgentBridgeDefault('desktop')).toBe(false)
+  enabledManifest.dsh.profile.bundles = enabledManifest.dsh.profile.bundles.filter((name: string) => name !== AGENT_BRIDGE_PACKAGE)
+  writeFileSync(manifestPath, JSON.stringify(enabledManifest))
+  expect(manager.ensureAgentBridgeDefault('desktop')).toBe(false)
+  expect(JSON.parse(readFileSync(manifestPath, 'utf8')).dsh.profile.bundles).not.toContain(AGENT_BRIDGE_PACKAGE)
+
+  // Repairing the Profile clears the one-time marker so a fresh start can re-apply it.
+  await manager.recover('desktop')
+  expect(JSON.parse(readFileSync(manifestPath, 'utf8')).dsh.desktopNextAgentBridgeDefault).toBeUndefined()
+  expect(manager.ensureAgentBridgeDefault('desktop')).toBe(true)
+  expect(JSON.parse(readFileSync(manifestPath, 'utf8')).dsh.profile.bundles).toContain(AGENT_BRIDGE_PACKAGE)
 })

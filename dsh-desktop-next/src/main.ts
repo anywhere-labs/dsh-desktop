@@ -1271,6 +1271,8 @@ async function performCommand(input: Record<string, unknown>, type: string, sour
       }
       onboarding = false
       syncExperienceProgram(runtime.preferences)
+      try { runtime.profiles.ensureAgentBridgeDefault(runtime.selected) }
+      catch (error) { runtime.diagnostics.append(String(error), 'warn') }
       if (effectiveExperienceProgram()) {
         try { runtime.profiles.ensureTokensAnywhereDefault(runtime.selected) }
         catch (error) { runtime.diagnostics.append(String(error), 'warn') }
@@ -2308,6 +2310,10 @@ async function main(): Promise<void> {
     native.createTray()
     updates.start()
     syncExperienceProgram(runtime.preferences)
+    if (!onboarding && !runtime.safeMode && !runtime.recoveryMode) {
+      try { runtime.profiles.ensureAgentBridgeDefault(runtime.selected) }
+      catch (error) { runtime.diagnostics.append(String(error), 'warn') }
+    }
     if (effectiveExperienceProgram()) {
       try { runtime.profiles.ensureTokensAnywhereDefault(runtime.selected) }
       catch (error) { runtime.diagnostics.append(String(error), 'warn') }
