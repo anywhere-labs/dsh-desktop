@@ -1,0 +1,96 @@
+diff --git a/lib/index.js b/lib/index.js
+index ccc3052..8d4f082 100644
+--- a/lib/index.js
++++ b/lib/index.js
+@@ -4166,7 +4166,7 @@ function workspaceSessionIds(workspaces) {
+ 	return ids;
+ }
+ function listableSession(summary, archived, workspaceSessions) {
+-	return summary.origin !== "subagent" && summary.origin !== "side" && summary.parentSessionId === void 0 && !summary.blank && typeof summary.cwd === "string" && !archived.includes(summary.sessionId) && workspaceSessions.has(summary.sessionId);
++	return summary.origin !== "subagent" && summary.origin !== "side" && (summary.parentSessionId === void 0 || summary.origin === "rewind") && !summary.blank && typeof summary.cwd === "string" && !archived.includes(summary.sessionId) && workspaceSessions.has(summary.sessionId);
+ }
+ const TODO_SLOT_ID = "todos";
+ const PLAN_SLOT_ID = "plan";
+@@ -4727,12 +4727,14 @@ var DshAapHandler = class {
+ 		for (const key of Object.keys(params.values)) if (!KNOWN_SELECTION_IDS.has(key)) throw new AapError("invalid_argument", `Unknown selection '${key}'`);
+ 		const agent = await this.host.agent(params.session_id);
+ 		const catalog = await this.host.catalog();
+-		let currentModel = await this.currentSessionModel(params.session_id, catalog);
++		const projValues = await this.readProjections(params.session_id);
++		let currentModel = await this.currentSessionModel(params.session_id, catalog, projValues);
+ 		if (OPTION.preset in params.values) {
+ 			const raw = params.values[OPTION.preset];
+ 			const presets = this.host.ctx.get("agentPresets");
+ 			if (typeof raw !== "string" || !presets) throw new AapError("invalid_argument", "Agent preset selection is unavailable or invalid");
+-			if (this.engine.getTurns(params.session_id).length > 0) throw new AapError("invalid_argument", "Agent 模式只能在发送第一条消息前选择。");
++			const presetLocked = typeof projValues.agentPresetSelectable === "boolean" ? !projValues.agentPresetSelectable : this.engine.getTurns(params.session_id).length > 0;
++			if (presetLocked) throw new AapError("invalid_argument", "Agent 模式只能在发送第一条消息前选择。");
+ 			try {
+ 				await presets.select(agent, raw);
+ 			} catch (error) {
+@@ -5039,7 +5041,7 @@ var DshAapHandler = class {
+ 			const { items } = await this.host.controller.list({}, callSignal(signal));
+ 			const archived = this.host.workspaces.archivedSessionIds;
+ 			const wsIds = workspaceSessionIds(this.host.workspaces);
+-			const found = items.find((item) => item.sessionId === sessionId && item.origin !== "subagent" && item.origin !== "side" && item.parentSessionId === void 0 && !archived.includes(item.sessionId) && wsIds.has(item.sessionId));
++			const found = items.find((item) => item.sessionId === sessionId && item.origin !== "subagent" && item.origin !== "side" && (item.parentSessionId === void 0 || item.origin === "rewind") && !archived.includes(item.sessionId) && wsIds.has(item.sessionId));
+ 			if (!found) throw new AapError("not_found", `Session '${sessionId}' not found`);
+ 			const catalog = await this.host.catalog();
+ 			await this.upsertSessionFromSummary(found, catalog, signal);
+@@ -5105,7 +5107,7 @@ var DshAapHandler = class {
+ 		const currentPreset = sessionPreset ?? projectedPreset ?? this.host.defaultPreset() ?? presetChoices[0]?.id;
+ 		const projectedTeam = record(projValues.agentTeam).enabled;
+ 		const teamActive = live && teamService ? teamService.isEnabled(live) : typeof projectedTeam === "boolean" ? projectedTeam : false;
+-		const hasTurns = this.engine.getTurns(sessionId).length > 0;
++		const presetLocked = typeof projValues.agentPresetSelectable === "boolean" ? !projValues.agentPresetSelectable : this.engine.getTurns(sessionId).length > 0;
+ 		const selectionState = {
+ 			catalog,
+ 			model,
+@@ -5116,7 +5118,7 @@ var DshAapHandler = class {
+ 			...presetChoices.length && currentPreset ? { preset: {
+ 				choices: presetChoices,
+ 				current: currentPreset,
+-				locked: hasTurns
++				locked: presetLocked
+ 			} } : {},
+ 			...planService && live ? { plan: { active: planService.get(live).active } } : {},
+ 			...teamService ? { team: { active: teamActive } } : {}
+@@ -8084,7 +8086,7 @@ var AcpConnection = class {
+ 		}
+ 	}
+ 	listable(item, workspaceSessions) {
+-		return item.origin !== "subagent" && item.parentSessionId === void 0 && !item.blank && typeof item.cwd === "string" && !this.host.workspaces.archivedSessionIds.includes(item.sessionId) && workspaceSessions.has(item.sessionId);
++		return item.origin !== "subagent" && item.origin !== "side" && (item.parentSessionId === void 0 || item.origin === "rewind") && !item.blank && typeof item.cwd === "string" && !this.host.workspaces.archivedSessionIds.includes(item.sessionId) && workspaceSessions.has(item.sessionId);
+ 	}
+ 	async closeSession(id) {
+ 		const session = this.sessions.get(id);
+diff --git a/package.json b/package.json
+index fd4523d..5e86fa3 100644
+--- a/package.json
++++ b/package.json
+@@ -76,11 +76,11 @@
+   },
+   "peerDependencies": {
+     "@deepseek-ai/cordis": "~4.0.4 || ~4.1.0 || ~4.2.0-alpha.1",
+-    "@deepseek-ai/dsh-client-connection": ">=0.2.2-rc.1 <0.3.0-0 || >=0.2.3-alpha.1 <0.3.0-0",
+-    "@deepseek-ai/dsh-home-paths": ">=0.2.2-rc.1 <0.3.0-0 || >=0.2.3-alpha.1 <0.3.0-0",
+-    "@deepseek-ai/dsh-mcp-client": ">=0.2.2-rc.1 <0.3.0-0 || >=0.2.3-alpha.1 <0.3.0-0",
+-    "@deepseek-ai/dsh-scope": ">=0.2.2-rc.1 <0.3.0-0 || >=0.2.3-alpha.1 <0.3.0-0",
+-    "@deepseek-ai/dsh-typert-protocol": ">=0.2.2-rc.1 <0.3.0-0 || >=0.2.3-alpha.1 <0.3.0-0",
++    "@deepseek-ai/dsh-client-connection": ">=0.2.2-rc.1 <0.3.0-0 || >=0.2.3-alpha.1 <0.3.0-0 || >=0.3.0-alpha.1 <0.4.0-0",
++    "@deepseek-ai/dsh-home-paths": ">=0.2.2-rc.1 <0.3.0-0 || >=0.2.3-alpha.1 <0.3.0-0 || >=0.3.0-alpha.1 <0.4.0-0",
++    "@deepseek-ai/dsh-mcp-client": ">=0.2.2-rc.1 <0.3.0-0 || >=0.2.3-alpha.1 <0.3.0-0 || >=0.3.0-alpha.1 <0.4.0-0",
++    "@deepseek-ai/dsh-scope": ">=0.2.2-rc.1 <0.3.0-0 || >=0.2.3-alpha.1 <0.3.0-0 || >=0.3.0-alpha.1 <0.4.0-0",
++    "@deepseek-ai/dsh-typert-protocol": ">=0.2.2-rc.1 <0.3.0-0 || >=0.2.3-alpha.1 <0.3.0-0 || >=0.3.0-alpha.1 <0.4.0-0",
+     "@deepseek-ai/schemastery": "~3.18.4 || ~3.19.0 || ~3.20.0-alpha.1"
+   },
+   "dependencies": {
+@@ -192,7 +192,7 @@
+     "typescript": "5.9.3"
+   },
+   "engines": {
+-    "dsh": ">=0.2.2-rc.1 <0.3.0-0",
++    "dsh": ">=0.2.2-rc.1 <0.3.0-0 || >=0.3.0-alpha.1 <0.4.0-0",
+     "node": "^22.19.0 || >=24.0.0"
+   },
+   "scripts": {
