@@ -1,4 +1,4 @@
-import { prepareCuaNative, prepareCuaWindowsNative } from './upstream-family.ts'
+import { prepareAppCastWindowsNative, prepareCuaAnimationsNative, prepareCuaNative, prepareCuaWindowsNative } from './upstream-family.ts'
 /** Materialize the Next payload independently of Electron Builder, then seal it. */
 import { chmodSync, statSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
@@ -273,13 +273,18 @@ export async function preparePayload(options: PreparePayloadOptions): Promise<De
   const mainManifest = await packagingStep('payload:transform-main-manifest', async () => transformMain(join(output, 'package.json')))
   if (mainManifest != null) writeFileSync(join(output, 'package.json'), mainManifest)
   if (target.platform === 'darwin') {
-    packagingStepSync('payload:prepare-cua', () => prepareCuaNative(desktopRoot, target.archs.map((arch) => {
+    const darwinArchs = target.archs.map((arch) => {
       if (arch !== 'arm64' && arch !== 'x64') throw new Error(`Unsupported macOS CUA architecture: ${arch}`)
       return arch
-    })))
+    })
+    packagingStepSync('payload:prepare-cua', () => prepareCuaNative(desktopRoot, darwinArchs))
+    packagingStepSync('payload:prepare-cua-animations', () => prepareCuaAnimationsNative?.(desktopRoot, 'darwin', darwinArchs))
   }
   if (target.platform === 'win32') {
-    packagingStepSync('payload:prepare-cua', () => prepareCuaWindowsNative(desktopRoot, target.archs.map(arch => windowsArchitecture(arch))))
+    const winArchs = target.archs.map(arch => windowsArchitecture(arch))
+    packagingStepSync('payload:prepare-cua', () => prepareCuaWindowsNative(desktopRoot, winArchs))
+    packagingStepSync('payload:prepare-app-cast', () => prepareAppCastWindowsNative?.(desktopRoot, winArchs))
+    packagingStepSync('payload:prepare-cua-animations', () => prepareCuaAnimationsNative?.(desktopRoot, 'win32', winArchs))
   }
   const closure = packagingStepSync('payload:collect-dependencies', () => collectProductionClosure(desktopRoot, target))
   const modules = join(output, 'node_modules')

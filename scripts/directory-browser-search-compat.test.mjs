@@ -42,8 +42,55 @@ function functionDeclaration(file, name) {
 const plain = value => JSON.parse(JSON.stringify(value))
 
 for (const workspace of ['dsh-plugin-desktop-beta', 'dsh-desktop-next']) {
-  test(`${workspace}: remote environment initial browse falls back to remote cwd on missing local startDirectory`, { skip }, async () => {
+  test(`${workspace}: remote environment initial browse falls back to remote home/cwd on missing local startDirectory`, { skip }, async () => {
     const req = createRequire(resolve(REPO, workspace, 'package.json'))
+    let execHostManifestPath
+    try { execHostManifestPath = req.resolve('@deepseek-ai/dsh-client-ui-exec-host/package.json') } catch {}
+    if (execHostManifestPath !== undefined) {
+      // Upstream dsh 0.3.0 (#10101) absorbed the remote-home default natively: listDirectories(handle, undefined) resolves capabilities.home.
+      const pkg = JSON.parse(readFileSync(execHostManifestPath, 'utf8'))
+      const { Context } = await import(pathToFileURL(req.resolve('@deepseek-ai/cordis')).href)
+      const { ExecHostOptionService } = await import(pathToFileURL(join(dirname(execHostManifestPath), pkg.exports['.'].default)).href)
+      const { HarnessError } = await import(pathToFileURL(req.resolve('@deepseek-ai/dsh-error')).href)
+
+      const listedDirs = []
+      const execHosts = {
+        list: () => [{ handle: 'ssh-tx', displayName: 'tx' }],
+        handle: value => value,
+        capabilities: async () => ({ platform: 'linux', cwd: '/home/remote-user', home: '/home/remote-user', sandbox: { enforcement: 'none', runners: [] } }),
+      }
+      const ctx = new Context()
+      ctx.provide('execHosts', execHosts)
+      const service = new ExecHostOptionService(ctx)
+      service.files = {
+        registry: execHosts,
+        files: {
+          files: () => ({
+            resolve: async (targetPath) => {
+              listedDirs.push(targetPath)
+              if (targetPath === '/home/remote-user') return { displayPath: '/home/remote-user' }
+              throw new HarnessError(`cannot list ${JSON.stringify(targetPath)}: not found`, 'FS_NOT_FOUND')
+            },
+            listDir: async () => [
+              { name: 'workspace', type: 'directory', target: { displayPath: '/home/remote-user/workspace' } },
+              { name: 'README.md', type: 'file', target: { displayPath: '/home/remote-user/README.md' } },
+            ],
+            processPath: target => target.displayPath,
+          }),
+        },
+      }
+      const signal = new AbortController().signal
+      const homeListing = await service.listDirectories('ssh-tx', undefined, signal)
+      assert.equal(homeListing.path, '/home/remote-user')
+      assert.equal(homeListing.home, '/home/remote-user')
+      assert.deepEqual(homeListing.directories, [{ name: 'workspace', path: '/home/remote-user/workspace', hidden: false }])
+      await assert.rejects(
+        () => service.listDirectories('ssh-tx', '/Users/mac/java-prj', signal),
+        error => error.code === 'execHostOption/not-a-directory',
+      )
+      assert.deepEqual(listedDirs, ['/home/remote-user', '/Users/mac/java-prj'])
+      return
+    }
     const manifestPath = req.resolve('@deepseek-ai/dsh-client-ui-environment/package.json')
     const pkg = JSON.parse(readFileSync(manifestPath, 'utf8'))
 

@@ -43,7 +43,7 @@ const diagnostics = []
 try {
   const ready = await host.start()
   // The trusted authority above made the Host resolve `browse` (both surface Factories are always
-  // registered in 0.2.3-alpha.4+, and the Host advertises the chosen backend through
+  // registered from dsh 0.2.3+, and the Host advertises the chosen backend through
   // `__DSH_DIRECTORY_PICKER_BACKEND__`); the Desktop document below must still adopt the injected
   // path through Next's own occupant.
   const roster = JSON.stringify(ready.injections)

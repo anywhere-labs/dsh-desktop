@@ -89,7 +89,7 @@ function patchManifest(packagePath, peerRanges, releaseVersion = desktopVersion)
   const buildVersion = dev['@deepseek-ai/dsh-session']
   if (!/^\d+\.\d+\.\d+-[\w.-]+$/u.test(buildVersion ?? '')) throw new Error('AA source must declare an exact DSH build version')
   const schemaVersion = dev['@deepseek-ai/schemastery']
-  const cosmokitForSchema = { '3.18.2': '1.8.3', '3.18.4': '1.8.5', '3.18.5': '1.8.6', '3.19.0': '1.9.0', '3.20.0-alpha.1': '1.10.0-alpha.1', '3.20.0-alpha.2': '1.10.0-alpha.2', '3.20.0-alpha.3': '1.10.0-alpha.3' }
+  const cosmokitForSchema = { '3.18.2': '1.8.3', '3.18.4': '1.8.5', '3.18.5': '1.8.6', '3.19.0': '1.9.0', '3.20.0-alpha.1': '1.10.0-alpha.1', '3.20.0-alpha.2': '1.10.0-alpha.2', '3.20.0-alpha.3': '1.10.0-alpha.3', '3.20.0-alpha.4': '1.10.0-alpha.4' }
   const cosmokitVersion = cosmokitForSchema[schemaVersion]
   if (!cosmokitVersion) throw new Error(`Unsupported AA build schemastery version: ${String(schemaVersion)}`)
   const buildPackages = new Set([
@@ -153,28 +153,29 @@ function prepare() {
   if (verifyRelease && (sourceRepository !== AA_REPOSITORY || sourceRef !== 'main')) {
     throw new Error('Release verification requires the official AA repository and main branch')
   }
+  const expectedRepository = verifyRelease ? AA_REPOSITORY : sourceRepository
   const commit = resolveCommit()
   console.log(`Selected AA ${sourceRef} at ${commit}`)
   if (verifyRelease || process.argv.includes('--check')) {
-    assertPreparedAaRelease(root, commit)
+    assertPreparedAaRelease(root, commit, { expectedRepository })
     console.log(`AA release verified: all Desktop channels use ${commit}`)
     return
   }
   const packagePaths = AA_WORKSPACES.map(workspace => `${workspace}/package.json`)
   const peerRanges = runtimePeerRanges()
-  if (currentProvenance.commit === commit && JSON.stringify(currentProvenance.runtimePeers) === JSON.stringify(peerRanges)
+  if (currentProvenance.commit === commit && currentProvenance.repository === sourceRepository && JSON.stringify(currentProvenance.runtimePeers) === JSON.stringify(peerRanges)
     && packagePaths.every(path => readJson(join(root, path)).dependencies?.['@agents-anywhere/dsh-bridge-next'] === `file:../vendor/agents-anywhere/${currentProvenance.artifact}`)
     && existsSync(join(vendorRoot, currentProvenance.artifact))
     && sha256(join(vendorRoot, currentProvenance.artifact)) === currentProvenance.sha256) {
-    assertPreparedAaRelease(root, commit, { installed: false })
+    assertPreparedAaRelease(root, commit, { installed: false, expectedRepository })
     prepareInstalledAaRuntime(root)
     try {
-      assertPreparedAaRelease(root, commit)
+      assertPreparedAaRelease(root, commit, { expectedRepository })
     } catch {
       console.log('Refreshing installed AA dependencies from the verified artifact')
       run('corepack', ['yarn', 'install', '--mode=skip-build'], root)
       prepareInstalledAaRuntime(root)
-      assertPreparedAaRelease(root, commit)
+      assertPreparedAaRelease(root, commit, { expectedRepository })
     }
     console.log(`Reusing verified AA artifact ${currentProvenance.artifact}`)
     return
@@ -252,7 +253,7 @@ function prepare() {
     writeFileSync(join(root, 'package.json'), `${JSON.stringify(rootManifest, null, 2)}\n`)
     run('corepack', ['yarn', 'install', '--mode=skip-build'], root)
     prepareInstalledAaRuntime(root)
-    assertPreparedAaRelease(root, commit)
+    assertPreparedAaRelease(root, commit, { expectedRepository })
     published = true
     console.log(`Agents Anywhere release package prepared from ${commit} (${destination})`)
   } catch (error) {

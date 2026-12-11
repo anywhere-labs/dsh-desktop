@@ -139,7 +139,7 @@ export function useOfficialComputerUse({ context, t, page, revision, onError, on
   useEffect(() => {
     if (!page) return
     let disposed = false
-    void Promise.all([context.remote.pluginManager.listBundles(), context.remote.pluginManager.listPlugins()]).then(([bundles, plugins]) => {
+    void Promise.all([context.remote.pluginManager.listBundles({}), context.remote.pluginManager.listPlugins()]).then(([bundles, plugins]) => {
       if (disposed) return
       if (!bundles.ok) throw new Error(bundles.error.message)
       if (!plugins.ok) throw new Error(plugins.error.message)

@@ -8,6 +8,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import { WebContentsView, session, shell, type Session, type View, type WebFrameMain } from 'electron'
 import type { PlatformSession } from '@deepseek-ai/dsh-deepseek-account'
 import { PLATFORM_IPC, type PlatformLocale } from './platform-ipc.ts'
+import type { DesktopPlatformAccountOs } from './upstream-family.ts'
 
 /** Bounds in desktop content coordinates, supplied by the owned application renderer. */
 export interface PlatformBounds { x: number; y: number; width: number; height: number }
@@ -58,7 +59,7 @@ export class DesktopPlatformView {
    * @param clientVersion - the dsh release beside this shell, which the official client reports as its own version; undefined refuses every page.
    */
   constructor(private readonly preload: string, private readonly getLocale: () => PlatformLocale,
-    private readonly platform: 'darwin' | 'win32' | null, private readonly clientVersion: string | undefined) {}
+    private readonly platform: DesktopPlatformAccountOs | null, private readonly clientVersion: string | undefined) {}
 
   /** @param next - private Host credentials; identity enrichment preserves an already open temporary document. */
   setSession(next: PlatformSession | null): void {

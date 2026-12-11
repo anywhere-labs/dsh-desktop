@@ -16,7 +16,7 @@ const require = createRequire(join(root, 'dsh-plugin-desktop-beta/package.json')
 const MagicString = require('magic-string')
 const remapping = require('@jridgewell/remapping')
 const ts = require('typescript')
-const version = '0.2.3-alpha.4'
+const version = '0.3.0-alpha.1'
 
 function onboarding() {
   function DesktopOnboardingNavigation({ busy, t, onBack, onSkip }) {
@@ -264,8 +264,46 @@ patchPackage('dsh-official-bundles', ({ once }) => {
 }, () => 'lib/index.js')
 
 patchPackage('dsh-plugin-manager', ({ once }) => {
+  once(
+    'import { existsSync, globSync, readFileSync, realpathSync, statSync } from "node:fs";',
+    'import { existsSync, globSync, lstatSync, readdirSync, readFileSync, readlinkSync, realpathSync, rmdirSync, statSync, unlinkSync } from "node:fs";',
+  )
   once('const optional = OPTIONAL_BUNDLES.includes(name);',
     'const optional = OPTIONAL_BUNDLES.includes(name) || (Array.isArray(installation.dsh?.optionalBundles) && installation.dsh.optionalBundles.includes(name) && Object.hasOwn(installation.dependencies ?? {}, name));')
+  once(
+    '\t\t\t\tthis.installedFrom.delete(name);',
+    '\t\t\t\tthis.pruneRemovedPackageLink(name);\n\t\t\t\tthis.installedFrom.delete(name);',
+  )
+  once(
+    '\t\t/** The rows a bundle\'s patch inserts and the existing rows it changes; an unreadable patch throws. */',
+    `\t\t/** Remove hoisted node_modules symlinks that pnpm remove leaves behind for removed link: dependencies. */
+\t\tpruneRemovedPackageLink(name) {
+\t\t\ttry {
+\t\t\t\tconst manifest = JSON.parse(readFileSync(join(this.profile.dir, "package.json"), "utf8"));
+\t\t\t\tif (Object.hasOwn(manifest?.dependencies ?? {}, name) || Object.hasOwn(manifest?.optionalDependencies ?? {}, name) || Object.hasOwn(manifest?.devDependencies ?? {}, name)) return;
+\t\t\t} catch {
+\t\t\t\treturn;
+\t\t\t}
+\t\t\tconst entryPath = join(this.profile.dir, "node_modules", ...name.split("/"));
+\t\t\tif (!lstatSync(entryPath, { throwIfNoEntry: false })?.isSymbolicLink()) return;
+\t\t\tunlinkSync(entryPath);
+\t\t\tif (name.includes("/")) {
+\t\t\t\ttry {
+\t\t\t\t\trmdirSync(dirname(entryPath));
+\t\t\t\t} catch {}
+\t\t\t}
+\t\t\tconst binDir = join(this.profile.dir, "node_modules", ".bin");
+\t\t\ttry {
+\t\t\t\tfor (const binName of readdirSync(binDir)) {
+\t\t\t\t\tconst binPath = join(binDir, binName);
+\t\t\t\t\tif (!lstatSync(binPath, { throwIfNoEntry: false })?.isSymbolicLink()) continue;
+\t\t\t\t\tconst target = readlinkSync(binPath).replaceAll("\\\\", "/");
+\t\t\t\t\tif (target.startsWith(\`../\${name}/\`)) unlinkSync(binPath);
+\t\t\t\t}
+\t\t\t} catch {}
+\t\t}
+\t\t/** The rows a bundle's patch inserts and the existing rows it changes; an unreadable patch throws. */`,
+  )
   once('const bundles = enabled ? [...previous, ...previous.includes(name) ? [] : [name]] : previous.filter((item) => item !== name);',
     'const installation = JSON.parse(readFileSync(this.profile.installAnchor, "utf8"));\n\t\t\tconst exclusive = enabled && Array.isArray(installation.dsh?.exclusiveBundles) ? installation.dsh.exclusiveBundles.find((group) => Array.isArray(group) && group.includes(name)) ?? [] : [];\n\t\t\tconst displaced = previous.filter((item) => item !== name && exclusive.includes(item));\n\t\t\tif (displaced.some((item) => this.protectsManager(item))) throw new ManagementFailure("management-required");\n\t\t\tconst bundles = enabled ? [...previous.filter((item) => !displaced.includes(item)), ...previous.includes(name) ? [] : [name]] : previous.filter((item) => item !== name);')
 }, () => 'lib/index.js')
@@ -710,25 +748,25 @@ patchPackage('dsh-client-ui-open-in-app', ({ once }) => {
   once('"app.gnometerminal":`GNOME Terminal`,', '"app.gnometerminal":`GNOME Terminal`,"app.ptyxis":`Ptyxis`,"app.gnomeconsole":`GNOME Console`,')
 })
 
-// When opening a remote SSH environment whose filesystem does not contain the local Session directory
-// (e.g. macOS local path on a Linux SSH host), fall back to the remote environment's default cwd instead
-// of opening a blank error dialog. Explicit navigation keeps reporting missing directories.
-patchPackage('dsh-client-ui-environment', ({ once, editFile }) => {
+// Electron 44 ships V8 15.2 (wire format version 16) while standalone Node 24/26
+// only deserialize up to version 15. V8 v16 only widens ArrayBuffer/TypedArray
+// lengths and offsets from uint32 to size_t LEB128 varints, which are byte-identical
+// to v15 for payloads below 4 GiB (enforced by maxMessageBytes). Downgrade the
+// version header from 16 to 15 so Electron hosts interoperate with Node 24/26
+// remote daemons without modifying lib/daemon.js.
+// (Note: dsh-client-ui-environment was renamed to dsh-client-ui-exec-host and its
+// remote directory-browse fallback was absorbed upstream by PR #10101.)
+patchPackage('dsh-exec-host', ({ once }) => {
   once(
-    'const answer=await listDirectories(browsing.handle,path??startDirectory,call);if(!answer.ok)throw Object.assign(new Error(answer.error.message),{rpcError:{message:answer.error.message}});return browserListing(answer.value)},[browsing,listDirectories,startDirectory]);',
-    'const preferred=selection!==null&&selection.host===browsing.handle?selection.cwd:startDirectory;let answer=await listDirectories(browsing.handle,path??preferred,call);if(!answer.ok&&path===void 0&&answer.error.code===`environmentOption/not-a-directory`)answer=await listDirectories(browsing.handle,``,call);if(!answer.ok)throw Object.assign(new Error(answer.error.message),{rpcError:{message:answer.error.message}});return browserListing(answer.value)},[browsing,listDirectories,selection,startDirectory]);',
+    'import { deserialize, serialize } from "node:v8";',
+    `import { deserialize, serialize as v8Serialize } from "node:v8";
+const serialize = (value) => {
+\tconst bytes = v8Serialize(value);
+\tif (bytes.length >= 2 && bytes[0] === 255 && bytes[1] === 16) bytes[1] = 15;
+\treturn bytes;
+};`,
   )
-  editFile('lib/index.js', ({ once: onceHost }) => {
-    onceHost(
-      '\t\t\tconst files = this.filesOf(environments).files(environments.handle(handle));\n\t\t\ttry {\n\t\t\t\tconst target = await files.resolve(path, { signal });',
-      '\t\t\tconst envHandle = environments.handle(handle);\n\t\t\tconst files = this.filesOf(environments).files(envHandle);\n\t\t\tlet requested = path;\n\t\t\ttry {\n\t\t\t\tif (requested === "") requested = (await environments.capabilities(envHandle, { signal })).cwd;\n\t\t\t\tconst target = await files.resolve(requested, { signal });',
-    )
-    onceHost(
-      '\t\t\t\tthrow readFailure(handle, path, error);',
-      '\t\t\t\tthrow readFailure(handle, requested, error);',
-    )
-  })
-})
+}, () => 'lib/index.js')
 
 // Make the directory-browser path input auto-search smoothly: follow drafts even from an empty view,
 // rank prefix matches ahead of substring matches, support bare relative filtering and Tab completion,

@@ -226,3 +226,16 @@ index 0337064e1b89cff8e4c1e4523430e8bc0bc2fd7c..e145abad13a763dfb042daf653d27dae
          const normalizedSpec = spec.toLowerCase();
          if (!selfUpdateAllowed && (name === 'dshmarket' || name === 'dsh-market')) {
              const kind = normalizedSpec.startsWith('link:')
+diff --git a/package.json b/package.json
+index 9d16439..3fdcede 100644
+--- a/package.json
++++ b/package.json
+@@ -42,7 +42,7 @@
+   },
+   "peerDependencies": {
+     "@deepseek-ai/cordis": "^4.0.1",
+-    "@deepseek-ai/dsh-settings": "^0.1.0-rc.7 || ^0.1.1-rc.2 || ^0.1.2-alpha.2 || ^0.2.0-rc.1 || ^0.2.1-alpha.3 || ^0.2.1-rc.1 || ^0.2.2-rc.1 || ^0.2.3-alpha.1",
++    "@deepseek-ai/dsh-settings": "^0.1.0-rc.7 || ^0.1.1-rc.2 || ^0.1.2-alpha.2 || ^0.2.0-rc.1 || ^0.2.1-alpha.3 || ^0.2.1-rc.1 || ^0.2.2-rc.1 || ^0.2.3-alpha.1 || ^0.3.0-alpha.1",
+     "@deepseek-ai/schemastery": "^3.18.1"
+   },
+   "dsh": {

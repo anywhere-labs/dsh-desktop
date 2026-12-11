@@ -9,7 +9,7 @@ import { freemem, totalmem } from 'node:os'
 import { dirname, isAbsolute, join, resolve } from 'node:path'
 import { app, BrowserWindow, clipboard, crashReporter, dialog, ipcMain, Menu, nativeImage, nativeTheme, net, Notification, powerMonitor, protocol, safeStorage, screen, session, shell, type IpcMainInvokeEvent, type MenuItemConstructorOptions, type OpenDialogOptions } from 'electron'
 import { forwardWebRequest, serveWebDocument, type LoadingTheme } from './web-document.ts'
-import { installDesktopFileDrag, installFileActions } from './upstream-family.ts'
+import { installDesktopFileDrag, installFileActions, resolveDesktopPlatformAccountOs } from './upstream-family.ts'
 import { claimDesktopSingleInstance } from './single-instance.ts'
 import { NEXT_PACKAGE, NextProfiles, parseFeatures, profileName } from './profiles.ts'
 import { APP_URL, IPC, SHELL_PARTITION, SHELL_URL } from './ipc.ts'
@@ -268,7 +268,7 @@ if (!ownsInstance && displayless) {
 }
 /** The official account plugin's embedded Platform page; the Host supplies its grant and the application renderer asks for pages. */
 const platformView = new DesktopPlatformView(join(root, 'lib', 'preload-platform-account.cjs'),
-  () => language() === 'zh' ? 'zh_CN' : 'en_US', process.platform === 'darwin' || process.platform === 'win32' ? process.platform : null, dshVersion)
+  () => language() === 'zh' ? 'zh_CN' : 'en_US', resolveDesktopPlatformAccountOs(process.platform), dshVersion)
 /** The bundled interpreter payload of this CPU: beside the archive when packaged, prepared by `prepare:runtime` in development. */
 const primaryRuntime = join(app.isPackaged ? join(process.resourcesPath, 'runtime') : join(root, '.desktop-build', 'runtime'), process.arch, 'primary-runtime')
 /**

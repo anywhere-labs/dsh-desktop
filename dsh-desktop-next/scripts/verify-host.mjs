@@ -6,7 +6,7 @@ import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { delimiter, join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
-import { ACCOUNT_NOTIFICATIONS_INTERVAL_MARKER, LEGACY_AGENT_TEAM_BUNDLE } from './upstream-family.ts'
+import { ACCOUNT_NOTIFICATIONS_INTERVAL_MARKER, CHAT_IMPORT_IN_WEB_APP, HOST_VERIFY_OPTIONAL_BUNDLES, LEGACY_AGENT_TEAM_BUNDLE } from './upstream-family.ts'
 import { CONNECTOR_BUNDLES } from '@deepseek-ai/dsh-official-bundles'
 import { DesktopHostProcess } from '../lib/host-process.js'
 import { NextRecovery } from '../lib/recovery.js'
@@ -258,7 +258,7 @@ try {
   // Official packages the installation declares among its optional bundles (Beta's OAR subagents) start switched
   // off, and switching one on starts every row its patch inserts.
   const installation = JSON.parse(readFileSync(NEXT_PACKAGE, 'utf8'))
-  for (const name of [...installation.dsh.optionalBundles.filter(name => name.startsWith('@deepseek-ai/')), '@deepseek-ai/dsh-client-ui-environment', '@deepseek-ai/dsh-deepseek-chat-import']) {
+  for (const name of [...installation.dsh.optionalBundles.filter(name => name.startsWith('@deepseek-ai/')), ...HOST_VERIFY_OPTIONAL_BUNDLES]) {
     const bundle = (await rpc('listBundles')).find(row => row.name === name)
     assert.ok(bundle?.official && bundle.optional && !bundle.enabled && bundle.rows.length > 0, JSON.stringify(bundle))
     assert.equal(bundle.error, undefined, JSON.stringify(bundle))
@@ -269,7 +269,7 @@ try {
       const plugin = plugins.find(plugin => plugin.entryId !== undefined && plugin.entryId === row.entryId)
       assert.equal(plugin?.fiberPhase, 'active', `${name} row ${row.rowId}: ${JSON.stringify(plugin)}`)
     }
-    if (name === '@deepseek-ai/dsh-deepseek-chat-import') assert.ok((await rpc('limits', {}, 'deepseekChatImport')).maxUploadBytes > 0)
+    if (!CHAT_IMPORT_IN_WEB_APP && name === '@deepseek-ai/dsh-deepseek-chat-import') assert.ok((await rpc('limits', {}, 'deepseekChatImport')).maxUploadBytes > 0)
     if (name === '@deepseek-ai/dsh-im-bundle') {
       const telegramRow = plugins.find(plugin => plugin.moduleName === 'dsh-desktop-next/im-telegram')
       assert.equal(telegramRow?.fiberPhase, 'active', `desktop-im-telegram row: ${JSON.stringify(telegramRow)}`)
@@ -335,6 +335,10 @@ try {
     const disabled = await rpc('setBundleEnabled', { name, enabled: false })
     assert.equal(disabled.application, 'applied', JSON.stringify(disabled))
     console.log(`verify-host: optional bundle ${name} started its ${String(bundle.rows.length)} rows`)
+  }
+  if (CHAT_IMPORT_IN_WEB_APP) {
+    assert.equal((await rpc('listBundles')).some(row => row.name === '@deepseek-ai/dsh-deepseek-chat-import'), false)
+    assert.ok((await rpc('limits', {}, 'deepseekChatImport')).maxUploadBytes > 0)
   }
   const packages = ['dsh-community-market', 'dshmarket', '@agents-anywhere/dsh-bridge-next']
   for (const name of packages) {

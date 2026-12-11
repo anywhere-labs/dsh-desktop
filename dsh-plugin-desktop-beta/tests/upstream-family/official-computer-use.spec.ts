@@ -38,7 +38,7 @@ import {
   officialWindowsHelperInstalled,
 } from '../../src/upstream-family/official-computer-use.ts'
 import { officialCuaWindowsHelper } from '../../src/upstream-family/official-cua.ts'
-import { defineContentToolFixture, executeToolFixture, installToolExecution } from '../upstream-family.ts'
+import { defineContentToolFixture, executeToolFixture, installSessionData, installToolExecution } from '../upstream-family.ts'
 
 const native = vi.hoisted(() => ({
   create: vi.fn(),
@@ -85,7 +85,7 @@ async function createAgentInTest(
     header: buildSessionHeader(SessionId(id)),
     inheritedEventCount: SessionLogOffset(0),
     events: [],
-  }), { mode: 'create' })
+  }, ctx.sessionData), { mode: 'create' })
   ctx.sessions.enter(session)
   ctx.sessions.announce(session)
   const steer = vi.fn()
@@ -164,6 +164,7 @@ describe('installComputerUseCommand beside the official Computer Use', () => {
     // The official provider runs `cua_run_code` on a private Node PTC runtime for the Agents off its preset. No test
     // runs a program, so these services only let that runtime and its tool register.
     for (const name of ['fs', 'subprocess', 'sandbox', 'sandboxPolicy', 'workingDirectory']) ctx.provide(name, {})
+    await installSessionData(ctx)
     await ctx.plugin(SessionStore)
     await ctx.plugin(SessionProjectionRegistry)
     await ctx.plugin(AgentRegistry)

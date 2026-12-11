@@ -1,7 +1,7 @@
 /**
  * Right-sidebar Start (guide) card for the optional `@deepseek-ai/dsh-client-ui-sidechat` plugin.
  *
- * Upstream 0.2.3-alpha.4 exposes side conversations through `/side` and the Session panel section
+ * Earlier upstream releases expose side conversations through `/side` and the Session panel section
  * without adding a guide card on the right-sidebar Start tab. While the sidechat plugin is active
  * and registers no guide entry of its own, Desktop contributes one using the plugin's own `sidechat`
  * locale copy, icon, fork Remote and tab type so users can branch a side conversation directly from

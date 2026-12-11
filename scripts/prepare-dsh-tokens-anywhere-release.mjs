@@ -136,10 +136,11 @@ function prepare() {
   if (verifyRelease && (sourceRepository !== TOKENS_ANYWHERE_REPOSITORY || sourceRef !== 'main')) {
     throw new Error('Release verification requires the official dsh-tokens-anywhere repository and main branch')
   }
+  const expectedRepository = verifyRelease ? TOKENS_ANYWHERE_REPOSITORY : sourceRepository
   const commit = resolveCommit()
   console.log(`Selected dsh-tokens-anywhere ${sourceRef} at ${commit}`)
   if (verifyRelease || process.argv.includes('--check')) {
-    assertPreparedTokensAnywhereRelease(root, commit)
+    assertPreparedTokensAnywhereRelease(root, commit, { expectedRepository })
     console.log(`dsh-tokens-anywhere release verified: Beta and Next use ${commit}`)
     return
   }
@@ -155,13 +156,13 @@ function prepare() {
     && packagePaths.every(path => readJson(join(root, path)).dependencies?.[TOKENS_ANYWHERE_PACKAGE] === `file:../vendor/dsh-tokens-anywhere/${currentProvenance.artifact}`)
   if (reusePrepared) {
     try {
-      assertPreparedTokensAnywhereRelease(root, commit)
+      assertPreparedTokensAnywhereRelease(root, commit, { expectedRepository })
       console.log(`dsh-tokens-anywhere artifact already matches ${commit}; skipping rebuild`)
       return
     } catch {
       console.log(`dsh-tokens-anywhere artifact matches ${commit}, syncing installed workspaces`)
       run('corepack', ['yarn', 'install', '--mode=skip-build'], root)
-      assertPreparedTokensAnywhereRelease(root, commit)
+      assertPreparedTokensAnywhereRelease(root, commit, { expectedRepository })
       return
     }
   }
@@ -227,7 +228,7 @@ function prepare() {
     rootManifest.resolutions[TOKENS_ANYWHERE_PACKAGE] = tokensAnywhereArtifactResolution(artifactName)
     writeFileSync(join(root, 'package.json'), `${JSON.stringify(rootManifest, null, 2)}\n`)
     run('corepack', ['yarn', 'install', '--mode=skip-build'], root)
-    assertPreparedTokensAnywhereRelease(root, commit)
+    assertPreparedTokensAnywhereRelease(root, commit, { expectedRepository })
     published = true
     console.log(`dsh-tokens-anywhere release package prepared from ${commit} (${destination})`)
   } catch (error) {

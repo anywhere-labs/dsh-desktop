@@ -8,8 +8,8 @@ export const BETA_ON_DEMAND = {
   sidechat: '@deepseek-ai/dsh-client-ui-sidechat',
 } as const
 
-/** Official experimental Environment bundle (SSH remote execution), surfaced in Desktop's Beta plugins group. */
-export const OFFICIAL_ENVIRONMENT_BUNDLE = '@deepseek-ai/dsh-client-ui-environment'
+/** Official experimental Execution Host bundle (SSH remote execution), surfaced in Desktop's Beta plugins group. */
+export const OFFICIAL_ENVIRONMENT_BUNDLE = '@deepseek-ai/dsh-client-ui-exec-host'
 
 /** Official experimental IM bundle (Feishu / Lark, QQ and Telegram bots), shipped by Desktop in Beta plugins. */
 export const OFFICIAL_IM_BUNDLE = '@deepseek-ai/dsh-im-bundle'

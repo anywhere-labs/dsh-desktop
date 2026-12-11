@@ -24,11 +24,11 @@ export function runtimePeerRanges(root) {
 }
 
 /** Throws on stale provenance, a mismatched channel, or an obsolete installation. */
-export function assertPreparedTokensAnywhereRelease(root, expectedCommit, { installed = true } = {}) {
+export function assertPreparedTokensAnywhereRelease(root, expectedCommit, { installed = true, expectedRepository = TOKENS_ANYWHERE_REPOSITORY } = {}) {
   const provenance = json(join(root, 'vendor/dsh-tokens-anywhere/provenance.json'))
   const fail = message => { throw new Error(`dsh-tokens-anywhere release check failed: ${message}. Run corepack yarn tokens-anywhere:prepare-release.`) }
   if (!/^[a-f0-9]{40}$/.test(expectedCommit) || provenance.commit !== expectedCommit) fail('artifact is not from the latest dsh-tokens-anywhere main commit')
-  if (provenance.repository !== TOKENS_ANYWHERE_REPOSITORY) fail('unexpected source repository')
+  if (provenance.repository !== expectedRepository) fail('unexpected source repository')
   const artifact = provenance.artifact
   if (typeof artifact !== 'string' || basename(artifact) !== artifact || !artifact.endsWith('.tgz')) fail('invalid artifact path')
   if (json(join(root, 'package.json')).resolutions?.[TOKENS_ANYWHERE_PACKAGE] !== tokensAnywhereArtifactResolution(artifact)) {

@@ -15,14 +15,18 @@ const REPO = resolve(import.meta.dirname, '..')
 
 function resolveEnvironmentPackage(workspace) {
   const req = createRequire(resolve(REPO, workspace, 'package.json'))
-  try {
-    return { req, manifestPath: req.resolve('@deepseek-ai/dsh-environment/package.json') }
-  } catch (error) {
-    if (error?.code === 'MODULE_NOT_FOUND' && String(error.message).includes("'@deepseek-ai/dsh-environment/package.json'")) {
-      return undefined
+  for (const candidate of [
+    { pkg: '@deepseek-ai/dsh-exec-host', registry: 'ExecHostRegistry', service: 'execHosts' },
+    { pkg: '@deepseek-ai/dsh-environment', registry: 'EnvironmentRegistry', service: 'environments' },
+  ]) {
+    try {
+      return { req, manifestPath: req.resolve(`${candidate.pkg}/package.json`), ...candidate }
+    } catch (error) {
+      if (error?.code === 'MODULE_NOT_FOUND' && String(error.message).includes(`'${candidate.pkg}/package.json'`)) continue
+      throw error
     }
-    throw error
   }
+  return undefined
 }
 
 function resolveElectronBinary(req) {
@@ -43,11 +47,14 @@ import v8 from 'node:v8';
 
 const workspaceManifest = process.env.DSH_ENV_WORKSPACE_MANIFEST;
 const daemonNode = process.env.DSH_ENV_DAEMON_NODE;
+const pkgName = process.env.DSH_ENV_PKG;
+const registryName = process.env.DSH_ENV_REGISTRY;
+const serviceName = process.env.DSH_ENV_SERVICE;
 const req = createRequire(workspaceManifest);
 const { Context } = await import(pathToFileURL(req.resolve('@deepseek-ai/cordis')).href);
 const { z } = await import(pathToFileURL(req.resolve('zod')).href);
-const envMod = await import(pathToFileURL(req.resolve('@deepseek-ai/dsh-environment')).href);
-const daemonPath = req.resolve('@deepseek-ai/dsh-environment/daemon.js');
+const envMod = await import(pathToFileURL(req.resolve(pkgName)).href);
+const daemonPath = req.resolve(pkgName + '/daemon.js');
 
 // Confirm this Electron binary really writes V8 format version 16 natively (otherwise the test would not catch regressions).
 const rawHeader = v8.serialize({ probe: true });
@@ -55,7 +62,7 @@ assert.equal(rawHeader[0], 255, 'expected V8 kVersion tag');
 assert.ok(rawHeader[1] >= 15, 'expected V8 wire format >= 15');
 
 const ctx = new Context();
-await ctx.plugin(envMod.EnvironmentRegistry, {
+await ctx.plugin(envMod[registryName], {
   // Force multi-part frame splitting so both single frames and part-frame payloads are tested end to end.
   maxFrameBytes: 1024,
   maxMessageBytes: 1024 * 1024,
@@ -65,9 +72,10 @@ await ctx.plugin(envMod.EnvironmentRegistry, {
   connectTimeoutMs: 10_000,
 });
 
-const handle = ctx.environments.handle('test-node-daemon');
+const service = ctx[serviceName];
+const handle = service.handle('test-node-daemon');
 let child;
-ctx.environments.register({ handle, displayName: 'Standalone Node Daemon' }, {
+service.register({ handle, displayName: 'Standalone Node Daemon' }, {
   async open() {
     child = spawn(daemonNode, [daemonPath, 'serve', '--stdio'], {
       stdio: ['pipe', 'pipe', 'pipe'],
@@ -92,12 +100,12 @@ ctx.environments.register({ handle, displayName: 'Standalone Node Daemon' }, {
 const signal = AbortSignal.timeout(15_000);
 try {
   // 1. Handshake + capabilities (small request/result frames)
-  const caps = await ctx.environments.capabilities(handle, { signal });
+  const caps = await service.capabilities(handle, { signal });
   assert.equal(caps.platform, process.platform);
 
   // 2. Multi-part split frame (> 1024 bytes) with binary Uint8Array, env.fs.readdir, and host origin callback
   const seen = [];
-  const run = ctx.environments.define(async ({ payload, label }, env) => {
+  const run = service.define(async ({ payload, label }, env) => {
     const entries = await env.fs.readdir(env.cwd);
     const ack = await env.origin.report({ label, length: payload.length });
     return {
@@ -149,7 +157,8 @@ for (const workspace of ['dsh-plugin-desktop-beta', 'dsh-desktop-next']) {
   }, () => {
     const pkgDir = dirname(resolved.manifestPath)
     const manifest = JSON.parse(readFileSync(resolved.manifestPath, 'utf8'))
-    const tarball = resolve(REPO, 'vendor', 'dsh-runtime', manifest.version, `deepseek-ai-dsh-environment-${manifest.version}.tgz`)
+    const unscoped = resolved.pkg.slice('@deepseek-ai/'.length)
+    const tarball = resolve(REPO, 'vendor', 'dsh-runtime', manifest.version, `deepseek-ai-${unscoped}-${manifest.version}.tgz`)
 
     // 1. daemon.js must remain byte-for-byte identical to the upstream tarball so remote caches stay shared with dsh CLI.
     const installedDaemon = readFileSync(join(pkgDir, 'lib', 'daemon.js'))
@@ -157,7 +166,7 @@ for (const workspace of ['dsh-plugin-desktop-beta', 'dsh-desktop-next']) {
     assert.equal(
       createHash('sha256').update(installedDaemon).digest('hex'),
       createHash('sha256').update(vendoredDaemon).digest('hex'),
-      'patches/dsh-environment@<version>.patch must not modify lib/daemon.js',
+      `patches/${unscoped}@<version>.patch must not modify lib/daemon.js`,
     )
 
     // 2. When Electron is installed, exercise a real Electron (V8 v16) Host against standalone Node (V8 v15) daemon.js.
@@ -173,12 +182,15 @@ for (const workspace of ['dsh-plugin-desktop-beta', 'dsh-desktop-next']) {
         ELECTRON_RUN_AS_NODE: '1',
         DSH_ENV_WORKSPACE_MANIFEST: pathToFileURL(resolve(REPO, workspace, 'package.json')).href,
         DSH_ENV_DAEMON_NODE: process.execPath,
+        DSH_ENV_PKG: resolved.pkg,
+        DSH_ENV_REGISTRY: resolved.registry,
+        DSH_ENV_SERVICE: resolved.service,
       },
     })
     assert.equal(
       result.status,
       0,
-      `Electron Host failed to talk to standalone Node daemon in ${workspace}; carry patches/dsh-environment@${manifest.version}.patch until upstream handles V8 format v16.\n${result.stderr || result.stdout}`,
+      `Electron Host failed to talk to standalone Node daemon in ${workspace}; carry patches/${unscoped}@${manifest.version}.patch until upstream handles V8 format v16.\n${result.stderr || result.stdout}`,
     )
   })
 }

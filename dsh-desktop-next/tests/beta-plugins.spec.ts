@@ -21,7 +21,7 @@ vi.mock('@deepseek-ai/dsh-client-ui-primitives', () => ({
   Toast: 'aside', Modal: 'dialog', IconSettingsOutlineRegular: 'svg', IconWarningOutlineRegular: 'svg', Tag: 'span',
 }))
 import { BETA_PLUGIN_BUNDLES, BETA_PLUGINS_GROUP, registerPluginControls } from '../src/client/plugin-controls.tsx'
-import { OFFICIAL_OAR_SUBAGENTS } from '../src/upstream-family-labels.ts'
+import { OFFICIAL_ENVIRONMENT_BUNDLE, OFFICIAL_OAR_SUBAGENTS } from '../src/upstream-family-labels.ts'
 
 afterEach(() => { hooks.states = []; hooks.cursor = 0; vi.unstubAllGlobals() })
 
@@ -80,7 +80,7 @@ function overview(packages: Record<string, any>[]) {
 it('lists OAR subagents, Environment and on-demand IM and sidechat in Beta plugins', () => {
   expect(BETA_PLUGIN_BUNDLES).toEqual([
     OFFICIAL_OAR_SUBAGENTS.bundle,
-    '@deepseek-ai/dsh-client-ui-environment',
+    OFFICIAL_ENVIRONMENT_BUNDLE,
     '@deepseek-ai/dsh-im-bundle',
     '@deepseek-ai/dsh-client-ui-sidechat',
   ])

@@ -22,6 +22,7 @@ import {
   type BuiltInMarketKey, type MarketName, type MarketRuntimeState,
 } from './market-toggle.ts'
 import { BETA_ON_DEMAND, OFFICIAL_ENVIRONMENT_BUNDLE, OFFICIAL_IM_BUNDLE, OFFICIAL_OAR_SUBAGENTS, OFFICIAL_PLUGIN_INDEX } from '../upstream-family-labels.ts'
+import { listPluginBundles } from './upstream-family.ts'
 import type { LaunchPresetBundle } from '../launch-presets.ts'
 import { registerLaunchPresets } from './launch-presets.tsx'
 
@@ -144,7 +145,7 @@ function PluginControls({ context, t: translate, onOpenBundle, onOpenItem }: Pro
   useEffect(() => {
     let disposed = false
     if (!cache.loaded) setLoading(true)
-    void context.remote.pluginManager.listBundles().then(result => {
+    void listPluginBundles(context.remote.pluginManager).then(result => {
       if (disposed) return
       if (!result.ok) throw new Error(result.error.message)
       cache.bundles = result.value

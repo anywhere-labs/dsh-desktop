@@ -11,6 +11,7 @@ import SessionStore from '@deepseek-ai/dsh-session-store'
 import { sessionFileAddress } from '@deepseek-ai/dsh-util-workspace-path'
 import { afterEach, expect, it, onTestFinished, vi } from 'vitest'
 import { installHostFileDragResources, localDragResource } from '../../src/upstream-family/file-drag-resource.ts'
+import { installSessionData } from '../upstream-family.ts'
 
 afterEach(() => { vi.restoreAllMocks() })
 
@@ -19,13 +20,14 @@ async function fixture() {
   const ctx = new Context()
   onTestFinished(async () => { await ctx.fiber.dispose(); await rm(root, { recursive: true, force: true }) })
   await ctx.plugin(LocalFileSystem, { cwd: root })
+  await installSessionData(ctx)
   await ctx.plugin(SessionStore)
   const id = SessionId('file-drag-test')
   const session = ctx.sessions.prepare(new ArraySessionData({
     header: buildSessionHeader(id, { cwd: root, origin: 'subagent' }),
     inheritedEventCount: SessionLogOffset(0),
     events: [],
-  }), { mode: 'create' })
+  }, ctx.sessionData), { mode: 'create' })
   ctx.sessions.enter(session)
   ctx.sessions.announce(session)
   ctx.provide('workspaceFiles', {

@@ -51,9 +51,9 @@
   },
   "dependencies": {
     "@agents-anywhere/dsh-agent-bridge": "^1.1.0",
-    "@agents-anywhere/dsh-bridge-next": "file:../vendor/agents-anywhere/agents-anywhere-dsh-bridge-next-2.2.0-desktop.c72de8f6e0daa.re8ee9da3.tgz",
-    "@agents-anywhere/dsh-organize": "file:../vendor/dsh-organize/agents-anywhere-dsh-organize-0.1.0-desktop.ca079f298b4b8.rb01f0359.tgz",
-    "@agents-anywhere/dsh-tokens-anywhere": "file:../vendor/dsh-tokens-anywhere/agents-anywhere-dsh-tokens-anywhere-1.0.0-desktop.ce5e44c3b5c13.ra48fb755.tgz",
+    "@agents-anywhere/dsh-bridge-next": "file:../vendor/agents-anywhere/agents-anywhere-dsh-bridge-next-2.2.0-desktop.c0de0cd2072a3.r915dfb23.tgz",
+    "@agents-anywhere/dsh-organize": "file:../vendor/dsh-organize/agents-anywhere-dsh-organize-0.1.0-desktop.cf7f4a69f409b.rcb674dd7.tgz",
+    "@agents-anywhere/dsh-tokens-anywhere": "file:../vendor/dsh-tokens-anywhere/agents-anywhere-dsh-tokens-anywhere-1.0.0-desktop.cc44c02f06ed3.r60c02897.tgz",
     "@deepseek-ai/cordis": "4.2.0-alpha.3",
     "@deepseek-ai/cordis-plugin-group": "1.2.0-alpha.3",
     "@deepseek-ai/cordis-plugin-im-adapter-telegram": "4.0.1-alpha.3",
@@ -254,7 +254,7 @@
     "@deepseek-ai/dsh-workspace": "0.2.3-alpha.4",
     "@deepseek-ai/schemastery": "^3.20.0-alpha.3",
     "dsh-community-market": "0.1.0-dev.0",
-    "dshmarket": "1.86.1",
+    "dshmarket": "1.88.0",
     "koffi": "3.1.1",
     "mdast-util-from-markdown": "^2.0.3",
     "mdast-util-gfm": "^3.1.0",
@@ -456,7 +456,7 @@
         "\\.(?:pak|dat|wasm)$",
         "/Contents/Resources/runtime/(?:arm64|x64)/primary-runtime(?:/|$)"
       ],
-      "x64ArchFiles": "{**/node_modules/{@dataiku/uv-darwin-*/**,@deepseek-ai/node-addon-system-darwin-*/**,node-pty/prebuilds/darwin-*/**,fs-ext/prebuilds/darwin-*/**,node-addon-require-builtin-darwin-*/**,@vscode/ripgrep-darwin-*/**,@img/sharp-darwin-*/**,@img/sharp-libvips-darwin-*/**,@koromix/koffi-darwin-*/**,@deepseek-ai/libreoffice-kit-darwin-*/**,meshcall-router-darwin-*/**,sherpa-onnx-darwin-*/**,@trycua/cua-driver-darwin-*/**,@ubjs/node-darwin-*/**,@reflink/reflink-darwin-*/**,@earendil-works/pi-tui/native/darwin/prebuilds/**,@deepseek-ai/dsh-cua-macos/native/bin/darwin-*/**,@deepseek-ai/libreoffice-kit/frame-forwarding/prebuilds/darwin-*/**},Contents/Resources/app.asar.unpacked/lib/native/darwin-*/*.node,Contents/Resources/runtime/**,Contents/Resources/runtime/**/.*/**}"
+      "x64ArchFiles": "{**/node_modules/{@dataiku/uv-darwin-*/**,@deepseek-ai/node-addon-system-darwin-*/**,node-pty/prebuilds/darwin-*/**,fs-ext/prebuilds/darwin-*/**,node-addon-require-builtin-darwin-*/**,@vscode/ripgrep-darwin-*/**,@img/sharp-darwin-*/**,@img/sharp-libvips-darwin-*/**,@koromix/koffi-darwin-*/**,@deepseek-ai/libreoffice-kit-darwin-*/**,meshcall-router-darwin-*/**,sherpa-onnx-darwin-*/**,@trycua/cua-driver-darwin-*/**,@ubjs/node-darwin-*/**,@reflink/reflink-darwin-*/**,@earendil-works/pi-tui/native/darwin/prebuilds/**,@deepseek-ai/dsh-cua-macos/native/bin/darwin-*/**,@deepseek-ai/dsh-cua-animations/native/bin/darwin-*/**,@deepseek-ai/libreoffice-kit/frame-forwarding/prebuilds/darwin-*/**},Contents/Resources/app.asar.unpacked/lib/native/darwin-*/*.node,Contents/Resources/runtime/**,Contents/Resources/runtime/**/.*/**}"
     },
     "win": {
       "compression": "normal",
@@ -553,7 +553,9 @@
       ".desktop-build/payload/build/**/*",
       "**/node_modules/@deepseek-ai/dsh-skill-office/**/*",
       "**/node_modules/@deepseek-ai/dsh-cua-macos/**/*",
-      "**/node_modules/@deepseek-ai/dsh-cua-windows/native/bin/**/*"
+      "**/node_modules/@deepseek-ai/dsh-cua-windows/native/bin/**/*",
+      "**/node_modules/@deepseek-ai/dsh-app-cast/native/bin/**/*",
+      "**/node_modules/@deepseek-ai/dsh-cua-animations/native/bin/**/*"
     ]
   }
 }

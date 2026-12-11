@@ -53,7 +53,11 @@ const runDotnet: RunDotnet = (args) => {
   }
   if (result.error !== undefined) throw result.error
   if (result.status !== 0) {
-    throw new Error(`dotnet ${args.join(' ')} ${result.signal ?? `exited with ${String(result.status)}`}: ${`${result.stdout}${result.stderr}`.trim().slice(-8000)}`)
+    const output = `${result.stdout}${result.stderr}`.trim()
+    if (/\bCS1617\b|langversion.*14\.0|14\.0.*langversion/iu.test(output)) {
+      throw new Error(`The official Windows Computer Use helper needs the .NET 10 SDK (https://dotnet.microsoft.com/download/dotnet/10.0): ${output.slice(-2000)}`)
+    }
+    throw new Error(`dotnet ${args.join(' ')} ${result.signal ?? `exited with ${String(result.status)}`}: ${output.slice(-8000)}`)
   }
 }
 
@@ -222,7 +226,7 @@ function peImage(path: string): { machine: number; magic: number; clrFlags: numb
  * @param path - The file.
  * @returns true for such a library.
  */
-function architectureNeutralLibrary(path: string): boolean {
+export function architectureNeutralLibrary(path: string): boolean {
   const { machine, magic, clrFlags } = peImage(path)
   return machine === 0x14c && magic === 0x10b && clrFlags !== undefined && (clrFlags & 0x1) !== 0 && (clrFlags & 0x2) === 0
 }

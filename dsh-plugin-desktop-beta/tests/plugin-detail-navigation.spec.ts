@@ -23,6 +23,7 @@ vi.mock('@deepseek-ai/dsh-client-ui-primitives', () => ({
   IconWarningOutlineRegular: 'svg', Tag: 'span',
 }))
 import { BETA_PLUGIN_BUNDLES, registerPluginControls } from '../src/client/plugin-controls.tsx'
+import { OFFICIAL_ENVIRONMENT_BUNDLE } from '../src/upstream-family-labels.ts'
 import { ComputerUseSettings } from '../src/client/computer-use.tsx'
 
 afterEach(() => { hooks.effects = []; hooks.states = []; hooks.cursor = 0; vi.unstubAllGlobals() })
@@ -344,7 +345,7 @@ it('draws up to 4 Desktop group members directly with official cards and shows M
 
 it('surfaces an upstream-hidden bundle (Environment) only when a Desktop group claims it', () => {
   const app = fixture()
-  const environment = { ...app.remote, name: '@deepseek-ai/dsh-client-ui-environment', enabled: false, rows: [] }
+  const environment = { ...app.remote, name: OFFICIAL_ENVIRONMENT_BUNDLE, enabled: false, rows: [] }
   app.state.packages.push(environment)
   const packageCards = (tree: unknown): Node[] => nodes(tree).filter(node => typeof node.type === 'function' && node.type.name === 'PackageCard')
   // Outside any Desktop group, upstream HIDDEN_BUNDLES keeps it off both the main list and More.

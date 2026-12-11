@@ -26,7 +26,7 @@ for (const workspace of ['dsh-plugin-desktop-beta', 'dsh-desktop-next']) {
     const { ENCODING_PREAMBLE, PwshLocalExecutor } = await import(pathToFileURL(entry).href)
     // PowerShell decodes native output with [Console]::OutputEncoding, which every command pins to
     // UTF-8 first; the patch is only right while that holds.
-    const argv = PwshLocalExecutor.prototype.argv.call({ pwshPath: 'pwsh.exe' }, { command: 'python report.py' })
+    const argv = PwshLocalExecutor.prototype.argv.call({ pwshPath: 'pwsh.exe', program: { executable: 'pwsh.exe' } }, { command: 'python report.py' })
     assert.equal(argv.at(-1), `${ENCODING_PREAMBLE}python report.py`)
     assert.match(ENCODING_PREAMBLE, /\[Console\]::OutputEncoding = \[System\.Text\.UTF8Encoding\]/)
     const spawn = env => PwshLocalExecutor.prototype.spawnSpec.call({ config },
