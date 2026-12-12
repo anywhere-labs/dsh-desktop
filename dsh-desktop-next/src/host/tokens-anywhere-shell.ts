@@ -95,7 +95,16 @@ export class TokensAnywhereShell {
     this.linkListeners.add(listener)
     if (this.linkWaiting) {
       this.linkWaiting = false
-      queueMicrotask(listener)
+      queueMicrotask(() => {
+        // A caller can dispose the subscription in the same tick it registers;
+        // the deferred delivery must not fire for a removed listener. Restore
+        // the pending link so a later subscriber can take it instead.
+        if (!this.linkListeners.has(listener)) {
+          if (!this.disposed) this.linkWaiting = true
+          return
+        }
+        listener()
+      })
     }
     return () => { this.linkListeners.delete(listener) }
   }
