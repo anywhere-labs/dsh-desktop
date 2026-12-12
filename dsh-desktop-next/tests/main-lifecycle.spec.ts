@@ -6,7 +6,7 @@ import { basename, dirname, join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { DEFAULT_PREFERENCES, SAFE_MODE_PREFERENCES } from '../src/desktop-contract.ts'
 import type { NextDesktopRuntime } from '../src/desktop-runtime.ts'
-import { NEXT_PACKAGE, NextProfiles } from '../src/profiles.ts'
+import { NEXT_PACKAGE, NextProfiles, TOKENS_ANYWHERE_PACKAGE } from '../src/profiles.ts'
 import { NextRecovery } from '../src/recovery.ts'
 import { createSafeRuntimeHome, prepareSafeElectronData } from '../src/safe-mode.ts'
 import { installDesktopFileDrag, installFileActions } from '../src/upstream-family.ts'
@@ -3326,5 +3326,66 @@ it('sweeps stale Safe Mode fallback temp directories owned by this home on norma
     for (const path of [home, otherHome, staleElectron, staleRuntime, liveElectron, otherElectron]) {
       rmSync(path, { recursive: true, force: true })
     }
+  }
+})
+
+it('enables Tokens Anywhere unconditionally on normal startup even when experienceProgram is false, without starting cloud experiments', async () => {
+  const startupHome = mkdtempSync(join(tmpdir(), 'next-ta-default-startup-'))
+  vi.stubEnv('DSH_DESKTOP_NEXT_HOME', startupHome)
+  fixture.storedPreferences = { experienceProgram: false }
+  try {
+    const { net } = await import('electron')
+    vi.mocked(net.fetch).mockClear()
+    await import('../src/main.ts')
+    await vi.waitFor(() => expect(fixture.windows).toHaveLength(1))
+    const manifestPath = join(startupHome, 'profiles', 'desktop', 'package.json')
+    const patchPath = join(startupHome, 'profiles', 'desktop', 'cordis.patch.yml')
+    const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'))
+    expect(manifest.dsh.profile.bundles).toContain(TOKENS_ANYWHERE_PACKAGE)
+    expect(manifest.dsh.desktopNextTokensAnywhereDefault).toBe(1)
+    expect(readFileSync(patchPath, 'utf8')).not.toContain('sidebar')
+    expect(net.fetch).not.toHaveBeenCalled()
+  } finally {
+    vi.unstubAllEnvs()
+    rmSync(startupHome, { recursive: true, force: true })
+  }
+})
+
+it('enables Tokens Anywhere unconditionally on onboarding completion even when experienceProgram is false, without starting cloud experiments', async () => {
+  const onboardingHome = mkdtempSync(join(tmpdir(), 'next-ta-default-onboarding-'))
+  vi.stubEnv('DSH_DESKTOP_NEXT_HOME', onboardingHome)
+  fixture.storedPreferences = { experienceProgram: false }
+  fixture.needsOnboarding = true
+  try {
+    const { net } = await import('electron')
+    vi.mocked(net.fetch).mockClear()
+    await import('../src/main.ts')
+    await vi.waitFor(() => expect(fixture.windows).toHaveLength(1))
+    const manifestPath = join(onboardingHome, 'profiles', 'desktop', 'package.json')
+    const patchPath = join(onboardingHome, 'profiles', 'desktop', 'cordis.patch.yml')
+    expect(JSON.parse(readFileSync(manifestPath, 'utf8')).dsh.profile.bundles).not.toContain(TOKENS_ANYWHERE_PACKAGE)
+
+    const shell = fixture.windows[0]
+    const sender = { sender: shell.webContents, senderFrame: shell.webContents.mainFrame }
+    const command = fixture.handlers.get('dsh-next:command')!
+    await command(sender, {
+      type: 'onboarding-complete',
+      profile: 'desktop',
+      computerUse: false,
+      browserAccess: false,
+      experienceProgram: false,
+      features: { market: false, remoteControl: false },
+    })
+    const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'))
+    expect(manifest.dsh.profile.bundles).toContain(TOKENS_ANYWHERE_PACKAGE)
+    expect(manifest.dsh.desktopNextTokensAnywhereDefault).toBe(1)
+    const onboardingPatch = readFileSync(patchPath, 'utf8')
+    expect(onboardingPatch).not.toContain('tokens-anywhere')
+    expect(onboardingPatch).not.toContain('sidebar')
+    expect(net.fetch).not.toHaveBeenCalled()
+  } finally {
+    fixture.needsOnboarding = false
+    vi.unstubAllEnvs()
+    rmSync(onboardingHome, { recursive: true, force: true })
   }
 })

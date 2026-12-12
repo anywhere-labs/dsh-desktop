@@ -1273,9 +1273,9 @@ async function performCommand(input: Record<string, unknown>, type: string, sour
       syncExperienceProgram(runtime.preferences)
       try { runtime.profiles.ensureAgentBridgeDefault(runtime.selected) }
       catch (error) { runtime.diagnostics.append(String(error), 'warn') }
+      try { runtime.profiles.ensureTokensAnywhereDefault(runtime.selected) }
+      catch (error) { runtime.diagnostics.append(String(error), 'warn') }
       if (effectiveExperienceProgram()) {
-        try { runtime.profiles.ensureTokensAnywhereDefault(runtime.selected) }
-        catch (error) { runtime.diagnostics.append(String(error), 'warn') }
         cloudExperiments.start()
       }
       if (shellWindow) windowHide.hide(shellWindow)
@@ -2313,10 +2313,10 @@ async function main(): Promise<void> {
     if (!onboarding && !runtime.safeMode && !runtime.recoveryMode) {
       try { runtime.profiles.ensureAgentBridgeDefault(runtime.selected) }
       catch (error) { runtime.diagnostics.append(String(error), 'warn') }
-    }
-    if (effectiveExperienceProgram()) {
       try { runtime.profiles.ensureTokensAnywhereDefault(runtime.selected) }
       catch (error) { runtime.diagnostics.append(String(error), 'warn') }
+    }
+    if (effectiveExperienceProgram()) {
       cloudExperiments.start()
     }
   }

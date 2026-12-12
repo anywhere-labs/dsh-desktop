@@ -41,7 +41,7 @@ interface ProfileManifest {
      * rc.2 optional bundle, 2 retired that bundle once upstream removed it.
      */
     desktopNextScheduleBundle?: number
-    /** One-time marker recording that Tokens Anywhere was enabled by default under the experience program. */
+    /** One-time marker recording that Tokens Anywhere was enabled by default on desktop startup. */
     desktopNextTokensAnywhereDefault?: number
     /** One-time marker recording that Agent Bridge was enabled by default on desktop startup. */
     desktopNextAgentBridgeDefault?: number
@@ -234,9 +234,12 @@ export class NextProfiles {
     }
   }
   /**
-   * Once per Profile, enable the bundled Tokens Anywhere plugin when the user participates in
-   * the User Experience Improvement Program. A later manual toggle in Plugins keeps ownership
-   * of the bundle entry and is never overridden again unless the Profile is repaired.
+   * Once per Profile, enable the bundled Tokens Anywhere plugin by default on normal desktop
+   * startup without writing `cordis.patch.yml`. Its left-sidebar entry stays hidden by default
+   * until cloud-driven in-memory activation, explicit Settings toggle, or sign-in (and already
+   * signed-in legacy Profiles keep their sidebar via the plugin's startup auto-enable). A later
+   * manual toggle in Plugins keeps ownership of the bundle entry and is never overridden again
+   * unless the Profile is repaired.
    */
   ensureTokensAnywhereDefault(name: string): boolean {
     const manifest = this.manifest(name)

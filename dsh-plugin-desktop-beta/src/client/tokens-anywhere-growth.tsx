@@ -50,6 +50,8 @@ const GROWTH_PANEL_ID = 'desktop-next-tokens-anywhere-growth' as MainPanelId
 const GROWTH_MODAL_ID = 'desktop-next-tokens-anywhere-growth-modal'
 const SIGN_IN_ROUTE = '/api/tokens-anywhere/sign-in'
 const STATE_ROUTE = '/api/tokens-anywhere/state'
+const PLACEMENT_ROUTE = '/api/tokens-anywhere/placement'
+const PLACEMENT_CHANGED_EVENT = 'tokens-anywhere:placement-changed'
 const DEFAULT_COOLDOWN_HOURS = 0
 const DEFAULT_POPUP_DELAY_MIN_MS = 20_000
 const DEFAULT_POPUP_DELAY_MAX_MS = 30_000
@@ -65,6 +67,19 @@ interface TokensStatePayload {
   readonly state?: {
     readonly account?: { readonly displayName?: string }
   }
+}
+
+interface TokensPlacementReply {
+  readonly result?: {
+    readonly sidebar?: boolean
+    readonly conversation?: boolean
+    readonly writable?: boolean
+  }
+}
+
+function notifyPlacementChanged(detail?: TokensPlacementReply['result']): void {
+  if (typeof window === 'undefined' || typeof window.dispatchEvent !== 'function' || typeof CustomEvent !== 'function') return
+  window.dispatchEvent(new CustomEvent(PLACEMENT_CHANGED_EVENT, detail === undefined ? undefined : { detail }))
 }
 
 function localized(copy: CloudLocalizedCopy | undefined, zh: boolean, fallbackZh: string, fallbackEn: string): string {
@@ -1248,49 +1263,52 @@ export function registerTokensAnywhereGrowth(ctx: Context): void {
   let currentSnapshot: CloudExperimentsSnapshot | undefined
   let signedIn = false
   let shownModalKey: string | null = null
+  let disposed = false
   let disposeSidebar: (() => void) | undefined
   let disposeMain: (() => void) | undefined
   const listeners = new Set<() => void>()
   const exposedKeys = new Set<string>()
+  const placementStates = new Map<string, 'pending' | 'plugin' | 'fallback'>()
 
   const notify = (): void => {
     for (const listener of [...listeners]) listener()
   }
 
-  const syncSidebarSlot = (): void => {
-    const decision = currentSnapshot?.experiments[EXPERIMENT_KEY]
-    const payload = parseGrowthPayload(decision)
-    const pluginSidebarMounted = ctx.slots.entries('sidebar.panellist').some(entry => {
-      const candidate = entry as { readonly id?: unknown; readonly key?: unknown }
-      return candidate.id === TOKENS_ANYWHERE_PANEL_ID || candidate.key === TOKENS_ANYWHERE_PANEL_ID
-    })
-    const shouldShowSidebar = currentSnapshot?.enabled === true
-      && !currentSnapshot.killSwitch
-      && decision?.enabled === true
-      && payload?.entryType === 'sidebar'
-      && !signedIn
-      && !pluginSidebarMounted
-
-    if (!shouldShowSidebar) {
-      disposeSidebar?.(); disposeSidebar = undefined
-      disposeMain?.(); disposeMain = undefined
-      return
+  const isPluginSidebarMounted = (): boolean => ctx.slots.entries('sidebar.panellist').some(entry => {
+    const candidate = entry as {
+      readonly id?: unknown
+      readonly key?: unknown
+      readonly options?: { readonly id?: unknown; readonly key?: unknown }
     }
+    return candidate.options?.id === TOKENS_ANYWHERE_PANEL_ID
+      || candidate.options?.key === TOKENS_ANYWHERE_PANEL_ID
+      || candidate.id === TOKENS_ANYWHERE_PANEL_ID
+      || candidate.key === TOKENS_ANYWHERE_PANEL_ID
+  })
 
+  const disposeFallbackSidebar = (): void => {
+    disposeSidebar?.(); disposeSidebar = undefined
+    disposeMain?.(); disposeMain = undefined
+  }
+
+  const trackSidebarExpose = (decision: CloudExperimentDecision, payload: CloudTokensGrowthPayload): void => {
     const exposeKey = `sidebar:${decision.batchId ?? ''}:${decision.groupId ?? ''}`
-    if (!exposedKeys.has(exposeKey)) {
-      exposedKeys.add(exposeKey)
-      cloud.track({
-        eventName: 'dsh_ta_entry_expose',
-        experimentKey: EXPERIMENT_KEY,
-        batchId: decision.batchId,
-        groupId: decision.groupId,
-        props: {
-          entryType: 'sidebar',
-          bonusEnabled: payload.bonus?.enabled === true && !payload.bonus.exhausted,
-        },
-      })
-    }
+    if (exposedKeys.has(exposeKey)) return
+    exposedKeys.add(exposeKey)
+    cloud.track({
+      eventName: 'dsh_ta_entry_expose',
+      experimentKey: EXPERIMENT_KEY,
+      batchId: decision.batchId,
+      groupId: decision.groupId,
+      props: {
+        entryType: 'sidebar',
+        bonusEnabled: payload.bonus?.enabled === true && !payload.bonus.exhausted,
+      },
+    })
+  }
+
+  const mountFallbackSidebar = (decision: CloudExperimentDecision, payload: CloudTokensGrowthPayload): void => {
+    trackSidebarExpose(decision, payload)
 
     if (disposeMain === undefined) {
       disposeMain = ctx.slots.inject('main', () => ctx.slots.register({
@@ -1324,6 +1342,82 @@ export function registerTokensAnywhereGrowth(ctx: Context): void {
     }
   }
 
+  const getActiveSidebarModeA = (): {
+    decision: CloudExperimentDecision
+    payload: CloudTokensGrowthPayload
+    placementKey: string
+  } | undefined => {
+    if (currentSnapshot?.enabled !== true || currentSnapshot.killSwitch || signedIn) return undefined
+    const decision = currentSnapshot.experiments[EXPERIMENT_KEY]
+    const payload = parseGrowthPayload(decision)
+    if (decision?.enabled !== true || payload?.entryType !== 'sidebar') return undefined
+    return {
+      decision,
+      payload,
+      placementKey: `${decision.batchId ?? ''}:${decision.groupId ?? ''}`,
+    }
+  }
+
+  const syncSidebarSlot = (): void => {
+    const active = getActiveSidebarModeA()
+    if (!active || isPluginSidebarMounted()) {
+      disposeFallbackSidebar()
+      return
+    }
+    const { decision, payload, placementKey } = active
+    const state = placementStates.get(placementKey)
+    if (state === 'pending' || state === 'plugin') {
+      disposeFallbackSidebar()
+      return
+    }
+    if (state === 'fallback') {
+      mountFallbackSidebar(decision, payload)
+      return
+    }
+
+    placementStates.set(placementKey, 'pending')
+    void fetch(PLACEMENT_ROUTE, {
+      method: 'POST',
+      cache: 'no-store',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ autoSidebar: true }),
+    }).then(async (response) => {
+      if (disposed) return
+      if (response.ok) {
+        let reply: TokensPlacementReply | undefined
+        try { reply = await response.json() as TokensPlacementReply } catch { reply = undefined }
+        if (disposed) return
+        if (reply?.result !== undefined) {
+          placementStates.set(placementKey, 'plugin')
+          disposeFallbackSidebar()
+          notifyPlacementChanged(reply.result)
+          const latest = getActiveSidebarModeA()
+          if (reply.result.sidebar === true && latest?.placementKey === placementKey) {
+            trackSidebarExpose(latest.decision, latest.payload)
+          }
+          return
+        }
+      }
+      if (response.status === 404 || response.status === 405 || response.status === 501) {
+        placementStates.set(placementKey, 'fallback')
+        const latest = getActiveSidebarModeA()
+        if (latest?.placementKey === placementKey && !isPluginSidebarMounted()) {
+          mountFallbackSidebar(latest.decision, latest.payload)
+        }
+        return
+      }
+      if (response.status >= 400 && response.status < 500) {
+        placementStates.set(placementKey, 'plugin')
+      } else {
+        placementStates.delete(placementKey)
+      }
+      disposeFallbackSidebar()
+    }).catch(() => {
+      if (disposed) return
+      placementStates.delete(placementKey)
+    })
+  }
+
   const getState = (): { snapshot: CloudExperimentsSnapshot | undefined; signedIn: boolean; shownModalKey: string | null } => ({
     snapshot: currentSnapshot,
     signedIn,
@@ -1333,6 +1427,7 @@ export function registerTokensAnywhereGrowth(ctx: Context): void {
   const markSignedInState = (): void => {
     signedIn = true
     syncSidebarSlot()
+    notifyPlacementChanged()
     notify()
   }
   const subscribe = (listener: () => void): (() => void) => {
@@ -1361,27 +1456,10 @@ export function registerTokensAnywhereGrowth(ctx: Context): void {
   }, GrowthModalOverlay))
 
   ctx.effect(() => {
-    let disposed = false
-    let prevEnabled: boolean | undefined
-    let runtimeAutoEnableTried = false
-    const maybeEnableTokensAnywhereOnOptIn = (next: CloudExperimentsSnapshot): void => {
-      const turnedOn = prevEnabled === false && next.enabled === true
-      prevEnabled = next.enabled
-      if (!turnedOn || runtimeAutoEnableTried) return
-      runtimeAutoEnableTried = true
-      const pluginManager = (ctx as unknown as {
-        remote?: { pluginManager?: { setBundleEnabled?: (name: string, enabled: boolean) => Promise<unknown> } }
-      }).remote?.pluginManager
-      if (typeof pluginManager?.setBundleEnabled !== 'function') return
-      void probeTokensAnywhereState().then(probe => {
-        if (disposed || probe.reachable) return
-        return pluginManager.setBundleEnabled?.(TOKENS_ANYWHERE_PACKAGE, true)
-      }).catch(() => {})
-    }
+    disposed = false
     const applySnapshot = (next: CloudExperimentsSnapshot): void => {
       if (disposed) return
       currentSnapshot = next
-      maybeEnableTokensAnywhereOnOptIn(next)
       syncSidebarSlot()
       notify()
     }
@@ -1403,8 +1481,8 @@ export function registerTokensAnywhereGrowth(ctx: Context): void {
     return () => {
       disposed = true
       unsub()
-      disposeSidebar?.(); disposeSidebar = undefined
-      disposeMain?.(); disposeMain = undefined
+      disposeFallbackSidebar()
+      placementStates.clear()
     }
   }, 'Cloud Tokens Anywhere growth controller')
 }
