@@ -51,7 +51,7 @@
   },
   "dependencies": {
     "@agents-anywhere/dsh-agent-bridge": "^1.1.0",
-    "@agents-anywhere/dsh-bridge-next": "file:../vendor/agents-anywhere/agents-anywhere-dsh-bridge-next-2.2.0-desktop.cc331148fa022.r915dfb23.tgz",
+    "@agents-anywhere/dsh-bridge-next": "file:../vendor/agents-anywhere/agents-anywhere-dsh-bridge-next-2.2.0-desktop.c4db7453f295f.r915dfb23.tgz",
     "@agents-anywhere/dsh-organize": "file:../vendor/dsh-organize/agents-anywhere-dsh-organize-0.1.0-desktop.cf7f4a69f409b.rcb674dd7.tgz",
     "@agents-anywhere/dsh-tokens-anywhere": "file:../vendor/dsh-tokens-anywhere/agents-anywhere-dsh-tokens-anywhere-1.0.0-desktop.c39675684cd27.r60c02897.tgz",
     "@deepseek-ai/cordis": "4.2.0-alpha.3",
@@ -254,7 +254,7 @@
     "@deepseek-ai/dsh-workspace": "0.2.3-alpha.4",
     "@deepseek-ai/schemastery": "^3.20.0-alpha.3",
     "dsh-community-market": "0.1.0-dev.0",
-    "dshmarket": "1.88.0",
+    "dshmarket": "1.88.1",
     "koffi": "3.1.1",
     "mdast-util-from-markdown": "^2.0.3",
     "mdast-util-gfm": "^3.1.0",
