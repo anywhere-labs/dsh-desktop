@@ -24,11 +24,11 @@ export function runtimePeerRanges(root) {
 }
 
 /** Throws on stale provenance, a mismatched channel, or an obsolete installation. */
-export function assertPreparedAaRelease(root, expectedCommit, { installed = true } = {}) {
+export function assertPreparedAaRelease(root, expectedCommit, { installed = true, expectedRepository = AA_REPOSITORY } = {}) {
   const provenance = json(join(root, 'vendor/agents-anywhere/provenance.json'))
   const fail = message => { throw new Error(`AA release check failed: ${message}. Run corepack yarn aa:prepare-release.`) }
   if (!/^[a-f0-9]{40}$/.test(expectedCommit) || provenance.commit !== expectedCommit) fail('artifact is not from the latest AA main commit')
-  if (provenance.repository !== AA_REPOSITORY) fail('unexpected source repository')
+  if (provenance.repository !== expectedRepository) fail('unexpected source repository')
   const artifact = provenance.artifact
   if (typeof artifact !== 'string' || basename(artifact) !== artifact || !artifact.endsWith('.tgz')) fail('invalid artifact path')
   if (json(join(root, 'package.json')).resolutions?.[AA_PACKAGE] !== aaArtifactResolution(artifact)) fail('root resolution references a different AA artifact')

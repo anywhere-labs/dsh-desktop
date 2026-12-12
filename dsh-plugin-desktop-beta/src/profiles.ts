@@ -14,7 +14,7 @@ import { pluginMarketPatch } from './profile-plugin-market.ts'
 import { RETIRED_SCHEDULE_BUNDLE, retiredSchedulePatch } from './profile-schedule.ts'
 import { removeLinkProjectionsSafely } from '../../dsh-plugin-desktop/src/link-projections.ts'
 import { insideArchive, unpackedPath } from './asar-archive-policy.ts'
-import { PROFILE_VERSIONED_BUNDLES, PROFILE_TEMPLATES, RETIRED_PROFILE_BUNDLES, profileOverlays } from './upstream-family.ts'
+import { PROFILE_VERSIONED_BUNDLES, PROFILE_TEMPLATES, RENAMED_PROFILE_BUNDLES, RETIRED_PROFILE_BUNDLES, profileOverlays } from './upstream-family.ts'
 import { OFFICIAL_IM_BUNDLE } from './upstream-family-labels.ts'
 
 export const NEXT_PACKAGE = fileURLToPath(new URL('../package.json', import.meta.url))
@@ -155,12 +155,22 @@ export class NextProfiles {
     this.retireUpstreamBundles(name)
     return dir
   }
-  /** Remove obsolete upstream bundle selections after a recovery backup; keep all user patches. */
+  /** Remove obsolete or rename migrated upstream bundle selections after a recovery backup; keep all user patches. */
   private retireUpstreamBundles(name: string): void {
-    if (RETIRED_PROFILE_BUNDLES.length === 0) return
+    const hasRenames = Object.keys(RENAMED_PROFILE_BUNDLES).length > 0
+    if (RETIRED_PROFILE_BUNDLES.length === 0 && !hasRenames) return
     const manifest = this.manifest(name)
-    const bundles = manifest.dsh.profile.bundles.filter(bundle => !RETIRED_PROFILE_BUNDLES.includes(bundle))
-    if (bundles.length === manifest.dsh.profile.bundles.length) return
+    const seen = new Set<string>()
+    const bundles: string[] = []
+    for (const bundle of manifest.dsh.profile.bundles) {
+      if (RETIRED_PROFILE_BUNDLES.includes(bundle)) continue
+      const mapped = Object.hasOwn(RENAMED_PROFILE_BUNDLES, bundle) ? RENAMED_PROFILE_BUNDLES[bundle]! : bundle
+      if (seen.has(mapped)) continue
+      seen.add(mapped)
+      bundles.push(mapped)
+    }
+    if (bundles.length === manifest.dsh.profile.bundles.length
+      && bundles.every((bundle, index) => bundle === manifest.dsh.profile.bundles[index])) return
     new NextRecovery(this).backup(name, 'before-upstream-bundle-retirement')
     manifest.dsh.profile.bundles = bundles
     atomicJson(join(this.directory(name), 'package.json'), manifest)

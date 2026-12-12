@@ -8,11 +8,27 @@
 export const OFFICE_SKILLS_IN_PACKAGE = true
 export const OFFICE_SKILL_UNPACKED: RegExp | undefined = /^node_modules\/@deepseek-ai\/dsh-skill-office\//u
 export const LEGACY_AGENT_TEAM_BUNDLE: string | undefined = undefined
+/** Official optional bundles outside `package.json` `dsh.optionalBundles` verified by `verify-host.mjs`. */
+export const HOST_VERIFY_OPTIONAL_BUNDLES: readonly string[] = ['@deepseek-ai/dsh-client-ui-exec-host']
+/** From dsh 0.3.0, `@deepseek-ai/dsh-deepseek-chat-import` is mounted by `dsh-web-app` instead of an optional bundle. */
+export const CHAT_IMPORT_IN_WEB_APP = true
 
 export { cuaNativeExclusion, prepareCuaNative } from './upstream-family/cua-native.ts'
 export { cuaWindowsHelperRoot, cuaWindowsNativeExclusion, prepareCuaWindowsNative, verifyCuaWindowsHelper } from './upstream-family/cua-windows-native.ts'
-// The macOS provider starts the application below its own package, the Windows provider its helper beside the archive.
-export const OFFICIAL_CUA_UNPACKED: RegExp | undefined = /^node_modules\/@deepseek-ai\/dsh-cua-(?:macos\/|windows\/native\/bin\/)/u
+export { appCastNativeExclusion, appCastWindowsHelperRoot, prepareAppCastWindowsNative, verifyAppCastWindowsHelper } from './upstream-family/app-cast-windows-native.ts'
+export {
+  cuaAnimationsHelperRoot, cuaAnimationsNativeExclusion, prepareCuaAnimationsNative, verifyCuaAnimationsMacHelper, verifyCuaAnimationsWindowsHelper,
+} from './upstream-family/cua-animations-native.ts'
+import { cuaWindowsHelperRoot as windowsCuaRoot } from './upstream-family/cua-windows-native.ts'
+import { cuaAnimationsHelperRoot as animationsCuaRoot } from './upstream-family/cua-animations-native.ts'
+
+/** Directories below `app.asar.unpacked` holding .NET Computer Use helpers verified outside `verifyWindowsNativeTree`. */
+export function cuaWindowsNativeExemptRoots(unpackedRoot: string): readonly string[] {
+  return [windowsCuaRoot(unpackedRoot), animationsCuaRoot(unpackedRoot)]
+}
+
+// The macOS provider starts the application below its own package; the Windows helper, capture helper and animators start beside the archive.
+export const OFFICIAL_CUA_UNPACKED: RegExp | undefined = /^node_modules\/@deepseek-ai\/(?:dsh-cua-(?:macos\/|(?:windows|animations)\/native\/bin\/)|dsh-app-cast\/native\/bin\/)/u
 
 // dsh 0.2.3 syncs the account notification plugin's volatile polling interval into its client boot graph row.
 export const ACCOUNT_NOTIFICATIONS_INTERVAL_MARKER = '"notificationPollIntervalMs":'
