@@ -5180,6 +5180,24 @@ __metadata:
   languageName: node
   linkType: hard
 
+"@deepseek-ai/dsh-client-ui-model-selection@patch:@deepseek-ai/dsh-client-ui-model-selection@file%3Avendor/dsh-runtime/0.2.3-alpha.4/deepseek-ai-dsh-client-ui-model-selection-0.2.3-alpha.4.tgz#./patches/dsh-client-ui-model-selection@0.2.3-alpha.4.patch::locator=deepseek-harness-desktop%40workspace%3A.":
+  version: 0.2.3-alpha.4
+  resolution: "@deepseek-ai/dsh-client-ui-model-selection@patch:@deepseek-ai/dsh-client-ui-model-selection@file%3Avendor/dsh-runtime/0.2.3-alpha.4/deepseek-ai-dsh-client-ui-model-selection-0.2.3-alpha.4.tgz%23vendor/dsh-runtime/0.2.3-alpha.4/deepseek-ai-dsh-client-ui-model-selection-0.2.3-alpha.4.tgz%3A%3Ahash=495089&locator=deepseek-harness-desktop%2540workspace%253A.#./patches/dsh-client-ui-model-selection@0.2.3-alpha.4.patch::version=0.2.3-alpha.4&hash=759e37&locator=deepseek-harness-desktop%40workspace%3A."
+  peerDependencies:
+    "@deepseek-ai/cordis": ~4.2.0-alpha.3
+  checksum: 10c0/fb19c39e919cb87a20ca2b877bada17ec48e95a5ed91bbe435faed00b9cd37c79f7b098375811d1bc551939da93c798052a0a9c7c512594c537145da15cf385e
+  languageName: node
+  linkType: hard
+
+"@deepseek-ai/dsh-client-ui-model-selection@patch:@deepseek-ai/dsh-client-ui-model-selection@file%3Avendor/dsh-runtime/0.3.0-alpha.1/deepseek-ai-dsh-client-ui-model-selection-0.3.0-alpha.1.tgz#./patches/dsh-client-ui-model-selection@0.3.0-alpha.1.patch::locator=deepseek-harness-desktop%40workspace%3A.":
+  version: 0.3.0-alpha.1
+  resolution: "@deepseek-ai/dsh-client-ui-model-selection@patch:@deepseek-ai/dsh-client-ui-model-selection@file%3Avendor/dsh-runtime/0.3.0-alpha.1/deepseek-ai-dsh-client-ui-model-selection-0.3.0-alpha.1.tgz%23vendor/dsh-runtime/0.3.0-alpha.1/deepseek-ai-dsh-client-ui-model-selection-0.3.0-alpha.1.tgz%3A%3Ahash=980c1b&locator=deepseek-harness-desktop%2540workspace%253A.#./patches/dsh-client-ui-model-selection@0.3.0-alpha.1.patch::version=0.3.0-alpha.1&hash=c073fa&locator=deepseek-harness-desktop%40workspace%3A."
+  peerDependencies:
+    "@deepseek-ai/cordis": ~4.2.0-alpha.4
+  checksum: 10c0/758c0d4e7869fbd5eda1ba82552fc8221dc5abd8dd6a67bf2e857a07394546dfee157896af949207ac1aefeb1600bd49d28a981516573be178c022675b793b4d
+  languageName: node
+  linkType: hard
+
 "@deepseek-ai/dsh-client-ui-office-frame-forwarding@file:vendor/dsh-runtime/0.2.3-alpha.4/deepseek-ai-dsh-client-ui-office-frame-forwarding-0.2.3-alpha.4.tgz::locator=deepseek-harness-desktop%40workspace%3A.":
   version: 0.2.3-alpha.4
   resolution: "@deepseek-ai/dsh-client-ui-office-frame-forwarding@file:vendor/dsh-runtime/0.2.3-alpha.4/deepseek-ai-dsh-client-ui-office-frame-forwarding-0.2.3-alpha.4.tgz#vendor/dsh-runtime/0.2.3-alpha.4/deepseek-ai-dsh-client-ui-office-frame-forwarding-0.2.3-alpha.4.tgz::hash=790ee2&locator=deepseek-harness-desktop%40workspace%3A."
@@ -5892,6 +5910,28 @@ __metadata:
   peerDependencies:
     "@deepseek-ai/cordis": ~4.2.0-alpha.4
   checksum: 10c0/ea4650792dfd32bb07bd722da053aad1ae2b8088c60782e9dbfe82de13b61968290bf13190bf5095d38d65d9c5cae9933f4dc1f42c61007e9ed4c3661bb34e97
+  languageName: node
+  linkType: hard
+
+"@deepseek-ai/dsh-client-ui-settings-models@patch:@deepseek-ai/dsh-client-ui-settings-models@file%3Avendor/dsh-runtime/0.2.3-alpha.4/deepseek-ai-dsh-client-ui-settings-models-0.2.3-alpha.4.tgz#./patches/dsh-client-ui-settings-models@0.2.3-alpha.4.patch::locator=deepseek-harness-desktop%40workspace%3A.":
+  version: 0.2.3-alpha.4
+  resolution: "@deepseek-ai/dsh-client-ui-settings-models@patch:@deepseek-ai/dsh-client-ui-settings-models@file%3Avendor/dsh-runtime/0.2.3-alpha.4/deepseek-ai-dsh-client-ui-settings-models-0.2.3-alpha.4.tgz%23vendor/dsh-runtime/0.2.3-alpha.4/deepseek-ai-dsh-client-ui-settings-models-0.2.3-alpha.4.tgz%3A%3Ahash=808653&locator=deepseek-harness-desktop%2540workspace%253A.#./patches/dsh-client-ui-settings-models@0.2.3-alpha.4.patch::version=0.2.3-alpha.4&hash=9499dd&locator=deepseek-harness-desktop%40workspace%3A."
+  dependencies:
+    "@deepseek-ai/schemastery": "npm:~3.20.0-alpha.3"
+  peerDependencies:
+    "@deepseek-ai/cordis": ~4.2.0-alpha.3
+  checksum: 10c0/9e386f3ab7ac48d616c0b952a47cbc1c9f930fa1b3ca7bb2c40da999e0c70374d09bbb323b9cbc6d430666702f32e28aee198927f3225f30f1b7a9b2ddc7b75c
+  languageName: node
+  linkType: hard
+
+"@deepseek-ai/dsh-client-ui-settings-models@patch:@deepseek-ai/dsh-client-ui-settings-models@file%3Avendor/dsh-runtime/0.3.0-alpha.1/deepseek-ai-dsh-client-ui-settings-models-0.3.0-alpha.1.tgz#./patches/dsh-client-ui-settings-models@0.3.0-alpha.1.patch::locator=deepseek-harness-desktop%40workspace%3A.":
+  version: 0.3.0-alpha.1
+  resolution: "@deepseek-ai/dsh-client-ui-settings-models@patch:@deepseek-ai/dsh-client-ui-settings-models@file%3Avendor/dsh-runtime/0.3.0-alpha.1/deepseek-ai-dsh-client-ui-settings-models-0.3.0-alpha.1.tgz%23vendor/dsh-runtime/0.3.0-alpha.1/deepseek-ai-dsh-client-ui-settings-models-0.3.0-alpha.1.tgz%3A%3Ahash=34f6d1&locator=deepseek-harness-desktop%2540workspace%253A.#./patches/dsh-client-ui-settings-models@0.3.0-alpha.1.patch::version=0.3.0-alpha.1&hash=fa7cc5&locator=deepseek-harness-desktop%40workspace%3A."
+  dependencies:
+    "@deepseek-ai/schemastery": "npm:~3.20.0-alpha.4"
+  peerDependencies:
+    "@deepseek-ai/cordis": ~4.2.0-alpha.4
+  checksum: 10c0/c523925e200bec6634279ff1343715546e90a45f13565e91bd657d4891225c2773ea5779884a96e1109a336e069a6c7507714b4e801909f63b2bd925ca799a0e
   languageName: node
   linkType: hard
 
@@ -11671,6 +11711,56 @@ __metadata:
     "@deepseek-ai/cordis-plugin-loader":
       optional: true
   checksum: 10c0/dcb7db06fb672198a6f4fd9858b1d1a6778af594201948d44a598fcbca8d39c4d152ea70949e3880bd71315dd250af25fdf2d5e208536c08c6bebde553ec0953
+  languageName: node
+  linkType: hard
+
+"@deepseek-ai/dsh-llm-pi-ai@patch:@deepseek-ai/dsh-llm-pi-ai@file%3Avendor/dsh-runtime/0.2.3-alpha.4/deepseek-ai-dsh-llm-pi-ai-0.2.3-alpha.4.tgz#./patches/dsh-llm-pi-ai@0.2.3-alpha.4.patch::locator=deepseek-harness-desktop%40workspace%3A.":
+  version: 0.2.3-alpha.4
+  resolution: "@deepseek-ai/dsh-llm-pi-ai@patch:@deepseek-ai/dsh-llm-pi-ai@file%3Avendor/dsh-runtime/0.2.3-alpha.4/deepseek-ai-dsh-llm-pi-ai-0.2.3-alpha.4.tgz%23vendor/dsh-runtime/0.2.3-alpha.4/deepseek-ai-dsh-llm-pi-ai-0.2.3-alpha.4.tgz%3A%3Ahash=e2efcb&locator=deepseek-harness-desktop%2540workspace%253A.#./patches/dsh-llm-pi-ai@0.2.3-alpha.4.patch::version=0.2.3-alpha.4&hash=3776f4&locator=deepseek-harness-desktop%40workspace%3A."
+  dependencies:
+    "@deepseek-ai/dsh-brand": "npm:0.2.3-alpha.4"
+    "@deepseek-ai/dsh-util-values": "npm:0.2.3-alpha.4"
+    "@deepseek-ai/schemastery": "npm:~3.20.0-alpha.3"
+    "@earendil-works/pi-ai": "npm:^1.8.0"
+  peerDependencies:
+    "@deepseek-ai/cordis": ~4.2.0-alpha.3
+    "@deepseek-ai/cordis-plugin-loader": ~1.2.0-alpha.3
+    "@deepseek-ai/dsh-attachment": 0.2.3-alpha.4
+    "@deepseek-ai/dsh-authorization": 0.2.3-alpha.4
+    "@deepseek-ai/dsh-credentials": 0.2.3-alpha.4
+    "@deepseek-ai/dsh-fs": 0.2.3-alpha.4
+    "@deepseek-ai/dsh-launch-environment": 0.2.3-alpha.4
+    "@deepseek-ai/dsh-llm": 0.2.3-alpha.4
+    "@deepseek-ai/dsh-timeout": 0.2.3-alpha.4
+  peerDependenciesMeta:
+    "@deepseek-ai/cordis-plugin-loader":
+      optional: true
+  checksum: 10c0/4f0745e14ca81c274650a2887afd06aad37f9194e122d3d3a39eaca5ba243390e775dc673c85398ff8f84a87c94a7fe441a93e2f4986ae9b39759d88b1eff677
+  languageName: node
+  linkType: hard
+
+"@deepseek-ai/dsh-llm-pi-ai@patch:@deepseek-ai/dsh-llm-pi-ai@file%3Avendor/dsh-runtime/0.3.0-alpha.1/deepseek-ai-dsh-llm-pi-ai-0.3.0-alpha.1.tgz#./patches/dsh-llm-pi-ai@0.3.0-alpha.1.patch::locator=deepseek-harness-desktop%40workspace%3A.":
+  version: 0.3.0-alpha.1
+  resolution: "@deepseek-ai/dsh-llm-pi-ai@patch:@deepseek-ai/dsh-llm-pi-ai@file%3Avendor/dsh-runtime/0.3.0-alpha.1/deepseek-ai-dsh-llm-pi-ai-0.3.0-alpha.1.tgz%23vendor/dsh-runtime/0.3.0-alpha.1/deepseek-ai-dsh-llm-pi-ai-0.3.0-alpha.1.tgz%3A%3Ahash=9e0bab&locator=deepseek-harness-desktop%2540workspace%253A.#./patches/dsh-llm-pi-ai@0.3.0-alpha.1.patch::version=0.3.0-alpha.1&hash=68b501&locator=deepseek-harness-desktop%40workspace%3A."
+  dependencies:
+    "@deepseek-ai/dsh-brand": "npm:0.3.0-alpha.1"
+    "@deepseek-ai/dsh-util-values": "npm:0.3.0-alpha.1"
+    "@deepseek-ai/schemastery": "npm:~3.20.0-alpha.4"
+    "@earendil-works/pi-ai": "npm:^1.9.0"
+  peerDependencies:
+    "@deepseek-ai/cordis": ~4.2.0-alpha.4
+    "@deepseek-ai/cordis-plugin-loader": ~1.2.0-alpha.4
+    "@deepseek-ai/dsh-attachment": 0.3.0-alpha.1
+    "@deepseek-ai/dsh-authorization": 0.3.0-alpha.1
+    "@deepseek-ai/dsh-credentials": 0.3.0-alpha.1
+    "@deepseek-ai/dsh-fs": 0.3.0-alpha.1
+    "@deepseek-ai/dsh-launch-environment": 0.3.0-alpha.1
+    "@deepseek-ai/dsh-llm": 0.3.0-alpha.1
+    "@deepseek-ai/dsh-timeout": 0.3.0-alpha.1
+  peerDependenciesMeta:
+    "@deepseek-ai/cordis-plugin-loader":
+      optional: true
+  checksum: 10c0/5c387cda7b03ea447a178e8cda67d2a76b7e96453e1f2f51062b4288ac8c0fe589c246f9a8300ccb57cf271d95e9b19814d327b57d5c03cd796901623130d790
   languageName: node
   linkType: hard
 
