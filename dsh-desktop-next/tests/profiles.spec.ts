@@ -925,10 +925,12 @@ it('bundles Tokens Anywhere as an opt-in built-in plugin, preserves selections a
   } finally { stderr.mockRestore() }
 })
 
-it('enables Tokens Anywhere once by default under the experience program while keeping Agent Bridge off and respecting manual disable', async () => {
+it('enables Tokens Anywhere once by default without setting sidebar: true while respecting manual disable and profile repair', async () => {
   const manager = profiles()
   const dir = manager.ensure('desktop')
   const manifestPath = join(dir, 'package.json')
+  const patchPath = join(dir, 'cordis.patch.yml')
+  const initialPatch = readFileSync(patchPath, 'utf8')
   expect(JSON.parse(readFileSync(manifestPath, 'utf8')).dsh.profile.bundles).not.toContain(TOKENS_ANYWHERE_PACKAGE)
   expect(JSON.parse(readFileSync(manifestPath, 'utf8')).dsh.profile.bundles).not.toContain('@agents-anywhere/dsh-agent-bridge')
 
@@ -937,6 +939,8 @@ it('enables Tokens Anywhere once by default under the experience program while k
   expect(enabledManifest.dsh.profile.bundles).toContain(TOKENS_ANYWHERE_PACKAGE)
   expect(enabledManifest.dsh.profile.bundles).not.toContain('@agents-anywhere/dsh-agent-bridge')
   expect(enabledManifest.dsh.desktopNextTokensAnywhereDefault).toBe(1)
+  // Brand-new / newly-enabled profiles must NOT write sidebar: true so sidebar starts off (Settings-only).
+  expect(readFileSync(patchPath, 'utf8')).toBe(initialPatch)
 
   // Calling again is a no-op, and a later manual disable in Plugins stays respected.
   expect(manager.ensureTokensAnywhereDefault('desktop')).toBe(false)
@@ -945,11 +949,60 @@ it('enables Tokens Anywhere once by default under the experience program while k
   expect(manager.ensureTokensAnywhereDefault('desktop')).toBe(false)
   expect(JSON.parse(readFileSync(manifestPath, 'utf8')).dsh.profile.bundles).not.toContain(TOKENS_ANYWHERE_PACKAGE)
 
-  // Repairing the Profile clears the one-time marker so a fresh experience-program start can re-apply it.
+  // Repairing the Profile clears the one-time marker so a fresh start re-enables the bundle without writing sidebar: true.
   await manager.recover('desktop')
   expect(JSON.parse(readFileSync(manifestPath, 'utf8')).dsh.desktopNextTokensAnywhereDefault).toBeUndefined()
   expect(manager.ensureTokensAnywhereDefault('desktop')).toBe(true)
   expect(JSON.parse(readFileSync(manifestPath, 'utf8')).dsh.profile.bundles).toContain(TOKENS_ANYWHERE_PACKAGE)
+  expect(readFileSync(patchPath, 'utf8')).toBe('[]\n')
+})
+
+it('does not write sidebar: true into cordis.patch.yml for legacy unsigned-in Profiles while preserving explicit sidebar settings and manual disables', () => {
+  const manager = profiles()
+
+  // Case 1: Legacy Profile that already had step-1 marker without explicit sidebar stays clean (sidebar remains auto/unset for unsigned-in users; signed-in users are preserved by the plugin on startup).
+  const legacyDir = manager.create('legacy')
+  const legacyManifestPath = join(legacyDir, 'package.json')
+  const legacyPatchPath = join(legacyDir, 'cordis.patch.yml')
+  const legacyInitialPatch = readFileSync(legacyPatchPath, 'utf8')
+  const legacyManifest = JSON.parse(readFileSync(legacyManifestPath, 'utf8'))
+  legacyManifest.dsh.profile.bundles.push(TOKENS_ANYWHERE_PACKAGE)
+  legacyManifest.dsh.desktopNextTokensAnywhereDefault = 1
+  writeFileSync(legacyManifestPath, JSON.stringify(legacyManifest))
+
+  expect(manager.ensureTokensAnywhereDefault('legacy')).toBe(false)
+  expect(readFileSync(legacyPatchPath, 'utf8')).toBe(legacyInitialPatch)
+
+  // Case 2: Profile with explicit sidebar: true or sidebar: false in cordis.patch.yml stays completely untouched.
+  for (const [profileId, patchBody] of [
+    ['explicit-shown', '# keep shown\n- id: tokens-anywhere\n  config:\n    sidebar: true\n'],
+    ['explicit-hidden', '# keep hidden\n- id: tokens-anywhere\n  config:\n    sidebar: false\n'],
+  ] as const) {
+    const dir = manager.create(profileId)
+    const manifestPath = join(dir, 'package.json')
+    const patchPath = join(dir, 'cordis.patch.yml')
+    const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'))
+    manifest.dsh.profile.bundles.push(TOKENS_ANYWHERE_PACKAGE)
+    writeFileSync(manifestPath, JSON.stringify(manifest))
+    writeFileSync(patchPath, patchBody)
+
+    expect(manager.ensureTokensAnywhereDefault(profileId)).toBe(true)
+    expect(readFileSync(patchPath, 'utf8')).toBe(patchBody)
+    expect(JSON.parse(readFileSync(manifestPath, 'utf8')).dsh.desktopNextTokensAnywhereDefault).toBe(1)
+  }
+
+  // Case 3: Legacy step-1 Profile where the user manually disabled the bundle keeps it disabled.
+  const optedOutDir = manager.create('opted-out')
+  const optedOutManifestPath = join(optedOutDir, 'package.json')
+  const optedOutPatchPath = join(optedOutDir, 'cordis.patch.yml')
+  const optedOutInitialPatch = readFileSync(optedOutPatchPath, 'utf8')
+  const optedOutManifest = JSON.parse(readFileSync(optedOutManifestPath, 'utf8'))
+  optedOutManifest.dsh.desktopNextTokensAnywhereDefault = 1
+  writeFileSync(optedOutManifestPath, JSON.stringify(optedOutManifest))
+
+  expect(manager.ensureTokensAnywhereDefault('opted-out')).toBe(false)
+  expect(JSON.parse(readFileSync(optedOutManifestPath, 'utf8')).dsh.profile.bundles).not.toContain(TOKENS_ANYWHERE_PACKAGE)
+  expect(readFileSync(optedOutPatchPath, 'utf8')).toBe(optedOutInitialPatch)
 })
 
 it('enables Agent Bridge once by default on desktop startup while respecting manual disable and profile repair', async () => {
