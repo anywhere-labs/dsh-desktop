@@ -1,6 +1,6 @@
 /** Desktop-only omissions from the production dependency tree Electron Builder copies into the payload. */
 import { officeEngineSuffix } from './office-packages.ts'
-import { cuaNativeExclusion, cuaWindowsNativeExclusion } from './upstream-family.ts'
+import { appCastNativeExclusion, cuaAnimationsNativeExclusion, cuaNativeExclusion, cuaWindowsNativeExclusion } from './upstream-family.ts'
 
 /** Platform and every CPU architecture whose native dependencies one Next package carries. */
 export interface NextPackagingTarget {
@@ -149,5 +149,9 @@ export function nextRuntimeFileExclusion(path: string, target: NextPackagingTarg
     const helper = cuaWindowsNativeExclusion?.(name, entry, target.archs)
     if (helper !== undefined) return helper
   }
+  const appCast = appCastNativeExclusion?.(name, entry, target)
+  if (appCast !== undefined) return appCast
+  const animator = cuaAnimationsNativeExclusion?.(name, entry, target)
+  if (animator !== undefined) return animator
   return undefined
 }

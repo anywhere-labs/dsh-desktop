@@ -1,6 +1,6 @@
 {
   "repository": "https://github.com/deepseek-ai/deepseek-harness.git",
-  "activeChannel": "beta",
+  "activeChannel": "next",
   "channels": {
     "stable": {
       "commit": "1f81c047fc48fa190a683e469daa699857e9afe8",
@@ -17,10 +17,10 @@
       "package": "dsh-plugin-desktop-beta"
     },
     "next": {
-      "commit": "da0d9842537f4ce472691d53ad9467eaa5a0b0a8",
-      "sourceVersion": "0.2.3-alpha.4",
-      "runtimePackageVersion": "0.2.3-alpha.4",
-      "runtimeSource": "vendor/dsh-runtime/0.2.3-alpha.4/manifest.json",
+      "commit": "bb6cdc38265d7e445b9ae6e18ff025cc918a9b87",
+      "sourceVersion": "0.3.0-rc.1",
+      "runtimePackageVersion": "0.3.0-rc.1",
+      "runtimeSource": "vendor/dsh-runtime/0.3.0-rc.1/manifest.json",
       "package": "dsh-desktop-next"
     }
   }

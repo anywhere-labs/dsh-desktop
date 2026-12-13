@@ -1,0 +1,29 @@
+diff --git a/lib/index.js b/lib/index.js
+index f17251e..852e46d 100644
+--- a/lib/index.js
++++ b/lib/index.js
+@@ -638,7 +638,12 @@ public static class DshFileAssociations {
+     var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+     Visit(path, delegate(IHandler handler) {
+       string id, name;
++      // Desktop: a stale Shell handler (for example an uninstalled Applications entry) can throw
++      // E_FAIL from GetName/GetUIName; skip it instead of aborting the whole association list.
++      try {
+       handler.GetName(out id); handler.GetUIName(out name);
++      } catch (Exception) { return; }
++      if (String.IsNullOrEmpty(id) || name == null) return;
+       if (!seen.Add(id)) return;
+       apps.Add(new Application { id = id, name = name, icon = IconData(handler, id),
+         @default = String.Equals(id, executable, StringComparison.OrdinalIgnoreCase) || String.Equals(id, appId, StringComparison.OrdinalIgnoreCase) });
+@@ -651,6 +656,11 @@ public static class DshFileAssociations {
+   static void OpenRegistered(string path, string application) {
+     bool opened = false;
+     Visit(path, delegate(IHandler handler) {
++      // Desktop: skip stale Shell handlers whose GetName throws so valid handlers still open.
++      if (opened) return;
++      string probed;
++      try { handler.GetName(out probed); } catch (Exception) { return; }
++      if (!String.Equals(probed, application, StringComparison.OrdinalIgnoreCase)) return;
+       string id; handler.GetName(out id);
+       if (opened || !String.Equals(id, application, StringComparison.OrdinalIgnoreCase)) return;
+       var iid = typeof(IShellItem).GUID;

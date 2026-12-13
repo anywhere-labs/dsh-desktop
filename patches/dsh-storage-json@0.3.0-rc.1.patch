@@ -1,0 +1,28 @@
+diff --git a/lib/index.js b/lib/index.js
+index 144c7e3..a71721d 100644
+--- a/lib/index.js
++++ b/lib/index.js
+@@ -94,6 +94,7 @@ function serialize(name, state) {
+ function parse(text, descriptor) {
+ 	let document;
+ 	try {
++		text = text.replace(/^\uFEFF/, ""); // Desktop: accept the UTF-8 byte order mark Windows editors write.
+ 		document = JSON.parse(text);
+ 	} catch (error) {
+ 		throw new StorageError("malformed-medium", `unit '${descriptor.name}': file is not valid JSON`, { cause: error });
+@@ -151,6 +152,7 @@ function serializeRecord(version, value) {
+ function parseRecord(text, versions) {
+ 	let document;
+ 	try {
++		text = text.replace(/^\uFEFF/, ""); // Desktop: accept the UTF-8 byte order mark Windows editors write.
+ 		document = JSON.parse(text);
+ 	} catch {
+ 		return;
+@@ -397,6 +399,7 @@ async function bootstrapLegacyUnit(descriptor, dir, state) {
+ 	}
+ 	let document;
+ 	try {
++		text = text.replace(/^\uFEFF/, ""); // Desktop: accept the UTF-8 byte order mark Windows editors write.
+ 		document = JSON.parse(text);
+ 	} catch {
+ 		return;
