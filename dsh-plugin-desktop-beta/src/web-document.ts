@@ -134,13 +134,17 @@ const PLUGIN_BUNDLE_PATH = /^\/plugins\//u
 export async function forwardWebRequest(request: Request, host: string, cookie: string, nativeToken: string): Promise<Response> {
   const source = new URL(request.url)
   const origin = request.headers.get('origin')
+  const initiatorOrigin = (request as Request & { initiatorOrigin?: string }).initiatorOrigin
   // Only the owned application window loads in defaultSession; shell UI, sidebar browser guests,
   // Platform views and sign-in popups live in isolated session partitions without dsh-app://app.
-  // Align with upstream Desktop so navigations, `<a download>`, and blob-URL Workers (which omit
-  // Origin and bypass webRequest) pass through directly while foreign origins and authorities 403.
+  // Primary-window cross-origin loopback plugin iframes also share defaultSession, and Chromium
+  // omits the Origin header on custom-protocol fetches from them, so verify Electron's unforgeable
+  // `request.initiatorOrigin` when present while allowing browser-initiated loads (undefined),
+  // same-origin frames, `<a download>`, and app blob-URL Workers (`initiatorOrigin === 'dsh-app://app'`).
   if (source.protocol !== 'dsh-app:' || source.host !== 'app' || source.username || source.password
     || !nativeToken) return new Response(null, { status: 403 })
   if (origin !== null && origin !== 'dsh-app://app') return new Response(null, { status: 403 })
+  if (initiatorOrigin !== undefined && initiatorOrigin !== 'dsh-app://app') return new Response(null, { status: 403 })
   // The official connect.js accepts an explicit ws query. Its same-origin
   // fallback would otherwise derive ws://app from this custom-protocol iframe.
   // Keep the frontend local, and use the authenticated Host's public CDP proxy

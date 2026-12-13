@@ -172,6 +172,26 @@ it.each(['https://other.example', 'dsh-app://shell', 'null'])(
   },
 )
 
+it.each(['http://127.0.0.1:18788', 'http://localhost:3000', 'https://other.example', 'dsh-app://shell', 'null'])(
+  'refuses foreign or opaque initiatorOrigin %s even when the Origin header is absent', async initiatorOrigin => {
+    const fetch = vi.fn()
+    vi.stubGlobal('fetch', fetch)
+    const request = Object.assign(new Request('dsh-app://app/api/read', { method: 'POST', body: '{}' }), { initiatorOrigin })
+    const response = await forwardWebRequest(request, 'http://127.0.0.1:1234/', 'session=owned', NATIVE_TOKEN)
+    expect(response.status).toBe(403)
+    expect(fetch).not.toHaveBeenCalled()
+  },
+)
+
+it('forwards requests initiated by dsh-app://app when initiatorOrigin matches', async () => {
+  const fetch = vi.fn().mockResolvedValue(new Response('{}'))
+  vi.stubGlobal('fetch', fetch)
+  const request = Object.assign(new Request('dsh-app://app/api/read', { method: 'POST', body: '{}' }), { initiatorOrigin: 'dsh-app://app' })
+  const response = await forwardWebRequest(request, 'http://127.0.0.1:1234/', 'session=owned', NATIVE_TOKEN)
+  expect(response.status).toBe(200)
+  expect(fetch).toHaveBeenCalledTimes(1)
+})
+
 it.each(['/api/community-market/sources', '/api/community-market/operations/preview', '/api/community-market/operations/execute', '/dsh-market/update', '/other-plugin/mutation', '/api/session.export?sessionId=s1'])('forwards application route %s without an Origin header and attaches outbound Host credentials', async path => {
   const fetch = vi.fn().mockResolvedValue(new Response('{}'))
   vi.stubGlobal('fetch', fetch)
