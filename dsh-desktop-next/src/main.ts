@@ -281,7 +281,7 @@ const textures = safeModeRequested ? undefined : createDesktopSharedTextures(nat
   mainWindow && !mainWindow.isDestroyed() && mainWindow.webContents.getURL().startsWith(APP_URL) ? mainWindow : undefined)
 const runtime = new NextDesktopRuntime({
   ...(textures === undefined ? {} : { textures: { service: textures, receiver: join(nativeRoot, 'lib/native', `${process.platform}-${process.arch}`, 'frame-forwarding.node') } }),
-  home, root, primaryRuntime, executable: process.execPath, addresses: () => [...desktopLanAddresses()], systemProxy: () => systemProxy,
+  home, locationRoot, root, primaryRuntime, executable: process.execPath, addresses: () => [...desktopLanAddresses()], systemProxy: () => systemProxy,
   prepareEnvironment: () => prepareHostEnvironment(),
   memoryProbe: {
     appMetrics: () => app.getAppMetrics(),
@@ -1403,7 +1403,7 @@ async function performCommand(input: Record<string, unknown>, type: string, sour
       const target = runtime.terminalTarget(source === 'shell')
       openDesktopTerminal({ platform: process.platform, appExecutable: process.execPath, dshBootstrapPath: join(root, 'lib', 'desktop-cli.js'),
         pnpmBinPath: bundledPnpmEntry(NEXT_PACKAGE), electronVersion: process.versions.electron, ...target,
-        productVersion: version, stateDir: desktopTerminalStateDirectory(join(target.homeDir, 'electron-user-data'), target.profileName),
+        productVersion: version, stateDir: desktopTerminalStateDirectory(target.mode === 'safe' ? join(target.homeDir, 'electron-user-data') : locationRoot, target.profileName, target.homeDir),
         spawn, onLaunchError: error => {
           const message = runtime.reportActionFailure('terminal', error)
           if (!runtime.recoveryMode) {
@@ -1419,8 +1419,11 @@ async function performCommand(input: Record<string, unknown>, type: string, sour
     if (type === 'open-profile') { await openPath(runtime.profiles.directory(runtime.selected)); return }
     if (type === 'open-logs') { runtime.diagnostics.flush(true); await openPath(dirname(runtime.diagnostics.file)); return }
     if (type === 'open-backups') { privateDirectory(runtime.recovery.directory); await openPath(runtime.recovery.directory); return }
-    if (type === 'change-data-directory' || type === 'backup-data-directory') {
+    if (type === 'change-data-directory' || type === 'backup-data-directory' || type === 'restore-default-data-directory') {
       if (runtime.safeMode || runtime.recoveryMode) throw new Error(t('安全模式和恢复模式下请使用恢复助手。', 'In Safe Mode or recovery mode, use the recovery assistant.'))
+      if (type === 'restore-default-data-directory') {
+        return changeDataDirectory(true)
+      }
       if (type === 'change-data-directory') {
         if (input.path !== undefined && typeof input.path !== 'string') throw new Error('Invalid data directory path')
         return changeDataDirectory(false, input.path as string | undefined)
@@ -1796,6 +1799,11 @@ async function recoveryAction(input: Record<string, unknown>): Promise<void> {
     await runRecoveryPlugin(['remove', bundle.packageName])
     return
   }
+  if (action === 'backup-data-directory') {
+    if (runtime.safeMode) throw new Error(t('安全模式下无法备份当前数据目录。', 'Cannot back up the data directory in Safe Mode.'))
+    await backupDataDirectory(undefined, { recovery: true })
+    return
+  }
   if (action === 'begin-change-data-directory' || action === 'restore-default-data-directory') {
     await changeDataDirectory(action === 'restore-default-data-directory')
     return
@@ -1913,18 +1921,19 @@ async function changeDataDirectory(restoreDefault: boolean, manualPath?: string)
       target = selected
     }
   }
-  const destination = validateDataDirectory(target, home, dataLocation.fallback, { create: false })
+  const destination = validateDataDirectory(target, home, dataLocation.fallback, { create: false, locationRoot })
+  const usesFallback = restoreDefault || sameDirectory(destination, dataLocation.fallback)
   // A broken choice is replaced through a restart, which also leaves recovery.
   if (sameDirectory(destination, home) && !dataLocation.error) {
-    // The directory stays; restoring the default only forgets how it was chosen.
-    if (restoreDefault && dataSource === 'desktop') { rmSync(locationFile, { force: true }); dataSource = environmentHome ? 'environment' : 'default' }
+    // The directory stays; forgetting the choice makes DSH_DESKTOP_NEXT_HOME or the default apply again.
+    if (usesFallback && dataSource === 'desktop') { rmSync(locationFile, { force: true }); dataSource = environmentHome ? 'environment' : 'default' }
     return false
   }
   if (!await confirmed(t('切换数据目录并重启？', 'Change data directory and restart?'),
     t(`新目录：${destination}。原目录的数据会保留，不会自动迁移。`, `New directory: ${destination}. Existing data remains in its original directory and is not moved.`))) return false
   privateDirectory(destination)
   // Forgetting the choice lets DSH_DESKTOP_NEXT_HOME or the default apply again.
-  if (restoreDefault) rmSync(locationFile, { force: true })
+  if (usesFallback) rmSync(locationFile, { force: true })
   else atomicJson(locationFile, { home: destination })
   rememberLaunchDirectory(destination)
   relaunch = relaunchArguments(process.argv.slice(1), false, false)
@@ -1933,31 +1942,46 @@ async function changeDataDirectory(restoreDefault: boolean, manualPath?: string)
 }
 
 /** Copy the data directory while the Host is stopped; the Host starts again even when copying fails. */
-async function backupDataDirectory(markHostDisrupted?: () => void): Promise<void> {
+async function backupDataDirectory(markHostDisrupted?: () => void, options: { recovery?: boolean } = {}): Promise<void> {
   const owner = raiseDialogOwner()
-  const options: OpenDialogOptions = { title: t('选择备份保存位置', 'Choose where to save the backup'), properties: ['openDirectory', 'createDirectory'] }
-  const choice = await (owner === undefined ? dialog.showOpenDialog(options) : dialog.showOpenDialog(owner, options))
+  const picker: OpenDialogOptions = { title: t('选择备份保存位置', 'Choose where to save the backup'), properties: ['openDirectory', 'createDirectory'] }
+  const choice = await (owner === undefined ? dialog.showOpenDialog(picker) : dialog.showOpenDialog(owner, picker))
   const parent = choice.canceled ? undefined : choice.filePaths[0]
   if (!parent || !isAbsolute(parent)) return
   const destination = join(parent, backupDirectoryName(home))
   try { assertBackupLocation(home, destination) } catch { throw new Error(t('请选择当前数据目录以外的位置。', 'Choose a location outside the current data directory.')) }
   if (!await confirmed(t('备份当前数据目录？', 'Back up the current data directory?'),
-    t(`备份位置：${destination}\n复制期间工作环境会暂停，正在运行的任务会中断，完成后自动恢复。electron-user-data 中的窗口和浏览器缓存不会备份。`,
-      `Backup location: ${destination}\nThe environment pauses while copying, interrupting running tasks, and resumes afterwards. Window and browser caches in electron-user-data are not included.`))) return
-  rendererRecovery?.stop()
-  await recoveryStopping
-  let failure: Error | undefined
-  // The taskbar or Dock shows the copy is running while the Host, and with it the window content, is down.
-  const progress = (value: number): void => { if (mainWindow && !mainWindow.isDestroyed()) mainWindow.setProgressBar(value) }
-  progress(2)
-  markHostDisrupted?.()
-  try {
-    await runtime.restart(async () => {
-      try { await copyDataDirectory(home, destination) } catch (error) { failure = error instanceof Error ? error : new Error(String(error)) }
-    })
-  } finally { progress(-1) }
-  await reloadMain()
-  if (failure) throw new Error(t('备份未完成：', 'Backup failed: ') + failure.message)
+    options.recovery
+      ? t(`备份位置：${destination}\n复制期间插件服务保持停止，完成后恢复助手会保持打开。electron-user-data 中的窗口和浏览器缓存不会备份。`,
+        `Backup location: ${destination}\nThe plugin Host stays stopped during copying, and the recovery assistant stays open afterwards. Window and browser caches in electron-user-data are not included.`)
+      : t(`备份位置：${destination}\n复制期间工作环境会暂停，正在运行的任务会中断，完成后自动恢复。electron-user-data 中的窗口和浏览器缓存不会备份。`,
+        `Backup location: ${destination}\nThe environment pauses while copying, interrupting running tasks, and resumes afterwards. Window and browser caches in electron-user-data are not included.`))) return
+  const progressWindow = options.recovery ? (shellWindow ?? mainWindow) : mainWindow
+  const progress = (value: number): void => { if (progressWindow && !progressWindow.isDestroyed()) progressWindow.setProgressBar(value) }
+  if (options.recovery) {
+    await recoveryStopping
+    if (!runtime.safeMode) await runtime.backend.stop()
+    progress(2)
+    try {
+      await copyDataDirectory(home, destination)
+    } catch (error) {
+      throw new Error(t('备份未完成：', 'Backup failed: ') + (error instanceof Error ? error.message : String(error)))
+    } finally { progress(-1) }
+    recoveryNotice = { tone: 'success', title: t('数据目录已备份', 'Data directory backed up'), body: destination }
+  } else {
+    rendererRecovery?.stop()
+    await recoveryStopping
+    let failure: Error | undefined
+    progress(2)
+    markHostDisrupted?.()
+    try {
+      await runtime.restart(async () => {
+        try { await copyDataDirectory(home, destination) } catch (error) { failure = error instanceof Error ? error : new Error(String(error)) }
+      })
+    } finally { progress(-1) }
+    await reloadMain()
+    if (failure) throw new Error(t('备份未完成：', 'Backup failed: ') + failure.message)
+  }
   runtime.diagnostics.append(`Backed up the data directory to ${destination}`)
   const done = raiseDialogOwner()
   const notice = { type: 'info' as const, title: 'DSH NEXT', message: t('数据目录已备份', 'Data directory backed up'), detail: destination,

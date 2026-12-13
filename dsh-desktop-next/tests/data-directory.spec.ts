@@ -1,13 +1,18 @@
-import { existsSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join, parse } from 'node:path'
+import { basename, dirname, join, parse } from 'node:path'
 import { afterEach, expect, it } from 'vitest'
-import { dataDirectoryChange, dataDirectoryLocationFile, dataDirectoryLocationRoot, defaultDataDirectory, normalizeDataDirectoryInput, readDataDirectory, rememberDataDirectory, sameDirectory, validateDataDirectory } from '../src/data-directory.ts'
+import { dataDirectoryChange, dataDirectoryLocationFile, dataDirectoryLocationRoot, defaultDataDirectory, directoryContains, normalizeDataDirectoryInput, readDataDirectory, rememberDataDirectory, runtimePatchDirectory, sameDirectory, validateDataDirectory } from '../src/data-directory.ts'
 import { NextProfiles } from '../src/profiles.ts'
 
 const homes: string[] = []
 function home() { const path = mkdtempSync(join(tmpdir(), 'next-data-directory-')); homes.push(path); return path }
-afterEach(() => homes.splice(0).forEach(path => rmSync(path, { recursive: true, force: true })))
+afterEach(() => {
+  for (const path of homes.splice(0)) {
+    try { chmodSync(path, 0o700) } catch { /* Best-effort restore for cleanup. */ }
+    rmSync(path, { recursive: true, force: true })
+  }
+})
 
 it('prefers the in-app choice over DSH_DESKTOP_NEXT_HOME, which applies only without one, over the shared default', () => {
   const user = home(), locationRoot = home(), variable = home(), selected = home()
@@ -106,4 +111,85 @@ it('normalizes manual data-directory input and checks roots, symlinks, and defer
   symlinkSync(realTarget, linked, 'junction')
   expect(() => validateDataDirectory(linked, original, original, { create: false })).toThrow('Expected a real directory')
   expect(() => validateDataDirectory(join(linked, 'deep'), original, original, { create: false })).toThrow('Expected a real directory')
+})
+
+it('does not recreate a missing configured data directory and retains configuredHome on read errors', () => {
+  const locationRoot = home(), variable = home()
+  const missingConfigured = join(home(), 'unmounted-drive', 'dsh-data')
+  writeFileSync(dataDirectoryLocationFile(locationRoot), JSON.stringify({ home: missingConfigured }))
+  const resolved = readDataDirectory(locationRoot, variable)
+  expect(resolved).toMatchObject({
+    home: variable,
+    source: 'environment',
+    fallback: variable,
+    configuredHome: missingConfigured,
+    error: expect.stringContaining('unavailable'),
+  })
+  expect(existsSync(missingConfigured)).toBe(false)
+})
+
+it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)('reports an unwritable configured data directory without overwriting it', () => {
+  const locationRoot = home(), variable = home(), locked = home()
+  chmodSync(locked, 0o500)
+  writeFileSync(dataDirectoryLocationFile(locationRoot), JSON.stringify({ home: locked }))
+  expect(readDataDirectory(locationRoot, variable)).toMatchObject({
+    home: variable,
+    source: 'environment',
+    fallback: variable,
+    configuredHome: locked,
+    error: expect.stringContaining('not accessible'),
+  })
+})
+
+it('enforces bidirectional nesting, userHome and locationRoot exclusions, normalized equivalence, and DSH markers', () => {
+  const user = home(), locationRoot = home(), parent = home()
+  const current = join(parent, 'current-data')
+  mkdirSync(current, { recursive: true })
+
+  // Ancestor containing current is rejected just like a subdirectory inside current.
+  expect(() => validateDataDirectory(parent, current, current, { create: false, userHome: user, locationRoot })).toThrow('outside')
+
+  // User home directory itself is rejected, while a subdirectory inside user home is accepted.
+  expect(() => validateDataDirectory(user, current, current, { create: false, userHome: user, locationRoot })).toThrow('user home directory')
+  expect(validateDataDirectory(join(user, 'custom-dsh'), current, current, { create: false, userHome: user, locationRoot })).toBe(join(user, 'custom-dsh'))
+
+  // State locationRoot and anything inside or enclosing it is rejected.
+  expect(() => validateDataDirectory(locationRoot, current, current, { create: false, userHome: user, locationRoot })).toThrow('state directory')
+  expect(() => validateDataDirectory(join(locationRoot, 'sub'), current, current, { create: false, userHome: user, locationRoot })).toThrow('state directory')
+  expect(() => validateDataDirectory(dirname(locationRoot), current, current, { create: false, userHome: user, locationRoot })).toThrow('state directory')
+
+  // Equivalent paths via symlink or `.` are accepted even when non-empty.
+  const aliasParent = home(), linkedFallback = join(aliasParent, 'fallback-link')
+  const fallback = home()
+  writeFileSync(join(fallback, 'unrelated.txt'), 'keep')
+  symlinkSync(fallback, linkedFallback, 'junction')
+  expect(validateDataDirectory(join(fallback, '.'), current, fallback, { create: false, userHome: user, locationRoot })).toBe(fallback)
+  expect(() => validateDataDirectory(linkedFallback, current, fallback, { create: false, userHome: user, locationRoot })).toThrow('Expected a real directory')
+
+  // Enhanced holdsNextData detection: settings.yaml, cordis.patch.yml, or any named profile manifest.
+  for (const [label, setup] of [
+    ['settings', (d: string) => writeFileSync(join(d, 'settings.yaml'), 'ok: true\n')],
+    ['global-patch', (d: string) => writeFileSync(join(d, 'cordis.patch.yml'), '[]\n')],
+    ['named-profile', (d: string) => {
+      mkdirSync(join(d, 'profiles', 'work'), { recursive: true })
+      writeFileSync(join(d, 'profiles', 'work', 'package.json'), '{}')
+    }],
+  ] as const) {
+    const existingHome = join(home(), label)
+    mkdirSync(existingHome, { recursive: true })
+    setup(existingHome)
+    expect(validateDataDirectory(existingHome, current, current, { create: false, userHome: user, locationRoot })).toBe(existingHome)
+  }
+
+  expect(directoryContains(parent, current)).toBe(true)
+  expect(directoryContains(current, parent)).toBe(false)
+  expect(basename(dirname(runtimePatchDirectory(locationRoot, current, 'desktop')))).toMatch(/^[a-f0-9]{64}$/u)
+})
+
+it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)('rejects read-only targets and read-only creation ancestors', () => {
+  const user = home(), current = home(), locked = home(), lockedParent = home()
+  chmodSync(locked, 0o500)
+  expect(() => validateDataDirectory(locked, current, current, { create: false, userHome: user })).toThrow('writable directory')
+  chmodSync(lockedParent, 0o500)
+  expect(() => validateDataDirectory(join(lockedParent, 'new-home'), current, current, { create: false, userHome: user })).toThrow('not writable')
 })

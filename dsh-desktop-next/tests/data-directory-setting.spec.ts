@@ -206,4 +206,22 @@ describe('NextDataDirectory and NextSettingsAdapter.pickDataDirectory', () => {
     expect(readonlyView.html).not.toContain('data-next-data-directory-editor')
     expect(readonlyView.html).not.toContain('<button')
   })
+
+  it('shows restore default only when the data directory is chosen in app and sends the command', () => {
+    const run = vi.fn()
+    const desktopState = createState()
+    desktopState.dataDirectory = { source: 'desktop', environmentHome: null }
+    const desktopView = renderStateful({ state: desktopState, language: 'zh-CN', run })
+    expect(desktopView.html).toContain('data-next-data-directory-restore')
+    const restoreButton = findElement(desktopView.tree, el => 'data-next-data-directory-restore' in el.props)!
+    ;(restoreButton.props.onClick as () => void)()
+    expect(run).toHaveBeenCalledWith({ type: 'restore-default-data-directory' })
+
+    for (const source of ['default', 'environment'] as const) {
+      const other = createState()
+      other.dataDirectory = { source, environmentHome: source === 'environment' ? '/tmp/env' : null }
+      expect(renderStateful({ state: other, language: 'en-US', run }).html).not.toContain('data-next-data-directory-restore')
+    }
+    expect(renderStateful({ state: desktopState, language: 'zh-CN', readOnly: true, run }).html).not.toContain('data-next-data-directory-restore')
+  })
 })

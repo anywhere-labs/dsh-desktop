@@ -1,12 +1,13 @@
 /** Next-owned profile state. Recovery works without importing any user plugin. */
 import { spawnSync } from 'node:child_process'
-import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, realpathSync, rmdirSync, symlinkSync, unlinkSync } from 'node:fs'
+import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, realpathSync, rmdirSync, rmSync, symlinkSync, unlinkSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { getDshRuntimeVersion, initProfile, loadOverlayPatches, loadProfileDirectory, readProfilePatches, sanitizeProfile, type Profile, type ProfileContext, type ProfilePnpmInvocation } from '@deepseek-ai/dsh-app-boot'
 import { withFileLock } from '@deepseek-ai/dsh-atomic-write'
-import { atomicJson, atomicText, readPrivateFile, removePrivateFileBom } from './private-files.ts'
+import { atomicJson, atomicText, privateDirectory, readPrivateFile, removePrivateFileBom } from './private-files.ts'
+import { runtimePatchDirectory } from './data-directory.ts'
 import { NextRecovery } from './recovery.ts'
 import { DEFAULT_PROFILE } from './desktop-contract.ts'
 import { computerUsePatch } from './profile-computer-use.ts'
@@ -28,6 +29,15 @@ export const AGENT_BRIDGE_PACKAGE = '@agents-anywhere/dsh-agent-bridge'
 export const COMMUNITY_MARKET_PACKAGE = 'dsh-community-market'
 export const DSH_MARKET_PACKAGE = 'dshmarket'
 export const OFFICIAL_MARKET_PACKAGE = '@deepseek-ai/dsh-experimental-plugin-market-bundle'
+export const AGENTS_ANYWHERE_OVERLAY_FILE = 'desktop-next.cordis.patch.json'
+export const RUNTIME_OVERLAY_FILE = 'desktop-next.runtime.patch.json'
+
+/** Location of the Desktop-managed Agents Anywhere overlay patch file for a Profile. */
+export function agentsAnywhereOverlayPath(profileDir: string, home: string, runtimePatchRoot?: string): string {
+  return runtimePatchRoot === undefined
+    ? join(profileDir, AGENTS_ANYWHERE_OVERLAY_FILE)
+    : join(runtimePatchDirectory(runtimePatchRoot, home, basename(profileDir)), AGENTS_ANYWHERE_OVERLAY_FILE)
+}
 /** Legacy shell shape, now projected from the standard Profile bundle selection. */
 export interface Features { remoteControl: boolean; market: boolean; dshMarket?: boolean; officialMarket?: boolean }
 export interface OnboardingChoices { features: Features; computerUse: boolean }
@@ -492,7 +502,13 @@ function retireStaleOnDemandBundles(manager: NextProfiles, name: string, pnpm: P
  * Add product capabilities without replacing the upstream Web presentation.
  * @param pnpm - The bundled pnpm; the Host passes it so that on-demand bundles of another DSH release leave the Profile first.
  */
-export function loadNextProfile(projectDir: string, home: string, installAnchor = NEXT_PACKAGE, pnpm?: ProfilePnpmInvocation): Profile {
+export function loadNextProfile(
+  projectDir: string,
+  home: string,
+  installAnchor = NEXT_PACKAGE,
+  pnpm?: ProfilePnpmInvocation,
+  runtimePatchRoot?: string,
+): Profile {
   const manager = new NextProfiles(home)
   if (manager.directory(basename(projectDir)) !== resolve(projectDir)) throw new Error('Profile must belong to Next home')
   manager.ensure(basename(projectDir))
@@ -517,11 +533,11 @@ export function loadNextProfile(projectDir: string, home: string, installAnchor 
   const profile = loadProfileDirectory('dsh-desktop-next', projectDir, installAnchor)
   profile.layers.push({ packageName: 'dsh-desktop-next', packageDir: target,
     patchPaths: [NEXT_BUNDLE_PATCH], patches: loadOverlayPatches('dsh-desktop-next', NEXT_BUNDLE_PATCH) })
-  syncAgentsAnywhereOverlay(profile, home, installAnchor)
+  syncAgentsAnywhereOverlay(profile, home, installAnchor, runtimePatchRoot)
   return profile
 }
 
-function syncAgentsAnywhereOverlay(profile: Profile, home: string, installAnchor: string): void {
+function syncAgentsAnywhereOverlay(profile: Profile, home: string, installAnchor: string, runtimePatchRoot?: string): void {
   const overlay = profile.layers.some(layer => layer.packageName === AA_PACKAGE) ? [
     { id: 'agents-anywhere-bridge-next', config: {
       dshHome: home,
@@ -531,7 +547,11 @@ function syncAgentsAnywhereOverlay(profile: Profile, home: string, installAnchor
   // Leave AA stateRoot unset to share its default credentials and device binding with Stable/Beta.
   // Keep an empty patch when AA is absent because the Host always passes this file to DSH.
   // HMR watches the file, so only write when the generated configuration changes.
-  const path = join(profile.dir, 'desktop-next.cordis.patch.json')
+  const path = agentsAnywhereOverlayPath(profile.dir, home, runtimePatchRoot)
+  if (runtimePatchRoot !== undefined) {
+    privateDirectory(dirname(path))
+    try { rmSync(join(profile.dir, AGENTS_ANYWHERE_OVERLAY_FILE), { force: true }) } catch { /* Best-effort legacy cleanup. */ }
+  }
   const text = `${JSON.stringify(overlay, null, 2)}\n`
   if (readPrivateFile(path) !== text) atomicText(path, text)
 }
@@ -556,14 +576,20 @@ function archivedAgentsAnywhereConfig(installAnchor: string): { connectorSourceD
 }
 
 /** Recompose Next's own layer before user/global patches on every manager or HMR read. */
-export function readNextProfilePatches(projectDir: string, home: string, overlays: readonly string[], profilePatches?: readonly Profile['patches'][number][]) {
+export function readNextProfilePatches(
+  projectDir: string,
+  home: string,
+  overlays: readonly string[],
+  profilePatches?: readonly Profile['patches'][number][],
+  runtimePatchRoot?: string,
+) {
   const profile = loadProfileDirectory('dsh-desktop-next', projectDir, NEXT_PACKAGE, { userLayer: false })
   profile.layers.push({ packageName: 'dsh-desktop-next', packageDir: dirname(NEXT_PACKAGE),
     patchPaths: [NEXT_BUNDLE_PATCH], patches: loadOverlayPatches('dsh-desktop-next', NEXT_BUNDLE_PATCH) })
   profile.patches = profilePatches === undefined
     ? existsSync(profile.patchPath) ? loadOverlayPatches('dsh-desktop-next', profile.patchPath) : []
     : [...profilePatches]
-  syncAgentsAnywhereOverlay(profile, home, NEXT_PACKAGE)
+  syncAgentsAnywhereOverlay(profile, home, NEXT_PACKAGE, runtimePatchRoot)
   const context: ProfileContext = { name: basename(projectDir), dir: projectDir, patchPath: profile.patchPath,
     installAnchor: NEXT_PACKAGE, cwd: process.cwd(), home, startedBundles: profile.layers.map(layer => layer.packageName),
     ...profileOverlays('dsh-desktop-next', overlays),

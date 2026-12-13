@@ -105,6 +105,7 @@ export interface RecoveryState {
   readonly dataDirectory?: {
     readonly currentDirectory: string
     readonly usingDefaultDirectory: boolean
+    readonly backupAvailable?: boolean
     readonly editing: boolean
     readonly draftDirectory?: string
   }
@@ -255,7 +256,7 @@ function DataManagementPanel({ copy, state, onRecoveryUrl }: { readonly copy: De
   const data = state.dataDirectory
   if (data === undefined) return <PanelScroll><Alert><HardDrive /><AlertTitle>{copy.resetAndDataManagement}</AlertTitle><AlertDescription>{copy.dataDirectoryUnavailable}</AlertDescription></Alert></PanelScroll>
   return <PanelScroll>
-    <Card><CardHeader><CardTitle className="flex items-center gap-2"><HardDrive className="size-5" />{copy.dataManagement}</CardTitle><CardDescription>{copy.dataManagementBody}</CardDescription></CardHeader><CardContent><p className="mb-2 text-xs text-muted-foreground">{copy.currentDataDirectory}</p><code className="block select-text break-all rounded-lg bg-muted p-3 text-xs">{data.currentDirectory}</code></CardContent>{data.editing ? <DataDirectoryEditor copy={copy} state={data} onRecoveryUrl={onRecoveryUrl} /> : <CardFooter className="flex-wrap justify-end gap-2">{data.usingDefaultDirectory ? null : <Action action="restore-default-data-directory" icon={<RotateCcw />}>{copy.restoreDefaultDataDirectory}</Action>}<Action action="begin-change-data-directory" icon={<FolderInput />} variant="default">{copy.changeDataDirectory}</Action></CardFooter>}</Card>
+    <Card><CardHeader><CardTitle className="flex items-center gap-2"><HardDrive className="size-5" />{copy.dataManagement}</CardTitle><CardDescription>{copy.dataManagementBody}</CardDescription></CardHeader><CardContent><p className="mb-2 text-xs text-muted-foreground">{copy.currentDataDirectory}</p><code className="block select-text break-all rounded-lg bg-muted p-3 text-xs">{data.currentDirectory}</code></CardContent>{data.editing ? <DataDirectoryEditor copy={copy} state={data} onRecoveryUrl={onRecoveryUrl} /> : <CardFooter className="flex-wrap justify-end gap-2">{data.backupAvailable === true ? <Action action="backup-data-directory" icon={<Archive />}>{copy.backupDataDirectory}</Action> : null}{data.usingDefaultDirectory ? null : <Action action="restore-default-data-directory" icon={<RotateCcw />}>{copy.restoreDefaultDataDirectory}</Action>}<Action action="begin-change-data-directory" icon={<FolderInput />} variant="default">{copy.changeDataDirectory}</Action></CardFooter>}</Card>
     <Card className="border-destructive/40"><CardHeader><CardTitle className="flex items-center gap-2 text-destructive"><Trash2 className="size-5" />{copy.factoryReset}</CardTitle><CardDescription>{copy.factoryResetBody}</CardDescription></CardHeader><CardFooter className="justify-end"><Action action="factory-reset" icon={<Trash2 />} variant="destructive">{copy.factoryResetAction}</Action></CardFooter></Card>
   </PanelScroll>
 }

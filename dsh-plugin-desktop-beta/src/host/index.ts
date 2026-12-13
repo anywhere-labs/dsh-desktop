@@ -1,6 +1,7 @@
 /** Shared Web profile runner, hosted by an Electron Node-mode child. */
 import { configureHostLogging, hostHealth, hostLog, hostOperation, hostReady } from './logging.ts'
-import { basename, join, resolve } from 'node:path'
+import { rmSync } from 'node:fs'
+import { basename, dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { loadLayeredEnv } from '@deepseek-ai/dsh-app-boot'
 import * as textureHost from '#desktop-textures/host'
@@ -10,11 +11,12 @@ import type {} from '@deepseek-ai/dsh-client-connection'
 import type {} from '@deepseek-ai/dsh-hmr'
 import type {} from '@deepseek-ai/dsh-host-webserver'
 import { installOfficeSkillResolution, installOfficialCuaResolution, hostLaunchUrl, hostOperationDiagnostics, installHostFileDragResources, webIndexInjections } from '../upstream-family.ts'
-import { loadNextProfile, NEXT_PACKAGE, readNextProfilePatches } from '../profiles.ts'
+import { agentsAnywhereOverlayPath, loadNextProfile, NEXT_PACKAGE, readNextProfilePatches, RUNTIME_OVERLAY_FILE } from '../profiles.ts'
 import { bundledPnpmInvocation } from '../bundled-pnpm.ts'
 import { configureNextBrowserAccess } from '../desktop-browser-access.ts'
 import { parsePreferences } from '../desktop-preferences.ts'
-import { atomicJson } from '../private-files.ts'
+import { RUNTIME_PATCH_ROOT_ENV, runtimePatchDirectory } from '../data-directory.ts'
+import { atomicJson, privateDirectory } from '../private-files.ts'
 import type NextWebServer from '../webserver.ts'
 import { disableAsarArchiveView } from '../asar-archive-policy.ts'
 import { maskSecrets } from '../mask-secrets.ts'
@@ -70,11 +72,20 @@ export async function main(): Promise<void> {
   delete process.env.DSH_NEXT_PREFERENCES
   delete process.env.DSH_NEXT_TRUSTED_HOSTS
   delete process.env[SYSTEM_PROXY_ENV]
+  const runtimePatchRoot = process.env[RUNTIME_PATCH_ROOT_ENV] || undefined
+  delete process.env[RUNTIME_PATCH_ROOT_ENV]
   const packageManager = safeMode ? undefined : bundledPnpmInvocation(runtimeDir)
-  const profile = loadNextProfile(projectDir, home, NEXT_PACKAGE, packageManager)
+  const profile = loadNextProfile(projectDir, home, NEXT_PACKAGE, packageManager, runtimePatchRoot)
   recordSkippedBundles(profile.skippedBundles, hostLog)
   const office = safeMode ? undefined : resolveOfficeConfig(runtimeDir, primaryRuntime, home)
-  const runtimePatch = join(projectDir, 'desktop-next.runtime.patch.json')
+  const cordisPatch = agentsAnywhereOverlayPath(projectDir, home, runtimePatchRoot)
+  const runtimePatch = runtimePatchRoot === undefined
+    ? join(projectDir, RUNTIME_OVERLAY_FILE)
+    : join(runtimePatchDirectory(runtimePatchRoot, home, basename(projectDir)), RUNTIME_OVERLAY_FILE)
+  if (runtimePatchRoot !== undefined) {
+    privateDirectory(dirname(runtimePatch))
+    try { rmSync(join(projectDir, RUNTIME_OVERLAY_FILE), { force: true }) } catch { /* Best-effort legacy cleanup. */ }
+  }
   atomicJson(runtimePatch, [
     { id: 'desktop-next-webserver', config: { host: '127.0.0.1', port: preferences.port } },
     { id: 'connection', config: { trustedHosts } },
@@ -97,8 +108,8 @@ export async function main(): Promise<void> {
     environment, profile: basename(projectDir),
     resolvedProfile: { profile, installAnchor: NEXT_PACKAGE,
       readPatches: profilePatches => readNextProfilePatches(projectDir, home,
-        [join(runtimeDir, 'host.cordis.patch.yml'), join(projectDir, 'desktop-next.cordis.patch.json'), runtimePatch], profilePatches) },
-    patchFiles: [join(runtimeDir, 'host.cordis.patch.yml'), join(projectDir, 'desktop-next.cordis.patch.json'), runtimePatch], args: ['--no-open', '--port', String(preferences.port)],
+        [join(runtimeDir, 'host.cordis.patch.yml'), cordisPatch, runtimePatch], profilePatches, runtimePatchRoot) },
+    patchFiles: [join(runtimeDir, 'host.cordis.patch.yml'), cordisPatch, runtimePatch], args: ['--no-open', '--port', String(preferences.port)],
     packageManager,
   })
   // Native file drags borrow only the workspace files this Host authorizes, where the followed DSH release drags
