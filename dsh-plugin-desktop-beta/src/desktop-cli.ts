@@ -8,7 +8,7 @@ import { createRequire } from 'node:module'
 import { NEXT_PACKAGE } from './profiles.ts'
 import { profileName as assertDesktopProfileName } from './profiles.ts'
 import { applyDesktopPackageManagerPolicy, withoutForwardedDesktopPnpmPolicy } from './pnpm-policy.ts'
-import { bundledPnpmInvocation, ELECTRON_HEADERS_URL } from './bundled-pnpm.ts'
+import { bundledElectronPnpmInvocation } from './bundled-pnpm.ts'
 import { disableAsarArchiveView, type AsarArchiveProcess } from './asar-archive-policy.ts'
 import { installWindowsCliSignals } from './windows-cli-signals.ts'
 
@@ -83,10 +83,7 @@ export function desktopCliProfileManifestUrl(
  * @returns Package-manager invocation passed to the official CLI.
  */
 export function desktopCliPackageManager(electronVersion: string | undefined = process.versions.electron): ProfilePnpmInvocation {
-  const invocation = bundledPnpmInvocation(dirname(NEXT_PACKAGE))
-  if (electronVersion === undefined) return invocation
-  return { ...invocation, env: { ...invocation.env,
-    npm_config_runtime: 'electron', npm_config_target: electronVersion, npm_config_disturl: ELECTRON_HEADERS_URL } }
+  return bundledElectronPnpmInvocation(dirname(NEXT_PACKAGE), electronVersion)
 }
 
 /**

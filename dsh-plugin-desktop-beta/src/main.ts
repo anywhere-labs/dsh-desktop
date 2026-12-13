@@ -51,7 +51,8 @@ import { applyDesktopPackageManagerPolicy } from './pnpm-policy.ts'
 import { auxiliaryWindowChromeOptions, auxiliaryWindowHasCustomFrame } from '../../dsh-plugin-desktop/src/auxiliary-window-options.ts'
 import { cleanupDisposableTree } from '../../dsh-plugin-desktop/src/disposable-tree.ts'
 import { installEditingContextMenu } from '../../dsh-plugin-desktop/src/context-menu.ts'
-import { atomicJson, privateDirectory } from './private-files.ts'
+import { atomicJson, privateDirectory, readPrivateFile } from './private-files.ts'
+import { FILE_LIMITS, type RestorableBackup, type SnapshotFile } from './recovery.ts'
 import { windowMaterial } from './window-material.ts'
 import { syncWindowFullscreenState, WindowHideController } from './window-fullscreen.ts'
 import { captureMainWindowState, FileMainWindowStateStore, fitMainWindowBounds, sameMainWindowState, type MainWindowState } from './main-window-state.ts'
@@ -190,6 +191,7 @@ let rendererDocumentId = ''
 let pendingNavigation: { readonly owner: BrowserWindow; readonly cause: Exclude<DesktopNavigationCause, 'page'> } | undefined
 /** The main window's interface has mounted at least once, so a later renderer failure stops a running Desktop. */
 let rendererHealthy = false
+let checkpointCommitted = false
 /** The main-window document whose Next client reports its own failures, and the newest client logger message recorded from it. */
 let clientReports: { readonly document: string; sn: number } | undefined
 /** The diagnostic level the main window's client last learned, so a preference write announces only a change. */
@@ -281,7 +283,7 @@ const textures = safeModeRequested ? undefined : createDesktopSharedTextures(nat
   mainWindow && !mainWindow.isDestroyed() && mainWindow.webContents.getURL().startsWith(APP_URL) ? mainWindow : undefined)
 const runtime = new NextDesktopRuntime({
   ...(textures === undefined ? {} : { textures: { service: textures, receiver: join(nativeRoot, 'lib/native', `${process.platform}-${process.arch}`, 'frame-forwarding.node') } }),
-  home, root, primaryRuntime, executable: process.execPath, addresses: () => [...desktopLanAddresses()], systemProxy: () => systemProxy,
+  home, appVersion: version, deferHealthyCheckpoint: !displayless, root, primaryRuntime, executable: process.execPath, addresses: () => [...desktopLanAddresses()], systemProxy: () => systemProxy,
   prepareEnvironment: () => prepareHostEnvironment(),
   memoryProbe: {
     appMetrics: () => app.getAppMetrics(),
@@ -317,7 +319,11 @@ const runtime = new NextDesktopRuntime({
   onChange: () => {
     if (!app.isReady()) return
     announceDiagnosticLevel()
-    if (runtime.backend.state.phase === 'ready') rendererRecovery?.booted()
+    if (runtime.backend.state.phase !== 'ready') checkpointCommitted = false
+    else {
+      rendererRecovery?.booted()
+      maybeCommitHealthyCheckpoint()
+    }
     native.refresh()
     announceWithoutDisplay()
     deliverAnywhereLink()
@@ -599,26 +605,58 @@ function announceDiagnosticLevel(): void {
   if (contents !== undefined && !contents.isDestroyed()) contents.send(IPC.diagnosticLevel, level)
 }
 
+function serializeRecoveryBackup(item: RestorableBackup) {
+  return {
+    id: item.id,
+    created: item.created,
+    fileCount: item.fileCount,
+    totalBytes: item.totalBytes,
+    ...(item.appVersion === undefined ? {} : { appVersion: item.appVersion }),
+    ...(item.dshVersion === undefined ? {} : { dshVersion: item.dshVersion }),
+    ...(item.pluginCount === undefined ? {} : { pluginCount: item.pluginCount }),
+  }
+}
+
 /**
  * The complete Desktop state.
  * @param withLogs - Include the masked recent log, which only the recovery assistant in the shell window shows;
  *   the main window's settings poll this state every two seconds and would otherwise pay for a 128 KiB snapshot.
+ * @param withRecovery - Include recovery checkpoints, bundles, and undo backups; omitted during lightweight main-window polling.
  */
-function state(withLogs = false): DesktopState {
+function state(withLogs = false, withRecovery = withLogs): DesktopState {
   // A broken in-app choice is still a choice that "Restore default" can remove.
   const usingDefaultDirectory = dataSource !== 'desktop' && !dataLocation.error
   let recovery: DesktopState['recovery']
-  try {
-    const repair = runtime.recovery.repairBackup(runtime.selected)
-    recovery = { bundles: [], checkpoints: runtime.recovery.checkpoints(runtime.selected),
-      ...(repair === null ? {} : { repairBackup: { id: repair.id, created: repair.created, fileCount: repair.fileCount, totalBytes: repair.totalBytes } }),
-      profileDirectory: runtime.profiles.directory(runtime.selected), usingDefaultDirectory, diagnosticsFile, notice: recoveryNotice }
-    try { recovery.bundles = runtime.recovery.bundles(runtime.selected) } catch (error) { recovery.error = String(error) }
-  } catch (error) {
-    recovery = { bundles: [], checkpoints: [], profileDirectory: join(home, 'profiles', runtime.selected),
-      usingDefaultDirectory, error: String(error), diagnosticsFile, notice: recoveryNotice }
+  if (!withRecovery) {
+    recovery = {
+      bundles: [],
+      checkpoints: [],
+      profileDirectory: join(home, 'profiles', runtime.selected),
+      usingDefaultDirectory,
+      diagnosticsFile,
+      notice: recoveryNotice,
+    }
+  } else {
+    try {
+      const summary = runtime.recovery.summary(runtime.selected)
+      recovery = {
+        bundles: [],
+        checkpoints: summary.checkpoints.map(serializeRecoveryBackup),
+        ...(summary.repairBackup === null ? {} : { repairBackup: serializeRecoveryBackup(summary.repairBackup) }),
+        ...(summary.rollbackBackup === null ? {} : { rollbackBackup: serializeRecoveryBackup(summary.rollbackBackup) }),
+        ...(summary.dependencyMaterializationPending ? { dependencyMaterializationPending: true } : {}),
+        profileDirectory: runtime.profiles.directory(runtime.selected),
+        usingDefaultDirectory,
+        diagnosticsFile,
+        notice: recoveryNotice,
+      }
+      try { recovery.bundles = runtime.recovery.bundles(runtime.selected) } catch (error) { recovery.error = String(error) }
+    } catch (error) {
+      recovery = { bundles: [], checkpoints: [], profileDirectory: join(home, 'profiles', runtime.selected),
+        usingDefaultDirectory, error: String(error), diagnosticsFile, notice: recoveryNotice }
+    }
   }
-  return { ...runtime.state(), logs: withLogs ? runtime.diagnostics.snapshot() : '', recovery, dataDirectory: { source: dataSource, environmentHome: environmentHome === undefined ? null : resolve(environmentHome) },
+  return { ...runtime.state(withRecovery), logs: withLogs ? runtime.diagnostics.snapshot() : '', recovery, dataDirectory: { source: dataSource, environmentHome: environmentHome === undefined ? null : resolve(environmentHome) },
     onboarding, ...(onboarding ? { onboardingComputerUse } : {}), ...(experienceProgramLocked ? { experienceProgramLocked: true } : {}), platform: process.platform, version,
     ...(['darwin', 'win32', 'linux'].includes(process.platform) ? { updates: updates.snapshot() } : {}),
     trayAvailable: native.available, notificationsAvailable: Notification.isSupported() }
@@ -972,6 +1010,7 @@ function openMain(): void {
   owner.webContents.on('render-process-gone', resetTextures)
   owner.once('closed', resetTextures)
   rendererHealthy = false
+  checkpointCommitted = false
   // The guest owner installs its own navigation, crash and destruction release paths.
   browserGuests.bind(owner, (guest, name) => desktopShortcuts!.attachGuest(owner, guest, name))
   desktopShortcuts!.attach(owner)
@@ -1023,6 +1062,12 @@ function openMain(): void {
   void loadMainDocument(owner, 'open').catch(error => failRenderer(owner, error))
 }
 
+function maybeCommitHealthyCheckpoint(): void {
+  if (displayless || checkpointCommitted || !rendererHealthy || onboarding || runtime.safeMode || runtime.recoveryMode || runtime.backend.state.phase !== 'ready') return
+  checkpointCommitted = true
+  runtime.commitHealthyCheckpoint()
+}
+
 function resetRendererRecovery(owner: BrowserWindow): void {
   rendererRecovery?.stop()
   rendererDocumentId = randomUUID()
@@ -1030,7 +1075,10 @@ function resetRendererRecovery(owner: BrowserWindow): void {
     available: () => !quitting && !runtime.recoveryMode && mainWindow === owner && !owner.isDestroyed() && runtime.backend.state.phase !== 'error',
     reload: () => loadMainDocument(owner, 'recovery'),
     exhausted: detail => runtime.report(new Error(`Renderer recovery exhausted: ${detail}`), rendererHealthy ? 'renderer-runtime' : 'renderer-startup'),
-    healthy: () => { rendererHealthy = true },
+    healthy: () => {
+      rendererHealthy = true
+      maybeCommitHealthyCheckpoint()
+    },
     record: (event, fields) => {
       // A scheduled or exhausted recovery means the page failed; the report it leads to records the failure itself.
       const level = event === 'renderer.recovery.scheduled' || event === 'renderer.recovery.exhausted' ? 'warn' : 'info'
@@ -1468,7 +1516,7 @@ async function performCommand(input: Record<string, unknown>, type: string, sour
         // Sampling never fails the export; an unsampled renderer is itself diagnostic.
         const renderer = await sampling!
         runtime.diagnostics.record({ source: 'renderer', event: 'export.snapshot', fields: rendererDiagnosticsFields(renderer) })
-        await runtime.diagnostics.exportTo(result.filePath, state(), renderer)
+        await runtime.diagnostics.exportTo(result.filePath, state(false, true), renderer)
       }
       if (type === 'diagnostics') diagnosticsFile = result.filePath
       return
@@ -1645,7 +1693,7 @@ async function handleServiceSettings(request: ServiceSettingsHostAction): Promis
     }
     const tempFile = join(dirname(runtime.diagnostics.file), `web-diagnostics-${randomUUID()}.json`)
     try {
-      await runtime.diagnostics.exportTo(tempFile, state(), renderer)
+      await runtime.diagnostics.exportTo(tempFile, state(false, true), renderer)
     } catch (error) {
       await unlink(tempFile).catch(() => {})
       throw error
@@ -1673,19 +1721,91 @@ async function handleServiceSettings(request: ServiceSettingsHostAction): Promis
   return { ok: true, ...(restartRequired ? { restartRequired: true } : {}) } satisfies ServiceSettingsCommandResult
 }
 
-async function restoreCheckpoint(id?: string): Promise<void> {
-  await runtime.recovery.restore(runtime.selected, id)
-  // A checkpoint holds configuration only, so the restored manifest deliberately disagrees with the
-  // lockfile until this install reconciles them. pnpm refuses that reconciliation whenever it treats
-  // the environment as CI, which would make recovery fail exactly where it is needed.
-  try { await runRecoveryPlugin(['install', '--no-frozen-lockfile']) } catch (error) {
-    throw new Error(t('配置已恢复，但插件依赖安装失败。请检查以下错误并重试恢复：', 'Configuration was restored, but plugin dependencies could not be installed. Check the error and retry recovery:') + '\n' + String(error))
-  }
-  recoveryNotice = { tone: 'success', title: t('检查点已恢复', 'Checkpoint restored'),
-    body: runtime.safeMode
+function checkpointRestartBody(withDependencies: boolean): string {
+  if (withDependencies) {
+    return runtime.safeMode
       ? t('配置和所需插件依赖已恢复。请点击“退出安全模式并重启”使恢复生效。', 'Configuration and required plugin dependencies have been restored. Choose “Exit Safe Mode and Restart” to apply them.')
-      : t('配置和所需插件依赖已恢复。请点击“退出并重启”使恢复生效。', 'Configuration and required plugin dependencies have been restored. Choose “Quit and restart” to apply them.') }
-  runtime.diagnostics.append(`Recovered checkpoint ${id} for ${runtime.selected}`)
+      : t('配置和所需插件依赖已恢复。请点击“退出并重启”使恢复生效。', 'Configuration and required plugin dependencies have been restored. Choose “Quit and restart” to apply them.')
+  }
+  return runtime.safeMode
+    ? t('配置已恢复（依赖无变化，无需重新安装）。请点击“退出安全模式并重启”使恢复生效。', 'Configuration restored (dependencies unchanged, no reinstall needed). Choose “Exit Safe Mode and Restart” to apply it.')
+    : t('配置已恢复（依赖无变化，无需重新安装）。请点击“退出并重启”使恢复生效。', 'Configuration restored (dependencies unchanged, no reinstall needed). Choose “Quit and restart” to apply it.')
+}
+
+async function reconcileRestoredDependencies(hasLockfile: boolean): Promise<void> {
+  const strategies: readonly (readonly string[])[] = hasLockfile
+    ? [['install', '--offline', '--frozen-lockfile'], ['install', '--frozen-lockfile'], ['install', '--no-frozen-lockfile']]
+    : [['install', '--offline', '--no-frozen-lockfile'], ['install', '--no-frozen-lockfile']]
+  let lastError: unknown
+  for (let index = 0; index < strategies.length; index += 1) {
+    if (quitting) throw lastError instanceof Error ? lastError : new Error('Desktop is shutting down')
+    const args = strategies[index]!
+    try {
+      await runRecoveryPlugin(args)
+      return
+    } catch (error) {
+      lastError = error
+      if (quitting || index + 1 >= strategies.length) throw error
+      runtime.diagnostics.append(`Dependency reconciliation (${args.join(' ')}) failed, falling back: ${String(error)}`, 'warn')
+    }
+  }
+}
+
+async function finishDependencyMaterialization(hasLockfile: boolean, fromRestore: boolean): Promise<void> {
+  try {
+    await reconcileRestoredDependencies(hasLockfile)
+  } catch (error) {
+    const prefix = fromRestore
+      ? t('配置已恢复，但插件依赖安装失败。请检查以下错误后点击“重试安装依赖”或再次重试恢复：', 'Configuration was restored, but plugin dependencies could not be installed. Check the error and retry dependency installation or recovery:')
+      : t('插件依赖安装失败。请检查以下错误后重试：', 'Plugin dependencies could not be installed. Check the error and retry:')
+    throw new Error(`${prefix}\n${String(error)}`)
+  }
+  runtime.recovery.completeDependencyMaterialization(runtime.selected)
+}
+
+async function restoreCheckpoint(id?: string): Promise<void> {
+  const restored = await runtime.recovery.restore(runtime.selected, id)
+  if (restored.dependencyMaterializationRequired) {
+    await finishDependencyMaterialization(restored.hasLockfile, true)
+  }
+  recoveryNotice = {
+    tone: 'success',
+    title: t('检查点已恢复', 'Checkpoint restored'),
+    body: checkpointRestartBody(restored.dependencyMaterializationRequired),
+  }
+  runtime.diagnostics.append(`Recovered checkpoint ${restored.id} for ${runtime.selected}`)
+}
+
+async function confirmCheckpointRestore(checkpoint: RestorableBackup): Promise<boolean> {
+  const inspection = runtime.recovery.inspectRestore(runtime.selected, checkpoint.id)
+  const undoRepair = runtime.recovery.repairBackup(runtime.selected)?.id === checkpoint.id
+  const undoRollback = runtime.recovery.rollbackBackup(runtime.selected)?.id === checkpoint.id
+  const needsDependencies = inspection.dependencyFilesChanged || runtime.recovery.hasPendingDependencyMaterialization(runtime.selected)
+  const diffLines: string[] = [
+    inspection.changedFiles.length === 0
+      ? t('配置文件内容一致，无差异文件。', 'Configuration files already match; no files will change.')
+      : t(`变更文件（${inspection.changedFiles.length}）：${inspection.changedFiles.join('、')}`, `Changed files (${inspection.changedFiles.length}): ${inspection.changedFiles.join(', ')}`),
+    ...(inspection.addedPlugins.length > 0
+      ? [t(`将重新启用/恢复插件：${inspection.addedPlugins.join('、')}`, `Plugins to restore: ${inspection.addedPlugins.join(', ')}`)]
+      : []),
+    ...(inspection.removedPlugins.length > 0
+      ? [t(`将停用/移除插件：${inspection.removedPlugins.join('、')}`, `Plugins to remove: ${inspection.removedPlugins.join(', ')}`)]
+      : []),
+    needsDependencies
+      ? t('恢复后将安装所需插件依赖；共享数据不会回滚。', 'Required plugin dependencies will be reconciled afterwards. Shared data is not rolled back.')
+      : t('依赖声明未变化，无需重新安装插件依赖；共享数据不会回滚。', 'Dependencies did not change, so no reinstall is required. Shared data is not rolled back.'),
+  ]
+  const heading = undoRepair
+    ? t('撤销修复，恢复修复前的配置？', 'Undo the repair and restore the previous configuration?')
+    : undoRollback
+      ? t('撤销回滚，恢复回滚前的配置？', 'Undo the rollback and restore the previous configuration?')
+      : t('还原所选配置备份？', 'Restore the selected configuration backup?')
+  const intro = undoRepair
+    ? t(`修复时间：${checkpoint.created}。当前配置会先备份，然后恢复修复前的配置；导致故障的插件可能随之恢复。`, `Repaired: ${checkpoint.created}. Current configuration will be backed up first, then the pre-repair configuration will be restored; a plugin that caused the failure may return with it.`)
+    : undoRollback
+      ? t(`回滚前备份时间：${checkpoint.created}。当前配置会先备份，然后恢复回滚前的配置。`, `Pre-rollback backup: ${checkpoint.created}. Current configuration will be backed up first, then the pre-rollback configuration will be restored.`)
+      : t(`备份时间：${checkpoint.created}。当前配置会先备份，然后恢复所选配置。`, `Saved: ${checkpoint.created}. Current configuration will be backed up first, then the saved configuration will be restored.`)
+  return confirmed(heading, [intro, ...diffLines].join('\n'))
 }
 
 /** Reconcile dependencies through the same official CLI for recovery install and removal. */
@@ -1762,13 +1882,24 @@ async function recoveryAction(input: Record<string, unknown>): Promise<void> {
     const checkpoint = typeof input.id === 'string' ? runtime.recovery.find(runtime.selected, input.id) : undefined
     if (!checkpoint) throw new Error('Recovery checkpoint is no longer available')
     if (action === 'open-checkpoint') { await openPath(checkpoint.directory); return }
-    const undo = runtime.recovery.repairBackup(runtime.selected)?.id === checkpoint.id
-    if (!await confirmed(undo ? t('撤销修复，恢复修复前的配置？', 'Undo the repair and restore the previous configuration?') : t('还原所选配置备份？', 'Restore the selected configuration backup?'),
-      undo ? t(`修复时间：${checkpoint.created}。当前配置会先备份，然后恢复修复前的配置并安装所需插件依赖；导致故障的插件可能随之恢复。共享数据不会回滚。`, `Repaired: ${checkpoint.created}. Current configuration will be backed up, then the configuration from before the repair and its required plugin dependencies will be restored; a plugin that caused the failure may return with it. Shared data is not rolled back.`)
-        : t(`备份时间：${checkpoint.created}。当前配置会先备份，然后恢复配置并安装所需插件依赖。共享数据不会回滚。`, `Saved: ${checkpoint.created}. Current configuration will be backed up, then the saved configuration and required plugin dependencies will be restored. Shared data is not rolled back.`))) return
+    if (!await confirmCheckpointRestore(checkpoint)) return
     await recoveryStopping
     if (!runtime.safeMode) await runtime.backend.stop()
     await restoreCheckpoint(checkpoint.id)
+    return
+  }
+  if (action === 'retry-checkpoint-dependencies') {
+    if (!runtime.recovery.hasPendingDependencyMaterialization(runtime.selected)) return
+    await recoveryStopping
+    if (!runtime.safeMode) await runtime.backend.stop()
+    const hasLockfile = readPrivateFile(join(directory, 'pnpm-lock.yaml'), FILE_LIMITS['pnpm-lock.yaml']) !== undefined
+    await finishDependencyMaterialization(hasLockfile, false)
+    recoveryNotice = {
+      tone: 'success',
+      title: t('插件依赖已安装', 'Plugin dependencies restored'),
+      body: checkpointRestartBody(true),
+    }
+    runtime.diagnostics.append(`Completed pending dependency reconciliation for ${runtime.selected}`)
     return
   }
   if (action === 'preview-disable' || action === 'preview-enable') {
@@ -2106,7 +2237,7 @@ async function main(): Promise<void> {
     if (documentId !== undefined && documentId !== rendererDocumentId) return
     failRenderer(mainWindow!, new Error(message.slice(0, 4096)))
   })
-  ipcMain.handle(IPC.state, event => { assertDesktopSender(event); return state(event.sender !== mainWindow?.webContents) })
+  ipcMain.handle(IPC.state, event => { assertDesktopSender(event); const isShell = event.sender !== mainWindow?.webContents; return state(isShell, isShell) })
   ipcMain.handle(IPC.cloudSnapshot, event => {
     assertSender(event, mainWindow, APP_URL)
     return cloudExperiments.snapshot()

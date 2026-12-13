@@ -375,7 +375,7 @@ export class NextProfiles {
   async recover(name: string): Promise<string> {
     const dir = this.directory(name)
     mkdirSync(dir, { recursive: true, mode: 0o700 })
-    return withFileLock(join(dir, 'lock'), async () => {
+    return withFileLock(join(dir, 'package.json'), async () => {
       const backup = new NextRecovery(this).backup(name, 'before-profile-repair')
       removePrivateFileBom(join(dir, 'package.json'))
       // Upstream repairs only a manifest it can update; the original bytes of a replaced one are in the backup.
