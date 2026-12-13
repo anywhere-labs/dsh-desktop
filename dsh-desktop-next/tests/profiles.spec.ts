@@ -1,4 +1,5 @@
 import { existsSync, lstatSync, mkdtempSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -6,7 +7,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { composeEntries, createRuntimeResolution, getDshRuntimeVersion, loadOverlayPatches, loadProfileDirectory, resolveBundleDir, type ProfilePnpmInvocation } from '@deepseek-ai/dsh-app-boot'
 import { OFFICIAL_ON_DEMAND_CATALOG, ON_DEMAND_BUNDLES } from '@deepseek-ai/dsh-official-bundles'
 import { OPTIONAL_BUNDLES } from '../src/upstream-family.ts'
-import { AA_PACKAGE, AGENT_BRIDGE_PACKAGE, COMMUNITY_MARKET_PACKAGE, DSH_MARKET_PACKAGE, loadNextProfile, NEXT_PACKAGE, NextProfiles, OFFICIAL_MARKET_PACKAGE, profileName, readNextProfilePatches, TOKENS_ANYWHERE_PACKAGE, WEB_BUNDLES } from '../src/profiles.ts'
+import { AA_PACKAGE, AGENT_BRIDGE_PACKAGE, COMMUNITY_MARKET_PACKAGE, compareSemver, DSH_MARKET_PACKAGE, loadNextProfile, NEXT_PACKAGE, NextProfiles, OFFICIAL_MARKET_PACKAGE, ON_DEMAND_REMOVAL_BACKOFF_MS, profileName, readNextProfilePatches, TOKENS_ANYWHERE_PACKAGE, WEB_BUNDLES } from '../src/profiles.ts'
 import { DEFAULT_OFFICIAL_MARKET_INDEX_URL } from '../src/profile-plugin-market.ts'
 import * as privateFiles from '../src/private-files.ts'
 import * as linkProjections from '../../dsh-plugin-desktop/src/link-projections.ts'
@@ -845,6 +846,126 @@ it('still loads the Profile when pnpm cannot remove on-demand bundles of another
     expect(pnpm.calls()).toHaveLength(1)
     expect(readFileSync(join(dir, 'package.json'), 'utf8')).toBe(before)
     expect(stderr).toHaveBeenCalledWith(expect.stringMatching(/could not remove on-demand bundles of another DSH release from Profile desktop: .*ERR_PNPM_FAKE/u))
+    // Non-timeout failures do not create a backoff entry, so the next launch retries immediately.
+    expect(existsSync(join(manager.home, 'desktop-next-cleanup-backoff.json'))).toBe(false)
+    loadNextProfile(dir, manager.home, NEXT_PACKAGE, pnpm.invocation)
+    expect(pnpm.calls()).toHaveLength(2)
+  } finally { stderr.mockRestore() }
+})
+
+it('preserves a self-updated Profile copy of dshmarket when it is newer than Desktop’s bundled version (#1902)', async () => {
+  const manager = profiles()
+  const dir = manager.ensure('desktop')
+  saveOnDemand(dir, { [DSH_MARKET_PACKAGE]: '9999.0.0' })
+  const pnpm = fakePnpm(manager.home)
+  const stderr = vi.spyOn(process.stderr, 'write').mockImplementation(() => true)
+  try {
+    const profile = loadNextProfile(dir, manager.home, NEXT_PACKAGE, pnpm.invocation)
+    expect(pnpm.calls()).toEqual([])
+    const manifest = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8'))
+    expect(manifest.dependencies).toEqual({ [DSH_MARKET_PACKAGE]: '9999.0.0' })
+    expect(manifest.dsh.profile.bundles).toContain(DSH_MARKET_PACKAGE)
+    expect(existsSync(join(dir, 'node_modules', DSH_MARKET_PACKAGE))).toBe(true)
+    expect(profile.layers.map(entry => entry.packageName)).toContain(DSH_MARKET_PACKAGE)
+    const runtime = await createRuntimeResolution({ installAnchor: NEXT_PACKAGE, profile, home: manager.home })
+    expect(runtime.localPackageNames).toContain(DSH_MARKET_PACKAGE)
+    expect(stderr).not.toHaveBeenCalled()
+  } finally { stderr.mockRestore() }
+})
+
+it('retires a Profile copy of dshmarket when Desktop ships an equal or newer version, or when the Profile copy is unreadable', () => {
+  const bundledVersion = (JSON.parse(readFileSync(createRequire(NEXT_PACKAGE).resolve(`${DSH_MARKET_PACKAGE}/package.json`), 'utf8')) as { version: string }).version
+  for (const [label, savedVersion, installedVersion] of [
+    ['older', '1.0.0', '1.0.0'],
+    ['equal', bundledVersion, bundledVersion],
+    ['missing', '9999.0.0', undefined],
+  ] as const) {
+    const manager = profiles()
+    const dir = manager.create(label)
+    saveOnDemand(dir, { [DSH_MARKET_PACKAGE]: savedVersion }, { [DSH_MARKET_PACKAGE]: installedVersion })
+    const pnpm = fakePnpm(manager.home)
+    const stderr = vi.spyOn(process.stderr, 'write').mockImplementation(() => true)
+    try {
+      const profile = loadNextProfile(dir, manager.home, NEXT_PACKAGE, pnpm.invocation)
+      expect(pnpm.calls()).toEqual([{ args: ['--config.offline=true', 'remove', DSH_MARKET_PACKAGE], cwd: realpathSync(dir) }])
+      const manifest = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8'))
+      expect(manifest.dependencies).toEqual({})
+      expect(manifest.dsh.profile.bundles).toContain(DSH_MARKET_PACKAGE)
+      expect(profile.layers.map(layer => layer.packageName)).toContain(DSH_MARKET_PACKAGE)
+      expect(stderr).toHaveBeenCalledWith(expect.stringContaining(`removed ${DSH_MARKET_PACKAGE} from Profile ${label}: superseded by Desktop's bundled copy`))
+      expect(stderr).not.toHaveBeenCalledWith(expect.stringContaining('installed for another DSH release'))
+    } finally { stderr.mockRestore() }
+  }
+})
+
+it('compares SemVer 2.0.0 versions accurately including prereleases and rejects malformed strings', () => {
+  expect(compareSemver('1.88.0', '1.86.1')).toBe(1)
+  expect(compareSemver('1.86.1', '1.88.0')).toBe(-1)
+  expect(compareSemver('1.88.1-next', '1.88.1')).toBe(-1)
+  expect(compareSemver('1.88.1-alpha.10', '1.88.1-alpha.2')).toBe(1)
+  expect(compareSemver('1.88.1-1', '1.88.1-alpha')).toBe(-1)
+  expect(compareSemver('1.88.1+build.1', '1.88.1+build.2')).toBe(0)
+  expect(compareSemver('01.0.0', '1.0.0')).toBeUndefined()
+  expect(compareSemver('1.0.0-01', '1.0.0')).toBeUndefined()
+  expect(compareSemver('1.0', '1.0.0')).toBeUndefined()
+  expect(compareSemver('not-semver', '1.0.0')).toBeUndefined()
+})
+
+it('backs off repeated ETIMEDOUT bundle cleanups without writing absolute paths and retries once inputs change or TTL expires (#1901)', () => {
+  const manager = profiles()
+  const dir = manager.ensure('desktop')
+  const [, codex] = ON_DEMAND_BUNDLES as [string, string]
+  saveOnDemand(dir, { [codex]: '0.2.1-rc.5' })
+  const before = readFileSync(join(dir, 'package.json'), 'utf8')
+
+  // A pnpm stand-in that stalls on cleanup until timeout when DELAY_MS is set, or completes removal otherwise.
+  const script = join(manager.home, 'slow-pnpm.mjs')
+  const record = join(manager.home, 'slow-pnpm.jsonl')
+  writeFileSync(script, [
+    "import { appendFileSync, readFileSync, rmSync, writeFileSync } from 'node:fs'",
+    'const args = process.argv.slice(2)',
+    "appendFileSync(process.env.FAKE_PNPM_RECORD, JSON.stringify({ args, cwd: process.cwd() }) + '\\n')",
+    'const delay = Number(process.env.FAKE_PNPM_DELAY_MS ?? 0)',
+    'if (delay > 0) { setTimeout(() => process.exit(0), delay) } else {',
+    "  const manifest = JSON.parse(readFileSync('package.json', 'utf8'))",
+    "  for (const name of args.slice(args.indexOf('remove') + 1)) { delete manifest.dependencies[name]; rmSync('node_modules/' + name, { recursive: true, force: true }) }",
+    "  writeFileSync('package.json', JSON.stringify(manifest, null, 2) + '\\n')",
+    '}',
+  ].join('\n'))
+  const calls = () => existsSync(record) ? readFileSync(record, 'utf8').trim().split('\n').map(line => JSON.parse(line) as { args: string[]; cwd: string }) : []
+  const slowPnpm: ProfilePnpmInvocation = { command: process.execPath, args: [script], env: { FAKE_PNPM_RECORD: record, FAKE_PNPM_DELAY_MS: '600' } }
+  const workingPnpm: ProfilePnpmInvocation = { command: process.execPath, args: [script], env: { FAKE_PNPM_RECORD: record } }
+  const backoffFile = join(manager.home, 'desktop-next-cleanup-backoff.json')
+  const t0 = 1_700_000_000_000
+
+  const stderr = vi.spyOn(process.stderr, 'write').mockImplementation(() => true)
+  try {
+    // 1. First timeout records backoff without mutating package.json or storing absolute paths.
+    const firstProfile = loadNextProfile(dir, manager.home, NEXT_PACKAGE, slowPnpm, { timeoutMs: 80, now: t0 })
+    expect(firstProfile.layers.map(layer => layer.packageName)).toContain('dsh-desktop-next')
+    expect(calls()).toHaveLength(1)
+    expect(readFileSync(join(dir, 'package.json'), 'utf8')).toBe(before)
+    expect(stderr).toHaveBeenCalledWith(expect.stringMatching(/could not remove on-demand bundles of another DSH release from Profile desktop: .*ETIMEDOUT/u))
+    const backoffText = readFileSync(backoffFile, 'utf8')
+    expect(backoffText).not.toContain(manager.home)
+    expect(backoffText).not.toContain(dir)
+
+    // 2. Next launch within backoff window skips spawnSync immediately and logs deferral.
+    loadNextProfile(dir, manager.home, NEXT_PACKAGE, slowPnpm, { timeoutMs: 80, now: t0 + 60_000 })
+    expect(calls()).toHaveLength(1)
+    expect(stderr).toHaveBeenCalledWith(expect.stringContaining(`deferred removal of ${codex} from Profile desktop`))
+
+    // 3. Changing dependency version invalidates the fingerprint and retries immediately.
+    saveOnDemand(dir, { [codex]: '0.2.1-rc.6' })
+    loadNextProfile(dir, manager.home, NEXT_PACKAGE, slowPnpm, { timeoutMs: 80, now: t0 + 120_000 })
+    expect(calls()).toHaveLength(2)
+    expect(existsSync(backoffFile)).toBe(true)
+
+    // 4. Once the backoff TTL expires and removal succeeds, backoff state is cleaned up.
+    loadNextProfile(dir, manager.home, NEXT_PACKAGE, workingPnpm, { timeoutMs: 5_000, now: t0 + 120_000 + ON_DEMAND_REMOVAL_BACKOFF_MS + 1 })
+    expect(calls()).toHaveLength(3)
+    expect(existsSync(backoffFile)).toBe(false)
+    expect(JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8')).dependencies).toEqual({})
   } finally { stderr.mockRestore() }
 })
 

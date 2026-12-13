@@ -31,7 +31,9 @@ export function bundledPnpmInvocation(runtimeDir: string): ProfilePnpmInvocation
     command: process.execPath, args: ['--expose-internals', bundledPnpmEntry(NEXT_PACKAGE), ...withDesktopPnpmPolicy([])],
     env: {
       DSH_DESKTOP_NODE_EXECUTABLE: process.execPath,
-      ...(process.versions.electron ? { ELECTRON_RUN_AS_NODE: '1' } : {}),
+      ...(process.versions.electron !== undefined || process.env.ELECTRON_RUN_AS_NODE === '1'
+        ? { ELECTRON_RUN_AS_NODE: '1' }
+        : {}),
       // Package scripts execute the shims through the shell, which cannot enter app.asar.
       PATH: `${unpackedPath(join(runtimeDir, 'scripts', 'node-bin'))}${delimiter}${process.env.PATH ?? ''}`,
     },
