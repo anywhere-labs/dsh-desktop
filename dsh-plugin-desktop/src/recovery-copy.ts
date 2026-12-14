@@ -100,6 +100,7 @@ export interface DesktopRecoveryCopy {
   readonly dataManagement: string
   readonly dataManagementBody: string
   readonly currentDataDirectory: string
+  readonly backupDataDirectory: string
   readonly changeDataDirectory: string
   readonly restoreDefaultDataDirectory: string
   readonly dataDirectoryUnavailable: string
@@ -258,6 +259,7 @@ const COPY: Record<DesktopLocale, DesktopRecoveryCopy> = {
     dataManagement: 'Data management',
     dataManagementBody: 'View or change the DSH data directory, which stores Profiles, plugins, settings, and conversations. Changing the directory does not delete data in the previous location.',
     currentDataDirectory: 'Current data directory',
+    backupDataDirectory: 'Back up data directory',
     changeDataDirectory: 'Change data directory',
     restoreDefaultDataDirectory: 'Restore default',
     dataDirectoryUnavailable: 'The current data directory has not been resolved, or the app is in Safe Mode. The data directory cannot be changed right now.',
@@ -419,6 +421,7 @@ const COPY: Record<DesktopLocale, DesktopRecoveryCopy> = {
     dataManagement: '数据管理',
     dataManagementBody: '查看或更改 DSH 数据目录。Profile、插件、设置和会话等数据保存在此目录中；更改目录不会删除原目录中的数据。',
     currentDataDirectory: '当前数据目录',
+    backupDataDirectory: '备份当前数据目录',
     changeDataDirectory: '更改数据目录',
     restoreDefaultDataDirectory: '恢复默认',
     dataDirectoryUnavailable: '尚未确定当前数据目录，或应用正处于安全模式，暂时无法更改数据目录。',

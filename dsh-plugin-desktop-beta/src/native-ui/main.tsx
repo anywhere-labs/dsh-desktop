@@ -95,7 +95,7 @@ function NativePages({ adapter }: { adapter: NextSettingsAdapter }) {
       const recoveryActions = ['open-checkpoint', 'preview-checkpoint', 'preview-uninstall',
         'preview-disable', 'preview-enable', 'open-settings-document',
         'open-profile-patch', 'open-profile-manifest', 'show-diagnostics', 'show-failure-report',
-        'restore-default-data-directory', 'factory-reset', STARTUP_LIMIT_ACTION, AUTOMATIC_PORT_ACTION]
+        'backup-data-directory', 'restore-default-data-directory', 'factory-reset', STARTUP_LIMIT_ACTION, AUTOMATIC_PORT_ACTION]
       if (recoveryActions.includes(url.hostname)) {
         const slot = /^slot-([123])$/.exec(url.searchParams.get('id') ?? '')
         const id = slot ? state?.recovery?.checkpoints[Number(slot[1]) - 1]?.id : url.searchParams.get('id') ?? undefined
@@ -166,6 +166,7 @@ function NativePages({ adapter }: { adapter: NextSettingsAdapter }) {
     dataDirectory: {
       currentDirectory: state.home,
       usingDefaultDirectory: state.recovery?.usingDefaultDirectory ?? true,
+      backupAvailable: !state.safeMode,
       editing: dataDirectoryEditing,
       ...(dataDirectoryDraft === undefined ? {} : { draftDirectory: dataDirectoryDraft }),
     },

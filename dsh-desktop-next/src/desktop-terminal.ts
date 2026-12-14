@@ -3,7 +3,7 @@
 import type { SpawnOptions } from 'node:child_process'
 import { chmodSync, lstatSync, mkdirSync, renameSync, unlinkSync, writeFileSync } from 'node:fs'
 import { createHash, randomUUID } from 'node:crypto'
-import { basename, dirname, join } from 'node:path'
+import { basename, dirname, join, resolve } from 'node:path'
 import { profileName as assertDesktopProfileName } from './profiles.ts'
 import {
   assertScriptValue,
@@ -73,15 +73,18 @@ const PRIVATE_FILE_MODE = 0o600
 
 /**
  * Keep generated command shims stable for one selected profile.
- * @param userDataDir - Electron-owned persistent data directory.
+ * @param stateRoot - Machine-local state directory storing generated CLI shims.
  * @param profileName - profile embedded in the generated DSH shim.
+ * @param homeDir - Active Harness home directory, mixed into the directory hash when provided.
  * @returns private per-profile terminal state directory.
  */
-export function desktopTerminalStateDirectory(userDataDir: string, profileName: string): string {
-  assertScriptValue('user data directory', userDataDir)
+export function desktopTerminalStateDirectory(stateRoot: string, profileName: string, homeDir?: string): string {
+  assertScriptValue('user data directory', stateRoot)
   assertDesktopProfileName(profileName)
-  const identity = createHash('sha256').update(profileName, 'utf8').digest('hex')
-  return join(userDataDir, 'cli', identity)
+  if (homeDir !== undefined) assertScriptValue('Harness home', homeDir)
+  const identityKey = homeDir === undefined ? profileName : `${resolve(homeDir)}\0${profileName}`
+  const identity = createHash('sha256').update(identityKey, 'utf8').digest('hex')
+  return join(stateRoot, 'cli', identity)
 }
 
 /** Remove a temporary file while preserving every error except absence. */

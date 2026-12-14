@@ -6,7 +6,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { composeEntries, createRuntimeResolution, getDshRuntimeVersion, loadOverlayPatches, loadProfileDirectory, resolveBundleDir, type ProfilePnpmInvocation } from '@deepseek-ai/dsh-app-boot'
 import { OFFICIAL_ON_DEMAND_CATALOG, ON_DEMAND_BUNDLES } from '@deepseek-ai/dsh-official-bundles'
 import { OPTIONAL_BUNDLES } from '../src/upstream-family.ts'
-import { AA_PACKAGE, AGENT_BRIDGE_PACKAGE, COMMUNITY_MARKET_PACKAGE, DSH_MARKET_PACKAGE, loadNextProfile, NEXT_PACKAGE, NextProfiles, OFFICIAL_MARKET_PACKAGE, profileName, readNextProfilePatches, TOKENS_ANYWHERE_PACKAGE, WEB_BUNDLES } from '../src/profiles.ts'
+import { AA_PACKAGE, AGENT_BRIDGE_PACKAGE, agentsAnywhereOverlayPath, COMMUNITY_MARKET_PACKAGE, DSH_MARKET_PACKAGE, loadNextProfile, NEXT_PACKAGE, NextProfiles, OFFICIAL_MARKET_PACKAGE, profileName, readNextProfilePatches, TOKENS_ANYWHERE_PACKAGE, WEB_BUNDLES } from '../src/profiles.ts'
 import { DEFAULT_OFFICIAL_MARKET_INDEX_URL } from '../src/profile-plugin-market.ts'
 import * as privateFiles from '../src/private-files.ts'
 import * as linkProjections from '../../dsh-plugin-desktop/src/link-projections.ts'
@@ -886,6 +886,16 @@ it('leaves no Profile link into an archived installation and points the AA bridg
   loadNextProfile(dir, manager.home)
   expect(lstatSync(link).isSymbolicLink()).toBe(true)
   expect(JSON.parse(readFileSync(join(dir, 'desktop-next.cordis.patch.json'), 'utf8'))).toEqual([{ id: 'agents-anywhere-bridge-next', config: { dshHome: manager.home } }])
+
+  // Passing runtimePatchRoot writes the overlay outside <home> and sweeps legacy Profile copies.
+  const runtimePatchRoot = mkdtempSync(join(tmpdir(), 'dsh-runtime-patches-'))
+  roots.push(runtimePatchRoot)
+  const overlayTarget = agentsAnywhereOverlayPath(dir, manager.home, runtimePatchRoot)
+  loadNextProfile(dir, manager.home, NEXT_PACKAGE, undefined, runtimePatchRoot)
+  expect(existsSync(join(dir, 'desktop-next.cordis.patch.json'))).toBe(false)
+  expect(JSON.parse(readFileSync(overlayTarget, 'utf8'))).toEqual([{ id: 'agents-anywhere-bridge-next', config: { dshHome: manager.home } }])
+  const rereadExternal = composeEntries([readNextProfilePatches(dir, manager.home, [overlayTarget], undefined, runtimePatchRoot)])
+  expect(rereadExternal.some(row => row.name === AA_PACKAGE && !row.disabled)).toBe(true)
 })
 
 it('bundles Tokens Anywhere as an opt-in built-in plugin, preserves selections across feature changes, and migrates Profile-installed copies to Desktop’s copy', () => {

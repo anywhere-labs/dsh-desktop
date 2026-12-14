@@ -1,7 +1,7 @@
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { describe, expect, it } from 'vitest'
-import { RecoveryFailureDetails, RecoveryTerminalAction } from '../src/native-ui/recovery/App.tsx'
+import { describe, expect, it, vi } from 'vitest'
+import { RecoveryApp, RecoveryFailureDetails, RecoveryTerminalAction, type RecoveryState } from '../src/native-ui/recovery/App.tsx'
 import { desktopRecoveryCopy } from '../src/recovery-copy.ts'
 
 describe('Recovery native terminal action', () => {
@@ -37,4 +37,37 @@ it('keeps complete failure evidence in an initially collapsed, selectable disclo
   expect(markup).toContain('Caused by: missing provider')
   expect(markup).toContain('Retry 1')
   expect(markup).toContain('&lt;unsafe-plugin&gt;')
+})
+
+it('renders the data-directory backup action in RecoveryApp only when backupAvailable is true', () => {
+  vi.stubGlobal('window', { location: { search: '' } })
+  try {
+    const baseState: RecoveryState = {
+      locale: 'zh',
+      failureStage: 'host-boot',
+      failureDetail: 'failed',
+      diagnostics: { status: 'idle' },
+      busy: false,
+      restartReady: true,
+      activeTab: 'data',
+      configurationAvailable: true,
+      dataDirectory: {
+        currentDirectory: '/Users/tester/.dsh-beta',
+        usingDefaultDirectory: true,
+        backupAvailable: true,
+        editing: false,
+      },
+    }
+    const withBackup = renderToStaticMarkup(createElement(RecoveryApp, { state: baseState, copy: desktopRecoveryCopy('zh') }))
+    expect(withBackup).toContain('href="dsh-recovery://backup-data-directory"')
+    expect(withBackup).toContain('备份当前数据目录')
+
+    const withoutBackup = renderToStaticMarkup(createElement(RecoveryApp, {
+      state: { ...baseState, dataDirectory: { ...baseState.dataDirectory!, backupAvailable: false } },
+      copy: desktopRecoveryCopy('en'),
+    }))
+    expect(withoutBackup).not.toContain('backup-data-directory')
+  } finally {
+    vi.unstubAllGlobals()
+  }
 })

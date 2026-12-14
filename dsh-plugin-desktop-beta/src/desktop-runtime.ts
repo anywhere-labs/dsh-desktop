@@ -25,12 +25,15 @@ import { DesktopLanHttpsRuntime } from './lan-https-runtime.ts'
 import type { DesktopLanHttpsCertificate } from './lan-https-certificate.ts'
 import type { DesktopPermission, DesktopPermissionAction, DesktopPermissionSnapshot } from './permissions.ts'
 import { SYSTEM_PROXY_ENV, type DesktopSystemProxyProbe } from './system-proxy.ts'
+import { RUNTIME_PATCH_ROOT_ENV } from './data-directory.ts'
 import { createOperationHistory } from './upstream-family.ts'
 import type { DesktopFailureStage } from '../../dsh-plugin-desktop/src/recovery-copy.ts'
 
 interface RuntimeOptions {
   textures?: { service: import('#desktop-textures/main').DesktopSharedTextures; receiver: string }
   home: string
+  /** Machine-local state root storing runtime overlay patches outside `home`. */
+  locationRoot?: string
   /** Disposable desktop settings; recovery continues to address the original home. */
   stateHome?: string
   root: string
@@ -611,6 +614,7 @@ export class NextDesktopRuntime {
       { ...(this.safeMode ? safeModeHostEnvironment(process.env) : process.env), DSH_HOME: actualHome, DSH_NEXT_NATIVE_TOKEN: token,
         DSH_NEXT_PREFERENCES: JSON.stringify(effective), DSH_NEXT_TRUSTED_HOSTS: JSON.stringify(addresses),
         [SYSTEM_PROXY_ENV]: JSON.stringify(this.safeMode ? {} : (options.systemProxy?.() ?? {})),
+        ...(!this.safeMode && options.locationRoot !== undefined ? { [RUNTIME_PATCH_ROOT_ENV]: options.locationRoot } : {}),
         ...(this.safeMode ? { DSH_SAFE_MODE: '1', DSH_TELEMETRY_DISABLED: '1' } : {}) },
       error => {
         void options.textures?.service.dispose().catch(cause => this.diagnostics.append(`Shared texture dispose failed: ${String(cause)}`, 'warn'))

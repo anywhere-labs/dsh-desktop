@@ -2704,12 +2704,117 @@ it('refuses data-directory changes and backups from Safe Mode', async () => {
     const command = fixture.handlers.get('dsh-next:command')!
     const { dialog } = await import('electron')
     vi.mocked(dialog.showOpenDialog).mockClear()
-    for (const type of ['change-data-directory', 'backup-data-directory'] as const) {
+    for (const type of ['change-data-directory', 'backup-data-directory', 'restore-default-data-directory'] as const) {
       await expect(command(sender, { type })).rejects.toThrow('恢复助手')
     }
     expect(dialog.showOpenDialog).not.toHaveBeenCalled()
     expect(existsSync(join(fixture.locationRoot, 'desktop-next-last-home.json'))).toBe(false)
   } finally { process.argv.splice(0, process.argv.length, ...argv); vi.unstubAllEnvs(); rmSync(home, { recursive: true, force: true }) }
+})
+
+it('enters recovery without recreating a missing configured data directory', async () => {
+  const missingParent = mkdtempSync(join(tmpdir(), 'next-missing-configured-'))
+  const missingConfigured = join(missingParent, 'unmounted-drive', 'dsh-data')
+  const fallback = mkdtempSync(join(tmpdir(), 'next-fallback-home-'))
+  writeFileSync(locationFile(), JSON.stringify({ home: missingConfigured }))
+  vi.stubEnv('DSH_DESKTOP_NEXT_HOME', fallback)
+  try {
+    await import('../src/main.ts')
+    await vi.waitFor(() => expect(fixture.windows).toHaveLength(1))
+    expect(existsSync(missingConfigured)).toBe(false)
+    expect(fixture.runtimeOptions?.home).toBe(fallback)
+    expect(fixture.report).toHaveBeenCalledWith(expect.stringContaining('unavailable'), 'runtime-bootstrap')
+  } finally {
+    vi.unstubAllEnvs()
+    rmSync(missingParent, { recursive: true, force: true })
+    rmSync(fallback, { recursive: true, force: true })
+  }
+})
+
+it('restores the default data directory from Settings', async () => {
+  const chosen = mkdtempSync(join(tmpdir(), 'next-chosen-settings-'))
+  const fallback = mkdtempSync(join(tmpdir(), 'next-fallback-settings-'))
+  writeFileSync(locationFile(), JSON.stringify({ home: chosen }))
+  vi.stubEnv('DSH_DESKTOP_NEXT_HOME', fallback)
+  try {
+    await import('../src/main.ts')
+    await vi.waitFor(() => expect(fixture.windows).toHaveLength(1))
+    const window = fixture.windows[0]
+    const sender = { sender: window.webContents, senderFrame: window.webContents.mainFrame }
+    const command = fixture.handlers.get('dsh-next:command')!
+    const { app } = await import('electron')
+
+    await expect(command(sender, { type: 'restore-default-data-directory' })).resolves.toBe(true)
+    expect(existsSync(locationFile())).toBe(false)
+    await vi.waitFor(() => expect(app.relaunch).toHaveBeenCalledOnce())
+  } finally {
+    vi.unstubAllEnvs()
+    rmSync(chosen, { recursive: true, force: true })
+    rmSync(fallback, { recursive: true, force: true })
+  }
+})
+
+it('clears locationFile when entering the fallback directory manually', async () => {
+  const chosen = mkdtempSync(join(tmpdir(), 'next-chosen-manual-'))
+  const fallback = mkdtempSync(join(tmpdir(), 'next-fallback-manual-'))
+  writeFileSync(locationFile(), JSON.stringify({ home: chosen }))
+  vi.stubEnv('DSH_DESKTOP_NEXT_HOME', fallback)
+  try {
+    await import('../src/main.ts')
+    await vi.waitFor(() => expect(fixture.windows).toHaveLength(1))
+    const window = fixture.windows[0]
+    const sender = { sender: window.webContents, senderFrame: window.webContents.mainFrame }
+    const command = fixture.handlers.get('dsh-next:command')!
+    const { app } = await import('electron')
+
+    await expect(command(sender, { type: 'change-data-directory', path: fallback })).resolves.toBe(true)
+    expect(existsSync(locationFile())).toBe(false)
+    await vi.waitFor(() => expect(app.relaunch).toHaveBeenCalledOnce())
+  } finally {
+    vi.unstubAllEnvs()
+    rmSync(chosen, { recursive: true, force: true })
+    rmSync(fallback, { recursive: true, force: true })
+  }
+})
+
+it('backs up the data directory from recovery without restarting or reloading and places terminal shims under locationRoot', async () => {
+  const home = mkdtempSync(join(tmpdir(), 'next-recovery-backup-home-'))
+  const parent = mkdtempSync(join(tmpdir(), 'next-recovery-backup-parent-'))
+  vi.stubEnv('DSH_DESKTOP_NEXT_HOME', home)
+  const argv = [...process.argv]
+  process.argv.push('--next-recovery')
+  try {
+    await import('../src/main.ts')
+    await vi.waitFor(() => expect(fixture.windows).toHaveLength(1))
+    writeFileSync(join(home, 'settings.yaml'), 'kept: recovery\n')
+    const shell = fixture.windows[0]
+    const sender = { sender: shell.webContents, senderFrame: shell.webContents.mainFrame }
+    const command = fixture.handlers.get('dsh-next:command')!
+    const { dialog } = await import('electron')
+    vi.mocked(dialog.showMessageBox).mockClear()
+    vi.mocked(dialog.showOpenDialog).mockResolvedValueOnce({ canceled: false, filePaths: [parent] })
+    vi.mocked(dialog.showMessageBox).mockResolvedValueOnce({ response: 0, checkboxChecked: false }).mockResolvedValueOnce({ response: 0, checkboxChecked: false })
+
+    await command(sender, { type: 'recovery-action', action: 'backup-data-directory' })
+
+    const [backup] = readdirSync(parent)
+    expect(backup).toMatch(new RegExp(`^${basename(home)}-backup-\\d{8}-\\d{6}$`))
+    expect(readFileSync(join(parent, backup!, 'settings.yaml'), 'utf8')).toBe('kept: recovery\n')
+    expect(fixture.stop).toHaveBeenCalledOnce()
+    expect(fixture.restart).not.toHaveBeenCalled()
+    expect(fixture.handlers.get('dsh-next:state')!(sender).recovery?.notice).toMatchObject({ tone: 'success', body: join(parent, backup!) })
+
+    // Non-safe terminal launch writes shims under locationRoot/cli rather than home/electron-user-data/cli.
+    fixture.terminalTarget.mockReturnValue({ homeDir: home, profileDir: join(home, 'profiles', 'desktop'), profileName: 'desktop', mode: 'recovery' })
+    await command(sender, { type: 'terminal', source: 'app' })
+    const launched = fixture.openTerminal.mock.calls.at(-1)![0]
+    expect(dirname(launched.stateDir)).toBe(join(fixture.locationRoot, 'cli'))
+  } finally {
+    process.argv.splice(0, process.argv.length, ...argv)
+    vi.unstubAllEnvs()
+    rmSync(home, { recursive: true, force: true })
+    rmSync(parent, { recursive: true, force: true })
+  }
 })
 
 /** Launch with a ready Host whose quit inspection gives `inspection`, on `platformName`; returns what the quit tests drive. */

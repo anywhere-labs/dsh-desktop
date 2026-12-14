@@ -101,15 +101,20 @@ afterEach(() => {
 })
 
 describe('desktop terminal environment', () => {
-  it('keeps generated shims isolated by active profile', () => {
+  it('keeps generated shims isolated by active profile and home directory', () => {
     const desktop = desktopTerminalStateDirectory('/tmp/dsh-desktop', 'desktop')
     const work = desktopTerminalStateDirectory('/tmp/dsh-desktop', 'work-profile')
+    const homeA = desktopTerminalStateDirectory('/tmp/dsh-state', 'desktop', '/tmp/home-a')
+    const homeB = desktopTerminalStateDirectory('/tmp/dsh-state', 'desktop', '/tmp/home-b')
 
     expect(dirname(desktop)).toBe(join('/tmp/dsh-desktop', 'cli'))
     expect(dirname(work)).toBe(join('/tmp/dsh-desktop', 'cli'))
+    expect(dirname(homeA)).toBe(join('/tmp/dsh-state', 'cli'))
     expect(basename(desktop)).toMatch(/^[a-f0-9]{64}$/u)
     expect(basename(work)).toMatch(/^[a-f0-9]{64}$/u)
+    expect(basename(homeA)).toMatch(/^[a-f0-9]{64}$/u)
     expect(work).not.toBe(desktop)
+    expect(homeA).not.toBe(homeB)
     expect(desktopTerminalStateDirectory('/tmp/dsh-desktop', 'desktop')).toBe(desktop)
   })
 

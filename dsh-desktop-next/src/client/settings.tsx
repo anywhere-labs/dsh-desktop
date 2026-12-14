@@ -162,6 +162,7 @@ export function NextDataDirectory({ state, language, unavailable = false, readOn
         </p>
       </span>
       {!readOnly && !editing && (run || onApply) && <span className="dshDesktopSettingsRowActions">
+        {run && source === 'desktop' && <button type="button" className="dshDesktopSettingsButton dshDesktopSettingsButtonSecondary" data-next-data-directory-restore="" disabled={unavailable} onClick={() => run({ type: 'restore-default-data-directory' })}>{t('恢复默认', 'Restore default')}</button>}
         <button type="button" className="dshDesktopSettingsButton dshDesktopSettingsButtonSecondary" disabled={unavailable} onClick={() => { if (onApply) openEditor(); else run?.({ type: 'change-data-directory' }) }}>{t('切换', 'Change')}</button>
         {run && <button type="button" className="dshDesktopSettingsButton dshDesktopSettingsButtonSecondary" disabled={unavailable} onClick={() => run({ type: 'backup-data-directory' })}>{t('备份', 'Back up')}</button>}
       </span>}
