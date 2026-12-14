@@ -1,4 +1,5 @@
 /** Headless owner of the Host, desktop preferences, Profiles and recovery. */
+import { getDshRuntimeVersion } from '@deepseek-ai/dsh-app-boot'
 import { randomBytes } from 'node:crypto'
 import { cleanupDisposableTree } from '../../dsh-plugin-desktop/src/disposable-tree.ts'
 import { dirname, join } from 'node:path'
@@ -31,6 +32,10 @@ import type { DesktopFailureStage } from '../../dsh-plugin-desktop/src/recovery-
 interface RuntimeOptions {
   textures?: { service: import('#desktop-textures/main').DesktopSharedTextures; receiver: string }
   home: string
+  /** Desktop application version recorded in healthy-start checkpoints. */
+  appVersion?: string
+  /** When true, main process commits healthy checkpoints only after the renderer reports healthy. */
+  deferHealthyCheckpoint?: boolean
   /** Disposable desktop settings; recovery continues to address the original home. */
   stateHome?: string
   root: string
@@ -388,7 +393,7 @@ export class NextDesktopRuntime {
   }
 
   /** The Desktop state without `logs`: only the recovery assistant shows them, so only its window pays for a snapshot. */
-  state(): Pick<DesktopState, 'selected' | 'profiles' | 'unavailableProfiles' | 'features' | 'preferences' | 'phase' | 'busy' | 'failure' | 'failureStage' | 'failureExit' | 'failureTimeout' | 'portConflict' | 'failureReport' | 'failureContext' | 'actionFailure' | 'safeMode' | 'hostStartupTimeout' | 'home' | 'browserUrl' | 'lan' | 'checkpoint'> {
+  state(withCheckpoint = true): Pick<DesktopState, 'selected' | 'profiles' | 'unavailableProfiles' | 'features' | 'preferences' | 'phase' | 'busy' | 'failure' | 'failureStage' | 'failureExit' | 'failureTimeout' | 'portConflict' | 'failureReport' | 'failureContext' | 'actionFailure' | 'safeMode' | 'hostStartupTimeout' | 'home' | 'browserUrl' | 'lan' | 'checkpoint'> {
     let features = { ...DEFAULT_FEATURES }
     let profiles: string[] = []
     let checkpoint: DesktopState['checkpoint'] = null
@@ -401,7 +406,9 @@ export class NextDesktopRuntime {
     }
     try { profiles = this.profiles.list() } catch (error) { if (!this.safeMode) unreadable(error) }
     if (!this.safeMode) try { features = this.profiles.features(this.selected) } catch (error) { unreadable(error) }
-    try { const saved = this.recovery.latest(this.selected); if (saved) checkpoint = { created: saved.created } } catch { /* Recovery remains usable without backups. */ }
+    if (withCheckpoint) {
+      try { const saved = this.recovery.latest(this.selected); if (saved) checkpoint = { created: saved.created } } catch { /* Recovery remains usable without backups. */ }
+    }
     // The Host's own diagnostic in the frozen context names a port another program holds.
     const conflict = failureStage === 'host-boot' || failureStage === 'host-runtime' ? portConflict(this.failureContext ?? failure, this.preferences.port) : undefined
     return { selected: this.selected, profiles, unavailableProfiles: profiles.filter(name => !this.profiles.selectable(name)), features, preferences: { ...this.preferences }, phase: this.recoveryMode ? 'recovery' : !this.auth && failure ? 'error' : this.backend.state.phase,
@@ -413,6 +420,23 @@ export class NextDesktopRuntime {
       safeMode: this.safeMode, hostStartupTimeout: this.savedStartupTimeout, home: this.options.home,
       browserUrl: this.auth && this.preferences.browserAccess && !this.safeMode ? new URL(this.auth.url).origin : null,
       lan: this.lan?.snapshot() ?? null, checkpoint }
+  }
+
+  /** Record a healthy-start configuration checkpoint once Host and UI are ready. */
+  commitHealthyCheckpoint(): void {
+    if (this.safeMode || this.recoveryMode || this.backend.state.phase !== 'ready') return
+    this.recordHealthyCheckpoint()
+  }
+
+  private recordHealthyCheckpoint(): void {
+    try {
+      this.recovery.checkpoint(this.selected, {
+        ...(this.options.appVersion === undefined ? {} : { appVersion: this.options.appVersion }),
+        dshVersion: getDshRuntimeVersion(),
+      })
+    } catch (error) {
+      this.diagnostics.append(`Recovery checkpoint: ${String(error)}`, 'warn')
+    }
   }
 
   /** Tell the running Host that the user closed the Tokens Anywhere sign-in window. */
@@ -644,8 +668,8 @@ export class NextDesktopRuntime {
             // The optional LAN edge must not turn a ready loopback Host into recovery mode.
             if (edge.state === 'failed') this.diagnostics.append(`LAN HTTPS: ${edge.errorCode}`, 'warn')
           }
-          if (!this.safeMode) {
-            try { this.recovery.checkpoint(this.selected) } catch (error) { this.diagnostics.append(`Recovery checkpoint: ${String(error)}`, 'warn') }
+          if (!this.safeMode && !this.recoveryMode && !this.options.deferHealthyCheckpoint) {
+            this.recordHealthyCheckpoint()
           }
           started()
           // From here a Host failure stops a running Desktop rather than its startup.

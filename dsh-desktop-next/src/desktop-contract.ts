@@ -68,6 +68,16 @@ export const SAFE_MODE_PREFERENCES: Readonly<DesktopPreferences> = Object.freeze
 /** A failure report being written, saved to `file`, or not written. */
 export type DesktopFailureReport = { status: 'pending' } | { status: 'saved'; file: string } | { status: 'failed' }
 
+export interface DesktopRecoveryBackup {
+  id: string
+  created: string
+  fileCount: number
+  totalBytes: number
+  appVersion?: string
+  dshVersion?: string
+  pluginCount?: number
+}
+
 export interface DesktopState {
   selected: string
   profiles: string[]
@@ -112,9 +122,13 @@ export interface DesktopState {
   lan: DesktopLanHttpsRuntimeSnapshot | null
   recovery?: {
     bundles: { bundleId: string; packageName: string; status: 'active' | 'disabled'; owner: 'core' | 'profile'; action: 'uninstall' | null; toggle: 'disable' | 'enable' | null }[]
-    checkpoints: { id: string; created: string; fileCount: number; totalBytes: number }[]
+    checkpoints: DesktopRecoveryBackup[]
     /** The backup made by the latest Profile repair, while a restore can still undo that repair. */
-    repairBackup?: { id: string; created: string; fileCount: number; totalBytes: number }
+    repairBackup?: DesktopRecoveryBackup
+    /** The backup made by the latest rollback, while a restore can still undo that rollback. */
+    rollbackBackup?: DesktopRecoveryBackup
+    /** True when configuration files were restored but dependency installation still needs completion. */
+    dependencyMaterializationPending?: boolean
     error?: string
     profileDirectory: string
     usingDefaultDirectory: boolean

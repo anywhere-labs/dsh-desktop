@@ -1,10 +1,11 @@
 import { createHash } from 'node:crypto'
-import { mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
+import { withFileLock } from '@deepseek-ai/dsh-atomic-write'
 import { afterEach, expect, it, vi } from 'vitest'
 import { NextProfiles } from '../src/profiles.ts'
-import { NextRecovery } from '../src/recovery.ts'
+import { MAX_HEALTHY_CHECKPOINTS, NextRecovery, RETAIN_OPERATIONAL_BACKUPS, dependenciesChanged } from '../src/recovery.ts'
 
 const homes: string[] = []
 function fixture() {
@@ -24,12 +25,15 @@ it('shows three healthy checkpoints and restores the selected older snapshot, pr
     writeFileSync(join(directory, 'cordis.patch.yml'), `# version ${index}\n[]\n`)
     recovery.checkpoint('desktop')
   }
+  clock.mockRestore()
   const checkpoints = recovery.checkpoints('desktop')
-  expect(checkpoints).toHaveLength(3)
+  expect(checkpoints).toHaveLength(MAX_HEALTHY_CHECKPOINTS)
   expect(checkpoints.map(item => item.id.split('-')[0])).toEqual(['1004', '1003', '1002'])
+  // Healthy checkpoint retention prunes 1001 once the fourth healthy snapshot is captured.
+  expect(readdirSync(recovery.directory).filter(entry => entry.startsWith('1001-'))).toEqual([])
   await recovery.restore('desktop', checkpoints[2]!.id)
   expect(readFileSync(join(directory, 'cordis.patch.yml'), 'utf8')).toContain('version 2')
-  expect(readdirSync(recovery.directory)).toHaveLength(5)
+  expect(readdirSync(recovery.directory).sort()).toHaveLength(4 + 1) // 3 healthy + 1 before-rollback + state dir
   await expect(recovery.restore('desktop', '../outside')).rejects.toThrow('No successful-start')
 })
 
@@ -158,4 +162,156 @@ it('restores a backup that hashed the BOM it kept before reads dropped one', asy
   writeFileSync(path, '{}')
   await recovery.restore('desktop', checkpoint.id)
   expect(readFileSync(path, 'utf8')).toBe(original)
+})
+
+it('captures v2 snapshots with lockfile, compatibility exemptions, computer-use, metadata, and v1 compatibility', async () => {
+  const { home, directory, recovery } = fixture()
+  writeFileSync(join(directory, 'pnpm-lock.yaml'), 'lockfileVersion: 9.0\n')
+  writeFileSync(join(directory, 'pnpm-workspace.yaml'), 'packages: []\n')
+  writeFileSync(join(directory, 'profile-compatibility.json'), '{"exemptions":[]}\n')
+  writeFileSync(join(directory, 'desktop-next.computer-use.json'), '{"enabled":true}\n')
+  const manifestPath = join(directory, 'package.json')
+  const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'))
+  manifest.dsh.profile.bundles.push('plugin-a', 'plugin-b')
+  writeFileSync(manifestPath, JSON.stringify(manifest))
+
+  expect(recovery.checkpoint('desktop', { appVersion: '2.0.99-next', dshVersion: '0.3.0-test' })).toBe('captured')
+  expect(recovery.checkpoint('desktop', { appVersion: '2.0.99-next', dshVersion: '0.3.0-test' })).toBe('unchanged')
+
+  const cp = recovery.latest('desktop')!
+  expect(cp.appVersion).toBe('2.0.99-next')
+  expect(cp.dshVersion).toBe('0.3.0-test')
+  expect(cp.pluginCount).toBe(manifest.dsh.profile.bundles.length)
+
+  // Mutate extra v2 files and also add a v1 snapshot folder to confirm forward compatibility.
+  rmSync(join(directory, 'pnpm-lock.yaml'))
+  writeFileSync(join(directory, 'profile-compatibility.json'), '{"exemptions":["broken"]}\n')
+  writeFileSync(join(directory, 'desktop-next.computer-use.json'), '{"enabled":false}\n')
+  await recovery.restore('desktop', cp.id)
+  expect(readFileSync(join(directory, 'pnpm-lock.yaml'), 'utf8')).toBe('lockfileVersion: 9.0\n')
+  expect(readFileSync(join(directory, 'profile-compatibility.json'), 'utf8')).toBe('{"exemptions":[]}\n')
+  expect(readFileSync(join(directory, 'desktop-next.computer-use.json'), 'utf8')).toBe('{"enabled":true}\n')
+
+  // Restoring a legacy v1 snapshot leaves v2-only files untouched.
+  const v1Dir = join(recovery.directory, `${Date.now() + 50}-v1-legacy`)
+  mkdirSync(v1Dir, { recursive: true })
+  const v1Pkg = JSON.stringify({ ...manifest, dsh: { ...manifest.dsh, profile: { bundles: [] } } })
+  const v1Patch = '# v1\n[]\n'
+  writeFileSync(join(v1Dir, 'package.json'), v1Pkg)
+  writeFileSync(join(v1Dir, 'cordis.patch.yml'), v1Patch)
+  const sha = (text: string) => createHash('sha256').update(text).digest('hex')
+  writeFileSync(join(v1Dir, 'snapshot.json'), JSON.stringify({
+    version: 1,
+    profile: 'desktop',
+    created: new Date(Date.now() + 50).toISOString(),
+    reason: 'successful-start',
+    healthy: true,
+    files: {
+      'package.json': { sha256: sha(v1Pkg) },
+      'cordis.patch.yml': { sha256: sha(v1Patch) },
+      'desktop-next.features.json': null,
+    },
+  }))
+  const latestAfterV1 = recovery.latest('desktop')!
+  expect(latestAfterV1.id).toBe(basename(v1Dir))
+  await recovery.restore('desktop', latestAfterV1.id)
+  expect(readFileSync(join(directory, 'cordis.patch.yml'), 'utf8')).toBe(v1Patch)
+  expect(readFileSync(join(directory, 'pnpm-lock.yaml'), 'utf8')).toBe('lockfileVersion: 9.0\n')
+  expect(existsSync(home)).toBe(true)
+})
+
+it('skips one healthy capture after restore, tracks dependency materialization retries, and supports rollback undo', async () => {
+  const { directory, recovery } = fixture()
+  const pkgPath = join(directory, 'package.json')
+  const patchPath = join(directory, 'cordis.patch.yml')
+  const basePkg = JSON.parse(readFileSync(pkgPath, 'utf8'))
+  basePkg.dsh.profile.bundles.push('plugin-keep')
+  basePkg.dependencies['plugin-keep'] = '1.0.0'
+  writeFileSync(pkgPath, JSON.stringify(basePkg))
+  writeFileSync(patchPath, '# initial\n[]\n')
+  const clock = vi.spyOn(Date, 'now')
+  clock.mockReturnValue(2000)
+  expect(recovery.checkpoint('desktop')).toBe('captured')
+  const savedId = recovery.latest('desktop')!.id
+
+  // Dependency-free edit: only cordis.patch.yml changes -> dependenciesChanged false.
+  writeFileSync(patchPath, '# modified patch\n[]\n')
+  const patchInspect = recovery.inspectRestore('desktop', savedId)
+  expect(patchInspect.changedFiles).toEqual(['cordis.patch.yml'])
+  expect(patchInspect.dependencyFilesChanged).toBe(false)
+
+  // Dependency change: package.json dependencies mutated -> dependenciesChanged true.
+  const modifiedPkg = JSON.parse(JSON.stringify(basePkg))
+  modifiedPkg.dsh.profile.bundles.push('plugin-added')
+  modifiedPkg.dependencies['plugin-added'] = '2.0.0'
+  writeFileSync(pkgPath, JSON.stringify(modifiedPkg))
+  const depInspect = recovery.inspectRestore('desktop', savedId)
+  expect(depInspect.dependencyFilesChanged).toBe(true)
+  expect(depInspect.removedPlugins).toEqual(['plugin-added'])
+
+  clock.mockReturnValue(2005)
+  const restored = await recovery.restore('desktop', savedId)
+  expect(restored.dependencyMaterializationRequired).toBe(true)
+  expect(recovery.hasPendingDependencyMaterialization('desktop')).toBe(true)
+  const undoId = recovery.rollbackBackup('desktop')?.id
+  expect(undoId).toBeDefined()
+  expect(recovery.find('desktop', undoId!)).toBeDefined()
+  expect(recovery.repairBackup('desktop')).toBeNull()
+
+  // Retrying restore while dependencyMaterializationPending is true preserves pending and does not overwrite before-rollback.
+  clock.mockReturnValue(2010)
+  const retried = await recovery.restore('desktop', savedId)
+  expect(retried.dependencyMaterializationRequired).toBe(true)
+  expect(recovery.rollbackBackup('desktop')?.id).toBe(undoId)
+  recovery.completeDependencyMaterialization('desktop')
+  expect(recovery.hasPendingDependencyMaterialization('desktop')).toBe(false)
+
+  // First healthy capture after restore is skipped instead of overwriting with a duplicate slot.
+  expect(recovery.checkpoint('desktop')).toBe('skipped-after-restore')
+  expect(recovery.checkpoint('desktop')).toBe('unchanged')
+
+  // Dependencies equal regardless of key ordering.
+  expect(dependenciesChanged(
+    JSON.stringify({ dependencies: { a: '1', b: '2' } }),
+    JSON.stringify({ dependencies: { b: '2', a: '1' } }),
+    ['package.json'],
+  )).toBe(false)
+})
+
+it('prunes excess operational backups per profile, shares package.json.lock, and invalidates summary cache cleanly', async () => {
+  const { directory, profiles, recovery } = fixture()
+  profiles.ensure('other')
+  const clock = vi.spyOn(Date, 'now')
+  clock.mockReturnValue(3000)
+  recovery.backup('other', 'before-rollback')
+  for (let i = 1; i <= RETAIN_OPERATIONAL_BACKUPS + 5; i += 1) {
+    clock.mockReturnValue(4000 + i)
+    recovery.backup('desktop', 'before-plugin-disable')
+  }
+  const desktopOperational = readdirSync(recovery.directory)
+    .filter(entry => {
+      try {
+        return JSON.parse(readFileSync(join(recovery.directory, entry, 'snapshot.json'), 'utf8')).profile === 'desktop'
+      } catch {
+        return false
+      }
+    })
+  expect(desktopOperational).toHaveLength(RETAIN_OPERATIONAL_BACKUPS)
+  // Other profile operational backup is untouched.
+  expect(readdirSync(recovery.directory).some(entry => entry.startsWith('3000-'))).toBe(true)
+
+  // Summary cache hit returns same data; lock contention on package.json blocks restore until released.
+  const summaryA = recovery.summary('desktop')
+  const summaryB = recovery.summary('desktop')
+  expect(summaryA).toBe(summaryB)
+
+  // Restore Date.now before withFileLock, which relies on real wall clock for its deadline.
+  clock.mockRestore()
+  recovery.checkpoint('desktop')
+  let lockedInside = false
+  await withFileLock(join(directory, 'package.json'), async () => {
+    lockedInside = true
+    await expect(recovery.restore('desktop')).rejects.toThrow(/timed out waiting for the writer lock/u)
+  }, { waitMs: 50 })
+  expect(lockedInside).toBe(true)
 })

@@ -95,6 +95,7 @@ function NativePages({ adapter }: { adapter: NextSettingsAdapter }) {
       const recoveryActions = ['open-checkpoint', 'preview-checkpoint', 'preview-uninstall',
         'preview-disable', 'preview-enable', 'open-settings-document',
         'open-profile-patch', 'open-profile-manifest', 'show-diagnostics', 'show-failure-report',
+        'retry-checkpoint-dependencies',
         'restore-default-data-directory', 'factory-reset', STARTUP_LIMIT_ACTION, AUTOMATIC_PORT_ACTION]
       if (recoveryActions.includes(url.hostname)) {
         const slot = /^slot-([123])$/.exec(url.searchParams.get('id') ?? '')
@@ -134,8 +135,18 @@ function NativePages({ adapter }: { adapter: NextSettingsAdapter }) {
   const report = state.failureReport
   const reportName = report?.status === 'saved' ? report.file.split(/[\\/]/u).at(-1) : undefined
   const repair = state.recovery?.repairBackup
+  const rollback = state.recovery?.rollbackBackup
+  const pendingDependencies = state.recovery?.dependencyMaterializationPending === true
   const repaired = repair === undefined ? '' : new Date(repair.created).toLocaleString(locale === 'zh' ? 'zh-CN' : 'en-US')
+  const rolledBack = rollback === undefined ? '' : new Date(rollback.created).toLocaleString(locale === 'zh' ? 'zh-CN' : 'en-US')
   const quickActions = [
+    ...(!pendingDependencies ? [] : [{
+      action: 'retry-checkpoint-dependencies',
+      title: t('继续安装回滚所需依赖', 'Finish restoring plugin dependencies'),
+      label: t('重试安装依赖', 'Retry dependency install'),
+      body: t('上次检查点回滚已还原配置文件，但插件依赖尚未安装完成。请检查网络或错误原因后重试。',
+        'The previous checkpoint restore updated your configuration files, but plugin dependency installation has not finished yet. Retry installing the required dependencies.'),
+    }]),
     { action: 'recover', title: t('修复 Profile', 'Repair Profile'), label: t('备份并修复', 'Back up and repair'),
       body: t('先备份清单、Profile 补丁和功能开关，再只保留内置插件：其他插件（包括官方可选插件）、远控和市场都会停用，Profile 补丁中的设置（如界面语言、对话显示）恢复默认。修复后应用会重启并打开设置向导。已安装的插件文件、共享会话和凭据会保留。',
         'Back up the manifest, Profile patch and feature switches, then keep only the built-in plugins: other plugins, official optional ones included, remote control and Market are turned off, and settings in the Profile patch, such as the interface language and conversation display, return to their defaults. The app then restarts and opens the setup wizard. Installed plugin files, shared sessions and credentials are kept.') },
@@ -143,6 +154,10 @@ function NativePages({ adapter }: { adapter: NextSettingsAdapter }) {
       label: t('恢复修复前的配置', 'Restore the previous configuration'),
       body: t(`恢复 ${repaired} 修复前备份的清单、Profile 补丁和功能开关。当前配置会先备份；导致故障的插件可能随之恢复。`,
         `Restore the manifest, Profile patch and feature switches backed up before the repair on ${repaired}. The current configuration is backed up first; a plugin that caused the failure may return with them.`) }],
+    ...rollback === undefined ? [] : [{ action: 'preview-checkpoint', id: rollback.id, title: t('撤销上次回滚', 'Undo the last rollback'),
+      label: t('恢复回滚前的配置', 'Restore the previous configuration'),
+      body: t(`恢复 ${rolledBack} 回滚前备份的配置和插件列表。当前配置会先备份；导致故障的配置可能随之恢复。`,
+        `Restore the configuration and plugin selection backed up before the rollback on ${rolledBack}. The current configuration is backed up first; a failing configuration may return with it.`) }],
     ...report === undefined ? [] : [report.status === 'failed'
       ? { action: 'export-diagnostics', title: t('诊断报告', 'Diagnostic report'), label: copy.saveDiagnostics,
         body: t('本次故障的诊断报告未能保存。反馈问题时，请导出诊断信息或提供此窗口的截图。',
@@ -159,7 +174,13 @@ function NativePages({ adapter }: { adapter: NextSettingsAdapter }) {
     snapshot: { profileName: state.selected, bundles: state.recovery?.bundles ?? [], checkpoints: (['slot-1', 'slot-2', 'slot-3'] as const).map((slotId, index) => {
       const checkpoint = state.recovery?.checkpoints[index]
       return { slotId, status: checkpoint ? 'available' as const : 'empty' as const,
-        ...(checkpoint ? { capturedAt: checkpoint.created, fileCount: checkpoint.fileCount, totalBytes: checkpoint.totalBytes } : {}) }
+        ...(checkpoint ? {
+          capturedAt: checkpoint.created,
+          ...(checkpoint.appVersion === undefined ? {} : { appVersion: checkpoint.appVersion }),
+          ...(checkpoint.pluginCount === undefined ? {} : { pluginCount: checkpoint.pluginCount }),
+          fileCount: checkpoint.fileCount,
+          totalBytes: checkpoint.totalBytes,
+        } : {}) }
     }) },
     ...(state.recovery?.error ? { snapshotError: state.recovery.error } : {}),
     profileDirectory: state.recovery?.profileDirectory,

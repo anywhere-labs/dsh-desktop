@@ -37,3 +37,26 @@ export function bundledPnpmInvocation(runtimeDir: string): ProfilePnpmInvocation
     },
   }
 }
+
+/**
+ * Bundled pnpm configured to build native plugin dependencies against the running Electron ABI.
+ * @param runtimeDir - Installed Desktop package directory that contains `scripts/node-bin`.
+ * @param electronVersion - Running Electron version; outside Electron the native-module settings are omitted.
+ * @returns Package-manager invocation with Electron ABI headers and node-bin shim PATH.
+ */
+export function bundledElectronPnpmInvocation(
+  runtimeDir: string,
+  electronVersion: string | undefined = process.versions.electron,
+): ProfilePnpmInvocation {
+  const invocation = bundledPnpmInvocation(runtimeDir)
+  if (electronVersion === undefined) return invocation
+  return {
+    ...invocation,
+    env: {
+      ...invocation.env,
+      npm_config_runtime: 'electron',
+      npm_config_target: electronVersion,
+      npm_config_disturl: ELECTRON_HEADERS_URL,
+    },
+  }
+}

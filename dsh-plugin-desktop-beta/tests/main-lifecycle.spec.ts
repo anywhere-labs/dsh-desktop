@@ -43,6 +43,7 @@ const fixture = vi.hoisted(() => ({
   onPermission: undefined as ConstructorParameters<typeof NextDesktopRuntime>[0]['onPermission'],
   startupElevation: { relaunched: false, state: {} } as ReturnType<typeof import('../src/windows-elevation.ts').deElevateAtStartup>,
   elevation: undefined as import('../src/windows-elevation.ts').WindowsElevation | undefined,
+  commitHealthyCheckpoint: vi.fn(),
 }))
 // Token queries and the de-elevated restart are Win32 calls; the lifecycle only sees their results.
 vi.mock('../src/windows-elevation.ts', async importOriginal => ({
@@ -78,6 +79,7 @@ vi.mock('../src/desktop-runtime.ts', async () => { const { NextProfiles } = awai
   inspectQuit = fixture.inspectQuit
   hotReload = fixture.hotReload
   saveStartupTimeout = fixture.saveStartupTimeout
+  commitHealthyCheckpoint = fixture.commitHealthyCheckpoint
   saveAppIcon(value: 'default' | 'classic') { fixture.saveAppIcon(value); this.preferences.appIcon = value; fixture.runtimeOptions!.onChange() }
   constructor(options: ConstructorParameters<typeof NextDesktopRuntime>[0]) {
     fixture.runtimeOptions = options
@@ -108,7 +110,7 @@ vi.mock('../src/desktop-runtime.ts', async () => { const { NextProfiles } = awai
     }
     return value
   }
-  state() { return { selected: 'desktop', profiles: ['desktop'], unavailableProfiles: [], features: fixture.corruptProfile ? { remoteControl: false, market: true } : this.profiles.features(this.selected),
+  state(_withCheckpoint = true) { return { selected: 'desktop', profiles: ['desktop'], unavailableProfiles: [], features: fixture.corruptProfile ? { remoteControl: false, market: true } : this.profiles.features(this.selected),
     preferences: this.preferences, phase: this.recoveryMode ? 'recovery' : fixture.phase, busy: this.busy, failure: 'Fixture Host failure', safeMode: this.safeMode,
     home: 'temporary', browserUrl: fixture.browserLinks.localUrl ? new URL(fixture.browserLinks.localUrl).origin : null, lan: null, checkpoint: null } }
   report = fixture.report
@@ -254,6 +256,7 @@ beforeEach(async () => {
   fixture.crashStart.mockReset(); for (const action of Object.values(fixture.memory)) action.mockReset()
   fixture.stop.mockReset().mockResolvedValue(undefined); fixture.start.mockClear(); fixture.close.mockReset().mockResolvedValue(undefined)
   fixture.startupElevation = { relaunched: false, state: {} }; fixture.elevation = undefined
+  fixture.commitHealthyCheckpoint.mockReset()
   const { app, autoUpdater, clipboard, dialog, nativeTheme, powerMonitor, shell } = await import('electron')
   autoUpdater.removeAllListeners()
   app.removeAllListeners()
@@ -288,14 +291,23 @@ it('repairs a crashed renderer and fences old document reports while preserving 
     await vi.waitFor(() => expect(fixture.windows).toHaveLength(1))
     const main = fixture.windows[0]
     const sender = { sender: main.webContents, senderFrame: main.webContents.mainFrame }
-    // The main window's settings poll the state every two seconds; they never pay for a log snapshot.
-    expect(fixture.handlers.get('dsh-next:state')!(sender).logs).toBe('')
+    new NextRecovery(new NextProfiles(home)).checkpoint('desktop')
+    const runtimeStateSpy = vi.spyOn(fixture.runtime as unknown as { state(withCheckpoint?: boolean): unknown }, 'state')
+    // The main window's settings poll the state every two seconds; they never pay for a log snapshot or recovery directory scan.
+    const mainState = fixture.handlers.get('dsh-next:state')!(sender)
+    expect(mainState.logs).toBe('')
+    expect(mainState.recovery.checkpoints).toEqual([])
+    expect(mainState.recovery.bundles).toEqual([])
+    expect(runtimeStateSpy).toHaveBeenCalledWith(false)
+    runtimeStateSpy.mockRestore()
     expect(fixture.diagnosticSnapshot).not.toHaveBeenCalled()
     const boot = fixture.handlers.get('dsh-next:boot')!
     const report = fixture.handlers.get('dsh-next:renderer-status')!
     vi.useFakeTimers({ shouldClearNativeTimers: true })
     const first = await boot(sender)
+    expect(fixture.commitHealthyCheckpoint).not.toHaveBeenCalled()
     report(sender, first.documentId, 'healthy')
+    expect(fixture.commitHealthyCheckpoint).toHaveBeenCalledOnce()
     expect(fixture.diagnosticAppend).toHaveBeenCalledWith(expect.objectContaining({ source: 'renderer', event: 'renderer.navigation', fields: { cause: 'open', initiator: 'none' } }))
     expect(fixture.diagnosticAppend).toHaveBeenCalledWith(expect.objectContaining({ source: 'renderer', event: 'renderer.ready', fields: { cause: 'open' } }))
     main.webContents.emit('render-process-gone', {}, { reason: 'crashed', exitCode: -1073741819 })
@@ -2218,11 +2230,16 @@ it.each(['success', 'cancel', 'failure'] as const)('restores a checkpoint with d
     await import('../src/main.ts')
     await vi.waitFor(() => expect(fixture.windows).toHaveLength(1))
     const manager = new NextProfiles(home), recovery = new NextRecovery(manager)
-    const patch = join(manager.directory('desktop'), 'cordis.patch.yml')
+    const dir = manager.directory('desktop')
+    const patch = join(dir, 'cordis.patch.yml')
+    const pkgPath = join(dir, 'package.json')
     writeFileSync(patch, '# saved\n[]\n')
     recovery.checkpoint('desktop')
     const checkpoint = recovery.checkpoints('desktop')[0]!
     writeFileSync(patch, '# modified\n[]\n')
+    const mutatedPkg = JSON.parse(readFileSync(pkgPath, 'utf8'))
+    mutatedPkg.dependencies['extra-plugin'] = '1.0.0'
+    writeFileSync(pkgPath, JSON.stringify(mutatedPkg))
     const window = fixture.windows[0]
     const sender = { sender: window.webContents, senderFrame: window.webContents.mainFrame }
     const command = fixture.handlers.get('dsh-next:command')!
@@ -2231,6 +2248,7 @@ it.each(['success', 'cancel', 'failure'] as const)('restores a checkpoint with d
     if (outcome === 'cancel') vi.mocked(dialog.showMessageBox).mockResolvedValueOnce({ response: 1, checkboxChecked: false })
     let finish!: (value: { exitCode: number }) => void
     fixture.pluginDone.mockImplementationOnce(() => new Promise(resolve => { finish = resolve }))
+    if (outcome === 'failure') fixture.pluginDone.mockResolvedValueOnce({ exitCode: 1 })
     const pending = command(sender, { type: 'recovery-action', action: 'preview-checkpoint', id: checkpoint.id })
     if (outcome === 'cancel') {
       await pending
@@ -2241,10 +2259,8 @@ it.each(['success', 'cancel', 'failure'] as const)('restores a checkpoint with d
     }
     const failed = outcome === 'failure' ? expect(pending).rejects.toThrow('插件依赖安装失败') : undefined
     await vi.waitFor(() => expect(fixture.plugin).toHaveBeenCalled())
-    // Recovery restores configuration without the lockfile, so its reconciling install must never
-    // run frozen, which is what pnpm defaults to whenever it treats the environment as CI.
-    expect(fixture.plugin.mock.calls[0]![0]).toEqual(['install', '--no-frozen-lockfile'])
-    expect(fixture.plugin.mock.calls[0]![1]).toBe(manager.directory('desktop'))
+    expect(fixture.plugin.mock.calls[0]![0]).toEqual(['install', '--offline', '--no-frozen-lockfile'])
+    expect(fixture.plugin.mock.calls[0]![1]).toBe(dir)
     expect(readFileSync(patch, 'utf8')).toContain('saved')
     expect(state().busy).toBe(true)
     expect(state().recovery.notice).toBeUndefined()
@@ -2252,9 +2268,70 @@ it.each(['success', 'cancel', 'failure'] as const)('restores a checkpoint with d
     if (failed) await failed
     else await pending
     expect(state().busy).toBe(false)
-    if (outcome === 'success') expect(state().recovery.notice).toMatchObject({ tone: 'success', body: expect.stringContaining('退出并重启') })
-    else expect(state().recovery.notice).toBeUndefined()
+    if (outcome === 'success') {
+      expect(state().recovery.notice).toMatchObject({ tone: 'success', body: expect.stringContaining('退出并重启') })
+      expect(state().recovery.dependencyMaterializationPending).toBeUndefined()
+    } else {
+      expect(fixture.plugin).toHaveBeenCalledTimes(2)
+      expect(fixture.plugin.mock.calls[1]![0]).toEqual(['install', '--no-frozen-lockfile'])
+      expect(state().recovery.notice).toBeUndefined()
+      expect(state().recovery.dependencyMaterializationPending).toBe(true)
+    }
     expect(fixture.start).not.toHaveBeenCalled()
+  } finally { process.argv.splice(0, process.argv.length, ...argv); vi.unstubAllEnvs(); rmSync(home, { recursive: true, force: true }) }
+})
+
+it('skips pnpm install when restoring config-only changes, retries failed lockfile installs, exposes rollback undo, and skips recovery scan on main polls', async () => {
+  const home = mkdtempSync(join(tmpdir(), 'next-checkpoint-smart-'))
+  vi.stubEnv('DSH_DESKTOP_NEXT_HOME', home)
+  const argv = [...process.argv]
+  process.argv.push('--next-recovery')
+  try {
+    await import('../src/main.ts')
+    await vi.waitFor(() => expect(fixture.windows).toHaveLength(1))
+    expect(fixture.runtimeOptions?.deferHealthyCheckpoint).toBe(true)
+    const manager = new NextProfiles(home), recovery = new NextRecovery(manager)
+    const dir = manager.directory('desktop')
+    const patch = join(dir, 'cordis.patch.yml')
+    writeFileSync(join(dir, 'pnpm-lock.yaml'), 'lockfileVersion: 9.0\n')
+    writeFileSync(patch, '# clean\n[]\n')
+    recovery.checkpoint('desktop', { appVersion: '2.0.99-beta.1', dshVersion: '0.3.0-test' })
+    const checkpoint = recovery.checkpoints('desktop')[0]!
+    const window = fixture.windows[0]
+    const sender = { sender: window.webContents, senderFrame: window.webContents.mainFrame }
+    const command = fixture.handlers.get('dsh-next:command')!
+    const state = () => fixture.handlers.get('dsh-next:state')!(sender)
+    const { dialog } = await import('electron')
+
+    // Recovery state includes checkpoint metadata.
+    expect(state().recovery.checkpoints[0]).toMatchObject({ id: checkpoint.id, appVersion: '2.0.99-beta.1', dshVersion: '0.3.0-test' })
+
+    // Config-only change: confirmation mentions changed file, skips pnpm install, and exposes rollbackBackup.
+    writeFileSync(patch, '# broken\n[]\n')
+    await command(sender, { type: 'recovery-action', action: 'preview-checkpoint', id: checkpoint.id })
+    expect(fixture.plugin).not.toHaveBeenCalled()
+    const lastBoxCall = vi.mocked(dialog.showMessageBox).mock.calls.at(-1)
+    expect((lastBoxCall?.at(-1) as { detail?: string } | undefined)?.detail).toContain('cordis.patch.yml')
+    expect(state().recovery.rollbackBackup).toBeDefined()
+    expect(state().recovery.dependencyMaterializationPending).toBeUndefined()
+
+    // Lockfile change: uses --offline --frozen-lockfile first; failing all attempts leaves pending flag, then retry clears it.
+    writeFileSync(join(dir, 'pnpm-lock.yaml'), 'lockfileVersion: 9.1\n')
+    fixture.pluginDone.mockResolvedValue({ exitCode: 1 })
+    await expect(command(sender, { type: 'recovery-action', action: 'preview-checkpoint', id: checkpoint.id })).rejects.toThrow('重试安装依赖')
+    expect(fixture.plugin.mock.calls.slice(-3).map(call => call[0])).toEqual([
+      ['install', '--offline', '--frozen-lockfile'],
+      ['install', '--frozen-lockfile'],
+      ['install', '--no-frozen-lockfile'],
+    ])
+    expect(state().recovery.dependencyMaterializationPending).toBe(true)
+
+    fixture.plugin.mockClear()
+    fixture.pluginDone.mockResolvedValueOnce({ exitCode: 0 })
+    await command(sender, { type: 'recovery-action', action: 'retry-checkpoint-dependencies' })
+    expect(fixture.plugin).toHaveBeenCalledOnce()
+    expect(fixture.plugin.mock.calls[0]![0]).toEqual(['install', '--offline', '--frozen-lockfile'])
+    expect(state().recovery.dependencyMaterializationPending).toBeUndefined()
   } finally { process.argv.splice(0, process.argv.length, ...argv); vi.unstubAllEnvs(); rmSync(home, { recursive: true, force: true }) }
 })
 
