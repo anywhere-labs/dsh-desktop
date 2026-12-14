@@ -7,6 +7,8 @@ export const AA_REPOSITORY = 'https://github.com/anywhere-labs/Agents-Anywhere.g
 export const AA_PACKAGE = '@agents-anywhere/dsh-bridge-next'
 export const AA_WORKSPACES = ['dsh-plugin-desktop', 'dsh-plugin-desktop-beta', 'dsh-desktop-next']
 export const AA_PEERS = ['@deepseek-ai/dsh-typert-protocol', '@deepseek-ai/dsh-llm', '@deepseek-ai/dsh-session']
+/** Source directories in Agents-Anywhere that feed the packaged Desktop bridge tarball. */
+export const AA_SOURCE_PATHS = ['dsh-bridge-next', 'connector']
 
 export function aaArtifactResolution(artifact) {
   return `file:vendor/agents-anywhere/${artifact}`
@@ -24,10 +26,14 @@ export function runtimePeerRanges(root) {
 }
 
 /** Throws on stale provenance, a mismatched channel, or an obsolete installation. */
-export function assertPreparedAaRelease(root, expectedCommit, { installed = true, expectedRepository = AA_REPOSITORY } = {}) {
+export function assertPreparedAaRelease(root, expectedCommit, { installed = true, expectedRepository = AA_REPOSITORY, sourceTreesMatch = false } = {}) {
   const provenance = json(join(root, 'vendor/agents-anywhere/provenance.json'))
   const fail = message => { throw new Error(`AA release check failed: ${message}. Run corepack yarn aa:prepare-release.`) }
-  if (!/^[a-f0-9]{40}$/.test(expectedCommit) || provenance.commit !== expectedCommit) fail('artifact is not from the latest AA main commit')
+  if (!/^[a-f0-9]{40}$/.test(expectedCommit)) fail('artifact is not from the latest AA main commit')
+  const validProvenanceCommit = typeof provenance.commit === 'string' && /^[a-f0-9]{40}$/.test(provenance.commit)
+  if (provenance.commit !== expectedCommit && !(sourceTreesMatch && validProvenanceCommit)) {
+    fail('artifact is not from the latest AA main commit')
+  }
   if (provenance.repository !== expectedRepository) fail('unexpected source repository')
   const artifact = provenance.artifact
   if (typeof artifact !== 'string' || basename(artifact) !== artifact || !artifact.endsWith('.tgz')) fail('invalid artifact path')
@@ -35,7 +41,7 @@ export function assertPreparedAaRelease(root, expectedCommit, { installed = true
   if (JSON.stringify(provenance.runtimePeers) !== JSON.stringify(runtimePeerRanges(root))) fail('runtime peers have changed')
   // Stable source versions start their prerelease with "-desktop"; existing
   // source prereleases append ".desktop". Both carry the same commit marker.
-  const commitMarker = new RegExp(`(?:-|\\.)desktop\\.c${expectedCommit.slice(0, 12)}\\.`)
+  const commitMarker = new RegExp(`(?:-|\\.)desktop\\.c${provenance.commit.slice(0, 12)}\\.`)
   if (typeof provenance.desktopVersion !== 'string' || !commitMarker.test(provenance.desktopVersion)) fail('artifact version does not identify the selected commit')
   const bytes = readFileSync(join(root, 'vendor/agents-anywhere', artifact))
   if (createHash('sha256').update(bytes).digest('hex') !== provenance.sha256) fail('artifact checksum mismatch')
