@@ -17,6 +17,7 @@ const ALLOWED_EVENTS = new Set([
   'dsh_exp_expose',
   'dsh_exp_click',
   'dsh_exp_dismiss',
+  'dsh_plugin_update_result',
 ])
 
 const ALLOWED_PROP_KEYS = new Set([
@@ -36,6 +37,12 @@ const ALLOWED_PROP_KEYS = new Set([
   'triggerId',
   'oauthMethod',
   'switched',
+  'pluginId',
+  'releaseId',
+  'fromVersion',
+  'toVersion',
+  'stage',
+  'forceVersion',
 ])
 
 const SAFE_STRING_VALUE = /^[A-Za-z0-9_.:-]{1,64}$/u

@@ -70,6 +70,7 @@ import { DSH_URL_SCHEME, isAnywhereLoginLink } from './anywhere-login.ts'
 import { CloudExperimentService, isExperienceProgramEnvDisabled } from './cloud-experiments.ts'
 import { appendCloudAttributionToAuthorizeUrl, buildSidebarSignInClickEvent } from './cloud-growth-helpers.ts'
 import { CloudTelemetryClient } from './cloud-telemetry.ts'
+import { PluginUpdateService } from './plugin-updates.ts'
 import { NextUpdates } from './updates.ts'
 import { updateDownloadDirectory } from './update-downloads.ts'
 import { isWindowsPortableCopy } from './update-portable.ts'
@@ -318,7 +319,10 @@ const runtime = new NextDesktopRuntime({
   onChange: () => {
     if (!app.isReady()) return
     announceDiagnosticLevel()
-    if (runtime.backend.state.phase === 'ready') rendererRecovery?.booted()
+    if (runtime.backend.state.phase === 'ready') {
+      rendererRecovery?.booted()
+      pluginUpdates.flushPendingTelemetry()
+    }
     native.refresh()
     announceWithoutDisplay()
     deliverAnywhereLink()
@@ -498,10 +502,27 @@ let lastRendererSiteClickAt = 0
 function isMainWindowForeground(win: BrowserWindow | undefined = mainWindow): boolean {
   return Boolean(win && !win.isDestroyed() && win.isVisible() && !win.isMinimized() && win.isFocused())
 }
+const pluginUpdates = new PluginUpdateService({
+  version,
+  channel: 'beta',
+  platform: process.platform,
+  packaged: app.isPackaged,
+  home,
+  userData: electronData,
+  profileName: () => runtime.selected,
+  installAnchor: NEXT_PACKAGE,
+  ...(dshVersion === undefined ? {} : { dshVersion }),
+  initialEnabled: false,
+  locked: experienceProgramLocked,
+  request: cloudRequest,
+  onTelemetry: event => { cloudTelemetry.track(event) },
+  log: message => runtime.diagnostics.append(message),
+})
 function syncExperienceProgram(preferences: DesktopPreferences): void {
   const enabled = effectiveExperienceProgram(preferences)
   cloudExperiments.setEnabled(enabled)
   cloudTelemetry.setEnabled(enabled)
+  pluginUpdates.setEnabled(enabled)
 }
 const updates = new NextUpdates({ version, platform: process.platform, packaged: app.isPackaged, userData: electronData,
   portable: isWindowsPortableCopy(process.platform, app.isPackaged, process.execPath),
@@ -1313,6 +1334,7 @@ async function performCommand(input: Record<string, unknown>, type: string, sour
       catch (error) { runtime.diagnostics.append(String(error), 'warn') }
       if (effectiveExperienceProgram()) {
         cloudExperiments.start()
+        pluginUpdates.start()
       }
       if (shellWindow) windowHide.hide(shellWindow)
       void runtime.start().catch(() => {})
@@ -2351,6 +2373,7 @@ async function main(): Promise<void> {
     native.createTray()
     updates.start()
     syncExperienceProgram(runtime.preferences)
+    pluginUpdates.start()
     if (!onboarding && !runtime.safeMode && !runtime.recoveryMode) {
       try { runtime.profiles.ensureAgentBridgeDefault(runtime.selected) }
       catch (error) { runtime.diagnostics.append(String(error), 'warn') }
@@ -2549,6 +2572,7 @@ function shutDown(): void {
   native.close()
   platformLogin.close()
   cloudExperiments.dispose()
+  pluginUpdates.dispose()
   const updatesDone = runtime.diagnostics.operation('electron', 'updates.dispose')
   const recoveryDone = runtime.diagnostics.operation('electron', 'recovery.dispose')
   // Clears the Platform page's sign-in before exit or an installer handoff; a failed cleanup is recorded,
