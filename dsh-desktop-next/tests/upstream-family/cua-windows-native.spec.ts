@@ -14,7 +14,7 @@ afterEach(() => {
   for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true })
 })
 
-const BUNDLE = '@deepseek-ai/dsh-cua-bundle'
+const BUNDLE = '@deepseek-ai/dsh-web-app'
 const PROVIDER = '@deepseek-ai/dsh-cua-windows'
 const HELPER_FILES = ['dsh-cua-windows.exe']
 

@@ -274,3 +274,19 @@ test('missing upstream checkout still throws even when optional is true', async 
     /git submodule update --init --recursive/,
   )
 })
+
+test('stages and hashes promoted packages/shared-texture/frame-forwarding/native when present', async (t) => {
+  const { upstream, desktopRoot, compile, verify, getCompiles } = setupFixture(t)
+  rmSync(join(upstream, 'packages/experimental/frame-forwarding'), { recursive: true, force: true })
+  mkdirSync(join(upstream, 'packages/shared-texture/frame-forwarding/native'), { recursive: true })
+  writeFileSync(join(upstream, 'packages/shared-texture/frame-forwarding/native/receiver.cc'), '// promoted receiver v1\n')
+  writeFileSync(join(upstream, 'packages/shared-texture/frame-forwarding/native/LICENSE'), 'MIT\n')
+
+  const opts = { platform: 'darwin', upstream, toolchainId: 'clang-test', compile, verify }
+  await buildDesktopTextures(desktopRoot, ['arm64'], opts)
+  assert.equal(getCompiles(), 1)
+
+  writeFileSync(join(upstream, 'packages/shared-texture/frame-forwarding/native/receiver.cc'), '// promoted receiver v2\n')
+  await buildDesktopTextures(desktopRoot, ['arm64'], opts)
+  assert.equal(getCompiles(), 2)
+})

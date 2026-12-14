@@ -6,8 +6,8 @@ import { createRequire } from 'node:module'
 import { basename, dirname, join, relative, sep } from 'node:path'
 import { OFFICIAL_APP_CAST_PACKAGE, OFFICIAL_CUA_PROVIDER_PACKAGE } from '../../src/upstream-family/official-cua.ts'
 
-/** The official Computer Use bundle; a Desktop package that depends on it ships the bundle's macOS provider. */
-export const OFFICIAL_COMPUTER_USE_BUNDLE = '@deepseek-ai/dsh-cua-bundle'
+/** The official Web bundle carrying Computer Use; a Desktop package that depends on it ships the native providers. */
+export const OFFICIAL_COMPUTER_USE_BUNDLE = '@deepseek-ai/dsh-web-app'
 
 /** CPUs as the provider names its helper directories. */
 export type CuaNativeArch = 'arm64' | 'x64'

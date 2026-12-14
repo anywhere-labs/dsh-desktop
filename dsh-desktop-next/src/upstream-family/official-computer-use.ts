@@ -1,5 +1,5 @@
 /**
- * The official Computer Use bundle (`@deepseek-ai/dsh-cua-bundle`; macOS 14 and later, and from dsh 0.2.3 Windows) beside
+ * Built-in official Computer Use (`@deepseek-ai/dsh-web-app`; macOS 14 and later, and Windows) beside
  * Computer Use (Next): the Agents it serves, whether this installation can run it, and the per-Agent `/computer-use` that
  * leaves those Agents. src/host/computer-use-command.ts consumes it as `officialComputerUse` from src/upstream-family.ts.
  */
@@ -64,7 +64,7 @@ export function officialWindowsHelperInstalled(arch: string = process.arch, reso
 }
 
 function installedWindowsProvider(): string {
-  const bundle = createRequire(import.meta.url).resolve('@deepseek-ai/dsh-cua-bundle/package.json')
+  const bundle = createRequire(import.meta.url).resolve('@deepseek-ai/dsh-web-app/package.json')
   return dirname(createRequire(bundle).resolve(`${OFFICIAL_CUA_WINDOWS_PROVIDER_PACKAGE}/package.json`))
 }
 
