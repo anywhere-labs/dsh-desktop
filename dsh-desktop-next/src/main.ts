@@ -68,6 +68,7 @@ import { DesktopPlatformView, platformBounds } from './platform-view.ts'
 import { PLATFORM_IPC } from './platform-ipc.ts'
 import { DSH_URL_SCHEME, isAnywhereLoginLink } from './anywhere-login.ts'
 import { CloudExperimentService, isExperienceProgramEnvDisabled } from './cloud-experiments.ts'
+import { appendCloudAttributionToAuthorizeUrl, buildSidebarSignInClickEvent } from './cloud-growth-helpers.ts'
 import { CloudTelemetryClient } from './cloud-telemetry.ts'
 import { NextUpdates } from './updates.ts'
 import { updateDownloadDirectory } from './update-downloads.ts'
@@ -353,11 +354,23 @@ const runtime = new NextDesktopRuntime({
         if (request.focus && !displayless) openMain()
         return
       }
+      const growth = cloudExperiments.snapshot().experiments.tokens_anywhere_growth
+      const clickEvent = buildSidebarSignInClickEvent({
+        decision: growth,
+        authorizeUrl: request.url,
+        lastRendererSiteClickAt,
+        nowMs: Date.now(),
+        allowLoopback: !app.isPackaged,
+      })
+      if (clickEvent !== undefined) cloudTelemetry.track(clickEvent)
+      const targetUrl = appendCloudAttributionToAuthorizeUrl(request.url, growth, {
+        allowLoopback: !app.isPackaged,
+      })
       if (displayless) {
-        process.stdout.write(`${t('在浏览器中打开以登录', 'Open in a browser to sign in')}: ${request.url}\n`)
+        process.stdout.write(`${t('在浏览器中打开以登录', 'Open in a browser to sign in')}: ${targetUrl}\n`)
         return
       }
-      void shell.openExternal(request.url).catch(error => handleOpenExternalFailure(request.url, error, 'anywhere-login'))
+      void shell.openExternal(targetUrl).catch(error => handleOpenExternalFailure(targetUrl, error, 'anywhere-login'))
     },
     // Shown in the file manager, not opened: the credentials document holds every provider's key.
     reveal: (file) => {
@@ -480,6 +493,11 @@ const cloudTelemetry = new CloudTelemetryClient({
   locked: experienceProgramLocked,
   request: cloudRequest,
 })
+let lastRendererSiteClickAt = 0
+
+function isMainWindowForeground(win: BrowserWindow | undefined = mainWindow): boolean {
+  return Boolean(win && !win.isDestroyed() && win.isVisible() && !win.isMinimized() && win.isFocused())
+}
 function syncExperienceProgram(preferences: DesktopPreferences): void {
   const enabled = effectiveExperienceProgram(preferences)
   cloudExperiments.setEnabled(enabled)
@@ -863,6 +881,24 @@ function createWindow(preload: string, primary = false): BrowserWindow {
     const schedule = (): void => scheduleMainWindowState(window)
     window.on('move', schedule).on('resize', schedule).on('maximize', schedule).on('unmaximize', schedule)
     window.on('focus', () => { cloudExperiments.onWindowFocus() })
+    let lastWindowVisible: boolean | undefined
+    const syncWindowVisibility = (): void => {
+      const visible = isMainWindowForeground(window)
+      if (visible === lastWindowVisible) return
+      lastWindowVisible = visible
+      if (!window.isDestroyed()) window.webContents.send(IPC.windowVisibility, visible)
+    }
+    window
+      .on('show', syncWindowVisibility)
+      .on('hide', syncWindowVisibility)
+      .on('minimize', syncWindowVisibility)
+      .on('restore', syncWindowVisibility)
+      .on('focus', syncWindowVisibility)
+      .on('blur', syncWindowVisibility)
+    window.webContents.on('did-finish-load', () => {
+      lastWindowVisible = undefined
+      syncWindowVisibility()
+    })
     // Only the application document marks its platform, which the official fullscreen rules are scoped to.
     syncWindowFullscreenState(window, process.platform)
   }
@@ -2128,11 +2164,16 @@ async function main(): Promise<void> {
     if (typeof experimentKey !== 'string' || typeof batchId !== 'string') return cloudExperiments.snapshot()
     return cloudExperiments.dismiss(experimentKey.slice(0, 64), batchId.slice(0, 128))
   })
+  ipcMain.handle(IPC.windowVisibilityRead, event => {
+    assertSender(event, mainWindow, APP_URL)
+    return isMainWindowForeground(mainWindow)
+  })
   ipcMain.on(IPC.cloudTrack, (event, raw: unknown) => {
     try { assertSender(event, mainWindow, APP_URL) } catch { return }
     if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return
     const item = raw as Record<string, unknown>
     if (typeof item.eventName !== 'string') return
+    if (item.eventName === 'dsh_ta_site_click') lastRendererSiteClickAt = Date.now()
     cloudTelemetry.track({
       eventName: item.eventName,
       ...(typeof item.attemptId === 'string' ? { attemptId: item.attemptId } : {}),

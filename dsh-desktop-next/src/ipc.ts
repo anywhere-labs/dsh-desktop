@@ -16,6 +16,7 @@ export const IPC = {
   nativeThemeSet: 'dsh-next:native-theme-set', windowsAppearance: 'dsh-next:windows-appearance', windowsMenu: 'dsh-next:windows-menu',
   cloudSnapshot: 'dsh-next:cloud-snapshot', cloudChanged: 'dsh-next:cloud-changed',
   cloudRefresh: 'dsh-next:cloud-refresh', cloudDismiss: 'dsh-next:cloud-dismiss', cloudTrack: 'dsh-next:cloud-track',
+  windowVisibility: 'dsh-next:window-visibility', windowVisibilityRead: 'dsh-next:window-visibility-read',
 } as const
 export const APP_URL = 'dsh-app://app/'
 export const SHELL_URL = 'dsh-app://shell/index.html'

@@ -20,9 +20,16 @@ if (location.protocol === 'dsh-app:' && location.hostname === 'app') {
   let diagnosticLevel: 'standard' | 'developer' = 'standard'
   const diagnosticLevelListeners = new Set<(level: 'standard' | 'developer') => void>()
   const cloudListeners = new Set<(snapshot: unknown) => void>()
+  const windowVisibilityListeners = new Set<(visible: boolean) => void>()
   ipcRenderer.on(IPC.cloudChanged, (_event, snapshot: unknown) => {
     for (const listener of cloudListeners) {
       try { listener(snapshot) } catch { /* One listener's failure leaves the others informed. */ }
+    }
+  })
+  ipcRenderer.on(IPC.windowVisibility, (_event, visible: unknown) => {
+    if (typeof visible !== 'boolean') return
+    for (const listener of windowVisibilityListeners) {
+      try { listener(visible) } catch { /* One listener's failure leaves the others informed. */ }
     }
   })
   ipcRenderer.on(IPC.diagnosticLevel, (_event, level: unknown) => {
@@ -66,6 +73,11 @@ if (location.protocol === 'dsh-app:' && location.hostname === 'app') {
       refresh: (context?: unknown) => ipcRenderer.invoke(IPC.cloudRefresh, context),
       dismiss: (experimentKey: string, batchId: string) => ipcRenderer.invoke(IPC.cloudDismiss, experimentKey, batchId),
       track: (event: unknown) => { ipcRenderer.send(IPC.cloudTrack, event) },
+      isWindowVisible: () => ipcRenderer.invoke(IPC.windowVisibilityRead),
+      onWindowVisibility: (listener: (visible: boolean) => void) => {
+        windowVisibilityListeners.add(listener)
+        return () => { windowVisibilityListeners.delete(listener) }
+      },
     },
     onOpenSettings,
     state: () => ipcRenderer.invoke(IPC.state),
