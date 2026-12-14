@@ -2,6 +2,9 @@
 import { isDesktopInstallerQuitRequest } from '../../dsh-plugin-desktop/src/desktop-installer-quit.ts'
 import { BACKGROUND_ARGUMENT } from './relaunch.ts'
 
+/** A version probe, such as the Agents Anywhere connector's, is not a request to open the app. */
+const VERSION_ARGUMENT = '--version'
+
 /** Minimal Electron application operations needed for instance ownership. */
 export interface DesktopSingleInstanceApplication {
   requestSingleInstanceLock(): boolean
@@ -27,8 +30,9 @@ export function claimDesktopSingleInstance(
   if (isDesktopInstallerQuitRequest(invocation.argv, invocation.platform)) { application.quit(); return false }
   application.on('second-instance', (_event, argv = []) => {
     if (isDesktopInstallerQuitRequest(argv, invocation.platform)) application.quit()
-    // A launcher that only needs DSH running (the ACP bridge's, for an editor) leaves the windows alone.
-    else if (!argv.includes(BACKGROUND_ARGUMENT)) focusOwner(argv)
+    // A launcher that only needs DSH running (the ACP bridge's, for an editor) leaves the windows alone,
+    // and so does a tool that only asks the executable for its version (#1914).
+    else if (!argv.includes(BACKGROUND_ARGUMENT) && !argv.includes(VERSION_ARGUMENT)) focusOwner(argv)
   })
   return true
 }

@@ -63,4 +63,14 @@ describe('desktop single-instance ownership', () => {
     expect(focus).not.toHaveBeenCalled()
     expect(application.quit).not.toHaveBeenCalled()
   })
+
+  it('leaves the windows alone when another process only probes the version', () => {
+    let listener: ((event?: unknown, argv?: string[]) => void) | undefined
+    const app = { requestSingleInstanceLock: () => true, quit: vi.fn(), on: (_event: 'second-instance', handler: typeof listener) => { listener = handler } }
+    const focus = vi.fn()
+    expect(claimDesktopSingleInstance(app, focus, { platform: 'win32', argv: ['DSH NEXT.exe'] })).toBe(true)
+    listener?.({}, ['DSH NEXT.exe', '--version'])
+    expect(focus).not.toHaveBeenCalled()
+    expect(app.quit).not.toHaveBeenCalled()
+  })
 })
