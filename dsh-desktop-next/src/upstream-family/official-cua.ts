@@ -3,17 +3,17 @@ import type { ModuleHooks } from 'node:module'
 import { join } from 'node:path'
 import { installUnpackedPackageResolution } from '../host/unpacked-package.ts'
 
-/** The macOS provider of the official Computer Use bundle, `@deepseek-ai/dsh-cua-bundle`. */
+/** The macOS provider of the built-in official Computer Use (`@deepseek-ai/dsh-web-app`). */
 export const OFFICIAL_CUA_PROVIDER_PACKAGE = '@deepseek-ai/dsh-cua-macos'
 /** The Windows provider of the official Computer Use bundle, which dsh publishes without its helper. */
 export const OFFICIAL_CUA_WINDOWS_PROVIDER_PACKAGE = '@deepseek-ai/dsh-cua-windows'
 /** File name of the helper the Windows provider starts. */
 export const OFFICIAL_CUA_WINDOWS_EXECUTABLE = 'dsh-cua-windows.exe'
-/** Application window capture plugin bundled in `@deepseek-ai/dsh-cua-bundle` from dsh 0.3.0. */
+/** Application window capture plugin bundled in `@deepseek-ai/dsh-web-app` from dsh 0.3.0. */
 export const OFFICIAL_APP_CAST_PACKAGE = '@deepseek-ai/dsh-app-cast'
 /** File name of the Windows application capture helper. */
 export const OFFICIAL_APP_CAST_WINDOWS_EXECUTABLE = 'dsh-app-cast-helper.exe'
-/** Window border and pointer animation plugin bundled in `@deepseek-ai/dsh-cua-bundle` from dsh 0.3.0. */
+/** Window border and pointer animation plugin bundled in `@deepseek-ai/dsh-web-app` from dsh 0.3.0. */
 export const OFFICIAL_CUA_ANIMATIONS_PACKAGE = '@deepseek-ai/dsh-cua-animations'
 
 /**

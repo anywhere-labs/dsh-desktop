@@ -14,7 +14,7 @@ import { OFFICIAL_CUA_WINDOWS_EXECUTABLE, OFFICIAL_CUA_WINDOWS_PROVIDER_PACKAGE 
 import { OFFICIAL_COMPUTER_USE_BUNDLE, officialProviderPackageDir } from './cua-native.ts'
 
 /** The provider's copy in the pinned upstream checkout, which holds the helper sources the published package omits. */
-export const CUA_WINDOWS_SOURCE = resolve(import.meta.dirname, '..', '..', '..', 'deepseek-harness', 'packages', 'experimental', 'cua-windows')
+export const CUA_WINDOWS_SOURCE = resolve(import.meta.dirname, '..', '..', '..', 'deepseek-harness', 'packages', 'computer-use', 'cua-windows')
 
 /** What the helper project compiles or embeds, below the provider's `native/` directory. */
 const NATIVE_INPUTS = ['Directory.Build.props', 'protocol.schema.json', 'entry', 'protocol'] as const

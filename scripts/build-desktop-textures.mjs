@@ -62,6 +62,11 @@ function resolveNodeApiHeadersRoot(desktopRoot) {
   }
 }
 
+function frameForwardingNativeEntry(upstream) {
+  const promoted = 'packages/shared-texture/frame-forwarding/native'
+  return existsSync(join(upstream, promoted)) ? promoted : 'packages/experimental/frame-forwarding/native'
+}
+
 export function textureInputsDigest({
   upstream,
   desktopRoot,
@@ -97,7 +102,7 @@ export function textureInputsDigest({
     'apps/desktop/native/shared-texture',
     'apps/desktop/scripts/native-package-builds.mjs',
     'apps/desktop/scripts/verify-shared-texture.mjs',
-    'packages/experimental/frame-forwarding/native',
+    frameForwardingNativeEntry(upstream),
   ]) {
     hashEntry(hash, upstream, join(upstream, entry))
   }
@@ -325,7 +330,7 @@ export async function buildDesktopTextures(desktopRoot, archs, options = {}) {
       'apps/desktop/native/shared-texture',
       'apps/desktop/scripts/native-package-builds.mjs',
       'apps/desktop/scripts/verify-shared-texture.mjs',
-      'packages/experimental/frame-forwarding/native',
+      frameForwardingNativeEntry(upstream),
     ]) {
       const target = join(scratch, entry)
       mkdirSync(dirname(target), { recursive: true })

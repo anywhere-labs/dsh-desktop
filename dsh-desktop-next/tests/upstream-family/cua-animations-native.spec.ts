@@ -17,7 +17,7 @@ afterEach(() => {
   for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true })
 })
 
-const BUNDLE = '@deepseek-ai/dsh-cua-bundle'
+const BUNDLE = '@deepseek-ai/dsh-web-app'
 const ANIMATIONS = '@deepseek-ai/dsh-cua-animations'
 
 function temporary(prefix: string): string {
@@ -67,11 +67,11 @@ function machO(arch: 'arm64' | 'x64'): Buffer {
 function desktop(options: { bundle?: boolean; animations?: boolean } = {}): string {
   const root = temporary('desktop-cua-animations-')
   const bundle = options.bundle ?? true
-  write(join(root, 'package.json'), JSON.stringify({ name: 'dsh-desktop-next', dependencies: bundle ? { [BUNDLE]: '0.3.0-rc.1' } : {} }))
-  if (bundle) write(join(root, 'node_modules', BUNDLE, 'package.json'), JSON.stringify({ name: BUNDLE, version: '0.3.0-rc.1' }))
+  write(join(root, 'package.json'), JSON.stringify({ name: 'dsh-desktop-next', dependencies: bundle ? { [BUNDLE]: '0.3.0-rc.2' } : {} }))
+  if (bundle) write(join(root, 'node_modules', BUNDLE, 'package.json'), JSON.stringify({ name: BUNDLE, version: '0.3.0-rc.2' }))
   if (bundle && (options.animations ?? true)) {
     const pkg = join(root, 'node_modules', ANIMATIONS)
-    write(join(pkg, 'package.json'), JSON.stringify({ name: ANIMATIONS, version: '0.3.0-rc.1' }))
+    write(join(pkg, 'package.json'), JSON.stringify({ name: ANIMATIONS, version: '0.3.0-rc.2' }))
     write(join(pkg, 'native', 'build.mjs'), '// build animator\n')
     write(join(pkg, 'native', 'Package.swift'), '// swift\n')
     write(join(pkg, 'native', 'macos', 'Animator.swift'), 'print("mac-v1")\n')
