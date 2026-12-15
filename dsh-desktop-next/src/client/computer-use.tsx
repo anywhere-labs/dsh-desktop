@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'react'
 import type { Context } from '@deepseek-ai/cordis'
 import type { PluginInfo } from '@deepseek-ai/dsh-api-remotes/client'
-import { Button, StateDot, Switch, Toast } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Button, StateDot, Switch, Toast } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { ComputerUsePluginArtwork } from './computer-use-command-ui.tsx'
 import { DesktopPermissionsButton, PermissionDetails } from './permissions.tsx'
 import { useOfficialComputerUse } from './upstream-family.ts'

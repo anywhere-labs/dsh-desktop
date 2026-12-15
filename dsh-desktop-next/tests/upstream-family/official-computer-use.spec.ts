@@ -13,10 +13,14 @@ import ComputerUseRegistry from '@deepseek-ai/dsh-computer-use'
 import type * as OfficialCua from '@deepseek-ai/dsh-cua'
 import { ToolCallId } from '@deepseek-ai/dsh-llm'
 import { createScope, scopeOf, type Scope, type ScopeKey } from '@deepseek-ai/dsh-scope'
-import SessionStore, { SessionId } from '@deepseek-ai/dsh-session'
+import { SessionId } from '@deepseek-ai/dsh-session'
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
 import ToolRuntime from '@deepseek-ai/dsh-tools'
+import { mountAgentLoopTestDependencies } from '@deepseek-ai/dsh-agent-loop-testkit'
+import Subprocess from '@deepseek-ai/dsh-subprocess'
+import Sandbox from '@deepseek-ai/dsh-sandbox-local'
+import SandboxPolicy from '@deepseek-ai/dsh-sandbox-policy'
 import * as Provider from '@deepseek-ai/dsh-experimental-computer-use-cua-driver-native'
 import {
   COMPUTER_USE_COMMAND_NAME,
@@ -32,7 +36,7 @@ import {
   officialComputerUseSupported,
   officialHelperUnsupported,
 } from '../../src/upstream-family/official-computer-use.ts'
-import { defineContentToolFixture, executeToolFixture, installToolExecution } from '../upstream-family.ts'
+import { createTestSession, defineContentToolFixture, executeToolFixture, installTestSessionStore, installToolExecution } from '../upstream-family.ts'
 
 const native = vi.hoisted(() => ({
   create: vi.fn(),
@@ -69,13 +73,14 @@ vi.mock('@trycua/cua-driver', () => ({
 
 /** Composed preset of each test Agent, read through the `agentPresets` stand-in. */
 const presets = new Map<ScopeKey | undefined, string>()
+const pluginFibers = new Set<any>()
 
 async function createAgentInTest(
   ctx: Context,
   id: string,
   options?: { preset?: string },
 ): Promise<{ agent: Agent; steer: ReturnType<typeof vi.fn> }> {
-  const session = ctx.sessions.create(SessionId(id))
+  const session = await createTestSession(ctx, SessionId(id))
   const steer = vi.fn()
   let scope!: Scope
   const agent = {
@@ -96,6 +101,14 @@ async function createAgentInTest(
       { inject: ['tools', 'systemPrompt', 'sessions', 'agents'] },
     ),
   )
+  if (options?.preset === 'ptc') {
+    // dsh 0.3 publishes the CUA program from the initializer's child fiber after
+    // the outer install returns; registering earlier races that publication.
+    await vi.waitFor(() => {
+      const ready = [...pluginFibers].some(fiber => fiber.name === 'cua-program-tools' && fiber.state === 2)
+      if (!ready) throw new Error('CUA program tool not yet published')
+    }, { timeout: 10_000, interval: 25 })
+  }
   await ctx.agents.register(agent)
   return { agent, steer }
 }
@@ -117,7 +130,9 @@ async function installOfficialComputerUse(ctx: Context): Promise<() => Promise<v
       cua.installCua(inner, cua.CuaConfig({}), {
         helperPath: join(tmpdir(), 'dsh-cua-native'),
         createChannel: () => { throw new Error('official Computer Use fixtures start no helper') },
-        guidance: 'Official Computer Use guidance', description: 'Official Computer Use',
+        getGuidance: () => 'Official Computer Use guidance',
+        capabilities: { platform: process.platform === 'darwin' ? 'macos' : process.platform === 'win32' ? 'windows' : 'linux', methods: ['getCapabilities', 'getApp', 'getState', 'click', 'screenshot', 'sendKeyEvent', 'toggleMouse'],
+          appLevelAccessibility: true, keyboard: ['app'], browser: false, coordinateSpace: 'screenshot-pixels' },
         permissionParameters: (_method, permission) => ({ permission }),
       })
     },
@@ -148,12 +163,13 @@ describe('installComputerUseCommand beside the official Computer Use', () => {
     profileDir = mkdtempSync(join(tmpdir(), 'dsh-computer-use-official-'))
     native.call.mockResolvedValue({ rawJson: JSON.stringify({ content: [{ type: 'text', text: 'ok' }] }) })
     ctx = new Context()
+    pluginFibers.clear()
+    ctx.on('internal/plugin', (fiber) => { pluginFibers.add(fiber) })
     ctx.provide('agentPresets', { composedPreset: (agentCtx: Context) => presets.get(scopeOf(agentCtx)) })
-    await ctx.plugin(SessionStore)
-    await ctx.plugin(SessionProjectionRegistry)
-    await ctx.plugin(AgentRegistry)
-    await ctx.plugin(SystemPrompt)
-    await ctx.plugin(ToolRuntime)
+    await mountAgentLoopTestDependencies(ctx, { workingDirectory: true })
+    await ctx.plugin(Subprocess, [])
+    await ctx.plugin(Sandbox)
+    await ctx.plugin(SandboxPolicy, { mode: 'danger-full-access' })
     await installToolExecution(ctx)
     await ctx.plugin(CommandRuntime)
     ctx.tools.register(defineContentToolFixture({

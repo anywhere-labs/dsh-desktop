@@ -25,10 +25,11 @@ async function client(apps: string[]) {
   const modules: Record<string, unknown> = {
     '@deepseek-ai/dsh-client-store': { createSnapshotStore: store },
     '@deepseek-ai/dsh-client-ui-primitives': { isMobileDevice: () => false },
+    '@deepseek-ai/dsh-client-ui-primitives/client': { isMobileDevice: () => false },
   }
   let plugin: Plugin
   const source = readFileSync(createRequire(import.meta.url).resolve('@deepseek-ai/dsh-client-ui-open-in-app/client'), 'utf8')
-  runInNewContext(source, { fetch, console, window: { __ModuleLoader__: {
+  runInNewContext(source, { fetch, console, AbortController, AbortSignal, window: { __ModuleLoader__: {
     load: (entry: { factory: (require: (id: string) => unknown) => Plugin }) => { plugin = entry.factory(id => modules[id] ?? {}) },
   } } })
   let dictionaries: Record<string, Record<string, string>> = {}
@@ -41,7 +42,7 @@ async function client(apps: string[]) {
     // dsh 0.2.2 also offers its workspace actions through the context menu service.
     contextMenus: { register: () => () => {} },
     layout: { panelInfo: store({ activePanelId: null }) },
-    sessions: { list: store({ byId: { session: { cwd: '/workspace', retainedBy: { mainView: 1 } } } }) },
+    sessions: { list: store({ byId: { session: { id: 'session', cwd: '/workspace', retainedBy: { mainView: 1 } } }, projectionsBySession: {} }) },
     remote: {},
   })
   await settle()

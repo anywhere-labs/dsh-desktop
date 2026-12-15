@@ -33,7 +33,15 @@ export function apply(ctx: Context): void {
   let installService: MarketInstallService | undefined
   let desktopActions: DesktopActionsCapability | undefined
   const installProvider = { get: () => installService }
-  const desktopActionsProvider = { get: () => desktopActions }
+  // Resolve per request: a bundle enabled mid-session loads on a branch where the boot-time inject
+  // capture may never fire, even though the shell already provided the actions.
+  const desktopActionsProvider = { get: () => {
+    try {
+      return ctx.get('desktopActions') as DesktopActionsCapability | undefined ?? desktopActions
+    } catch {
+      return desktopActions
+    }
+  } }
   ctx.effect(
     () => registerMarketRoutes(ctx, state, installProvider, desktopActionsProvider),
     'community-market: routes',
@@ -59,13 +67,9 @@ export function apply(ctx: Context): void {
     }, 'community-market: durable state')
   })
   ctx.inject(['desktopActions'], (desktopCtx) => {
-    const actions = desktopCtx.get('desktopActions') as DesktopActionsCapability
-    desktopCtx.effect(() => {
-      desktopActions = actions
-      return () => {
-        if (desktopActions === actions) desktopActions = undefined
-      }
-    }, 'community-market: optional desktop actions')
+    // Assign directly: an effect cleanup here runs when the inject scope is replaced during boot settling,
+    // which would drop the actions the shell already provided.
+    desktopActions = desktopCtx.get('desktopActions') as DesktopActionsCapability
   })
   // Browsing remains portable. Package operations appear whenever the official
   // plugin manager and the profile it manages are live: the Market only verifies

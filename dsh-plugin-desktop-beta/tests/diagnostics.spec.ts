@@ -195,7 +195,7 @@ it('describes local minidumps in exports without including or following them', (
   writeFileSync(join(dumps, 'pending', 'host.dmp'), 'MDMP-private-memory')
   writeFileSync(join(dumps, 'settings.dat'), 'settings')
   const elsewhere = temporary(); writeFileSync(join(elsewhere, 'foreign.dmp'), 'MDMP')
-  symlinkSync(elsewhere, join(dumps, 'linked'))
+  symlinkSync(elsewhere, join(dumps, 'linked'), 'junction')
   expect(JSON.parse(log.export(state)).crashDumps).toBeNull()
   log.crashDumps = dumps
   const exported = log.export(state)

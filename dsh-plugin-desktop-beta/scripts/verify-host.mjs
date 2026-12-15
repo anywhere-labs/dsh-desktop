@@ -94,8 +94,9 @@ try {
     writeFileSync(join(workspace, 'drag.png'), image)
     const { sessionId } = await rpc('create', { request: { cwd: workspace } }, 'session')
     const lend = address => host.dragResources.resolve(address, AbortSignal.timeout(15_000))
-    assert.deepEqual(await lend(sessionFileAddress(sessionId, 'drag.png')),
-      { path: join(workspace, 'drag.png'), size: image.length, sha256: createHash('sha256').update(image).digest('hex') })
+    const lent = await lend(sessionFileAddress(sessionId, 'drag.png'))
+    assert.deepEqual({ ...lent, path: realpathSync.native(lent.path) },
+      { path: realpathSync.native(join(workspace, 'drag.png')), size: image.length, sha256: createHash('sha256').update(image).digest('hex') })
     assert.equal(await lend(sessionFileAddress(sessionId, '.')), null, 'A directory is not lent')
     for (const address of [join(workspace, 'drag.png'), sessionFileAddress('missing-session', 'drag.png')]) {
       await assert.rejects(lend(address), /File drag resource unavailable/, 'The Host answers a refused reference without a path')

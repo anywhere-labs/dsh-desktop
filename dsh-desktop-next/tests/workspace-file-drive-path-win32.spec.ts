@@ -3,6 +3,7 @@
  * read a file-URL spelled drive path (`/C:/…`) as the native file, never as `C:\C:\…`.
  * The native Windows filesystem round trip lives in `workspace-file-drive-path.spec.ts`.
  */
+import { Context } from '@deepseek-ai/cordis'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
 const fixture = vi.hoisted(() => ({
@@ -29,15 +30,18 @@ vi.mock('node:fs/promises', async importOriginal => ({
 
 const { LocalFileSystem } = await import('@deepseek-ai/dsh-fs-local')
 const platform = Object.getOwnPropertyDescriptor(process, 'platform')!
+let fiber: Awaited<ReturnType<Context['plugin']>>
 let fs: InstanceType<typeof LocalFileSystem>
 
-beforeEach(() => {
+beforeEach(async () => {
   fixture.probed.length = 0
-  // Only the two methods under test run, so the provider needs its config and no Cordis context.
-  fs = Object.assign(Object.create(LocalFileSystem.prototype), { config: { cwd: fixture.workspace } })
   Object.defineProperty(process, 'platform', { ...platform, value: 'win32' })
+  const ctx = new Context()
+  fiber = await ctx.plugin(LocalFileSystem, { cwd: fixture.workspace })
+  fs = ctx.fs as unknown as InstanceType<typeof LocalFileSystem>
 })
-afterEach(() => {
+afterEach(async () => {
+  await fiber.dispose()
   Object.defineProperty(process, 'platform', platform)
 })
 

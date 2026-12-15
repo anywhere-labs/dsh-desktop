@@ -5,11 +5,17 @@
  * of the source stays mirrored.
  */
 import type { Context } from '@deepseek-ai/cordis'
+import type { Agent } from '@deepseek-ai/dsh-agent'
 import type { StartupError } from '@deepseek-ai/dsh-app-boot'
 import type {} from '@deepseek-ai/dsh-client-connection'
 import type { IndexInjection, WebResource, WebResourceRoute, WebRoute } from '@deepseek-ai/dsh-host-webserver'
 
 export { ON_DEMAND_BUNDLES, OPTIONAL_BUNDLES, PROFILE_TEMPLATES } from '@deepseek-ai/dsh-official-bundles'
+
+/** The application root context, shared by every child context. */
+export function rootContext(ctx: Context): Context {
+  return ctx.root
+}
 
 /**
  * Render the plugin states and missing-service observations a failed startup recorded before
@@ -65,6 +71,38 @@ export { liveshareOwnerLogin } from './upstream-family/liveshare-owner-login.ts'
  */
 export function webIndexInjections(ctx: Context): IndexInjection[] {
   return ctx.webServer.collectIndexInjections(ctx.connection.browserPeer)
+}
+
+/**
+ * The authenticated Web entry URL for the Desktop window.
+ * dsh 0.2.2's connection service signs the loopback origin with the launch Token.
+ * @param ctx - booted Host context with the Web server and connection services.
+ * @returns the loopback origin carrying the process Token.
+ */
+export function authenticatedEntryUrl(ctx: Context): string {
+  return ctx.connection.authenticatedUrl(`http://127.0.0.1:${ctx.webServer.port}`)
+}
+
+/**
+ * Names of the tools visible at the Host root.
+ * dsh 0.2.2 exposes tool schemas through `tools.schemas()`.
+ * @param ctx - booted Host context with the tools service.
+ * @returns the visible tool names at the root scope.
+ */
+export function globalToolNames(ctx: Context): string[] {
+  return ctx.get('tools')?.schemas().map(schema => schema.name) ?? []
+}
+
+/**
+ * Whether an Agent was created inside the scope of another Agent.
+ * dsh 0.2.2's registry tracks ownership directly.
+ * @param ctx - booted Host context with the Agent registry.
+ * @param owner - the putative owning Agent.
+ * @param candidate - the Agent being tested.
+ * @returns whether the registry records the candidate as owned by the owner.
+ */
+export function agentIsOwnedBy(ctx: Context, owner: Agent, candidate: Agent): boolean {
+  return ctx.agents.isOwnedBy(owner.id, candidate)
 }
 
 /** A Fetch responder: the Peer is absent for an HTTP request and present for an in-process read. */

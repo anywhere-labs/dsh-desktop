@@ -3,6 +3,7 @@
  * `officialComputerUse` (src/upstream-family.ts) reports that the official Computer Use serves an Agent,
  * Computer Use (Next) and its command stay out of that Agent.
  */
+import type { IncomingMessage } from 'node:http'
 import { join } from 'node:path'
 import type { Context } from '@deepseek-ai/cordis'
 import type { Agent } from '@deepseek-ai/dsh-agent'
@@ -12,8 +13,9 @@ import { createUserMessage } from '@deepseek-ai/dsh-llm'
 import type { Session } from '@deepseek-ai/dsh-session'
 import type {} from '@deepseek-ai/dsh-system-prompt'
 import type {} from '@deepseek-ai/dsh-tools'
+import type {} from '@deepseek-ai/dsh-host-webserver'
 import { atomicJson, readPrivateFile } from '../private-files.ts'
-import { officialComputerUse } from '../upstream-family.ts'
+import { agentIsOwnedBy, globalToolNames, officialComputerUse } from '../upstream-family.ts'
 
 export const COMPUTER_USE_SETTINGS_ROUTE = '/api/desktop-next/computer-use'
 export const COMPUTER_USE_SETTINGS_FILE = 'desktop-next.computer-use.json'
@@ -103,26 +105,30 @@ export function installComputerUseCommand(ctx: Context, profileDir: string): Com
     },
   }
 
-  ctx.inject(['connection'], (connCtx) => {
-    connCtx.connection.fetch.register({
+  // A WebServer exact route registered from the inject scope without an effect: connection Fetch routes
+  // die with their instance, and this plugin's settle-time effect scope ends during boot.
+  ctx.inject(['connection', 'webServer'], inner => {
+    try {
+    inner.webServer.register({
+      kind: 'exact',
       path: COMPUTER_USE_SETTINGS_ROUTE,
-      methods: ['GET', 'POST'],
-      requestBody: 'buffered',
-      fetch: async (request: Request): Promise<Response> => {
+      handler: async (request: IncomingMessage, response) => {
+        const sendJson = (status: number, value: unknown): void => {
+          response.writeHead(status, { 'content-type': 'application/json', 'cache-control': 'no-store' })
+          response.end(JSON.stringify(value))
+        }
         if (request.method === 'GET') {
-          return Response.json(
-            { commandMode: controller.getCommandMode(), ...officialComputerUse?.settings() },
-            { headers: { 'cache-control': 'no-store' } },
-          )
+          sendJson(200, { commandMode: controller.getCommandMode(), ...officialComputerUse?.settings() })
+          return
         }
         let body: unknown
         try {
-          body = await request.json()
+          const chunks: Buffer[] = []
+          for await (const chunk of request) chunks.push(chunk as Buffer)
+          body = JSON.parse(Buffer.concat(chunks).toString('utf8'))
         } catch {
-          return Response.json(
-            { error: 'Invalid JSON body' },
-            { status: 400, headers: { 'cache-control': 'no-store' } },
-          )
+          sendJson(400, { error: 'Invalid JSON body' })
+          return
         }
         if (
           typeof body !== 'object'
@@ -130,15 +136,13 @@ export function installComputerUseCommand(ctx: Context, profileDir: string): Com
           || Array.isArray(body)
           || typeof (body as { commandMode?: unknown }).commandMode !== 'boolean'
         ) {
-          return Response.json(
-            { error: 'commandMode must be a boolean' },
-            { status: 400, headers: { 'cache-control': 'no-store' } },
-        )
+          sendJson(400, { error: 'commandMode must be a boolean' })
+          return
         }
-        const updated = controller.setCommandMode((body as { commandMode: boolean }).commandMode)
-        return Response.json(updated, { headers: { 'cache-control': 'no-store' } })
+        sendJson(200, controller.setCommandMode((body as { commandMode: boolean }).commandMode))
       },
     })
+    } catch { /* A reload re-registers while the previous activation's route still stands. */ }
   })
 
   ctx.inject(['tools', 'systemPrompt', 'agents', 'commands'], (runtimeCtx) => {
@@ -176,7 +180,7 @@ export function installComputerUseCommand(ctx: Context, profileDir: string): Com
         const activeAgent: Agent = currentAgent
         currentAgent = runtimeCtx.agents
           .list()
-          .find(candidate => runtimeCtx.agents.isOwnedBy(activeAgent.id, candidate))
+          .find(candidate => agentIsOwnedBy(runtimeCtx, activeAgent, candidate))
       }
       return false
     }
@@ -189,9 +193,7 @@ export function installComputerUseCommand(ctx: Context, profileDir: string): Com
       ?? ((definition: CommandDefinition): (() => void) => runtimeCtx.commands.register(definition))
 
     const getGlobalCuaToolNames = (): string[] =>
-      runtimeCtx.tools
-        .schemas()
-        .map(schema => schema.name)
+      globalToolNames(runtimeCtx)
         .filter(name => name.startsWith(CUA_TOOL_PREFIX))
         .sort()
 

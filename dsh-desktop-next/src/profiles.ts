@@ -439,7 +439,7 @@ export function readNextProfilePatches(projectDir: string, home: string, overlay
     : [...profilePatches]
   const context: ProfileContext = { name: basename(projectDir), dir: projectDir, patchPath: profile.patchPath,
     installAnchor: NEXT_PACKAGE, cwd: process.cwd(), home, startedBundles: profile.layers.map(layer => layer.packageName),
-    overlays: overlays.flatMap(path => loadOverlayPatches('dsh-desktop-next', path)),
+    overlayPaths: overlays,
     telemetryDisabledEnv: process.env.DSH_TELEMETRY_DISABLED }
   return readProfilePatches('dsh-desktop-next', context, profile)
 }

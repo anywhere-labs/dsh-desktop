@@ -1,3 +1,4 @@
+import { Readable } from 'node:stream'
 import { afterEach, expect, it, vi } from 'vitest'
 import type { Context } from '@deepseek-ai/cordis'
 
@@ -47,16 +48,20 @@ function host(configs: Record<string, Record<string, unknown> | undefined>, fail
     if (failure !== undefined) throw failure
     entry.options.config = change(entry.options.config)
   })
-  let route: { path: string; methods: string[]; fetch(request: Request): Promise<Response> } | undefined
+  let route: { path: string; kind: string; handler: (request: never, response: never) => Promise<void> } | undefined
   const inner = {
     get: (name: string) => name === 'configEditor' ? { entries: () => entries, edit } : undefined,
-    connection: { fetch: { register: (registration: typeof route) => { route = registration } } },
+    webServer: { register: (registration: typeof route) => { route = registration; return () => {} } },
   }
-  const root: any = { inject: (_names: string[], apply: (context: unknown) => void) => { apply(inner) } }
+  const root: any = { inject: (_names: string[], apply: (context: unknown) => void) => { apply(inner) },
+    get: (name: string) => name === 'configEditor' ? { entries: () => entries, edit } : undefined }
   installLaunchPresets(root as Context, BUNDLE)
   const call = async (body?: unknown) => {
-    const response = await route!.fetch(new Request(`http://127.0.0.1${LAUNCH_PRESETS_ROUTE}`, body === undefined ? {} : { method: 'POST', body: JSON.stringify(body) }))
-    return { status: response.status, body: await response.json() as Record<string, any> }
+    let status = 0; let text = ''
+    const request = Object.assign(Readable.from(body === undefined ? [] : [Buffer.from(JSON.stringify(body))]), { method: body === undefined ? 'GET' : 'POST', url: LAUNCH_PRESETS_ROUTE, headers: {} })
+    const response = { writeHead: (code: number) => { status = code }, setHeader: () => {}, end: (chunk?: string) => { text = chunk ?? '' } }
+    await route!.handler(request as never, response as never)
+    return { status, body: (text ? JSON.parse(text) : {}) as Record<string, any> }
   }
   return { route: () => route!, call, edit, entries }
 }
@@ -72,7 +77,7 @@ it('matches a row only to the choice with exactly its launch arguments', () => {
 it('reports which choice each running row uses and leaves rows that do not run unchangeable', async () => {
   const fixture = host({ 'agent-a': { runtime: 'a', launchArgs: ['--mode', 'open'] }, 'agent-b': undefined })
   expect(fixture.route().path).toBe(LAUNCH_PRESETS_ROUTE)
-  expect(fixture.route().methods).toEqual(['GET', 'POST'])
+  expect(fixture.route().kind).toBe('exact')
   expect(await fixture.call()).toEqual({ status: 200, body: { rows: [
     { row: 'agent-a', active: true, preset: 'open', choices: A },
     { row: 'agent-b', active: false, preset: null, choices: B },

@@ -18,7 +18,7 @@ it('uses the official inventory projection for effective enablement and named li
   const { ctx, record } = environment()
   vi.mocked(readPluginInventory).mockResolvedValue({ entries: [{ entryId: 'plugin-a', moduleName: 'example', enabled: false, fiberPhase: 'active' }] } as never)
   await recordOfficialPluginInventory(ctx, record)
-  expect(readPluginInventory).toHaveBeenCalledExactlyOnceWith(ctx)
+  expect(readPluginInventory).toHaveBeenCalledExactlyOnceWith(ctx, expect.any(Function))
   expect(record).toHaveBeenCalledWith(expect.objectContaining({ event: 'plugin.snapshot', fields: {
     api: 'readPluginInventory', pluginId: 'plugin-a', module: 'example', enabled: false, fiberPhase: 'active',
   } }))

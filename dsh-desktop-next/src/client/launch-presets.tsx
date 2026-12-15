@@ -4,7 +4,7 @@ import type { Context } from '@deepseek-ai/cordis'
 import type { PropsLocale, PropsRuntime } from '@deepseek-ai/dsh-client-ui-slots'
 import type {} from '@deepseek-ai/dsh-client-locale/client'
 import type {} from '@deepseek-ai/dsh-client-ui-plugin-manager/client'
-import { Button, Tag } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Button, Tag } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { Choice } from './DesktopSettingsSection.tsx'
 import {
   LAUNCH_PRESETS_ROUTE, type BilingualText, type LaunchPresetBundle, type LaunchPresetRow, type LaunchPresetState,

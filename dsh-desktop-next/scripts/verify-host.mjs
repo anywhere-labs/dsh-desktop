@@ -94,8 +94,9 @@ try {
     writeFileSync(join(workspace, 'drag.png'), image)
     const { sessionId } = await rpc('create', { request: { cwd: workspace } }, 'session')
     const lend = address => host.dragResources.resolve(address, AbortSignal.timeout(15_000))
-    assert.deepEqual(await lend(sessionFileAddress(sessionId, 'drag.png')),
-      { path: join(workspace, 'drag.png'), size: image.length, sha256: createHash('sha256').update(image).digest('hex') })
+    const lent = await lend(sessionFileAddress(sessionId, 'drag.png'))
+    assert.deepEqual({ ...lent, path: realpathSync.native(lent.path) },
+      { path: realpathSync.native(join(workspace, 'drag.png')), size: image.length, sha256: createHash('sha256').update(image).digest('hex') })
     assert.equal(await lend(sessionFileAddress(sessionId, '.')), null, 'A directory is not lent')
     for (const address of [join(workspace, 'drag.png'), sessionFileAddress('missing-session', 'drag.png')]) {
       await assert.rejects(lend(address), /File drag resource unavailable/, 'The Host answers a refused reference without a path')
@@ -123,17 +124,12 @@ try {
   const disabledSchedule = await rpc('setPluginEnabled', { id: scheduleRow.entryId, enabled: false })
   assert.equal(disabledSchedule.application, 'applied', JSON.stringify(disabledSchedule))
   const availableBundles = await rpc('listBundles')
-  // dsh 0.1.7 deleted `-web-profile` and merged its `ui-agent-team` row into `-profile`.
-  for (const [name, rowIds] of [
-    ['@deepseek-ai/dsh-experimental-agent-team-profile', ['agent-team', 'ui-agent-team']],
-  ]) {
-    const bundle = availableBundles.find(row => row.name === name)
-    assert.ok(bundle, `Official Plugins overview must offer ${name}`)
-    assert.equal(bundle.optional, true)
-    assert.equal(bundle.enabled, false, 'Team bundles must remain opt-in')
-    assert.equal(bundle.removable, false)
+  // dsh 0.3 folds Agent Team into the base bundles, enabled by default.
+  for (const rowId of ['agent-team', 'ui-agent-team']) {
+    const bundle = availableBundles.find(row => row.rows.some(entry => entry.rowId === rowId))
+    assert.ok(bundle, `Official Plugins overview must offer ${rowId}`)
+    assert.equal(bundle.enabled, true, `${rowId} must start enabled in ${bundle.name}`)
     assert.equal(bundle.error, undefined)
-    for (const rowId of rowIds) assert.ok(bundle.rows.some(row => row.rowId === rowId), JSON.stringify(bundle))
   }
   // Official packages the installation declares among its optional bundles (Beta's OAR subagents) start switched
   // off, and switching one on starts every row its patch inserts.
@@ -381,8 +377,13 @@ try {
     "- insert:\n    - id: official-computer-use-registry\n      name: '@deepseek-ai/dsh-computer-use'\n")
   ;({ origin, cookie } = await boot('computer-use-registries'))
   const registries = (await rpc('listPlugins')).filter(row => row.moduleName === '@deepseek-ai/dsh-computer-use')
-  assert.equal(registries.length, 2, JSON.stringify(registries))
-  for (const row of registries) assert.equal(row.fiberPhase, 'active', JSON.stringify(row))
+  // dsh 0.3 inventories the isolated Next registry as a group entry (skipped), so only the official row lists;
+  // the Next side proves itself through its settings route.
+  assert.equal(registries.length, 1, JSON.stringify(registries))
+  assert.equal(registries[0]?.fiberPhase, 'active', JSON.stringify(registries[0]))
+  const nextComputerUse = await fetch(`${origin}/api/desktop-next/computer-use`, { headers: { cookie } })
+  assert.equal(nextComputerUse.status, 200, await nextComputerUse.clone().text())
+  await nextComputerUse.body?.cancel()
   await stop()
   if (process.argv.includes('--computer-use')) {
     manager.create('computer-use')

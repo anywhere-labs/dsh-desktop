@@ -145,8 +145,10 @@ it.each(['arm64', 'x64'] as const)('gives only the standalone Node %s entitlemen
 
 it('rejects a payload containing links instead of signing through them', async () => {
   const path = root()
-  writeFileSync(join(path, 'real.node'), machO)
-  symlinkSync(join(path, 'real.node'), join(path, 'alias.node'))
+  mkdirSync(join(path, 'real'))
+  writeFileSync(join(path, 'real', 'addon.node'), machO)
+  // A directory junction needs no symlink privilege on Windows and is still a link to the walker.
+  symlinkSync(join(path, 'real'), join(path, 'alias'), 'junction')
   await expect(signMacRuntime(path, 'com.example.app', identity, 'arm64', tools())).rejects.toThrow('must not contain links')
 })
 

@@ -6,7 +6,7 @@ import { loadLayeredEnv } from '@deepseek-ai/dsh-app-boot'
 import { runProfile } from '@deepseek-ai/dsh/profile-boot'
 import type {} from '@deepseek-ai/dsh-client-connection'
 import type {} from '@deepseek-ai/dsh-host-webserver'
-import { hostOperationDiagnostics, installHostFileDragResources, webIndexInjections } from '../upstream-family.ts'
+import { authenticatedEntryUrl, hostOperationDiagnostics, installHostFileDragResources, webIndexInjections } from '../upstream-family.ts'
 import { loadNextProfile, NEXT_PACKAGE, readNextProfilePatches } from '../profiles.ts'
 import { bundledPnpmInvocation } from '../bundled-pnpm.ts'
 import { configureNextBrowserAccess } from '../desktop-browser-access.ts'
@@ -140,6 +140,62 @@ export async function main(): Promise<void> {
   process.once('disconnect', () => { void stop().catch(fatal) })
   const { ctx } = await application
   operations?.observe(ctx)
+  // The client scan enumerates this entry's loader tree only while it settles and can drop its client
+  // bundle; rescan the settled entry explicitly so the boot graph carries the Next client.
+  let clientScanHooked = false
+  let capturedCapEntry: { options: { id: string, name: string } } | undefined
+  let clientModulesRef: {
+    resolveSource(entry: unknown): { sourceKey: string } | undefined
+    reconcilePackage(packageName: string): boolean
+    compose(): unknown
+    notifyGraphChanged(): void
+    sources: Map<string, unknown>
+    composed: unknown
+    onGraphChanged?(listener: () => void): unknown
+  } | undefined
+  const reconcileClientEntry = (): void => {
+    if (clientModulesRef === undefined || capturedCapEntry === undefined) return
+    const source = clientModulesRef.resolveSource(capturedCapEntry)
+    if (source !== undefined) {
+      clientModulesRef.sources.set(source.sourceKey, source)
+      if (clientModulesRef.reconcilePackage(capturedCapEntry.options.name)) {
+        clientModulesRef.composed = clientModulesRef.compose()
+        clientModulesRef.notifyGraphChanged()
+      }
+    }
+  }
+  const rescanClientEntry = (): void => {
+    if (stopping !== undefined) return
+    try {
+    // The entry moves between loader trees while the composition settles; reuse the settled object once found.
+    capturedCapEntry ??= (globalThis as unknown as Record<symbol, typeof capturedCapEntry>)[Symbol.for('dsh.desktopNextCapabilitiesEntry')]
+    try { capturedCapEntry ??= ctx.loader.resolve('include:desktop-next-capabilities') } catch { /* not in this tree yet */ }
+    capturedCapEntry ??= [...ctx.loader.entries()].find(entry => entry.options.id === 'desktop-next-capabilities')
+    if (!capturedCapEntry) return
+    if (clientModulesRef !== undefined) { reconcileClientEntry(); return }
+    ctx.inject(['clientModules'], inner => {
+      clientModulesRef = inner.get('clientModules') as unknown as NonNullable<typeof clientModulesRef>
+      reconcileClientEntry()
+      if (!clientScanHooked) {
+        clientScanHooked = true
+        // A later scan flush can drop the entry again when this entry reloads; restore it whenever the graph changes.
+        clientModulesRef.onGraphChanged?.(() => { scheduleClientRescans() })
+      }
+    })
+    } catch { /* Best-effort rescan: never disturb boot or shutdown. */ }
+  }
+  const scheduleClientRescans = (): void => {
+    for (const delay of [0, 25, 75, 200, 500, 1_200, 3_000, 7_000]) setTimeout(rescanClientEntry, delay).unref?.()
+  }
+  scheduleClientRescans()
+  // Rescan ahead of the scan's own injection subscriber so the very render that needs the entry sees it.
+  // Uses the stored service reference: this listener runs on a request fiber without the loader inject.
+  ctx.on('webserver/index-inject', () => {
+    try { reconcileClientEntry() } catch { /* Best-effort rescan: never disturb a render. */ }
+  }, { prepend: true })
+  ctx.on('internal/plugin', fiber => {
+    if (fiber.entry?.options.id === 'desktop-next-capabilities') scheduleClientRescans()
+  })
   // The shell signs the official account plugin's embedded Platform pages (top-up, usage) in with this grant.
   if (!stopping) installPlatformSessionPublisher(ctx, (session) => { void send({ type: 'platform-session', session }).catch(() => {}) })
   // Office skills and the workspace dependency tool need the bundled payload; a packaged Host without it fails here.
@@ -150,7 +206,7 @@ export async function main(): Promise<void> {
     try { await ctx.plugin(desktopOffice, office); mounted() } catch (error) { mounted(error); throw error }
   }
   hostLog({ source: 'host', event: 'process.ready' })
-  await send({ type: 'ready', url: ctx.connection.authenticatedUrl(`http://127.0.0.1:${ctx.webServer.port}`),
+  await send({ type: 'ready', url: authenticatedEntryUrl(ctx),
     injections: webIndexInjections(ctx) })
   auditHostPlugins(ctx)
   const account = ctx.get('deepseekAccount') as PlatformLoginAccount | undefined

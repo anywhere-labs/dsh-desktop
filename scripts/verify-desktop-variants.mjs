@@ -147,6 +147,135 @@ const FILE_SPECIFIC_PAIRS = {
   'src/native-ui/onboarding.tsx': [
     ['<span>NEXT</span>', '<span>BETA</span>'],
   ],
+  // dsh 0.3 moves client components to the `/client` entry; Beta (0.2.2) still
+  // resolves them from the package root. Next imports the client entry.
+  'scripts/verify-frontend.mjs': [
+    ["const primitivesSource = readFileSync(require.resolve('@deepseek-ai/dsh-client-ui-primitives/client'), 'utf8')\nconst exported = new Set([\n  ...(primitivesSource.match(/export \\{([^}]+)\\};/s)?.[1]?.split(',').map(name => name.trim().split(/\\s+as\\s+/u).pop()) ?? []),\n  ...[...primitivesSource.matchAll(/exports\\.([A-Za-z_$][\\w$]*)\\s*=/gu)].map(match => match[1]),\n])",
+     "const primitivesSource = readFileSync(require.resolve('@deepseek-ai/dsh-client-ui-primitives'), 'utf8')\nconst exported = new Set(primitivesSource.match(/export \\{([^}]+)\\};/s)?.[1]?.split(',').map(name => name.trim()) ?? [])"],
+  ],
+  'scripts/verify-host.mjs': [
+    ["'@deepseek-ai/dsh-agent-team'", "'@deepseek-ai/dsh-experimental-agent-team-profile'"],
+    ["  const registries = (await rpc('listPlugins')).filter(row => row.moduleName === '@deepseek-ai/dsh-computer-use')\n  // dsh 0.3 inventories the isolated Next registry as a group entry (skipped), so only the official row lists;\n  // the Next side proves itself through its settings route.\n  assert.equal(registries.length, 1, JSON.stringify(registries))\n  assert.equal(registries[0]?.fiberPhase, 'active', JSON.stringify(registries[0]))\n  const nextComputerUse = await fetch(`${origin}/api/desktop-next/computer-use`, { headers: { cookie } })\n  assert.equal(nextComputerUse.status, 200, await nextComputerUse.clone().text())\n  await nextComputerUse.body?.cancel()",
+     "  const registries = (await rpc('listPlugins')).filter(row => row.moduleName === '@deepseek-ai/dsh-computer-use')\n  assert.equal(registries.length, 2, JSON.stringify(registries))\n  for (const row of registries) assert.equal(row.fiberPhase, 'active', JSON.stringify(row))"],
+    ["  // dsh 0.3 folds Agent Team into the base bundles, enabled by default.\n  for (const rowId of ['agent-team', 'ui-agent-team']) {\n    const bundle = availableBundles.find(row => row.rows.some(entry => entry.rowId === rowId))\n    assert.ok(bundle, `Official Plugins overview must offer ${rowId}`)\n    assert.equal(bundle.enabled, true, `${rowId} must start enabled in ${bundle.name}`)\n    assert.equal(bundle.error, undefined)\n  }",
+     "  // dsh 0.1.7 deleted `-web-profile` and merged its `ui-agent-team` row into `-profile`.\n  for (const [name, rowIds] of [\n    ['@deepseek-ai/dsh-experimental-agent-team-profile', ['agent-team', 'ui-agent-team']],\n  ]) {\n    const bundle = availableBundles.find(row => row.name === name)\n    assert.ok(bundle, `Official Plugins overview must offer ${name}`)\n    assert.equal(bundle.optional, true)\n    assert.equal(bundle.enabled, false, 'Team bundles must remain opt-in')\n    assert.equal(bundle.removable, false)\n    assert.equal(bundle.error, undefined)\n    for (const rowId of rowIds) assert.ok(bundle.rows.some(row => row.rowId === rowId), JSON.stringify(bundle))\n  }"],
+  ],
+  // dsh 0.3 holds unknown HTTP API routes pending a mux Peer; the native gate
+  // probe forwards a real static document instead of an unknown API route.
+  'scripts/verify-desktop-runtime.mjs': [
+    ["const nativeRequest = new Request('dsh-app://app/index.html', { headers: { 'x-dsh-desktop-renderer': first.token } })",
+     "const nativeRequest = new Request('dsh-app://app/api/no-such-route', { headers: { 'x-dsh-desktop-renderer': first.token } })"],
+    ["assert.equal(native.status, 200, 'Authenticated Desktop forwarding passes the native gate')",
+     "assert.notEqual(native.status, 403, 'Authenticated Desktop forwarding passes the native gate')"],
+  ],
+  'src/client/DesktopSettingsSection.tsx': [
+    ["from '@deepseek-ai/dsh-client-ui-primitives/client'", "from '@deepseek-ai/dsh-client-ui-primitives'"],
+  ],
+  'src/client/computer-use-command-ui.tsx': [
+    ["from '@deepseek-ai/dsh-client-ui-primitives/client'", "from '@deepseek-ai/dsh-client-ui-primitives'"],
+  ],
+  'src/client/computer-use.tsx': [
+    ["from '@deepseek-ai/dsh-client-ui-primitives/client'", "from '@deepseek-ai/dsh-client-ui-primitives'"],
+  ],
+  'src/client/launch-presets.tsx': [
+    ["from '@deepseek-ai/dsh-client-ui-primitives/client'", "from '@deepseek-ai/dsh-client-ui-primitives'"],
+  ],
+  'src/client/onboarding.tsx': [
+    ["from '@deepseek-ai/dsh-client-ui-primitives/client'", "from '@deepseek-ai/dsh-client-ui-primitives'"],
+  ],
+  'src/client/permissions.tsx': [
+    ["from '@deepseek-ai/dsh-client-ui-primitives/client'", "from '@deepseek-ai/dsh-client-ui-primitives'"],
+  ],
+  'src/client/plugin-controls.tsx': [
+    ["from '@deepseek-ai/dsh-client-ui-primitives/client'", "from '@deepseek-ai/dsh-client-ui-primitives'"],
+  ],
+  'src/client/settings.tsx': [
+    ["from '@deepseek-ai/dsh-client-ui-primitives/client'", "from '@deepseek-ai/dsh-client-ui-primitives'"],
+  ],
+  'src/client/updates.tsx': [
+    ["from '@deepseek-ai/dsh-client-ui-primitives/client'", "from '@deepseek-ai/dsh-client-ui-primitives'"],
+  ],
+  'tests/recovery.spec.ts': [
+    ["'@deepseek-ai/dsh-agent-team',", "'@deepseek-ai/dsh-experimental-agent-team-profile',"],
+  ],
+  'tests/cua-permissions.spec.ts': [
+    ["async function mount() {\n  const fiber = ctx.plugin(Provider)\n  await fiber\n  // dsh 0.3 mounts the runtime as a child plugin; driver creation lands after the outer apply.\n  await vi.waitFor(() => expect(native.create).toHaveBeenCalledOnce(), { timeout: 15_000 }) // Never run calls if the native mock was bypassed.\n  return fiber\n}",
+     "async function mount() {\n  const fiber = ctx.plugin(Provider)\n  await fiber\n  expect(native.create).toHaveBeenCalledOnce() // Never run calls if the native mock was bypassed.\n  return fiber\n}"],
+    ["import { mountAgentLoopTestDependencies } from '@deepseek-ai/dsh-agent-loop-testkit'\nimport * as Provider from '@deepseek-ai/dsh-experimental-computer-use-cua-driver-native'",
+     "import * as Provider from '@deepseek-ai/dsh-experimental-computer-use-cua-driver-native'"],
+    ["  ctx = new Context()\n  await mountAgentLoopTestDependencies(ctx, { workingDirectory: true })\n  await ctx.plugin(ComputerUseRegistry)\n  await installToolExecution(ctx)",
+     "  ctx = new Context()\n  await ctx.plugin(ComputerUseRegistry)\n  await ctx.plugin(SystemPrompt)\n  await ctx.plugin(ToolRuntime)\n  await installToolExecution(ctx)"],
+  ],
+  'tests/plugin-detail-navigation.spec.ts': [
+    ["  card.props.onOpen(card.props.pkg)\n  expect(component(app.page(), 'PackageDetail')?.props.pkg.name).toBe('official-team')",
+     "  card.props.onOpen()\n  expect(component(app.page(), 'PackageDetail')?.props.pkg.name).toBe('official-team')"],
+    ["  card.props.onOpen(card.props.pkg)\n  const detail = render(component(app.page(), 'PackageDetail')!)",
+     "  card.props.onOpen()\n  const detail = render(component(app.page(), 'PackageDetail')!)"],
+  ],
+  'tests/official-diagnostics.spec.ts': [
+    ["  expect(readPluginInventory).toHaveBeenCalledExactlyOnceWith(ctx, expect.any(Function))",
+     "  expect(readPluginInventory).toHaveBeenCalledExactlyOnceWith(ctx)"],
+  ],
+  'tests/profiles.spec.ts': [
+    ["  const [claude, codex] = ON_DEMAND_BUNDLES as [string, string]\n  // Codex pins an older release.\n  saveOnDemand(dir, { [claude]: release, [codex]: '0.2.1-rc.5' })\n  const pnpm = fakePnpm(manager.home)\n  const stderr = vi.spyOn(process.stderr, 'write').mockImplementation(() => true)\n  try {\n    const profile = loadNextProfile(dir, manager.home, NEXT_PACKAGE, pnpm.invocation)\n    expect(pnpm.calls()).toEqual([{ args: ['--config.offline=true', 'remove', codex], cwd: realpathSync(dir) }])\n    const manifest = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8'))\n    expect(manifest.dependencies).toEqual({ [claude]: release })\n    expect(manifest.dsh.profile.bundles).toContain(claude)\n    expect(manifest.dsh.profile.bundles).not.toContain(codex)\n    expect(existsSync(join(dir, 'node_modules', codex))).toBe(false)\n    expect(profile.layers.map(layer => layer.packageName)).toContain(claude)\n    expect(profile.layers.map(layer => layer.packageName)).not.toContain(codex)\n    expect(stderr).toHaveBeenCalledWith(expect.stringContaining(`removed ${codex} from Profile desktop`))",
+     "  const [claude, codex, computerUse] = ON_DEMAND_BUNDLES as [string, string, string]\n  // Codex pins an older release; Computer Use was saved for one but never placed.\n  saveOnDemand(dir, { [claude]: release, [codex]: '0.2.1-rc.5', [computerUse]: '0.2.2-alpha.3' }, { [computerUse]: undefined })\n  const pnpm = fakePnpm(manager.home)\n  const stderr = vi.spyOn(process.stderr, 'write').mockImplementation(() => true)\n  try {\n    const profile = loadNextProfile(dir, manager.home, NEXT_PACKAGE, pnpm.invocation)\n    expect(pnpm.calls()).toEqual([{ args: ['--config.offline=true', 'remove', codex, computerUse], cwd: realpathSync(dir) }])\n    const manifest = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8'))\n    expect(manifest.dependencies).toEqual({ [claude]: release })\n    expect(manifest.dsh.profile.bundles).toContain(claude)\n    expect(manifest.dsh.profile.bundles).not.toContain(codex)\n    expect(manifest.dsh.profile.bundles).not.toContain(computerUse)\n    expect(existsSync(join(dir, 'node_modules', codex))).toBe(false)\n    expect(profile.layers.map(layer => layer.packageName)).toContain(claude)\n    expect(profile.layers.map(layer => layer.packageName)).not.toContain(codex)\n    expect(stderr).toHaveBeenCalledWith(expect.stringContaining(`removed ${codex}, ${computerUse} from Profile desktop`))"],
+  ],
+  'tests/window-styles.spec.ts': [
+    ["  // dsh 0.3 ships the dock layout as its own client package.\n  const dockkit = client('dsh-client-ui-dockkit')\n  for (const hook of [/\"data-dockkit-content\":/u, /\"data-dockkit-pane\":/u]) expect(dockkit).toMatch(hook)",
+     "  // The dock layout ships inside the frontend bundle, not as its own client package.\n  const frontend = frontendAssets('.js')\n  for (const hook of ['\"data-dockkit-content\":', '\"data-dockkit-pane\":']) expect(frontend).toContain(hook)"],
+  ],
+  'tests/host-office.spec.ts': [
+    ["import { globalToolNames } from '../src/upstream-family.ts'\nimport { installNativeToolRoot, installSessionProjectionDependencies } from './upstream-family.ts'\nimport { scopeOf } from '@deepseek-ai/dsh-scope'",
+     "import { globalToolNames } from '../src/upstream-family.ts'\nimport { installNativeToolRoot, installSessionProjectionDependencies } from './upstream-family.ts'"],
+    ["    const config = join(root, 'cordis.yml')\n    await writeFile(config, [\n      '- name: agents', '- name: systemPrompt', '- name: tools', '- name: skills', '- name: office',\n      '  config:', `    source: ${JSON.stringify(source)}`,\n      `    root: ${JSON.stringify(join(root, 'installed'))}`, '',\n    ].join('\\n'))\n    const pluginFibers = new Set<any>()\n    ctx.on('internal/plugin', (fiber) => { pluginFibers.add(fiber) })\n    await ctx.loader.create({ name: 'cordis:include', config: { path: pathToFileURL(config).href } })\n    await ctx.loader.await()\n    for (const entry of ctx.loader.entries()) await entry.fiber?.await()\n    await installNativeToolRoot(ctx)\n    expect((await ctx.skills.list()).map(skill => skill.name)).toEqual(['office'])\n    expect((await ctx.skills.get('office'))?.resourceBase).toEqual({ kind: 'directory', path: join(assets, 'office').split(sep).join('/') })\n    expect((await ctx.skills.get('office'))?.content).toContain('document_render')\n    const workspaceFiber = [...pluginFibers].find(fiber => fiber.name === 'tool-workspace-dependencies')\n    expect(workspaceFiber).toBeDefined()\n    let knownNames: string[] = []\n    await ctx.plugin(Object.assign((probeCtx: Context) => { knownNames = [...(probeCtx.tools as unknown as { names(scope?: unknown): { known: Iterable<string> } }).names(scopeOf(workspaceFiber!.ctx)).known] }, { inject: ['tools'] }))\n    expect(knownNames).toContain('load_workspace_dependencies')",
+     "    const config = join(root, 'cordis.yml')\n    await writeFile(config, [\n      '- name: agents', '- name: systemPrompt', '- name: tools', '- name: skills', '- name: office',\n      '  config:', `    source: ${JSON.stringify(source)}`,\n      `    root: ${JSON.stringify(join(root, 'installed'))}`, '',\n    ].join('\\n'))\n    await ctx.loader.create({ name: 'cordis:include', config: { path: pathToFileURL(config).href } })\n    await ctx.loader.await()\n    for (const entry of ctx.loader.entries()) await entry.fiber?.await()\n    await installNativeToolRoot(ctx)\n    expect((await ctx.skills.list()).map(skill => skill.name)).toEqual(['office', 'office-docx', 'office-export-pdf', 'office-pptx', 'office-recalculate', 'office-render', 'office-xlsx'])\n    expect((await ctx.skills.get('office-pptx'))?.resourceBase).toEqual({ kind: 'directory', path: join(assets, 'office-pptx').split(sep).join('/') })\n    expect((await ctx.skills.get('office-pptx'))?.content).toContain('office-render')\n    expect((await ctx.skills.get('office-pptx'))?.content).not.toContain(nodeDirectory)\n    const content = (await ctx.skills.get('office-render'))?.content ?? ''\n    expect(content).toContain('libreofficeKit')\n    expect(content).toContain(JSON.stringify(join(nodeDirectory, nodeName)).slice(1, -1))\n    expect(content).toContain(JSON.stringify(join(dirname(require.resolve('@deepseek-ai/libreoffice-kit/package.json')), 'lib', 'cli.js')).slice(1, -1))\n    expect(globalToolNames(ctx)).toEqual(['load_workspace_dependencies'])"],
+  ],
+  'tests/host-platform-session.spec.ts': [
+    ["  try {\n    ctx.provide('authorization', { registerFlow: () => () => {} })\n    ctx.provide('credentials', { readRecord: async () => undefined, deleteRecord: async () => {} })\n    const first = await ctx.plugin(Account)\n    await delivered.promise",
+     "  try {\n    const first = await ctx.plugin(Account)\n    await delivered.promise"],
+    ["  try {\n    ctx.provide('authorization', { registerFlow: () => () => {} })\n    ctx.provide('credentials', { readRecord: async () => undefined, deleteRecord: async () => {} })\n    await ctx.plugin(Account)\n    const account = ctx.get('deepseekAccount')",
+     "  try {\n    await ctx.plugin(Account)\n    const account = ctx.get('deepseekAccount')"],
+    ["    ctx.provide('authorization', { registerFlow: () => () => {} })\n    ctx.provide('credentials', { readRecord: async () => undefined, deleteRecord: async () => {} })\n    const provider = await ctx.plugin((scope) => {\n      const account = new Account(scope)\n      account.read = () => pending.promise\n    })",
+     "    const provider = await ctx.plugin((scope) => {\n      const account = new Account(scope)\n      account.read = () => pending.promise\n    })"],
+  ],
+  'src/profiles.ts': [
+    ["    overlayPaths: overlays,", "    overlays: overlays.flatMap(path => loadOverlayPatches('dsh-desktop-next', path)),"],
+  ],
+  'src/webserver.ts': [
+    ["        // Replicate admit() here: calling it through the service proxy resolves `connection.authentication`\n        // against this ctx, which has not injected it.\n        const authentication = this.ctx.get('connection.authentication') as { authenticate(request: unknown): { rejection: number } | { peer: unknown } } | undefined\n        const admission = connection === undefined ? { rejection: 503 as const }\n          : !(connection as unknown as { isTrustedRequest(request: unknown): boolean }).isTrustedRequest(request) ? { rejection: 403 as const }\n          : authentication === undefined ? { rejection: 401 as const }\n          : authentication.authenticate(request)\n        if ('rejection' in admission) {\n          response.writeHead(admission.rejection, { 'cache-control': 'no-store' })",
+     "        const rejection = connection === undefined ? 503 : connection.requestRejection(request)\n        if (rejection !== undefined) {\n          response.writeHead(rejection, { 'cache-control': 'no-store' })"],
+    ["      handler: inner => this.observeHttp(route, async (request, response, peer) => {",
+     "      handler: inner => this.observeHttp(route, async (request, response) => {"],
+    ["        if (!isMarketRoute(route)) {\n          await inner(request, response, peer); return\n        }",
+     "        if (!isMarketRoute(route)) {\n          await inner(request, response); return\n        }"],
+    ["        await inner(request, response, peer)\n      }),",
+     "        await inner(request, response)\n      }),"],
+    ["    return async (request, response, peer) => {",
+     "    return async (request, response) => {"],
+    ["      try { await handler(request, response, peer) } catch (error) { response.off('finish', finish); response.off('close', finish); end(error); throw error }",
+     "      try { await handler(request, response) } catch (error) { response.off('finish', finish); response.off('close', finish); end(error); throw error }"],
+    ["    return super.registerUpgrade({ ...route, handler: (request, socket, head, peer) => {",
+     "    return super.registerUpgrade({ ...route, handler: (request, socket, head) => {"],
+    ["      return route.handler(request, socket, head, peer)",
+     "      return route.handler(request, socket, head)"],
+  ],
+  'src/host/office.ts': [
+    ["  await ctx.plugin(officeSkills, {\n    assetRoot: join(dirname(config.source), 'office-skills'),\n  })",
+     "  await ctx.plugin(officeSkills, {\n    assetRoot: join(dirname(config.source), 'office-skills'),\n    node: join(config.source, 'dependencies', 'node', 'bin', process.platform === 'win32' ? 'node.exe' : 'node'),\n    cli: join(packageRoot, 'lib', 'cli.js'),\n  })"],
+  ],
+  'src/host/official-diagnostics.ts': [
+    ["await readPluginInventory(ctx, (specifier, parentURL) => ctx.get('pluginPackages')?.metaOf(specifier, parentURL))",
+     "await readPluginInventory(ctx)"],
+  ],
+  'src/platform-view.ts': [
+    ["type PlatformHeaders = Pick<typeof import('@deepseek-ai/dsh-deepseek-account/client-metadata'), 'mergePlatformCookies' | 'platformClientHeaders'>",
+     "type PlatformHeaders = Pick<typeof import('@deepseek-ai/dsh-deepseek-account'), 'mergePlatformCookies' | 'platformClientHeaders'>"],
+    ["import('@deepseek-ai/dsh-deepseek-account/client-metadata')", "import('@deepseek-ai/dsh-deepseek-account')"],
+  ],
+  'vite.native-ui.config.ts': [
+    ["  // dsh 0.3 ships primitives client only as a ModuleLoader bundle; the native UI\n  // bundles statically, so it compiles the shipped TypeScript sources instead.\n  resolve: { dedupe: ['react', 'react-dom'], alias: [{ find: /^@deepseek-ai\\/dsh-client-ui-primitives(\\/client)?$/, replacement: fileURLToPath(new URL('./node_modules/@deepseek-ai/dsh-client-ui-primitives/src/client/index.ts', import.meta.url)) }] },",
+     "  resolve: { dedupe: ['react', 'react-dom'] },"],
+  ],
 }
 
 const GLOBAL_PAIRS = [

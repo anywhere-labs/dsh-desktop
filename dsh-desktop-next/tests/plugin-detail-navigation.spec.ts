@@ -50,6 +50,7 @@ function fixture() {
   let apply: (context: unknown) => void
   const source = readFileSync(createRequire(import.meta.url).resolve('@deepseek-ai/dsh-client-ui-plugin-manager/client'), 'utf8')
   const require = (id: string) => {
+    const baseId = id.endsWith('/client') ? id.slice(0, -'/client'.length) : id
     if (id === 'react/jsx-runtime') return { jsx, jsxs: jsx, Fragment: 'fragment' }
     if (id === 'react') return {
       useState(initial: unknown) {
@@ -58,11 +59,12 @@ function fixture() {
         return [hookState[index], (value: unknown) => { hookState[index] = value }]
       },
       useEffect() {}, useId: () => 'description', useRef: () => ({ current: null }),
+      useCallback: (fn: unknown) => fn, useMemo: (fn: () => unknown) => fn(), useContext: () => ({}), useReducer: (_reducer: unknown, init: unknown) => [init, () => {}], useLayoutEffect() {}, useImperativeHandle() {}, useDebugValue() {}, useTransition: () => [false, () => {}], useSyncExternalStore: (_subscribe: unknown, get: () => unknown) => get(),
     }
     if (id === 'react-dom') return {}
-    if (id === '@deepseek-ai/dsh-client-ui-primitives') return new Proxy({}, { get: (_, name) => (props: Node['props']) => jsx(String(name), props) })
-    if (id === '@deepseek-ai/dsh-client-ui-slots') return { resolveSlotLabel: (label: unknown) => label }
-    if (id === '@deepseek-ai/dsh-client-store') return {
+    if (baseId === '@deepseek-ai/dsh-client-ui-primitives') return new Proxy({}, { get: (_, name) => (props: Node['props']) => jsx(String(name), props) })
+    if (baseId === '@deepseek-ai/dsh-client-ui-slots') return { resolveSlotLabel: (label: unknown) => label }
+    if (baseId === '@deepseek-ai/dsh-client-store') return {
       createSnapshotStore: (state: unknown) => {
         let current = state
         return { getSnapshot: () => current, set: (next: unknown) => { current = next }, subscribe: () => () => {} }
@@ -77,7 +79,10 @@ function fixture() {
   }
   runInNewContext(source, { window: { __ModuleLoader__: { load: (entry: { factory: (require: unknown) => { apply: typeof apply } }) => { apply = entry.factory(require).apply } } } })
   const noop = () => () => {}
-  apply!({ effect: (effect: () => void) => effect(), on: noop, provide: noop,
+  const fakeCtx: any = { effect: (effect: () => void) => effect(), on: noop, provide: noop,
+    inject: (_deps: unknown, cb: (scope: any) => unknown) => cb(fakeCtx),
+    inputTriggers: { registerSource: noop },
+    uiConversation: { userText: { register: noop } },
     locale: { register: noop, bind: () => (key: string) => key, resolveText: (text: string) => text }, remote: { $on: noop },
     // The page mounts only while the Peer may list bundles; this fixture always may.
     remoteAccess: { whenAccess: (_method: string, body: () => Iterable<unknown>) => { [...body()] } },
@@ -90,14 +95,15 @@ function fixture() {
       if (options.name === 'main') { Page = view; navigation = options.store.create() }
       return () => {}
     } },
-  })
+  }
+  apply!(fakeCtx)
   const remote = { name: '@agents-anywhere/dsh-bridge-next', enabled: true, installed: false, optional: true, official: true,
     version: '0.1.0', description: 'Remote connection', rows: [{ entryId: undefined as string | undefined, rowId: 'bridge', moduleName: 'bridge', enabled: true, phase: 'active' }] }
   const official = { ...remote, name: 'official-team', rows: [] }
   const state = { status: 'ready', packages: [official, remote], busy: [] as string[], notice: null, highlight: null, confirm: null,
     install: { open: false }, versions: {}, update: null }
   const item = { id: 'desktop-next-computer-use', label: 'Computer Use (Next)' }
-  const ledger = { items: [item], bundles: new Set([remote.name]), rows: new Set(),
+  const ledger = { items: [item], bundles: new Set([remote.name]), rows: new Set(), sections: [],
     hiddenBundles: new Set([remote.name]), hiddenItems: new Set([item.id]) }
   let overview: { onOpenBundle(name: string): void; onOpenItem(id: string): void }
   const setEnabled = vi.fn()
@@ -106,6 +112,7 @@ function fixture() {
     useStore: (select: (state: unknown) => unknown) => select(navigation.getSnapshot()), actions: navigation.actions,
     t: (key: string) => key, ensure: vi.fn(), resolveText: (text: string) => text,
     useConfigurations: () => [], usePluginManager: () => state, useConfigLedger: () => ledger, usePluginTabs: () => [], setEnabled, setRowEnabled,
+    useDocumentPortal: () => (portalProps: any) => portalProps.children, useClientSync: (select: (snapshot: any) => unknown) => select({}), useMediaQuery: () => false, useTheme: (select: (snapshot: any) => unknown) => select({ active: { colorScheme: 'light' } }),
     useBundleDetails: (select: (details: unknown) => unknown) => select({}), useLocale: (select: (locale: { active: string }) => unknown) => select({ active: 'en' }),
     createHeaderRef: () => () => {}, ensureVersions: vi.fn(), loadDetail: vi.fn(),
     renderSlot: (name: string, owner: Record<string, unknown>, options?: unknown) => {
@@ -187,7 +194,7 @@ it('preserves ordinary official cards and their navigation when no overview entr
   expect(groups(list)).toEqual(['basic', 'extensions'])
   expect(cardCount(list)).toBe(3)
   const card = nodes(list).find(node => typeof node.type === 'function' && node.type.name === 'PackageCard' && node.props.pkg.name === 'official-team')!
-  card.props.onOpen()
+  card.props.onOpen(card.props.pkg)
   expect(component(app.page(), 'PackageDetail')?.props.pkg.name).toBe('official-team')
 })
 
@@ -244,7 +251,7 @@ it('keeps an official optional bundle in the extensions group with its artwork, 
   voiceInput.enabled = true
   const activeHead = component(render(findCard()), 'CardHead')!
   expect(switchOf(component(activeHead.props.end, 'EnableSwitch')!).props.checked).toBe(true)
-  card.props.onOpen()
+  card.props.onOpen(card.props.pkg)
   const detail = render(component(app.page(), 'PackageDetail')!)
   expect(component(detail, 'RowsSection')?.props.rows).toEqual(voiceInput.rows)
   const top = component(detail, 'DetailTop')!

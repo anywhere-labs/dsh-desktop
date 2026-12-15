@@ -5,6 +5,7 @@ import ComputerUseRegistry from '@deepseek-ai/dsh-computer-use'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
 import ToolRuntime from '@deepseek-ai/dsh-tools'
 import { ToolCallId } from '@deepseek-ai/dsh-llm'
+import { mountAgentLoopTestDependencies } from '@deepseek-ai/dsh-agent-loop-testkit'
 import * as Provider from '@deepseek-ai/dsh-experimental-computer-use-cua-driver-native'
 import type { DesktopPermission, DesktopPermissions } from '../src/permissions.ts'
 import { executeToolFixture, installToolExecution } from './upstream-family.ts'
@@ -25,9 +26,8 @@ beforeEach(async () => {
   vi.clearAllMocks()
   native.call.mockResolvedValue({ rawJson: JSON.stringify({ content: [{ type: 'text', text: 'Actual driver: screen recording denied' }] }) })
   ctx = new Context()
+  await mountAgentLoopTestDependencies(ctx, { workingDirectory: true })
   await ctx.plugin(ComputerUseRegistry)
-  await ctx.plugin(SystemPrompt)
-  await ctx.plugin(ToolRuntime)
   await installToolExecution(ctx)
 })
 afterEach(async () => { await ctx.fiber.dispose() })
@@ -41,7 +41,8 @@ function service(): DesktopPermissions {
 async function mount() {
   const fiber = ctx.plugin(Provider)
   await fiber
-  expect(native.create).toHaveBeenCalledOnce() // Never run calls if the native mock was bypassed.
+  // dsh 0.3 mounts the runtime as a child plugin; driver creation lands after the outer apply.
+  await vi.waitFor(() => expect(native.create).toHaveBeenCalledOnce(), { timeout: 15_000 }) // Never run calls if the native mock was bypassed.
   return fiber
 }
 function execute(name = 'check_permissions', args: Record<string, unknown> = { prompt: false }) {

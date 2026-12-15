@@ -7,6 +7,7 @@ import { expect, it, vi } from 'vitest'
 function fixture(nativeBridge = true, lastVisible: unknown = null, apiKeyBridge?: object) {
   const source = readFileSync(createRequire(import.meta.url).resolve('@deepseek-ai/dsh-client-ui-settings-account/client'), 'utf8')
     .replace('return module.exports;', 'module.exports.testEntry = DesktopOnboardingEntry; module.exports.readKeys = readOnboardingApiKeyPresence; return module.exports;')
+    .replace('return module.exports}', 'module.exports.testEntry = DesktopOnboardingEntry; module.exports.readKeys = readOnboardingApiKeyPresence; return module.exports}')
   let entry: (props: any) => any
   let readKeys: (ctx: any) => Promise<boolean>
   const jsx = (type: any, props: any) => ({ type, props })
@@ -15,7 +16,7 @@ function fixture(nativeBridge = true, lastVisible: unknown = null, apiKeyBridge?
     if (id === 'react') return { useState: () => [lastVisible, vi.fn()], useEffect() {}, useLayoutEffect() {}, useRef: () => ({ current: null }) }
     if (id === 'react-dom') return { createPortal: (value: any) => value }
     if (id === '@deepseek-ai/dsh-client-store') return { createSnapshotStore: (value: any) => ({ getSnapshot: () => value }) }
-    if (id === '@deepseek-ai/dsh-client-ui-primitives') return { Button: 'button' }
+    if (id === '@deepseek-ai/dsh-client-ui-primitives' || id === '@deepseek-ai/dsh-client-ui-primitives/client') return { Button: 'button' }
     throw new Error(`Unexpected dependency ${id}`)
   }
   // Official artwork resolves through the module loader's asset table.
@@ -29,8 +30,18 @@ function fixture(nativeBridge = true, lastVisible: unknown = null, apiKeyBridge?
   return { openDesktopLogin, readKeys: (ctx: any) => readKeys(ctx), renderSlot, useOnboarding, render: (step = 'welcome', status = 'ready', account = 'signed-out', visible = false) => {
     useOnboarding.mockImplementation((select: any) => select({ visible, status, progress: { step }, error: null }))
     useAccount.mockImplementation((select: any) => select({ view: { status: account } }))
-    return entry!({ useOnboarding, useAccount, t: () => 'en', renderSlot, openDesktopLogin })
+    return entry!({ useOnboarding, useAccount, t: () => 'en', renderSlot, openDesktopLogin,
+      useDocumentPortal: () => function PortalStub(portalProps: any) { return portalProps.children }, useMediaQuery: () => false,
+      useTheme: (select: (snapshot: any) => unknown) => select({ active: { colorScheme: 'light' } }), setVisible: vi.fn() })
   } }
+}
+
+/** dsh 0.3 wraps the official surface in the portal stub (and a surface layer around the wizard). */
+const unwrapSurface = (node: any) => {
+  let current = node
+  while (current?.type?.name === 'PortalStub') current = current.props.children
+  if (current?.type?.name === 'OnboardingSurface' && current.props.children?.type?.name === 'DesktopOnboarding') current = current.props.children
+  return current
 }
 
 it.each([
@@ -61,7 +72,7 @@ it.each([
   const view = fixture()
   const result = view.render(String(step), String(status), String(account), Boolean(visible))
   const official = result.renderNext()
-  const page = official.type(official.props)
+  const page = unwrapSurface(official.type(official.props))
   expect(view.useOnboarding).toHaveBeenCalledOnce()
   if (expectedSurface) expect(page.type.name).toBe(status === 'loading' ? 'OnboardingSurface' : 'DesktopOnboarding')
   else expect(page).toBeNull()
@@ -99,7 +110,7 @@ it('renders the official navigation with Desktop callbacks and disabled state', 
 it('retains the official exit animation after its own completion', () => {
   const view = fixture(true, { visible: true, progress: { step: 'process' } })
   const official = view.render('done', 'ready', 'credential-stored').renderNext()
-  const page = official.type(official.props)
+  const page = unwrapSurface(official.type(official.props))
   expect(page.type.name).toBe('DesktopOnboarding')
   expect(page.props.exiting).toBe(true)
 })

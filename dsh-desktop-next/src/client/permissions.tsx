@@ -1,6 +1,6 @@
 /** One official-component dialog for every native permission entry point. */
 import { useEffect, useRef, useState } from 'react'
-import { Button, IconSettingsOutlineRegular, Modal, StateDot } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Button, IconSettingsOutlineRegular, Modal, StateDot } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { DesktopPermission, DesktopPermissionSnapshot, DesktopPermissions } from '../permissions.ts'
 
 export function DesktopPermissionsSection({ service, language }: { service: DesktopPermissions; language: string }) {

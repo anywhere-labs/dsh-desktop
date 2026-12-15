@@ -9,7 +9,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 import type { Context } from '@deepseek-ai/cordis'
 import type { BundleInfo, PluginInfo } from '@deepseek-ai/dsh-api-remotes/client'
 import type {} from '@deepseek-ai/dsh-client-ui-plugin-manager/client'
-import { IconChevronRightOutlineRegular, StateDot, Switch } from '@deepseek-ai/dsh-client-ui-primitives'
+import { IconChevronRightOutlineRegular, StateDot, Switch } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { ComputerUsePluginArtwork } from '../client/computer-use-command-ui.tsx'
 
 /** The official Computer Use bundle and its macOS provider, which take over PTC sessions while the bundle is on. */

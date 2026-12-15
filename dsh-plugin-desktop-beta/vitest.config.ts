@@ -1,12 +1,26 @@
 import { defineConfig } from 'vitest/config'
 import { createRequire } from 'node:module'
+import { existsSync, readdirSync } from 'node:fs'
+import { join } from 'node:path'
 
 // Shared Desktop components must resolve the same peer module as Next's tests.
+// dsh 0.3 ships client components only as ModuleLoader bundles; tests compile
+// the shipped TypeScript sources instead, falling back to the package entry
+// for releases that bundle real modules there.
+const clientUiAliases = readdirSync(join(import.meta.dirname, 'node_modules', '@deepseek-ai'), { withFileTypes: true })
+  .filter(entry => entry.isDirectory() && entry.name.startsWith('dsh-client-ui-'))
+  .map(entry => {
+    const srcEntry = join(import.meta.dirname, 'node_modules', '@deepseek-ai', entry.name, 'src/client/index.ts')
+    return {
+      find: new RegExp(`^@deepseek-ai/${entry.name}(/client)?$`),
+      replacement: existsSync(srcEntry) ? srcEntry : createRequire(import.meta.url).resolve(`@deepseek-ai/${entry.name}`),
+    }
+  })
 export default defineConfig({
   resolve: {
     alias: [
       { find: /^react$/, replacement: createRequire(import.meta.url).resolve('react') },
-      { find: '@deepseek-ai/dsh-client-ui-primitives', replacement: createRequire(import.meta.url).resolve('@deepseek-ai/dsh-client-ui-primitives') },
+      ...clientUiAliases,
     ],
   },
   test: {

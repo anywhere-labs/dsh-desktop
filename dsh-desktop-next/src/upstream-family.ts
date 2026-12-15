@@ -4,12 +4,19 @@
  * (scripts/verify-desktop-variants.mjs); callers import these names from here so that the rest
  * of the source stays mirrored.
  */
-import type { Context } from '@deepseek-ai/cordis'
+import { Context } from '@deepseek-ai/cordis'
+import type { Agent } from '@deepseek-ai/dsh-agent'
 import type { StartupError } from '@deepseek-ai/dsh-app-boot'
+import { scopeChainOf, scopeOf } from '@deepseek-ai/dsh-scope'
 import type {} from '@deepseek-ai/dsh-client-connection'
 import type { IndexInjection, WebResource, WebResourceRoute, WebRoute } from '@deepseek-ai/dsh-host-webserver'
 
 export { ON_DEMAND_BUNDLES, OPTIONAL_BUNDLES, PROFILE_TEMPLATES } from '@deepseek-ai/dsh-official-bundles'
+
+/** The application root context, shared by every child context. */
+export function rootContext(ctx: Context): Context {
+  return ctx[Context.root]
+}
 
 /**
  * Render the plugin states and missing-service observations a failed startup recorded before
@@ -65,6 +72,45 @@ export { liveshareOwnerLogin } from './upstream-family/liveshare-owner-login.ts'
  */
 export function webIndexInjections(ctx: Context): IndexInjection[] {
   return ctx.webServer.collectIndexInjections(ctx.connection.browserPeer)
+}
+
+/**
+ * The authenticated Web entry URL for the Desktop window.
+ * dsh 0.3 publishes it through the `webserver/entry-url` contribution instead of a
+ * connection method: emitting the event synchronously collects the Token entry.
+ * @param ctx - booted Host context with the Web server service.
+ * @returns the `dsh web` entry URL, or the clean loopback origin when no entry is published.
+ */
+export function authenticatedEntryUrl(ctx: Context): string {
+  const baseUrl = `http://127.0.0.1:${ctx.webServer.port}`
+  const entries: { label: string; url: string; open: boolean }[] = []
+  ctx.emit(ctx.webServer, 'webserver/entry-url', baseUrl, entries)
+  return entries.find(entry => entry.label === 'dsh web')?.url ?? entries[0]?.url ?? baseUrl
+}
+
+/**
+ * Names of the tools visible at the Host root.
+ * dsh 0.3 exposes tool definitions through `tools.getAll()` instead of `tools.schemas()`.
+ * @param ctx - booted Host context with the tools service.
+ * @returns the visible tool names at the root scope.
+ */
+export function globalToolNames(ctx: Context): string[] {
+  const tools = ctx.get('tools') as { names(): { known: Iterable<string> } } | undefined
+  return [...tools?.names().known ?? []]
+}
+
+/**
+ * Whether an Agent was created inside the scope of another Agent.
+ * dsh 0.3 drops the registry ownership test; ownership is the initiator scope chain.
+ * @param ctx - booted Host context.
+ * @param owner - the putative owning Agent.
+ * @param candidate - the Agent being tested.
+ * @returns whether the candidate's scope chain contains the owner's scope.
+ */
+export function agentIsOwnedBy(ctx: Context, owner: Agent, candidate: Agent): boolean {
+  void ctx
+  const ownerScope = scopeOf(owner.ctx)
+  return ownerScope !== undefined && scopeChainOf(scopeOf(candidate.ctx)).includes(ownerScope)
 }
 
 /** A Fetch responder: the Peer is absent for an HTTP request and present for an in-process read. */

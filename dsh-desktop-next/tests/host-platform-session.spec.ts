@@ -1,46 +1,8 @@
 import { Context } from '@deepseek-ai/cordis'
-import { DeepSeekAccount, type AccountView, type PlatformSession } from '@deepseek-ai/dsh-deepseek-account'
+import type { PlatformSession } from '@deepseek-ai/dsh-deepseek-account'
+import { Account } from './upstream-family/platform-session-fixture.ts'
 import { expect, it } from 'vitest'
 import { installPlatformSessionPublisher } from '../src/host/platform-session.ts'
-
-const state: AccountView = {
-  status: 'credential-stored', attempt: null,
-  links: { usageUrl: 'https://platform.example/usage', topUpUrl: 'https://platform.example/top_up' },
-}
-
-class Account extends DeepSeekAccount {
-  getDeviceIdentity = async () => ({ osVersion: 'test-os' })
-  fail = false
-  identityChangesRequested = false
-  ended = Promise.withResolvers<undefined>()
-  reading = Promise.withResolvers<undefined>()
-  finished = Promise.withResolvers<undefined>()
-  read: () => Promise<PlatformSession | null> = async () => ({ origin: 'https://platform.example', userId: null, token: 'test' })
-  override async getState() { return state }
-  override async getProfile() { return null }
-  override async getBalance() { return null }
-  override async getUnnotifiedBonuses() { return null }
-  override async ackBonusNotified() { return false }
-  override async startSignIn() { return state }
-  override async cancelSignIn() { return state }
-  override async signOut() { return state }
-  override async rejectToken() {}
-  override async resolveToken() { return undefined }
-  override async getPlatformSession() { this.reading.resolve(undefined); return this.read() }
-  override async *watch(signal: AbortSignal, includeIdentityChanges = false) {
-    this.identityChangesRequested = includeIdentityChanges
-    const abort = () => { this.ended.resolve(undefined) }
-    signal.addEventListener('abort', abort, { once: true })
-    try {
-      yield state
-      await this.ended.promise
-      if (this.fail) throw new Error('fixture subscription failure')
-    } finally {
-      signal.removeEventListener('abort', abort)
-      this.finished.resolve(undefined)
-    }
-  }
-}
 
 it('publishes each account provider\'s grant and clears it when the provider goes away', async () => {
   const ctx = new Context()
@@ -48,6 +10,8 @@ it('publishes each account provider\'s grant and clears it when the provider goe
   let delivered = Promise.withResolvers<undefined>()
   installPlatformSessionPublisher(ctx, (session) => { sessions.push(session); delivered.resolve(undefined) })
   try {
+    ctx.provide('authorization', { registerFlow: () => () => {} })
+    ctx.provide('credentials', { readRecord: async () => undefined, deleteRecord: async () => {} })
     const first = await ctx.plugin(Account)
     await delivered.promise
     const account = ctx.get('deepseekAccount')
@@ -74,6 +38,8 @@ it.each([false, true])('clears the grant when the account stream ends (failure: 
   const cleared = Promise.withResolvers<undefined>()
   installPlatformSessionPublisher(ctx, (session) => { if (session === null) cleared.resolve(undefined) })
   try {
+    ctx.provide('authorization', { registerFlow: () => () => {} })
+    ctx.provide('credentials', { readRecord: async () => undefined, deleteRecord: async () => {} })
     await ctx.plugin(Account)
     const account = ctx.get('deepseekAccount')
     if (!(account instanceof Account)) throw new Error('missing account fixture')
@@ -94,6 +60,8 @@ it('drops a grant read that completes during provider disposal', async () => {
   const sessions: (PlatformSession | null)[] = []
   installPlatformSessionPublisher(ctx, (session) => { sessions.push(session); if (session === null) cleared.resolve(undefined) })
   try {
+    ctx.provide('authorization', { registerFlow: () => () => {} })
+    ctx.provide('credentials', { readRecord: async () => undefined, deleteRecord: async () => {} })
     const provider = await ctx.plugin((scope) => {
       const account = new Account(scope)
       account.read = () => pending.promise

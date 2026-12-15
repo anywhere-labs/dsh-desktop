@@ -24,3 +24,7 @@
   disabled: true
 - id: product-analytics
   disabled: true
+# dsh 0.3 mounts the Office skill in the Web bundle; Next mounts it itself from the bundled payload
+# (see src/host/office.ts), and two providers under one name cannot coexist.
+- id: skill-office
+  disabled: true

@@ -32,7 +32,7 @@ function selectorList(list: string): string[] {
 }
 
 it('resets every control the official frontend subtracts from macOS drag rows', () => {
-  const official = /html\[data-platform=darwin\] :is\(([^)]+)\)\{-webkit-app-region:no-drag\}/u.exec(frontendAssets('.css'))?.[1]
+  const official = /html\[data-platform=darwin\] (?::is\(|:where\([^)]*\) :is\()([^)]+)\)/u.exec(frontendAssets('.css'))?.[1]
   expect(official, 'the official interactive no-drag rule').toBeDefined()
   const reset = /:scope,\s*:is\(([^)]+)\)/u.exec(installedStyles())?.[1]
   expect(reset, 'the scroller content reset').toBeDefined()
@@ -41,10 +41,10 @@ it('resets every control the official frontend subtracts from macOS drag rows', 
 
 it('targets the scrollers and rows the official client renders', () => {
   const client = (name: string) => readFileSync(require.resolve(`@deepseek-ai/${name}/client`), 'utf8')
-  expect(client('dsh-client-ui-conversation')).toContain('"data-conversation-scroll": ""')
-  expect(client('dsh-client-ui-workspace')).toContain('role: "tree"')
+  expect(client('dsh-client-ui-conversation')).toMatch(/"data-conversation-scroll":\s*(`{2}|"")/u)
+  expect(client('dsh-client-ui-workspace')).toMatch(/role:\s*(`tree`|"tree")/u)
   const plugins = client('dsh-client-ui-plugin-manager')
-  for (const hook of ['"data-plugin-body": true', '"data-plugin-bar": true', '"data-natural"', '"--plugin-header-paint-height"']) expect(plugins).toContain(hook)
+  for (const hook of [/"data-plugin-body":\s*true/u, /"data-plugin-bar":\s*true/u, /["`]data-natural["`]/u, /["`]--plugin-header-paint-height["`]/u]) expect(plugins).toMatch(hook)
   // The dock layout ships inside the frontend bundle, not as its own client package.
   const frontend = frontendAssets('.js')
   for (const hook of ['"data-dockkit-content":', '"data-dockkit-pane":']) expect(frontend).toContain(hook)

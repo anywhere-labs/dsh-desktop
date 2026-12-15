@@ -1,4 +1,5 @@
 import { mkdtempSync, rmSync } from 'node:fs'
+import { Readable } from 'node:stream'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -8,7 +9,7 @@ import CommandRuntime from '@deepseek-ai/dsh-commands'
 import ComputerUseRegistry from '@deepseek-ai/dsh-computer-use'
 import { ToolCallId } from '@deepseek-ai/dsh-llm'
 import { createScope, type Scope } from '@deepseek-ai/dsh-scope'
-import SessionStore, { SessionId } from '@deepseek-ai/dsh-session'
+import { SessionId } from '@deepseek-ai/dsh-session'
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
 import ToolRuntime from '@deepseek-ai/dsh-tools'
@@ -34,7 +35,7 @@ import type {
   InputTriggerCandidate,
   InputTriggerSource,
 } from '@deepseek-ai/dsh-client-ui-input-trigger/client'
-import { defineContentToolFixture, executeToolFixture, installToolExecution } from './upstream-family.ts'
+import { createAgentInTest, createTestSession, defineContentToolFixture, executeToolFixture, installTestSessionStore, installToolExecution } from './upstream-family.ts'
 
 const native = vi.hoisted(() => ({
   create: vi.fn(),
@@ -71,43 +72,17 @@ vi.mock('@trycua/cua-driver', () => ({
 
 interface RegisteredRoute {
   path: string
-  methods?: readonly string[]
-  fetch: (request: Request) => Promise<Response> | Response
+  kind: string
+  handler: (request: never, response: never) => Promise<void>
 }
 
-async function createAgentInTest(
-  ctx: Context,
-  id: string,
-  options?: { parentSession?: SessionId; owner?: Agent },
-): Promise<{ agent: Agent; scope: Scope; steer: ReturnType<typeof vi.fn> }> {
-  const session = ctx.sessions.create(SessionId(id), {
-    ...(options?.parentSession ? { meta: { parentSession: options.parentSession } } : {}),
-  })
-  const steer = vi.fn()
-  let scope!: Scope
-  const agent = {
-    id: session.id,
-    session,
-    steer,
-    get ctx() {
-      return scope.ctx
-    },
-  } as unknown as Agent
-  await ctx.plugin(
-    Object.assign(
-      (inner: Context) => {
-        scope = createScope(inner, agent)
-      },
-      { inject: ['tools', 'systemPrompt', 'commands', 'sessions', 'agents'] },
-    ),
-  )
-  if (options?.owner) {
-    ctx.agents.enter(agent, options.owner)
-    await ctx.agents.announce(agent, 'startup')
-  } else {
-    await ctx.agents.register(agent)
-  }
-  return { agent, scope, steer }
+/** Invoke a captured WebServer route handler with a node-shaped request/response pair. */
+async function invokeRoute(route: RegisteredRoute, method: string, body?: unknown): Promise<{ status: number; json(): Promise<any> }> {
+  let status = 0; let text = ''
+  const request = Object.assign(Readable.from(body === undefined ? [] : [Buffer.from(JSON.stringify(body))]), { method, url: route.path, headers: { 'content-type': 'application/json' } })
+  const response = { writeHead: (code: number) => { status = code }, setHeader: () => {}, end: (chunk?: string) => { text = chunk ?? '' } }
+  await route.handler(request as never, response as never)
+  return { status, json: async () => text ? JSON.parse(text) : {} }
 }
 
 describe('installComputerUseCommand', () => {
@@ -124,17 +99,16 @@ describe('installComputerUseCommand', () => {
     })
 
     ctx = new Context()
-    ctx.provide('connection', {
-      fetch: {
-        register: (route: RegisteredRoute) => {
-          routes.set(route.path, route)
-          return () => {
-            routes.delete(route.path)
-          }
-        },
+    ctx.provide('connection', {})
+    ctx.provide('webServer', {
+      register: (route: RegisteredRoute) => {
+        routes.set(route.path, route)
+        return () => {
+          routes.delete(route.path)
+        }
       },
     })
-    await ctx.plugin(SessionStore)
+    await installTestSessionStore(ctx)
     await ctx.plugin(SessionProjectionRegistry)
     await ctx.plugin(AgentRegistry)
     await ctx.plugin(SystemPrompt)
@@ -281,9 +255,7 @@ describe('installComputerUseCommand', () => {
 
     // Simulate a fresh session seeded with the prior session's events
     const seedEvents = agentA.session.snapshotEvents()
-    const resumedSession = ctx.sessions.create(SessionId('session-resumed-copy'), {
-      seed: seedEvents,
-    })
+    const resumedSession = await createTestSession(ctx, SessionId('session-resumed-copy'), undefined, seedEvents)
     expect(foldSessionComputerUseEnabled(resumedSession)).toBe(true)
 
     let resumedScope!: Scope
@@ -319,20 +291,12 @@ describe('installComputerUseCommand', () => {
     const route = routes.get(COMPUTER_USE_SETTINGS_ROUTE)
     expect(route).toBeDefined()
 
-    const getRes = await route!.fetch(
-      new Request(`http://localhost${COMPUTER_USE_SETTINGS_ROUTE}`, { method: 'GET' }),
-    )
+    const getRes = await invokeRoute(route!, 'GET')
     expect(getRes.status).toBe(200)
     expect(await getRes.json()).toEqual({ commandMode: true, ...officialComputerUse?.settings() })
 
     // Turn off commandMode via POST /api/desktop-next/computer-use
-    const postRes = await route!.fetch(
-      new Request(`http://localhost${COMPUTER_USE_SETTINGS_ROUTE}`, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ commandMode: false }),
-      }),
-    )
+    const postRes = await invokeRoute(route!, 'POST', { commandMode: false })
     expect(postRes.status).toBe(200)
     expect(await postRes.json()).toEqual({ commandMode: false })
     expect(readComputerUseCommandConfig(profileDir)).toEqual({ commandMode: false })

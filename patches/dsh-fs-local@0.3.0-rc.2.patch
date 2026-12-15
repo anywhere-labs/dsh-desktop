@@ -1,0 +1,29 @@
+diff --git a/lib/index.js b/lib/index.js
+index d453430..541fbae 100644
+--- a/lib/index.js
++++ b/lib/index.js
+@@ -153,6 +153,16 @@ function expandHomePrefix(requested) {
+ 	if (requested === "~" || requested.startsWith("~/") || process.platform === "win32" && requested.startsWith("~\\")) return `${homedir()}${requested.slice(1)}`;
+ 	return requested;
+ }
++/**
++* DSH Desktop (#1419): drop the slash a file-URL pathname leaves before a Windows
++* drive (`/C:/a` -> `C:/a`). Win32 resolves `/C:/a` against the current drive
++* root as `C:\C:\a`, which no Windows filesystem can name; POSIX keeps it literal.
++* @param path - requested path or provider base directory.
++* @returns the native drive spelling on Windows, otherwise `path` unchanged.
++*/
++function windowsDrivePath(path) {
++	return process.platform === "win32" ? path.replace(/^[\\/](?=[A-Za-z]:[\\/])/u, "") : path;
++}
+ function throwIfAborted(signal, verb) {
+ 	if (signal?.aborted) throw new FsError(`${verb} aborted`, "FS_ABORTED");
+ }
+@@ -340,6 +350,7 @@ var LocalFileSystem = class extends FileSystem {
+ 		return String(target.targetKey);
+ 	}
+ 	processPathFromHostPath(hostPath) {
++		hostPath = windowsDrivePath(hostPath);
+ 		return isAbsolute(hostPath) ? resolve(hostPath) : void 0;
+ 	}
+ 	fileUrl(target) {

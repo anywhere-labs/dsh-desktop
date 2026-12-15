@@ -1,4 +1,4 @@
-import { Button } from '@deepseek-ai/dsh-client-ui-primitives'
+import { Button } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import type { DesktopCommand, DesktopState } from '../desktop-contract.ts'
 import { manualUpdateHint, releaseNotesUrl, updateAction, updateLabel } from '../update-state.ts'
 

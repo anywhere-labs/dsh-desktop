@@ -11,7 +11,7 @@ import { HostPermissions } from './host-permissions.ts'
 import type { LaunchPresetBundle } from './launch-presets.ts'
 import { NEXT_PACKAGE, profileName } from './profiles.ts'
 import { PNPM_IGNORE_MINIMUM_RELEASE_AGE } from './pnpm-policy.ts'
-import { recordPluginCommands } from './upstream-family.ts'
+import { recordPluginCommands, rootContext } from './upstream-family.ts'
 import { OFFICIAL_OAR_SUBAGENTS } from './upstream-family-labels.ts'
 
 // scripts/verify-host.mjs reads the entry through the built extensions module.
@@ -24,6 +24,9 @@ export const name = 'desktop-next-capabilities'
 export const inject = ['profileContext']
 
 export function apply(ctx: Context): void {
+  // The Host rescans this entry for the client-module scan after boot settling; the entry object is
+  // only reliably reachable from here, while loader-tree enumeration comes and goes during settling.
+  ;(globalThis as unknown as Record<symbol, unknown>)[Symbol.for('dsh.desktopNextCapabilitiesEntry')] = ctx.fiber.entry
   installHostLogging(ctx)
   if (process.send) {
     const permissions = new HostPermissions(process)
@@ -45,7 +48,8 @@ export function apply(ctx: Context): void {
   ctx.provide('desktopPnpm', recordPluginCommands?.(ctx, runner) ?? runner)
   installComputerUseCommand(ctx, profile.dir)
   if (OAR_LAUNCH_PRESETS !== undefined) installLaunchPresets(ctx, OAR_LAUNCH_PRESETS)
-  if (process.send) ctx.provide('desktopActions', {
+  // Provided on the root ctx: bundles enabled mid-session load on branches that cannot see this plugin's ctx.
+  if (process.send) rootContext(ctx).provide('desktopActions', {
     ...(process.platform === 'darwin' || process.platform === 'win32' ? { openTerminal: () => {
       if (!process.connected || !process.send) throw new Error('Next shell is unavailable')
       process.send({ type: 'desktop-action', action: 'terminal' }, () => {})

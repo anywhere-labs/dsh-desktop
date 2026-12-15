@@ -1,24 +1,24 @@
 {
   "repository": "https://github.com/anywhere-labs/Agents-Anywhere.git",
   "branch": "main",
-  "commit": "c1883dad3ff4308092b38d2b52b6d5de6c35020b",
+  "commit": "bb595bd5f9cd097a544a9e16f817f1e7ab1ef842",
   "packageDirectory": "dsh-bridge-next",
-  "sourceVersion": "2.1.0",
-  "desktopVersion": "2.1.0-desktop.cc1883dad3ff4.r5dbd817f",
-  "artifact": "agents-anywhere-dsh-bridge-next-2.1.0-desktop.cc1883dad3ff4.r5dbd817f.tgz",
-  "sha256": "08129e62b4560ac5f45904917a9a9e9af0a085c494b50a06799740e095bcf35f",
+  "sourceVersion": "2.2.0",
+  "desktopVersion": "2.2.0-desktop.cbb595bd5f9cd.rcf7ef9dd",
+  "artifact": "agents-anywhere-dsh-bridge-next-2.2.0-desktop.cbb595bd5f9cd.rcf7ef9dd.tgz",
+  "sha256": "6dca5377926019e11123a18c7cdd73dffaf83d762584ce3df34523ef33c8a07f",
   "runtimePeers": {
-    "@deepseek-ai/dsh-typert-protocol": "0.2.1-rc.3 || 0.2.2-rc.1",
-    "@deepseek-ai/dsh-llm": "0.2.1-rc.3 || 0.2.2-rc.1",
-    "@deepseek-ai/dsh-session": "0.2.1-rc.3 || 0.2.2-rc.1"
+    "@deepseek-ai/dsh-typert-protocol": "0.2.1-rc.3 || 0.2.2-rc.1 || 0.3.0-rc.2",
+    "@deepseek-ai/dsh-llm": "0.2.1-rc.3 || 0.2.2-rc.1 || 0.3.0-rc.2",
+    "@deepseek-ai/dsh-session": "0.2.1-rc.3 || 0.2.2-rc.1 || 0.3.0-rc.2"
   },
   "manifestChanges": [
-    "version set to 2.1.0-desktop.cc1883dad3ff4.r5dbd817f",
+    "version set to 2.2.0-desktop.cbb595bd5f9cd.rcf7ef9dd",
     "release staging removes prepack/postpack hooks; build, typecheck and check:build run explicitly",
     "release staging pins the AA build-time DSH type graph to the source devDependencies",
-    "@deepseek-ai/dsh-typert-protocol peer accepts 0.2.1-rc.3 || 0.2.2-rc.1",
-    "@deepseek-ai/dsh-llm peer accepts 0.2.1-rc.3 || 0.2.2-rc.1",
-    "@deepseek-ai/dsh-session peer accepts 0.2.1-rc.3 || 0.2.2-rc.1"
+    "@deepseek-ai/dsh-typert-protocol peer accepts 0.2.1-rc.3 || 0.2.2-rc.1 || 0.3.0-rc.2",
+    "@deepseek-ai/dsh-llm peer accepts 0.2.1-rc.3 || 0.2.2-rc.1 || 0.3.0-rc.2",
+    "@deepseek-ai/dsh-session peer accepts 0.2.1-rc.3 || 0.2.2-rc.1 || 0.3.0-rc.2"
   ],
   "sourceChanges": []
 }
