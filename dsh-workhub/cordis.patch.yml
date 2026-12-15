@@ -1,4 +1,0 @@
-- insert:
-    - id: workhub
-      name: '@ahao430/dsh-workhub'
-      config: {}
