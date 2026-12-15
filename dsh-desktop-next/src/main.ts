@@ -92,7 +92,7 @@ const manifest = JSON.parse(readFileSync(NEXT_PACKAGE, 'utf8')) as { version: st
 const version = manifest.version
 // Non-GUI probes (`--version`, `--help`) and accidentally re-entered Node commands must exit before elevation checks,
 // data-directory creation, or single-instance IPC so they never boot the app or steal focus from a minimized window (#1914).
-const nonGuiRequest = desktopNonGuiRequest(process.argv, process.platform, process.defaultApp === true)
+const nonGuiRequest = desktopNonGuiRequest(process.argv, process.platform, { packaged: app.isPackaged === true, defaultApp: process.defaultApp === true })
 if (nonGuiRequest !== undefined) {
   handleDesktopNonGuiRequest(nonGuiRequest, {
     productName: 'DSH NEXT',
@@ -172,7 +172,7 @@ const ownsInstance = nonGuiRequest === undefined
       openMain()
       if (argv.some(isAnywhereLoginLink)) openAnywhereLink()
     }
-  })
+  }, { platform: process.platform, argv: process.argv, packaged: app.isPackaged === true, defaultApp: process.defaultApp === true })
 if (ownsInstance) {
   if (safeModeRequested) {
     if (normalElectronDataReady) {

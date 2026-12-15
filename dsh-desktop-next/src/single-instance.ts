@@ -14,13 +14,20 @@ export type DesktopNonGuiRequest = 'version' | 'help' | 'background-node'
 const VERSION_ARGUMENTS = new Set(['--version', '-v', '-V'])
 const HELP_ARGUMENTS = new Set(['--help', '-h'])
 
-/** Return invocation arguments after the executable (and after Electron's dev app entry when `defaultApp` is true). */
-function userArguments(argv: readonly string[], defaultApp: boolean): string[] {
+/** Return user arguments after the executable (and after the app or script entry when unpackaged). */
+function userArguments(argv: readonly string[], packaged: boolean): string[] {
   const rest = argv.slice(1)
-  if (!defaultApp) return rest
-  const appIndex = rest.findIndex(argument => !argument.startsWith('-'))
-  if (appIndex < 0) return rest
-  return [...rest.slice(0, appIndex), ...rest.slice(appIndex + 1)]
+  if (packaged) return rest
+  const entryIndex = rest.findIndex(argument => !argument.startsWith('-'))
+  return entryIndex < 0 ? [] : rest.slice(entryIndex + 1)
+}
+
+/** Options controlling how {@link desktopNonGuiRequest} interprets runtime entry arguments. */
+export interface DesktopNonGuiRequestOptions {
+  /** Whether this process is a packaged Desktop binary (`app.isPackaged`). Unpackaged runs skip the leading script/app entry. */
+  readonly packaged?: boolean
+  /** Whether Electron started with `process.defaultApp === true` (used by Linux `<app> dsh …` parsing). */
+  readonly defaultApp?: boolean
 }
 
 /**
@@ -31,11 +38,13 @@ function userArguments(argv: readonly string[], defaultApp: boolean): string[] {
 export function desktopNonGuiRequest(
   argv: readonly string[],
   platform: NodeJS.Platform = process.platform,
-  defaultApp = process.defaultApp === true,
+  options: DesktopNonGuiRequestOptions = {},
 ): DesktopNonGuiRequest | undefined {
+  const packaged = options.packaged ?? (options.defaultApp !== true)
+  const defaultApp = options.defaultApp ?? !packaged
   if (isDesktopInstallerQuitRequest(argv, platform)) return undefined
   if (dshCommandArguments(argv, platform, defaultApp) !== undefined) return undefined
-  const args = userArguments(argv, defaultApp)
+  const args = userArguments(argv, packaged)
   const end = args.indexOf('--')
   const flags = end < 0 ? args : args.slice(0, end)
   // Explicit protocol links (e.g. `dsh://v1/tokens/login`) are always user-intended GUI activations.
@@ -89,6 +98,7 @@ export interface DesktopSingleInstanceApplication {
 export interface DesktopSingleInstanceInvocation {
   readonly platform: NodeJS.Platform
   readonly argv: readonly string[]
+  readonly packaged?: boolean
   readonly defaultApp?: boolean
 }
 
@@ -101,11 +111,14 @@ export interface DesktopSingleInstanceInvocation {
 export function claimDesktopSingleInstance(
   application: DesktopSingleInstanceApplication,
   focusOwner: (argv: readonly string[]) => void,
-  invocation: DesktopSingleInstanceInvocation = { platform: process.platform, argv: process.argv, defaultApp: process.defaultApp === true },
+  invocation: DesktopSingleInstanceInvocation = { platform: process.platform, argv: process.argv, packaged: process.defaultApp !== true, defaultApp: process.defaultApp === true },
 ): boolean {
-  const defaultApp = invocation.defaultApp ?? false
+  const requestOptions: DesktopNonGuiRequestOptions = {
+    ...(invocation.packaged === undefined ? {} : { packaged: invocation.packaged }),
+    ...(invocation.defaultApp === undefined ? {} : { defaultApp: invocation.defaultApp }),
+  }
   // Never claim the single-instance lock or notify a running owner for a non-GUI probe or background Node re-entry.
-  if (desktopNonGuiRequest(invocation.argv, invocation.platform, defaultApp) !== undefined) {
+  if (desktopNonGuiRequest(invocation.argv, invocation.platform, requestOptions) !== undefined) {
     application.quit()
     return false
   }
@@ -118,7 +131,7 @@ export function claimDesktopSingleInstance(
     if (isDesktopInstallerQuitRequest(argv, invocation.platform)) application.quit()
     // A background launcher (`--next-background`), version/help probe (`--version`), or re-entered Node command
     // leaves an existing instance's windows alone (#1914).
-    else if (!argv.includes(BACKGROUND_ARGUMENT) && desktopNonGuiRequest(argv, invocation.platform, defaultApp) === undefined) focusOwner(argv)
+    else if (!argv.includes(BACKGROUND_ARGUMENT) && desktopNonGuiRequest(argv, invocation.platform, requestOptions) === undefined) focusOwner(argv)
   })
   return true
 }

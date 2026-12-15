@@ -11,35 +11,37 @@ import {
 describe('desktop non-GUI request classification', () => {
   it('recognizes version and help probes without stealing Linux dsh CLI or installer handoffs', () => {
     for (const flag of ['--version', '-v', '-V']) {
-      expect(desktopNonGuiRequest(['DSH NEXT.exe', flag], 'win32', false)).toBe('version')
-      expect(desktopNonGuiRequest(['/opt/dsh-desktop-next', '--no-sandbox', flag], 'linux', false)).toBe('version')
+      expect(desktopNonGuiRequest(['DSH NEXT.exe', flag], 'win32', { packaged: true })).toBe('version')
+      expect(desktopNonGuiRequest(['/opt/dsh-desktop-next', '--no-sandbox', flag], 'linux', { packaged: true })).toBe('version')
     }
     for (const flag of ['--help', '-h']) {
-      expect(desktopNonGuiRequest(['DSH NEXT.exe', flag], 'win32', false)).toBe('help')
+      expect(desktopNonGuiRequest(['DSH NEXT.exe', flag], 'win32', { packaged: true })).toBe('help')
     }
     // Chromium switches (like --v=1) and arguments after `--` are never version/help probes.
-    expect(desktopNonGuiRequest(['DSH NEXT.exe', '--v=1'], 'win32', false)).toBeUndefined()
-    expect(desktopNonGuiRequest(['DSH NEXT.exe', '--', '--version'], 'win32', false)).toBeUndefined()
-    expect(desktopNonGuiRequest(['DSH NEXT.exe', 'dsh://v1/tokens/login'], 'win32', false)).toBeUndefined()
-    expect(desktopNonGuiRequest(['DSH NEXT.exe', 'dsh://v1/open/example.js'], 'win32', false)).toBeUndefined()
-    expect(desktopNonGuiRequest(['DSH NEXT.exe', '--next-background'], 'win32', false)).toBeUndefined()
-    expect(desktopNonGuiRequest(['DSH NEXT.exe', '--dsh-installer-quit'], 'win32', false)).toBeUndefined()
+    expect(desktopNonGuiRequest(['DSH NEXT.exe', '--v=1'], 'win32', { packaged: true })).toBeUndefined()
+    expect(desktopNonGuiRequest(['DSH NEXT.exe', '--', '--version'], 'win32', { packaged: true })).toBeUndefined()
+    expect(desktopNonGuiRequest(['DSH NEXT.exe', 'dsh://v1/tokens/login'], 'win32', { packaged: true })).toBeUndefined()
+    expect(desktopNonGuiRequest(['DSH NEXT.exe', 'dsh://v1/open/example.js'], 'win32', { packaged: true })).toBeUndefined()
+    expect(desktopNonGuiRequest(['DSH NEXT.exe', '--next-background'], 'win32', { packaged: true })).toBeUndefined()
+    expect(desktopNonGuiRequest(['DSH NEXT.exe', '--dsh-installer-quit'], 'win32', { packaged: true })).toBeUndefined()
     // Linux `<app> dsh --version` must still reach `execDshCommand`.
-    expect(desktopNonGuiRequest(['/opt/dsh-desktop-next', 'dsh', '--version'], 'linux', false)).toBeUndefined()
-    expect(desktopNonGuiRequest(['/opt/dsh-desktop-next', '--no-sandbox', 'dsh', '--help'], 'linux', false)).toBeUndefined()
+    expect(desktopNonGuiRequest(['/opt/dsh-desktop-next', 'dsh', '--version'], 'linux', { packaged: true })).toBeUndefined()
+    expect(desktopNonGuiRequest(['/opt/dsh-desktop-next', '--no-sandbox', 'dsh', '--help'], 'linux', { packaged: true })).toBeUndefined()
   })
 
-  it('detects accidental background Node re-entry ahead of `--version` while preserving dev entry paths', () => {
-    expect(desktopNonGuiRequest(['DSH NEXT.exe', 'C:\\app\\stdio.js', '--version'], 'win32', false)).toBe('background-node')
-    expect(desktopNonGuiRequest(['DSH NEXT.exe', 'C:\\app\\pnpm.mjs', 'install'], 'win32', false)).toBe('background-node')
-    expect(desktopNonGuiRequest(['DSH NEXT.exe', '--require', 'C:\\runtime\\preload.cjs'], 'win32', false)).toBe('background-node')
-    expect(desktopNonGuiRequest(['DSH NEXT.exe', '--import=file:///runtime/preload.mjs'], 'win32', false)).toBe('background-node')
-    expect(desktopNonGuiRequest(['DSH NEXT.exe', '--expose-internals', 'desktop-cli.js'], 'win32', false)).toBe('background-node')
-    // Development launches pass the Electron entry directory or `.js` file as the first positional argument.
-    expect(desktopNonGuiRequest(['electron.exe', 'D:\\repo\\dsh-desktop-next\\lib\\main.js'], 'win32', true)).toBeUndefined()
-    expect(desktopNonGuiRequest(['electron.exe', '--allow-file-access-from-files', 'D:\\repo\\dsh-desktop-next\\lib\\main.js'], 'win32', true)).toBeUndefined()
-    expect(desktopNonGuiRequest(['electron.exe', 'D:\\repo\\dsh-desktop-next', '--version'], 'win32', true)).toBe('version')
-    expect(desktopNonGuiRequest(['electron.exe', 'D:\\repo\\dsh-desktop-next', 'C:\\fake\\stdio.js', '--version'], 'win32', true)).toBe('background-node')
+  it('detects accidental background Node re-entry ahead of `--version` while preserving unpackaged entry paths', () => {
+    expect(desktopNonGuiRequest(['DSH NEXT.exe', 'C:\\app\\stdio.js', '--version'], 'win32', { packaged: true })).toBe('background-node')
+    expect(desktopNonGuiRequest(['DSH NEXT.exe', 'C:\\app\\pnpm.mjs', 'install'], 'win32', { packaged: true })).toBe('background-node')
+    expect(desktopNonGuiRequest(['DSH NEXT.exe', '--require', 'C:\\runtime\\preload.cjs'], 'win32', { packaged: true })).toBe('background-node')
+    expect(desktopNonGuiRequest(['DSH NEXT.exe', '--import=file:///runtime/preload.mjs'], 'win32', { packaged: true })).toBe('background-node')
+    expect(desktopNonGuiRequest(['DSH NEXT.exe', '--expose-internals', 'desktop-cli.js'], 'win32', { packaged: true })).toBe('background-node')
+    // Unpackaged Electron and Node/Vitest worker runs pass their entry directory or `.js` worker script first.
+    expect(desktopNonGuiRequest(['electron.exe', 'D:\\repo\\dsh-desktop-next\\lib\\main.js'], 'win32', { packaged: false, defaultApp: true })).toBeUndefined()
+    expect(desktopNonGuiRequest(['electron.exe', '--allow-file-access-from-files', 'D:\\repo\\dsh-desktop-next\\lib\\main.js'], 'win32', { packaged: false, defaultApp: true })).toBeUndefined()
+    expect(desktopNonGuiRequest(['node', '/repo/node_modules/vitest/dist/workers/forks.js'], 'linux', { packaged: false, defaultApp: false })).toBeUndefined()
+    expect(desktopNonGuiRequest(['node', '--import=file:///vitest/loader.mjs', '/repo/node_modules/vitest/dist/workers/forks.js'], 'linux', { packaged: false, defaultApp: false })).toBeUndefined()
+    expect(desktopNonGuiRequest(['electron.exe', 'D:\\repo\\dsh-desktop-next', '--version'], 'win32', { packaged: false, defaultApp: true })).toBe('version')
+    expect(desktopNonGuiRequest(['electron.exe', 'D:\\repo\\dsh-desktop-next', 'C:\\fake\\stdio.js', '--version'], 'win32', { packaged: false, defaultApp: true })).toBe('background-node')
   })
 
   it('answers version/help with exit 0 and refuses background Node re-entry with exit 1', () => {
