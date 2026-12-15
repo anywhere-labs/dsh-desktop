@@ -1,7 +1,7 @@
 {
   "repository": "https://github.com/deepseek-ai/deepseek-harness",
-  "commit": "da0d9842537f4ce472691d53ad9467eaa5a0b0a8",
-  "version": "0.2.3-alpha.4",
+  "commit": "3c8592f5417a5cb74e52832ac656260f3a3b58ee",
+  "version": "0.3.0-rc.2",
   "files": [
     {
       "upstream": "apps/desktop/src/host-process.ts",
@@ -128,7 +128,9 @@
     {
       "upstream": "apps/desktop/scripts/runtime-file-policy.ts",
       "local": "scripts/runtime-file-policy.ts",
-      "upstreamSha256": "4f2daa3210c983d9cd8f1f0947382cd51b7a181dc50a51f59944f78a62c18940"
+      "upstreamSha256": "4f2daa3210c983d9cd8f1f0947382cd51b7a181dc50a51f59944f78a62c18940",
+      "commit": "da0d9842537f4ce472691d53ad9467eaa5a0b0a8",
+      "version": "0.2.3-alpha.4"
     },
     {
       "upstream": "apps/desktop/tests/runtime-tree.spec.ts",
@@ -140,7 +142,9 @@
     {
       "upstream": "apps/desktop/tests/runtime-file-policy.spec.ts",
       "local": "tests/runtime-file-policy.spec.ts",
-      "upstreamSha256": "234b158efbecef711a42c1d253ace36079493082accc3043a32b5b80850ef485"
+      "upstreamSha256": "234b158efbecef711a42c1d253ace36079493082accc3043a32b5b80850ef485",
+      "commit": "da0d9842537f4ce472691d53ad9467eaa5a0b0a8",
+      "version": "0.2.3-alpha.4"
     },
     {
       "upstream": "apps/desktop/tests/runtime-fixture.ts",

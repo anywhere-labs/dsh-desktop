@@ -1,5 +1,5 @@
 import { OFFICE_SKILLS_IN_PACKAGE } from '../scripts/upstream-family.ts'
-import { OFFICE_PACKAGE_SKILLS } from './upstream-family.ts'
+import { OFFICE_PACKAGE_SKILLS, SESSION_DATA_LOADER_MODULE } from './upstream-family.ts'
 import { cp, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
@@ -41,7 +41,9 @@ it('loads this runtime’s Office skills as the runtime patch configures them an
     await ctx.plugin(Loader)
     ctx.loader.builtins.include = Include
     const modules = new Map<string, unknown>([
-      ['agents', AgentRegistry], ['sessionProjections', SessionProjectionRegistry], ['systemPrompt', SystemPrompt], ['tools', ToolRuntime], ['tool-registry-native', NativeToolRegistry], ['skills', SkillRegistry],
+      ['agents', AgentRegistry],
+      ...(SESSION_DATA_LOADER_MODULE === undefined ? [] : [['sessionData', SESSION_DATA_LOADER_MODULE] as [string, unknown]]),
+      ['sessionProjections', SessionProjectionRegistry], ['systemPrompt', SystemPrompt], ['tools', ToolRuntime], ['tool-registry-native', NativeToolRegistry], ['skills', SkillRegistry],
       ['workspace-dependencies', workspaceDependencies], ['skill-office', officeSkills],
     ])
     ctx.loader.internal = {
@@ -53,7 +55,9 @@ it('loads this runtime’s Office skills as the runtime patch configures them an
     } as unknown as NonNullable<typeof ctx.loader.internal>
     const config = join(root, 'cordis.yml')
     await writeFile(config, [
-      '- name: agents', '- name: sessionProjections', '- name: systemPrompt', '- name: tools', '- name: tool-registry-native', '- name: skills', '- name: workspace-dependencies',
+      '- name: agents',
+      ...(SESSION_DATA_LOADER_MODULE === undefined ? [] : ['- name: sessionData']),
+      '- name: sessionProjections', '- name: systemPrompt', '- name: tools', '- name: tool-registry-native', '- name: skills', '- name: workspace-dependencies',
       '  config:', `    source: ${JSON.stringify(source)}`,
       `    root: ${JSON.stringify(join(root, 'installed'))}`,
       '- name: skill-office', '  config:', '    pythonEnvironment: workspace-dependencies', '',

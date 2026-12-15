@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { accessSync, chmodSync, constants, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { test } from 'node:test'
-import { AA_PACKAGE, AA_PEERS, AA_REPOSITORY, AA_WORKSPACES, aaArtifactResolution, assertPreparedAaRelease } from './agents-anywhere-release-policy.mjs'
-import { patchManifest, versionForCommit } from './prepare-agents-anywhere-release.mjs'
+import { AA_PACKAGE, AA_PEERS, AA_REPOSITORY, AA_SOURCE_PATHS, AA_WORKSPACES, aaArtifactResolution, assertPreparedAaRelease } from './agents-anywhere-release-policy.mjs'
+import { patchManifest, sourceTreesMatch, versionForCommit } from './prepare-agents-anywhere-release.mjs'
 import { prepareInstalledAaRuntime } from './prepare-agents-anywhere-runtime.mjs'
 
 const commit = 'a'.repeat(40)
@@ -77,7 +78,7 @@ test('rejects the retired Desktop compatibility patch', t => {
   assert.throws(() => assertPreparedAaRelease(root, commit), /root resolution references a different AA artifact/)
 })
 
-for (const [schemaVersion, cosmokitVersion] of [['3.18.2', '1.8.3'], ['3.18.4', '1.8.5'], ['3.18.5', '1.8.6'], ['3.19.0', '1.9.0'], ['3.20.0-alpha.1', '1.10.0-alpha.1'], ['3.20.0-alpha.2', '1.10.0-alpha.2'], ['3.20.0-alpha.3', '1.10.0-alpha.3']]) {
+for (const [schemaVersion, cosmokitVersion] of [['3.18.2', '1.8.3'], ['3.18.4', '1.8.5'], ['3.18.5', '1.8.6'], ['3.19.0', '1.9.0'], ['3.20.0-alpha.1', '1.10.0-alpha.1'], ['3.20.0-alpha.2', '1.10.0-alpha.2'], ['3.20.0-alpha.3', '1.10.0-alpha.3'], ['3.20.0-alpha.4', '1.10.0-alpha.4'], ['3.20.0', '1.10.0']]) {
   test(`pins the AA staging type graph for schemastery ${schemaVersion} while keeping Desktop runtime peer ranges`, t => {
     const { root } = fixture(t)
     const packagePath = join(root, 'staged')
@@ -122,6 +123,65 @@ test('rejects a Next install left on the old AA artifact', t => {
 test('rejects a prepared artifact after AA main advances', t => {
   const { root } = fixture(t)
   assert.throws(() => assertPreparedAaRelease(root, 'b'.repeat(40)), /not from the latest AA main commit/)
+})
+
+test('accepts an older AA commit when sourceTreesMatch confirms packaged paths are unchanged', t => {
+  const { root } = fixture(t)
+  assert.equal(assertPreparedAaRelease(root, 'b'.repeat(40), { sourceTreesMatch: true }).commit, commit)
+})
+
+test('still rejects version commit-marker mismatch even when sourceTreesMatch is true', t => {
+  const { root } = fixture(t, versionForCommit('2.0.1', 'c'.repeat(40)))
+  assert.throws(
+    () => assertPreparedAaRelease(root, 'b'.repeat(40), { sourceTreesMatch: true }),
+    /artifact version does not identify the selected commit/,
+  )
+})
+
+test('sourceTreesMatch ignores unrelated monorepo commits and flags bridge/connector changes', t => {
+  const repo = mkdtempSync(join(tmpdir(), 'dsh-aa-repo-'))
+  t.after(() => rmSync(repo, { recursive: true, force: true }))
+  const git = (...args) => execFileSync('git', args, {
+    cwd: repo,
+    encoding: 'utf8',
+    env: {
+      ...process.env,
+      GIT_AUTHOR_NAME: 'Test',
+      GIT_AUTHOR_EMAIL: 'test@example.com',
+      GIT_COMMITTER_NAME: 'Test',
+      GIT_COMMITTER_EMAIL: 'test@example.com',
+    },
+  }).trim()
+  const writeAndCommit = (relPath, content, message) => {
+    const full = join(repo, relPath)
+    mkdirSync(dirname(full), { recursive: true })
+    writeFileSync(full, content)
+    git('add', relPath)
+    git('commit', '-m', message)
+    return git('rev-parse', 'HEAD')
+  }
+  git('init', '--quiet', '-b', 'main')
+  mkdirSync(join(repo, 'dsh-bridge-next'), { recursive: true })
+  mkdirSync(join(repo, 'connector'), { recursive: true })
+  mkdirSync(join(repo, 'android-v3'), { recursive: true })
+  writeFileSync(join(repo, 'dsh-bridge-next/index.ts'), 'export const bridge = 1\n')
+  writeFileSync(join(repo, 'connector/main.py'), 'print("v1")\n')
+  writeFileSync(join(repo, 'android-v3/App.kt'), 'class App\n')
+  git('add', '.')
+  git('commit', '-m', 'initial')
+  const c1 = git('rev-parse', 'HEAD')
+
+  const c2 = writeAndCommit('android-v3/App.kt', 'class App { val glass = true }\n', 'unrelated android change')
+  assert.equal(sourceTreesMatch(repo, c1, c2, AA_SOURCE_PATHS), true)
+
+  const c3 = writeAndCommit('dsh-bridge-next/index.ts', 'export const bridge = 2\n', 'bridge change')
+  assert.equal(sourceTreesMatch(repo, c1, c3, AA_SOURCE_PATHS), false)
+
+  const c4 = writeAndCommit('connector/main.py', 'print("v2")\n', 'connector change')
+  assert.equal(sourceTreesMatch(repo, c3, c4, AA_SOURCE_PATHS), false)
+
+  // Fails closed on unreachable commit SHAs
+  assert.equal(sourceTreesMatch(repo, c1, 'f'.repeat(40), AA_SOURCE_PATHS), false)
 })
 
 test('rejects stale installed code despite updated manifests and provenance', t => {

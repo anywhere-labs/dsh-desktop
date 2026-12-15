@@ -1,0 +1,74 @@
+diff --git a/lib/index.js b/lib/index.js
+index e1f6673..97d68e2 100644
+--- a/lib/index.js
++++ b/lib/index.js
+@@ -1,5 +1,5 @@
+ import { randomUUID } from "node:crypto";
+-import { existsSync, globSync, readFileSync, realpathSync, statSync } from "node:fs";
++import { existsSync, globSync, lstatSync, readdirSync, readFileSync, readlinkSync, realpathSync, rmdirSync, statSync, unlinkSync } from "node:fs";
+ import { mkdir, mkdtemp, open, readFile, rm } from "node:fs/promises";
+ import { dirname, isAbsolute, join, relative, resolve } from "node:path";
+ import { pathToFileURL } from "node:url";
+@@ -2510,7 +2510,7 @@ let PluginManager = (() => {
+ 			const runtimeVersion = getDshRuntimeVersion();
+ 			for (const name of names) {
+ 				const installed = dependencies.includes(name);
+-				const optional = OPTIONAL_BUNDLES.includes(name);
++				const optional = OPTIONAL_BUNDLES.includes(name) || (Array.isArray(installation.dsh?.optionalBundles) && installation.dsh.optionalBundles.includes(name) && Object.hasOwn(installation.dependencies ?? {}, name));
+ 				const enabled = selected.includes(name);
+ 				const shipped = Object.hasOwn(installation.dependencies ?? {}, name);
+ 				const offered = catalog.get(name);
+@@ -3421,6 +3421,7 @@ let PluginManager = (() => {
+ 					...typeof registry === "string" ? [`--config.registry=${registry}`] : []
+ 				]);
+ 				if (result.packageResult.exitCode !== 0 || result.packageResult.timedOut === true) throw new Error(result.packageResult.output);
++				this.pruneRemovedPackageLink(name);
+ 				this.installedFrom.delete(name);
+ 				Object.assign(result, await this.configure(() => this.publishAndReload()));
+ 			}, {
+@@ -3428,6 +3429,32 @@ let PluginManager = (() => {
+ 				target: name
+ 			}, "remove");
+ 		}
++		/** Remove hoisted node_modules symlinks that pnpm remove leaves behind for removed link: dependencies. */
++		pruneRemovedPackageLink(name) {
++			try {
++				const manifest = JSON.parse(readFileSync(join(this.profile.dir, "package.json"), "utf8"));
++				if (Object.hasOwn(manifest?.dependencies ?? {}, name) || Object.hasOwn(manifest?.optionalDependencies ?? {}, name) || Object.hasOwn(manifest?.devDependencies ?? {}, name)) return;
++			} catch {
++				return;
++			}
++			const entryPath = join(this.profile.dir, "node_modules", ...name.split("/"));
++			if (!lstatSync(entryPath, { throwIfNoEntry: false })?.isSymbolicLink()) return;
++			unlinkSync(entryPath);
++			if (name.includes("/")) {
++				try {
++					rmdirSync(dirname(entryPath));
++				} catch {}
++			}
++			const binDir = join(this.profile.dir, "node_modules", ".bin");
++			try {
++				for (const binName of readdirSync(binDir)) {
++					const binPath = join(binDir, binName);
++					if (!lstatSync(binPath, { throwIfNoEntry: false })?.isSymbolicLink()) continue;
++					const target = readlinkSync(binPath).replaceAll("\\", "/");
++					if (target.startsWith(`../${name}/`)) unlinkSync(binPath);
++				}
++			} catch {}
++		}
+ 		/** The rows a bundle's patch inserts and the existing rows it changes; an unreadable patch throws. */
+ 		declaredRows(name, info) {
+ 			const bundle = info.dsh?.bundle;
+@@ -3559,7 +3586,11 @@ let PluginManager = (() => {
+ 			if (!enabled && previous.includes(name)) {
+ 				if (this.protectsManager(name)) throw new ManagementFailure("management-required");
+ 			}
+-			const bundles = enabled ? [...previous, ...previous.includes(name) ? [] : [name]] : previous.filter((item) => item !== name);
++			const installation = JSON.parse(readFileSync(this.profile.installAnchor, "utf8"));
++			const exclusive = enabled && Array.isArray(installation.dsh?.exclusiveBundles) ? installation.dsh.exclusiveBundles.find((group) => Array.isArray(group) && group.includes(name)) ?? [] : [];
++			const displaced = previous.filter((item) => item !== name && exclusive.includes(item));
++			if (displaced.some((item) => this.protectsManager(item))) throw new ManagementFailure("management-required");
++			const bundles = enabled ? [...previous.filter((item) => !displaced.includes(item)), ...previous.includes(name) ? [] : [name]] : previous.filter((item) => item !== name);
+ 			if (JSON.stringify(previous) === JSON.stringify(bundles)) return;
+ 			manifest.dsh = {
+ 				...manifest.dsh,

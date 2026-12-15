@@ -266,6 +266,10 @@ export interface DesktopCloudBridge {
   refresh(context?: CloudClientContext): Promise<CloudExperimentsSnapshot>
   dismiss(experimentKey: string, batchId: string): Promise<CloudExperimentsSnapshot>
   track(event: CloudTelemetryEventInput): void
+  /** Read whether the main Electron window is currently visible, unminimized, and focused. */
+  isWindowVisible?(): Promise<boolean>
+  /** Subscribe to main-process BrowserWindow foreground visibility transitions. */
+  onWindowVisibility?(listener: (visible: boolean) => void): () => void
 }
 
 export interface DesktopBridge {

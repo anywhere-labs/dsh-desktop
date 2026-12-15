@@ -27,6 +27,7 @@ import type {} from '@deepseek-ai/dsh-client-locale/client'
 import type {} from '@deepseek-ai/dsh-client-ui-layout/client'
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
 import type {} from '@deepseek-ai/dsh-client-ui-sidebar/client'
+import { isWindowForegroundVisible } from '../cloud-growth-helpers.ts'
 import { buildCloudModalImgSrcCsp, isAllowedCloudLinkUrl } from '../cloud-link-policy.ts'
 import type {
   CloudBonusDecision,
@@ -57,6 +58,7 @@ const DEFAULT_POPUP_DELAY_MIN_MS = 20_000
 const DEFAULT_POPUP_DELAY_MAX_MS = 30_000
 const MAX_POPUP_DELAY_SECONDS = 600
 const FAREWELL_AUTO_CLOSE_MS = 3_200
+const FOREGROUND_SETTLE_MS = 300
 const DIALOG_CLEAR_RETRY_MS = 1_000
 const ENABLE_POLL_TIMEOUT_MS = 6_000
 const ENABLE_POLL_INTERVAL_MS = 250
@@ -1263,16 +1265,24 @@ export function registerTokensAnywhereGrowth(ctx: Context): void {
   let currentSnapshot: CloudExperimentsSnapshot | undefined
   let signedIn = false
   let shownModalKey: string | null = null
+  let mainWindowVisible: boolean | undefined
   let disposed = false
   let disposeSidebar: (() => void) | undefined
   let disposeMain: (() => void) | undefined
   const listeners = new Set<() => void>()
   const exposedKeys = new Set<string>()
+  const openedPickerKeys = new Set<string>()
   const placementStates = new Map<string, 'pending' | 'plugin' | 'fallback'>()
+  let pendingSidebarExpose: { decision: CloudExperimentDecision; payload: CloudTokensGrowthPayload } | null = null
 
   const notify = (): void => {
     for (const listener of [...listeners]) listener()
   }
+
+  const isForegroundVisible = (): boolean => isWindowForegroundVisible(
+    mainWindowVisible,
+    typeof document === 'undefined' ? undefined : document,
+  )
 
   const isPluginSidebarMounted = (): boolean => ctx.slots.entries('sidebar.panellist').some(entry => {
     const candidate = entry as {
@@ -1294,6 +1304,11 @@ export function registerTokensAnywhereGrowth(ctx: Context): void {
   const trackSidebarExpose = (decision: CloudExperimentDecision, payload: CloudTokensGrowthPayload): void => {
     const exposeKey = `sidebar:${decision.batchId ?? ''}:${decision.groupId ?? ''}`
     if (exposedKeys.has(exposeKey)) return
+    if (!isForegroundVisible()) {
+      pendingSidebarExpose = { decision, payload }
+      return
+    }
+    pendingSidebarExpose = null
     exposedKeys.add(exposeKey)
     cloud.track({
       eventName: 'dsh_ta_entry_expose',
@@ -1304,6 +1319,41 @@ export function registerTokensAnywhereGrowth(ctx: Context): void {
         entryType: 'sidebar',
         bonusEnabled: payload.bonus?.enabled === true && !payload.bonus.exhausted,
       },
+    })
+  }
+
+  const flushPendingSidebarExpose = (): void => {
+    if (!pendingSidebarExpose || !isForegroundVisible()) return
+    const active = getActiveSidebarModeA()
+    if (!active) {
+      pendingSidebarExpose = null
+      return
+    }
+    const { decision, payload } = pendingSidebarExpose
+    if (active.decision.batchId === decision.batchId && active.decision.groupId === decision.groupId) {
+      trackSidebarExpose(active.decision, active.payload)
+    } else {
+      pendingSidebarExpose = null
+    }
+  }
+
+  const trackSidebarPanelOpen = (): void => {
+    if (disposed) return
+    const active = getActiveSidebarModeA()
+    if (!active) return
+    const activePanelId = (ctx.layout as {
+      panelInfo?: { getSnapshot?: () => { readonly activePanelId?: unknown } }
+    }).panelInfo?.getSnapshot?.().activePanelId
+    if (activePanelId !== TOKENS_ANYWHERE_PANEL_ID) return
+    const openKey = `picker:${active.placementKey}`
+    if (openedPickerKeys.has(openKey)) return
+    openedPickerKeys.add(openKey)
+    cloud.track({
+      eventName: 'dsh_ta_picker_open',
+      experimentKey: EXPERIMENT_KEY,
+      batchId: active.decision.batchId,
+      groupId: active.decision.groupId,
+      props: { triggerSource: 'sidebar' },
     })
   }
 
@@ -1360,11 +1410,17 @@ export function registerTokensAnywhereGrowth(ctx: Context): void {
 
   const syncSidebarSlot = (): void => {
     const active = getActiveSidebarModeA()
-    if (!active || isPluginSidebarMounted()) {
+    if (!active) {
+      pendingSidebarExpose = null
       disposeFallbackSidebar()
       return
     }
     const { decision, payload, placementKey } = active
+    if (isPluginSidebarMounted()) {
+      disposeFallbackSidebar()
+      trackSidebarExpose(decision, payload)
+      return
+    }
     const state = placementStates.get(placementKey)
     if (state === 'pending' || state === 'plugin') {
       disposeFallbackSidebar()
@@ -1418,10 +1474,16 @@ export function registerTokensAnywhereGrowth(ctx: Context): void {
     })
   }
 
-  const getState = (): { snapshot: CloudExperimentsSnapshot | undefined; signedIn: boolean; shownModalKey: string | null } => ({
+  const getState = (): {
+    snapshot: CloudExperimentsSnapshot | undefined
+    signedIn: boolean
+    shownModalKey: string | null
+    windowForegroundVisible: boolean
+  } => ({
     snapshot: currentSnapshot,
     signedIn,
     shownModalKey,
+    windowForegroundVisible: isForegroundVisible(),
   })
   const markModalShown = (key: string): void => { shownModalKey = key }
   const markSignedInState = (): void => {
@@ -1457,15 +1519,43 @@ export function registerTokensAnywhereGrowth(ctx: Context): void {
 
   ctx.effect(() => {
     disposed = false
+    const handleVisibilityChanged = (): void => {
+      if (disposed) return
+      flushPendingSidebarExpose()
+      notify()
+    }
     const applySnapshot = (next: CloudExperimentsSnapshot): void => {
       if (disposed) return
       currentSnapshot = next
       syncSidebarSlot()
+      trackSidebarPanelOpen()
       notify()
     }
     const unsub = cloud.subscribe(applySnapshot)
-    void Promise.all([cloud.snapshot(), probeTokensAnywhereState()]).then(([snap, probe]) => {
+    const unsubWindowVis = cloud.onWindowVisibility?.((visible) => {
+      mainWindowVisible = visible
+      handleVisibilityChanged()
+    })
+    const panelInfo = (ctx.layout as {
+      panelInfo?: { subscribe?: (listener: () => void) => () => void }
+    }).panelInfo
+    const unsubPanel = panelInfo?.subscribe?.(trackSidebarPanelOpen)
+    const hasWindowListeners = typeof window !== 'undefined' && typeof window.addEventListener === 'function'
+    const hasDocumentListeners = typeof document !== 'undefined' && typeof document.addEventListener === 'function'
+    if (hasDocumentListeners) document.addEventListener('visibilitychange', handleVisibilityChanged)
+    if (hasWindowListeners) {
+      window.addEventListener('focus', handleVisibilityChanged)
+      window.addEventListener('blur', handleVisibilityChanged)
+    }
+    void Promise.all([
+      cloud.snapshot(),
+      probeTokensAnywhereState(),
+      cloud.isWindowVisible?.().catch(() => undefined) ?? Promise.resolve(undefined),
+    ]).then(([snap, probe, initialWindowVisible]) => {
       if (disposed) return
+      if (typeof initialWindowVisible === 'boolean' && mainWindowVisible === undefined) {
+        mainWindowVisible = initialWindowVisible
+      }
       signedIn = probe.signedIn
       applySnapshot(snap)
       const lang = ctx.locale.bind('desktop-next')('language') === 'zh' ? 'zh-CN' : 'en-US'
@@ -1481,6 +1571,14 @@ export function registerTokensAnywhereGrowth(ctx: Context): void {
     return () => {
       disposed = true
       unsub()
+      unsubWindowVis?.()
+      unsubPanel?.()
+      if (hasDocumentListeners) document.removeEventListener('visibilitychange', handleVisibilityChanged)
+      if (hasWindowListeners) {
+        window.removeEventListener('focus', handleVisibilityChanged)
+        window.removeEventListener('blur', handleVisibilityChanged)
+      }
+      pendingSidebarExpose = null
       disposeFallbackSidebar()
       placementStates.clear()
     }
@@ -1714,7 +1812,12 @@ function GrowthModalOverlay({
   ctx: Context
   cloud: DesktopCloudBridge
   subscribe: (listener: () => void) => () => void
-  getState: () => { snapshot: CloudExperimentsSnapshot | undefined; signedIn: boolean; shownModalKey: string | null }
+  getState: () => {
+    snapshot: CloudExperimentsSnapshot | undefined
+    signedIn: boolean
+    shownModalKey: string | null
+    windowForegroundVisible: boolean
+  }
   markModalShown: (key: string) => void
   markSignedInState: () => void
   onSignedIn: () => void
@@ -1726,6 +1829,7 @@ function GrowthModalOverlay({
   const [delayReadyModalKey, setDelayReadyModalKey] = useState<string | null>(null)
   const [dismissedModalKey, setDismissedModalKey] = useState<string | null>(null)
   const [verifiedModalKey, setVerifiedModalKey] = useState<string | null>(null)
+  const [foregroundSettled, setForegroundSettled] = useState(() => getState().windowForegroundVisible)
   const [closeStage, setCloseStage] = useState<'main' | 'confirm' | 'farewell'>('main')
   const delayPickRef = useRef<{ key: string; ms: number } | null>(null)
   const dismissRecordedRef = useRef<string | null>(null)
@@ -1777,7 +1881,7 @@ function GrowthModalOverlay({
     return () => { observer.disconnect() }
   }, [])
 
-  const { snapshot, signedIn, shownModalKey } = getState()
+  const { snapshot, signedIn, shownModalKey, windowForegroundVisible } = getState()
   const decision = snapshot?.experiments[EXPERIMENT_KEY]
   const payload = parseGrowthPayload(decision)
   const schedule = payload?.schedule
@@ -1848,10 +1952,24 @@ function GrowthModalOverlay({
     return () => { clearInterval(timer) }
   }, [delayReady, eligible, modalShownInSession, retryTick, verifiedReady])
 
-  // Before opening the modal, refresh sign-in status for display and ensure no other dialog is active.
+  // Require foreground window visibility to settle briefly after returning from background/minimized
+  // so fleeting focus transitions never pop the modal or inflate exposure UVs.
+  useEffect(() => {
+    if (!windowForegroundVisible) {
+      setForegroundSettled(false)
+      return
+    }
+    if (foregroundSettled) return
+    const timer = setTimeout(() => {
+      setForegroundSettled(true)
+    }, FOREGROUND_SETTLE_MS)
+    return () => { clearTimeout(timer) }
+  }, [foregroundSettled, windowForegroundVisible])
+
+  // Before opening the modal, refresh sign-in status for display and ensure the window is foreground visible and no other dialog is active.
   useEffect(() => {
     if (!eligible || !delayReady || verifiedReady || modalShownInSession || probingRef.current || activeModalKey === null) return
-    if (hasOtherDialogOpen() || composingRef.current) return
+    if (!windowForegroundVisible || !foregroundSettled || hasOtherDialogOpen() || composingRef.current) return
     probingRef.current = true
     let cancelled = false
     void probeTokensAnywhereState().then(probe => {
@@ -1859,7 +1977,7 @@ function GrowthModalOverlay({
       if (probe.signedIn && !signedIn) {
         markSignedInState()
       }
-      if (isOnboardingOverlayActive() || hasOtherDialogOpen() || composingRef.current) {
+      if (!getState().windowForegroundVisible || isOnboardingOverlayActive() || hasOtherDialogOpen() || composingRef.current) {
         setRetryTick(value => value + 1)
         return
       }
@@ -1869,7 +1987,7 @@ function GrowthModalOverlay({
       probingRef.current = false
     })
     return () => { cancelled = true }
-  }, [activeModalKey, delayReady, eligible, markModalShown, markSignedInState, modalShownInSession, retryTick, signedIn, verifiedReady])
+  }, [activeModalKey, delayReady, eligible, foregroundSettled, getState, markModalShown, markSignedInState, modalShownInSession, retryTick, signedIn, verifiedReady, windowForegroundVisible])
 
   const open = verifiedReady && (eligible || closeStage === 'farewell')
 
@@ -1906,7 +2024,7 @@ function GrowthModalOverlay({
   }, [closeStage, finalizeClose, open])
 
   useEffect(() => {
-    if (!open || !decision) return
+    if (!open || !decision || !windowForegroundVisible) return
     const key = `modal:${decision.batchId ?? ''}:${decision.groupId ?? ''}:${scheduledTriggerId ?? 'immediate'}`
     if (exposedRef.current === key) return
     exposedRef.current = key
@@ -1921,7 +2039,7 @@ function GrowthModalOverlay({
         ...(scheduledTriggerId ? { triggerId: scheduledTriggerId } : {}),
       },
     })
-  }, [cloud, decision, open, payload?.bonus?.enabled, payload?.bonus?.exhausted, scheduledTriggerId])
+  }, [cloud, decision, open, payload?.bonus?.enabled, payload?.bonus?.exhausted, scheduledTriggerId, windowForegroundVisible])
 
   if (!open || !snapshot || !decision || !payload) return null
   const zh = t('language') === 'zh'

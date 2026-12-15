@@ -1,0 +1,18 @@
+diff --git a/lib/index.js b/lib/index.js
+index ea1df43..f055eb7 100644
+--- a/lib/index.js
++++ b/lib/index.js
+@@ -14,7 +14,12 @@ import { setTimeout as setTimeout$1 } from "node:timers/promises";
+ import { createZstdCompress, createZstdDecompress } from "node:zlib";
+ import { createHash } from "node:crypto";
+ import { types } from "node:util";
+-import { deserialize, serialize } from "node:v8";
++import { deserialize, serialize as v8Serialize } from "node:v8";
++const serialize = (value) => {
++	const bytes = v8Serialize(value);
++	if (bytes.length >= 2 && bytes[0] === 255 && bytes[1] === 16) bytes[1] = 15;
++	return bytes;
++};
+ //#region lib/types/sandbox.js
+ /**
+ * Code of a file operation the run's sandbox policy refused. A denial is thrown inside the run, so it reaches the host

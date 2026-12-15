@@ -33,6 +33,9 @@ function invocation(name, args) {
     }
     return [process.execPath, [yarnEntry, ...args.slice(1)]]
   }
+  if (name === 'pnpm' && process.platform === 'win32') {
+    return ['cmd.exe', ['/d', '/s', '/c', 'pnpm', ...args]]
+  }
   return [name, args]
 }
 
@@ -132,10 +135,11 @@ function prepare() {
   if (verifyRelease && (sourceRepository !== ORGANIZE_REPOSITORY || sourceRef !== 'main')) {
     throw new Error('Release verification requires the official dsh-organize repository and main branch')
   }
+  const expectedRepository = verifyRelease ? ORGANIZE_REPOSITORY : sourceRepository
   const commit = resolveCommit()
   console.log(`Selected dsh-organize ${sourceRef} at ${commit}`)
   if (verifyRelease || process.argv.includes('--check')) {
-    assertPreparedOrganizeRelease(root, commit)
+    assertPreparedOrganizeRelease(root, commit, { expectedRepository })
     console.log(`dsh-organize release verified: Beta and Next use ${commit}`)
     return
   }
@@ -151,13 +155,13 @@ function prepare() {
     && packagePaths.every(path => readJson(join(root, path)).dependencies?.[ORGANIZE_PACKAGE] === `file:../vendor/dsh-organize/${currentProvenance.artifact}`)
   if (reusePrepared) {
     try {
-      assertPreparedOrganizeRelease(root, commit)
+      assertPreparedOrganizeRelease(root, commit, { expectedRepository })
       console.log(`dsh-organize artifact already matches ${commit}; skipping rebuild`)
       return
     } catch {
       console.log(`dsh-organize artifact matches ${commit}, syncing installed workspaces`)
       run('corepack', ['yarn', 'install', '--mode=skip-build'], root)
-      assertPreparedOrganizeRelease(root, commit)
+      assertPreparedOrganizeRelease(root, commit, { expectedRepository })
       return
     }
   }
@@ -223,7 +227,7 @@ function prepare() {
     rootManifest.resolutions[ORGANIZE_PACKAGE] = organizeArtifactResolution(artifactName)
     writeFileSync(join(root, 'package.json'), `${JSON.stringify(rootManifest, null, 2)}\n`)
     run('corepack', ['yarn', 'install', '--mode=skip-build'], root)
-    assertPreparedOrganizeRelease(root, commit)
+    assertPreparedOrganizeRelease(root, commit, { expectedRepository })
     published = true
     console.log(`dsh-organize release package prepared from ${commit} (${destination})`)
   } catch (error) {

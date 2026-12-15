@@ -24,11 +24,11 @@ export function runtimePeerRanges(root) {
 }
 
 /** Throws on stale provenance, a mismatched channel, or an obsolete installation. */
-export function assertPreparedOrganizeRelease(root, expectedCommit, { installed = true } = {}) {
+export function assertPreparedOrganizeRelease(root, expectedCommit, { installed = true, expectedRepository = ORGANIZE_REPOSITORY } = {}) {
   const provenance = json(join(root, 'vendor/dsh-organize/provenance.json'))
   const fail = message => { throw new Error(`dsh-organize release check failed: ${message}. Run corepack yarn organize:prepare-release.`) }
   if (!/^[a-f0-9]{40}$/.test(expectedCommit) || provenance.commit !== expectedCommit) fail('artifact is not from the latest dsh-organize main commit')
-  if (provenance.repository !== ORGANIZE_REPOSITORY) fail('unexpected source repository')
+  if (provenance.repository !== expectedRepository) fail('unexpected source repository')
   const artifact = provenance.artifact
   if (typeof artifact !== 'string' || basename(artifact) !== artifact || !artifact.endsWith('.tgz')) fail('invalid artifact path')
   if (json(join(root, 'package.json')).resolutions?.[ORGANIZE_PACKAGE] !== organizeArtifactResolution(artifact)) {

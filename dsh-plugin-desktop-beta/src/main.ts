@@ -10,8 +10,8 @@ import { dirname, isAbsolute, join, resolve } from 'node:path'
 import { app, BrowserWindow, clipboard, crashReporter, dialog, ipcMain, Menu, nativeImage, nativeTheme, net, Notification, powerMonitor, protocol, safeStorage, screen, session, shell, type IpcMainInvokeEvent, type MenuItemConstructorOptions, type OpenDialogOptions } from 'electron'
 import { forwardWebRequest, serveWebDocument, type LoadingTheme } from './web-document.ts'
 import { installWindowNavigationGuards } from './frame-navigation.ts'
-import { installDesktopFileDrag, installFileActions } from './upstream-family.ts'
-import { claimDesktopSingleInstance } from './single-instance.ts'
+import { installDesktopFileDrag, installFileActions, resolveDesktopPlatformAccountOs } from './upstream-family.ts'
+import { claimDesktopSingleInstance, desktopNonGuiRequest, handleDesktopNonGuiRequest } from './single-instance.ts'
 import { NEXT_PACKAGE, NextProfiles, parseFeatures, profileName } from './profiles.ts'
 import { APP_URL, IPC, SHELL_PARTITION, SHELL_URL } from './ipc.ts'
 import { clientDiagnosticRecord, parseClientDiagnostic } from './client-diagnostic.ts'
@@ -69,7 +69,9 @@ import { DesktopPlatformView, platformBounds } from './platform-view.ts'
 import { PLATFORM_IPC } from './platform-ipc.ts'
 import { DSH_URL_SCHEME, isAnywhereLoginLink } from './anywhere-login.ts'
 import { CloudExperimentService, isExperienceProgramEnvDisabled } from './cloud-experiments.ts'
+import { appendCloudAttributionToAuthorizeUrl, buildSidebarSignInClickEvent } from './cloud-growth-helpers.ts'
 import { CloudTelemetryClient } from './cloud-telemetry.ts'
+import { PluginUpdateService } from './plugin-updates.ts'
 import { NextUpdates } from './updates.ts'
 import { updateDownloadDirectory } from './update-downloads.ts'
 import { isWindowsPortableCopy } from './update-portable.ts'
@@ -87,15 +89,29 @@ import { createSandboxLaunchReporter, gpuLaunchFailure, lowIntegrityLaunchDialog
 import { pickOutsideProgramDirectory, programDirectory, programDirectoryRefusal, refusedProgramDirectoryOverlap, type ProgramDirectoryOverlap, type ProgramDirectoryPurpose } from './program-directory.ts'
 import { startCrashReporting } from './crash-reporting.ts'
 
+const manifest = JSON.parse(readFileSync(NEXT_PACKAGE, 'utf8')) as { version: string; desktopName?: string }
+const version = manifest.version
+// Non-GUI probes (`--version`, `--help`) and accidentally re-entered Node commands must exit before elevation checks,
+// data-directory creation, or single-instance IPC so they never boot the app or steal focus from a minimized window (#1914).
+const nonGuiRequest = desktopNonGuiRequest(process.argv, process.platform, { packaged: app.isPackaged === true, defaultApp: process.defaultApp === true })
+if (nonGuiRequest !== undefined) {
+  handleDesktopNonGuiRequest(nonGuiRequest, {
+    productName: 'DSH Desktop Beta',
+    version,
+    exit: code => app.exit(code),
+  })
+}
 // Below Medium integrity Chromium cannot start its GPU process and ends the launch without a word (#1564).
-const lowIntegrity = lowIntegrityAtStartup({ platform: process.platform, argv: process.argv, executable: process.execPath })
+const lowIntegrity = nonGuiRequest === undefined ? lowIntegrityAtStartup({ platform: process.platform, argv: process.argv, executable: process.execPath }) : undefined
 if (lowIntegrity) {
   const text = lowIntegrityLaunchDialog(lowIntegrity, preferredDesktopLocale(app.getPreferredSystemLanguages()))
   dialog.showErrorBox(text.title, `${text.message}\n\n${text.detail}`)
   app.exit(1)
 }
 // An elevated Windows launch restarts with the user's normal token before Chromium starts any child (#1487).
-const startupElevation = deElevateAtStartup({ platform: process.platform, packaged: app.isPackaged, argv: process.argv, executable: process.execPath })
+const startupElevation = nonGuiRequest === undefined
+  ? deElevateAtStartup({ platform: process.platform, packaged: app.isPackaged, argv: process.argv, executable: process.execPath })
+  : { relaunched: false as const, state: {} }
 if (startupElevation.relaunched) app.exit(0)
 const startupElevationState = startupElevation.relaunched ? {} : startupElevation.state
 
@@ -118,7 +134,7 @@ const dshArguments = dshCommandArguments(process.argv, process.platform, process
 if (dshArguments !== undefined) execDshCommand(dshArguments)
 // Linux without a display server: Chromium has already picked its platform, so restart on the headless one
 // before it sets up the interface. That launch has no tray or window and serves the user through browser access.
-const displaylessArguments = displaylessRestartArguments(process.platform, process.env, process.argv)
+const displaylessArguments = nonGuiRequest === undefined ? displaylessRestartArguments(process.platform, process.env, process.argv) : undefined
 if (displaylessArguments !== undefined) process.execve!(process.execPath, [process.execPath, ...displaylessArguments], process.env)
 const displayless = displaylessLaunch(process.platform, process.argv)
 if (displayless) app.disableHardwareAcceleration()
@@ -126,12 +142,14 @@ const safeModeRequested = process.argv.includes(SAFE_ARGUMENT)
 const normalElectronData = join(home, 'electron-user-data')
 const safeStartupWarnings: string[] = []
 let normalElectronDataReady = false
-try {
-  privateDirectory(normalElectronData)
-  normalElectronDataReady = true
-} catch (error) {
-  if (!safeModeRequested) throw error
-  safeStartupWarnings.push(`Safe Mode normal state directory unavailable (${normalElectronData}): ${error instanceof Error ? error.message : String(error)}`)
+if (nonGuiRequest === undefined) {
+  try {
+    privateDirectory(normalElectronData)
+    normalElectronDataReady = true
+  } catch (error) {
+    if (!safeModeRequested) throw error
+    safeStartupWarnings.push(`Safe Mode normal state directory unavailable (${normalElectronData}): ${error instanceof Error ? error.message : String(error)}`)
+  }
 }
 let safeElectronData = join(normalElectronData, 'safe-mode')
 let lockUserData = normalElectronData
@@ -147,14 +165,15 @@ app.setName('DSH Desktop Beta')
 app.setPath('userData', lockUserData)
 // app.exit() before the message loop exits at once; never let the replaced launch own the instance regardless.
 // Without a display, another launch can only ask for the browser link again.
-const ownsInstance = !startupElevation.relaunched
+const ownsInstance = nonGuiRequest === undefined
+  && !startupElevation.relaunched
   && claimDesktopSingleInstance(app, (argv) => {
     if (displayless) announceWithoutDisplay(true)
     else {
       openMain()
       if (argv.some(isAnywhereLoginLink)) openAnywhereLink()
     }
-  })
+  }, { platform: process.platform, argv: process.argv, packaged: app.isPackaged === true, defaultApp: process.defaultApp === true })
 if (ownsInstance) {
   if (safeModeRequested) {
     if (normalElectronDataReady) {
@@ -240,8 +259,6 @@ let liveThemeSource: { readonly profile: string; readonly source: ThemeSource } 
 let nativeThemeSynced = true
 const require = createRequire(NEXT_PACKAGE)
 const webRoot = dirname(require.resolve('@deepseek-ai/dsh-web-frontend/dist/index.html'))
-const manifest = JSON.parse(readFileSync(NEXT_PACKAGE, 'utf8')) as { version: string; desktopName?: string }
-const version = manifest.version
 /** The dsh runtime beside this shell; a development tree may hoist it elsewhere, and the packaged check then reports it. */
 let dshVersion: string | undefined
 try { dshVersion = readInstalledPackageVersion(root, '@deepseek-ai/dsh') } catch { /* Not installed beside the shell; only diagnostics lose the field. */ }
@@ -260,7 +277,7 @@ if (ownsInstance) {
 const shellEnvironment = ownsInstance && !safeModeRequested ? readShellEnvironment() : undefined
 const language = (): 'zh' | 'en' => windowsLanguage.toLowerCase().startsWith('zh') ? 'zh' : 'en'
 const t = (zh: string, en: string): string => language() === 'zh' ? zh : en
-if (!ownsInstance && displayless) {
+if (!ownsInstance && nonGuiRequest === undefined && displayless) {
   windowsLanguage = preferredDesktopLocale(app.getPreferredSystemLanguages())
   // This launch cannot tell how the running one started; each kind shows the link in its own place.
   process.stderr.write(`${t(
@@ -269,7 +286,7 @@ if (!ownsInstance && displayless) {
 }
 /** The official account plugin's embedded Platform page; the Host supplies its grant and the application renderer asks for pages. */
 const platformView = new DesktopPlatformView(join(root, 'lib', 'preload-platform-account.cjs'),
-  () => language() === 'zh' ? 'zh_CN' : 'en_US', process.platform === 'darwin' || process.platform === 'win32' ? process.platform : null, dshVersion)
+  () => language() === 'zh' ? 'zh_CN' : 'en_US', resolveDesktopPlatformAccountOs(process.platform), dshVersion)
 /** The bundled interpreter payload of this CPU: beside the archive when packaged, prepared by `prepare:runtime` in development. */
 const primaryRuntime = join(app.isPackaged ? join(process.resourcesPath, 'runtime') : join(root, '.desktop-build', 'runtime'), process.arch, 'primary-runtime')
 /**
@@ -318,7 +335,10 @@ const runtime = new NextDesktopRuntime({
   onChange: () => {
     if (!app.isReady()) return
     announceDiagnosticLevel()
-    if (runtime.backend.state.phase === 'ready') rendererRecovery?.booted()
+    if (runtime.backend.state.phase === 'ready') {
+      rendererRecovery?.booted()
+      pluginUpdates.flushPendingTelemetry()
+    }
     native.refresh()
     announceWithoutDisplay()
     deliverAnywhereLink()
@@ -354,11 +374,23 @@ const runtime = new NextDesktopRuntime({
         if (request.focus && !displayless) openMain()
         return
       }
+      const growth = cloudExperiments.snapshot().experiments.tokens_anywhere_growth
+      const clickEvent = buildSidebarSignInClickEvent({
+        decision: growth,
+        authorizeUrl: request.url,
+        lastRendererSiteClickAt,
+        nowMs: Date.now(),
+        allowLoopback: !app.isPackaged,
+      })
+      if (clickEvent !== undefined) cloudTelemetry.track(clickEvent)
+      const targetUrl = appendCloudAttributionToAuthorizeUrl(request.url, growth, {
+        allowLoopback: !app.isPackaged,
+      })
       if (displayless) {
-        process.stdout.write(`${t('在浏览器中打开以登录', 'Open in a browser to sign in')}: ${request.url}\n`)
+        process.stdout.write(`${t('在浏览器中打开以登录', 'Open in a browser to sign in')}: ${targetUrl}\n`)
         return
       }
-      void shell.openExternal(request.url).catch(error => handleOpenExternalFailure(request.url, error, 'anywhere-login'))
+      void shell.openExternal(targetUrl).catch(error => handleOpenExternalFailure(targetUrl, error, 'anywhere-login'))
     },
     // Shown in the file manager, not opened: the credentials document holds every provider's key.
     reveal: (file) => {
@@ -481,10 +513,32 @@ const cloudTelemetry = new CloudTelemetryClient({
   locked: experienceProgramLocked,
   request: cloudRequest,
 })
+let lastRendererSiteClickAt = 0
+
+function isMainWindowForeground(win: BrowserWindow | undefined = mainWindow): boolean {
+  return Boolean(win && !win.isDestroyed() && win.isVisible() && !win.isMinimized() && win.isFocused())
+}
+const pluginUpdates = new PluginUpdateService({
+  version,
+  channel: 'beta',
+  platform: process.platform,
+  packaged: app.isPackaged,
+  home,
+  userData: electronData,
+  profileName: () => runtime.selected,
+  installAnchor: NEXT_PACKAGE,
+  ...(dshVersion === undefined ? {} : { dshVersion }),
+  initialEnabled: false,
+  locked: experienceProgramLocked,
+  request: cloudRequest,
+  onTelemetry: event => { cloudTelemetry.track(event) },
+  log: message => runtime.diagnostics.append(message),
+})
 function syncExperienceProgram(preferences: DesktopPreferences): void {
   const enabled = effectiveExperienceProgram(preferences)
   cloudExperiments.setEnabled(enabled)
   cloudTelemetry.setEnabled(enabled)
+  pluginUpdates.setEnabled(enabled)
 }
 const updates = new NextUpdates({ version, platform: process.platform, packaged: app.isPackaged, userData: electronData,
   portable: isWindowsPortableCopy(process.platform, app.isPackaged, process.execPath),
@@ -864,6 +918,24 @@ function createWindow(preload: string, primary = false): BrowserWindow {
     const schedule = (): void => scheduleMainWindowState(window)
     window.on('move', schedule).on('resize', schedule).on('maximize', schedule).on('unmaximize', schedule)
     window.on('focus', () => { cloudExperiments.onWindowFocus() })
+    let lastWindowVisible: boolean | undefined
+    const syncWindowVisibility = (): void => {
+      const visible = isMainWindowForeground(window)
+      if (visible === lastWindowVisible) return
+      lastWindowVisible = visible
+      if (!window.isDestroyed()) window.webContents.send(IPC.windowVisibility, visible)
+    }
+    window
+      .on('show', syncWindowVisibility)
+      .on('hide', syncWindowVisibility)
+      .on('minimize', syncWindowVisibility)
+      .on('restore', syncWindowVisibility)
+      .on('focus', syncWindowVisibility)
+      .on('blur', syncWindowVisibility)
+    window.webContents.on('did-finish-load', () => {
+      lastWindowVisible = undefined
+      syncWindowVisibility()
+    })
     // Only the application document marks its platform, which the official fullscreen rules are scoped to.
     syncWindowFullscreenState(window, process.platform)
   }
@@ -1264,6 +1336,7 @@ async function performCommand(input: Record<string, unknown>, type: string, sour
       catch (error) { runtime.diagnostics.append(String(error), 'warn') }
       if (effectiveExperienceProgram()) {
         cloudExperiments.start()
+        pluginUpdates.start()
       }
       if (shellWindow) windowHide.hide(shellWindow)
       void runtime.start().catch(() => {})
@@ -2115,11 +2188,16 @@ async function main(): Promise<void> {
     if (typeof experimentKey !== 'string' || typeof batchId !== 'string') return cloudExperiments.snapshot()
     return cloudExperiments.dismiss(experimentKey.slice(0, 64), batchId.slice(0, 128))
   })
+  ipcMain.handle(IPC.windowVisibilityRead, event => {
+    assertSender(event, mainWindow, APP_URL)
+    return isMainWindowForeground(mainWindow)
+  })
   ipcMain.on(IPC.cloudTrack, (event, raw: unknown) => {
     try { assertSender(event, mainWindow, APP_URL) } catch { return }
     if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return
     const item = raw as Record<string, unknown>
     if (typeof item.eventName !== 'string') return
+    if (item.eventName === 'dsh_ta_site_click') lastRendererSiteClickAt = Date.now()
     cloudTelemetry.track({
       eventName: item.eventName,
       ...(typeof item.attemptId === 'string' ? { attemptId: item.attemptId } : {}),
@@ -2297,6 +2375,7 @@ async function main(): Promise<void> {
     native.createTray()
     updates.start()
     syncExperienceProgram(runtime.preferences)
+    pluginUpdates.start()
     if (!onboarding && !runtime.safeMode && !runtime.recoveryMode) {
       try { runtime.profiles.ensureAgentBridgeDefault(runtime.selected) }
       catch (error) { runtime.diagnostics.append(String(error), 'warn') }
@@ -2495,6 +2574,7 @@ function shutDown(): void {
   native.close()
   platformLogin.close()
   cloudExperiments.dispose()
+  pluginUpdates.dispose()
   const updatesDone = runtime.diagnostics.operation('electron', 'updates.dispose')
   const recoveryDone = runtime.diagnostics.operation('electron', 'recovery.dispose')
   // Clears the Platform page's sign-in before exit or an installer handoff; a failed cleanup is recorded,

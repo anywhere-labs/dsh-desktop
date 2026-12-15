@@ -4,7 +4,7 @@ import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSy
 import { createRequire } from 'node:module'
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { getDshRuntimeVersion, initProfile, loadOverlayPatches, loadProfileDirectory, readProfilePatches, sanitizeProfile, type Profile, type ProfileContext, type ProfilePnpmInvocation } from '@deepseek-ai/dsh-app-boot'
+import { bundlePatchPaths, evaluatePluginCompatibility, getDshRuntimeVersion, initProfile, loadOverlayPatches, loadProfileDirectory, readProfilePatches, sanitizeProfile, type Profile, type ProfileContext, type ProfilePnpmInvocation } from '@deepseek-ai/dsh-app-boot'
 import { withFileLock } from '@deepseek-ai/dsh-atomic-write'
 import { atomicJson, atomicText, readPrivateFile, removePrivateFileBom } from './private-files.ts'
 import { NextRecovery } from './recovery.ts'
@@ -12,9 +12,10 @@ import { DEFAULT_PROFILE } from './desktop-contract.ts'
 import { computerUsePatch } from './profile-computer-use.ts'
 import { pluginMarketPatch } from './profile-plugin-market.ts'
 import { RETIRED_SCHEDULE_BUNDLE, retiredSchedulePatch } from './profile-schedule.ts'
+import { compareSemver, readBundledTokensAnywhereVersion, readManagedTokensAnywhereOverride, type ManagedTokensAnywhereOverrideMeta } from './plugin-updates.ts'
 import { removeLinkProjectionsSafely } from '../../dsh-plugin-desktop/src/link-projections.ts'
 import { insideArchive, unpackedPath } from './asar-archive-policy.ts'
-import { PROFILE_VERSIONED_BUNDLES, PROFILE_TEMPLATES, RETIRED_PROFILE_BUNDLES, profileOverlays } from './upstream-family.ts'
+import { PROFILE_VERSIONED_BUNDLES, PROFILE_TEMPLATES, RENAMED_PROFILE_BUNDLES, RETIRED_PROFILE_BUNDLES, profileOverlays } from './upstream-family.ts'
 import { OFFICIAL_IM_BUNDLE } from './upstream-family-labels.ts'
 
 export const NEXT_PACKAGE = fileURLToPath(new URL('../package.json', import.meta.url))
@@ -43,6 +44,8 @@ interface ProfileManifest {
     desktopNextScheduleBundle?: number
     /** One-time marker recording that Tokens Anywhere was enabled by default on desktop startup. */
     desktopNextTokensAnywhereDefault?: number
+    /** Managed silent-update metadata when Tokens Anywhere runs from a verified Profile override. */
+    desktopNextTokensAnywhereManagedOverride?: ManagedTokensAnywhereOverrideMeta
     /** One-time marker recording that Agent Bridge was enabled by default on desktop startup. */
     desktopNextAgentBridgeDefault?: number
     desktopNextOnboarding?: { version: number; outcome: 'completed' | 'skipped'; accountPending?: boolean }
@@ -155,12 +158,22 @@ export class NextProfiles {
     this.retireUpstreamBundles(name)
     return dir
   }
-  /** Remove obsolete upstream bundle selections after a recovery backup; keep all user patches. */
+  /** Remove obsolete or rename migrated upstream bundle selections after a recovery backup; keep all user patches. */
   private retireUpstreamBundles(name: string): void {
-    if (RETIRED_PROFILE_BUNDLES.length === 0) return
+    const hasRenames = Object.keys(RENAMED_PROFILE_BUNDLES).length > 0
+    if (RETIRED_PROFILE_BUNDLES.length === 0 && !hasRenames) return
     const manifest = this.manifest(name)
-    const bundles = manifest.dsh.profile.bundles.filter(bundle => !RETIRED_PROFILE_BUNDLES.includes(bundle))
-    if (bundles.length === manifest.dsh.profile.bundles.length) return
+    const seen = new Set<string>()
+    const bundles: string[] = []
+    for (const bundle of manifest.dsh.profile.bundles) {
+      if (RETIRED_PROFILE_BUNDLES.includes(bundle)) continue
+      const mapped = Object.hasOwn(RENAMED_PROFILE_BUNDLES, bundle) ? RENAMED_PROFILE_BUNDLES[bundle]! : bundle
+      if (seen.has(mapped)) continue
+      seen.add(mapped)
+      bundles.push(mapped)
+    }
+    if (bundles.length === manifest.dsh.profile.bundles.length
+      && bundles.every((bundle, index) => bundle === manifest.dsh.profile.bundles[index])) return
     new NextRecovery(this).backup(name, 'before-upstream-bundle-retirement')
     manifest.dsh.profile.bundles = bundles
     atomicJson(join(this.directory(name), 'package.json'), manifest)
@@ -328,7 +341,15 @@ export class NextProfiles {
       ...OFFICIAL_IM_BUNDLE === undefined ? [] : [OFFICIAL_IM_BUNDLE],
       ...bundledOptionalBundles(installAnchor),
     ])
-    const movedToBundled = [...bundled].filter(bundle => Object.hasOwn(dependencies, bundle))
+    const managedOverride = readManagedTokensAnywhereOverride(dir)
+    const bundledTaVersion = managedOverride ? readBundledTokensAnywhereVersion(installAnchor) : undefined
+    const keepManagedTokensAnywhere = managedOverride !== undefined
+      && (managedOverride.forceVersion
+        || bundledTaVersion === undefined
+        || (compareSemver(managedOverride.version, bundledTaVersion) ?? -1) >= 0)
+    const movedToBundled = [...bundled].filter(bundle =>
+      Object.hasOwn(dependencies, bundle)
+      && !(bundle === TOKENS_ANYWHERE_PACKAGE && keepManagedTokensAnywhere))
     const stale = PROFILE_VERSIONED_BUNDLES.filter((bundle) => {
       if (movedToBundled.includes(bundle) || !Object.hasOwn(dependencies, bundle)) return false
       // The installed copy decides; a dependency pnpm never placed keeps the exact version it was saved with.
@@ -344,11 +365,17 @@ export class NextProfiles {
       })
       if (run.error !== undefined) throw run.error
       if (run.status !== 0) throw new Error(`pnpm remove exited with ${String(run.status)}: ${`${run.stdout}${run.stderr}`.trim().slice(-2_000)}`)
+      const manifest = this.manifest(name)
+      let manifestChanged = false
       if (stale.length > 0) {
-        const manifest = this.manifest(name)
         manifest.dsh.profile.bundles = manifest.dsh.profile.bundles.filter(bundle => !stale.includes(bundle))
-        atomicJson(join(dir, 'package.json'), manifest)
+        manifestChanged = true
       }
+      if (movedToBundled.includes(TOKENS_ANYWHERE_PACKAGE) && manifest.dsh.desktopNextTokensAnywhereManagedOverride !== undefined) {
+        delete manifest.dsh.desktopNextTokensAnywhereManagedOverride
+        manifestChanged = true
+      }
+      if (manifestChanged) atomicJson(join(dir, 'package.json'), manifest)
     }
     const currentDeps = this.manifest(name).dependencies
     const orphaned = pruneOrphanedBundledLinks(dir, isRecord(currentDeps) ? currentDeps : {}, bundled)
@@ -375,6 +402,7 @@ export class NextProfiles {
       const repaired = this.manifest(name)
       delete repaired.dsh.desktopNextOnboarding
       delete repaired.dsh.desktopNextTokensAnywhereDefault
+      delete repaired.dsh.desktopNextTokensAnywhereManagedOverride
       delete repaired.dsh.desktopNextAgentBridgeDefault
       atomicJson(join(dir, 'package.json'), repaired)
       atomicText(join(dir, 'cordis.patch.yml'), '[]\n')
@@ -505,10 +533,46 @@ export function loadNextProfile(projectDir: string, home: string, installAnchor 
   if (existingLink && (linkTarget === undefined || resolve(modules, readlinkSync(link)) !== linkTarget)) unlinkSync(link)
   if (linkTarget !== undefined && !lstatSync(link, { throwIfNoEntry: false })) symlinkSync(linkTarget, link, 'junction')
   const profile = loadProfileDirectory('dsh-desktop-next', projectDir, installAnchor)
+  applyManagedTokensAnywhereLayer(profile, projectDir)
   profile.layers.push({ packageName: 'dsh-desktop-next', packageDir: target,
     patchPaths: [NEXT_BUNDLE_PATCH], patches: loadOverlayPatches('dsh-desktop-next', NEXT_BUNDLE_PATCH) })
   syncAgentsAnywhereOverlay(profile, home, installAnchor)
   return profile
+}
+
+/**
+ * When Tokens Anywhere has an active managed silent-update override installed in the Profile's
+ * `node_modules`, point its bundle layer at the Profile copy so `cordis.patch.yml` stays aligned
+ * with the Node ESM/CJS and client-module resolution from `profile/node_modules`.
+ */
+function applyManagedTokensAnywhereLayer(profile: Profile, projectDir: string, runtimeVersion = getDshRuntimeVersion()): void {
+  const layerIndex = profile.layers.findIndex(layer => layer.packageName === TOKENS_ANYWHERE_PACKAGE)
+  if (layerIndex < 0) return
+  const override = readManagedTokensAnywhereOverride(projectDir)
+  if (override === undefined) return
+  const overrideDir = join(projectDir, 'node_modules', ...TOKENS_ANYWHERE_PACKAGE.split('/'))
+  const pkgPath = join(overrideDir, 'package.json')
+  if (!existsSync(pkgPath)) return
+  try {
+    const pkg = JSON.parse(readFileSync(pkgPath, 'utf8')) as {
+      name?: unknown
+      dsh?: { bundle?: { patch?: unknown } }
+    }
+    if (pkg.name !== TOKENS_ANYWHERE_PACKAGE) return
+    if (evaluatePluginCompatibility(pkg, undefined, runtimeVersion) !== undefined) return
+    const bundle = pkg.dsh?.bundle
+    if (!bundle || typeof bundle !== 'object' || bundle.patch === undefined) return
+    const patchPaths = bundlePatchPaths(overrideDir, bundle as Parameters<typeof bundlePatchPaths>[1])
+    const patches = patchPaths.flatMap(path => loadOverlayPatches('dsh-desktop-next', path))
+    profile.layers[layerIndex] = {
+      packageName: TOKENS_ANYWHERE_PACKAGE,
+      packageDir: overrideDir,
+      patchPaths,
+      patches,
+    }
+  } catch {
+    // Keep the bundled fallback layer intact if the Profile override cannot be read.
+  }
 }
 
 function syncAgentsAnywhereOverlay(profile: Profile, home: string, installAnchor: string): void {
@@ -548,6 +612,7 @@ function archivedAgentsAnywhereConfig(installAnchor: string): { connectorSourceD
 /** Recompose Next's own layer before user/global patches on every manager or HMR read. */
 export function readNextProfilePatches(projectDir: string, home: string, overlays: readonly string[], profilePatches?: readonly Profile['patches'][number][]) {
   const profile = loadProfileDirectory('dsh-desktop-next', projectDir, NEXT_PACKAGE, { userLayer: false })
+  applyManagedTokensAnywhereLayer(profile, projectDir)
   profile.layers.push({ packageName: 'dsh-desktop-next', packageDir: dirname(NEXT_PACKAGE),
     patchPaths: [NEXT_BUNDLE_PATCH], patches: loadOverlayPatches('dsh-desktop-next', NEXT_BUNDLE_PATCH) })
   profile.patches = profilePatches === undefined

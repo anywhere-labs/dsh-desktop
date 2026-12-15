@@ -1,0 +1,1681 @@
+diff --git a/lib/index.js b/lib/index.js
+index 8844701..b191da1 100644
+--- a/lib/index.js
++++ b/lib/index.js
+@@ -375,8 +375,742 @@ function servesChat(provider) {
+ * catalog route reuses this provider instead of being rebuilt from parts.
+ * @returns the catalog provider index, in catalog order.
+ */
++const DESKTOP_GATEWAY_COMPAT = {
++	supportsStore: false,
++	supportsDeveloperRole: false
++};
++const DESKTOP_DEEPSEEK_COMPAT = {
++	...DESKTOP_GATEWAY_COMPAT,
++	requiresReasoningContentOnAssistantMessages: true
++};
++const DESKTOP_THINKING_MAPS = {
++	standard: {
++		minimal: null,
++		low: "low",
++		medium: "medium",
++		high: "high",
++		xhigh: null,
++		max: null
++	},
++	gemini4: {
++		minimal: null,
++		low: "low",
++		medium: "medium",
++		high: "high",
++		xhigh: "xhigh",
++		max: null
++	}
++};
++const DESKTOP_CATALOG_SPECS = [
++	{
++		"id": "fenno",
++		"displayName": "Fenno",
++		"baseUrl": "https://api.fenno.ai/v1",
++		"env": [
++			"FENNO_API_KEY"
++		],
++		"models": [
++			{
++				"id": "deepseek-v4-1-flash",
++				"name": "DeepSeek V4.1 Flash",
++				"contextWindow": 1000000,
++				"maxTokens": 393216,
++				"input": [
++					"text",
++					"image"
++				],
++				"reasoning": true,
++				"thinking": "standard",
++				"deepseekCompat": true
++			},
++			{
++				"id": "deepseek-v4-pro",
++				"name": "DeepSeek V4 Pro",
++				"contextWindow": 1000000,
++				"maxTokens": 393216,
++				"input": [
++					"text"
++				],
++				"reasoning": true,
++				"thinking": "standard",
++				"deepseekCompat": true
++			},
++			{
++				"id": "deepseek-v4-flash",
++				"name": "DeepSeek V4 Flash",
++				"contextWindow": 1000000,
++				"maxTokens": 128000,
++				"input": [
++					"text"
++				],
++				"reasoning": true,
++				"thinking": "standard",
++				"deepseekCompat": true
++			},
++			{
++				"id": "gpt-6.2-astra",
++				"name": "GPT-6.2 Astra",
++				"contextWindow": 1050000,
++				"maxTokens": 128000,
++				"input": [
++					"text",
++					"image"
++				],
++				"reasoning": true,
++				"thinking": "standard"
++			},
++			{
++				"id": "gpt-6.2-sol",
++				"name": "GPT-6.2 Sol",
++				"contextWindow": 1050000,
++				"maxTokens": 128000,
++				"input": [
++					"text",
++					"image"
++				],
++				"reasoning": true,
++				"thinking": "standard"
++			},
++			{
++				"id": "gpt-6.1-sol",
++				"name": "GPT-6.1 Sol",
++				"contextWindow": 1050000,
++				"maxTokens": 128000,
++				"input": [
++					"text",
++					"image"
++				],
++				"reasoning": true,
++				"thinking": "standard"
++			},
++			{
++				"id": "gpt-6.1-terra",
++				"name": "GPT-6.1 Terra",
++				"contextWindow": 1050000,
++				"maxTokens": 128000,
++				"input": [
++					"text",
++					"image"
++				],
++				"reasoning": true,
++				"thinking": "standard"
++			},
++			{
++				"id": "gpt-6-astra",
++				"name": "GPT-6 Astra",
++				"contextWindow": 1050000,
++				"maxTokens": 128000,
++				"input": [
++					"text",
++					"image"
++				],
++				"reasoning": true,
++				"thinking": "standard"
++			},
++			{
++				"id": "gpt-6-sol",
++				"name": "GPT-6 Sol",
++				"contextWindow": 1050000,
++				"maxTokens": 128000,
++				"input": [
++					"text",
++					"image"
++				],
++				"reasoning": true,
++				"thinking": "standard"
++			},
++			{
++				"id": "gpt-5.6-sol",
++				"name": "GPT-5.6 Sol",
++				"contextWindow": 1050000,
++				"maxTokens": 128000,
++				"input": [
++					"text",
++					"image"
++				],
++				"reasoning": true,
++				"thinking": "standard"
++			},
++			{
++				"id": "gpt-5.6-terra",
++				"name": "GPT-5.6 Terra",
++				"contextWindow": 1050000,
++				"maxTokens": 128000,
++				"input": [
++					"text",
++					"image"
++				],
++				"reasoning": true,
++				"thinking": "standard"
++			},
++			{
++				"id": "grok-4.7",
++				"name": "Grok 4.7",
++				"contextWindow": 500000,
++				"maxTokens": 128000,
++				"input": [
++					"text",
++					"image"
++				],
++				"reasoning": true,
++				"thinking": "standard"
++			},
++			{
++				"id": "grok-4.7-build-fast",
++				"name": "Grok 4.7 Build Fast",
++				"contextWindow": 500000,
++				"maxTokens": 128000,
++				"input": [
++					"text",
++					"image"
++				],
++				"reasoning": true,
++				"thinking": "standard"
++			},
++			{
++				"id": "grok-4.6",
++				"name": "Grok 4.6",
++				"contextWindow": 500000,
++				"maxTokens": 128000,
++				"input": [
++					"text",
++					"image"
++				],
++				"reasoning": true,
++				"thinking": "standard"
++			},
++			{
++				"id": "grok-4.5",
++				"name": "Grok 4.5",
++				"contextWindow": 500000,
++				"maxTokens": 128000,
++				"input": [
++					"text",
++					"image"
++				],
++				"reasoning": true,
++				"thinking": "standard"
++			}
++		]
++	},
++	{
++		"id": "modelgo",
++		"displayName": "ModelGo",
++		"baseUrl": "https://api.modelgo.ai/v1",
++		"env": [
++			"MODELGO_API_KEY"
++		],
++		"models": [
++			{
++				"id": "deepseek-flash",
++				"name": "DeepSeek V4.1 Flash",
++				"contextWindow": 1000000,
++				"maxTokens": 393216,
++				"input": [
++					"text",
++					"image"
++				],
++				"reasoning": true,
++				"thinking": "standard",
++				"deepseekCompat": true
++			},
++			{
++				"id": "deepseek-v4-pro",
++				"name": "DeepSeek V4 Pro",
++				"contextWindow": 1000000,
++				"maxTokens": 393216,
++				"input": [
++					"text"
++				],
++				"reasoning": true,
++				"thinking": "standard",
++				"deepseekCompat": true
++			},
++			{
++				"id": "claude-opus-5.5",
++				"name": "Claude Opus 5.5",
++				"contextWindow": 1000000,
++				"maxTokens": 128000,
++				"input": [
++					"text",
++					"image"
++				],
++				"reasoning": true,
++				"thinking": "standard"
++			},
++			{
++				"id": "claude-sonnet-5.5",
++				"name": "Claude Sonnet 5.5",
++				"contextWindow": 1000000,
++				"maxTokens": 128000,
++				"input": [
++					"text",
++					"image"
++				],
++				"reasoning": true,
++				"thinking": "standard"
++			},
++			{
++				"id": "claude-fable-5.2",
++				"name": "Claude Fable 5.2",
++				"contextWindow": 1000000,
++				"maxTokens": 128000,
++				"input": [
++					"text",
++					"image"
++				],
++				"reasoning": true,
++				"thinking": "standard"
++			},
++			{
++				"id": "claude-sonnet-4.6",
++				"name": "Claude Sonnet 4.6",
++				"contextWindow": 1000000,
++				"maxTokens": 128000,
++				"input": [
++					"text",
++					"image"
++				],
++				"reasoning": true,
++				"thinking": "standard"
++			},
++			{
++				"id": "gpt-6.2-astra",
++				"name": "GPT-6.2 Astra",
++				"contextWindow": 1050000,
++				"maxTokens": 128000,
++				"input": [
++					"text",
++					"image"
++				],
++				"reasoning": true,
++				"thinking": "standard"
++			},
++			{
++				"id": "gpt-6.2-sol",
++				"name": "GPT-6.2 Sol",
++				"contextWindow": 1050000,
++				"maxTokens": 128000,
++				"input": [
++					"text",
++					"image"
++				],
++				"reasoning": true,
++				"thinking": "standard"
++			},
++			{
++				"id": "gpt-6.1-sol",
++				"name": "GPT-6.1 Sol",
++				"contextWindow": 1050000,
++				"maxTokens": 128000,
++				"input": [
++					"text",
++					"image"
++				],
++				"reasoning": true,
++				"thinking": "standard"
++			},
++			{
++				"id": "gemini-4-neon",
++				"name": "Gemini 4 Neon",
++				"contextWindow": 1048576,
++				"maxTokens": 65536,
++				"input": [
++					"text",
++					"image"
++				],
++				"reasoning": true,
++				"thinking": "gemini4"
++			},
++			{
++				"id": "gemini-4-argon",
++				"name": "Gemini 4 Argon",
++				"contextWindow": 1048576,
++				"maxTokens": 65536,
++				"input": [
++					"text",
++					"image"
++				],
++				"reasoning": true,
++				"thinking": "gemini4"
++			},
++			{
++				"id": "gemini-4-hydrogen",
++				"name": "Gemini 4 Hydrogen",
++				"contextWindow": 1048576,
++				"maxTokens": 65536,
++				"input": [
++					"text",
++					"image"
++				],
++				"reasoning": true,
++				"thinking": "gemini4"
++			},
++			{
++				"id": "grok-4.7",
++				"name": "Grok 4.7",
++				"contextWindow": 500000,
++				"maxTokens": 128000,
++				"input": [
++					"text",
++					"image"
++				],
++				"reasoning": true,
++				"thinking": "standard"
++			},
++			{
++				"id": "qwen4-max",
++				"name": "Qwen4-Max",
++				"contextWindow": 1000000,
++				"maxTokens": 131072,
++				"input": [
++					"text",
++					"image"
++				],
++				"reasoning": true,
++				"thinking": "standard"
++			},
++			{
++				"id": "glm-5.3",
++				"name": "GLM 5.3",
++				"contextWindow": 1000000,
++				"maxTokens": 131072,
++				"input": [
++					"text"
++				],
++				"reasoning": true,
++				"thinking": "standard"
++			},
++			{
++				"id": "glm-5.3-flash",
++				"name": "GLM 5.3 Flash",
++				"contextWindow": 1048576,
++				"maxTokens": 131072,
++				"input": [
++					"text",
++					"image"
++				],
++				"reasoning": true,
++				"thinking": "standard"
++			},
++			{
++				"id": "minimax-m4",
++				"name": "MiniMax-M4",
++				"contextWindow": 1000000,
++				"maxTokens": 128000,
++				"input": [
++					"text",
++					"image"
++				],
++				"reasoning": true,
++				"thinking": "standard"
++			},
++			{
++				"id": "kimi-k3.1-pro-highspeed",
++				"name": "Kimi-K3.1-Pro-Highspeed",
++				"contextWindow": 1048576,
++				"maxTokens": 131072,
++				"input": [
++					"text",
++					"image"
++				],
++				"reasoning": true,
++				"thinking": "standard"
++			}
++		]
++	},
++	{
++		"id": "qiniu",
++		"displayName": "Qiniu Cloud",
++		"baseUrl": "https://api.qnaigc.com/v1",
++		"env": [
++			"QINIU_API_KEY"
++		],
++		"models": [
++			{
++				"id": "deepseek/deepseek-v4.1-flash",
++				"name": "DeepSeek-V4.1-Flash",
++				"contextWindow": 1000000,
++				"maxTokens": 384000,
++				"input": [
++					"text",
++					"image"
++				],
++				"reasoning": true,
++				"thinking": "standard",
++				"deepseekCompat": true
++			},
++			{
++				"id": "deepseek/deepseek-v4-pro-0813",
++				"name": "DeepSeek-V4-Pro-0813",
++				"contextWindow": 1000000,
++				"maxTokens": 384000,
++				"input": [
++					"text"
++				],
++				"reasoning": true,
++				"thinking": "standard",
++				"deepseekCompat": true
++			},
++			{
++				"id": "deepseek/deepseek-v4-flash-20260731",
++				"name": "DeepSeek-V4-Flash-20260731",
++				"contextWindow": 1000000,
++				"maxTokens": 128000,
++				"input": [
++					"text"
++				],
++				"reasoning": true,
++				"thinking": "standard",
++				"deepseekCompat": true
++			},
++			{
++				"id": "qiniu/conatus-free",
++				"name": "Conatus Free",
++				"contextWindow": 1000000,
++				"maxTokens": 128000,
++				"input": [
++					"text"
++				],
++				"reasoning": true,
++				"thinking": "standard"
++			},
++			{
++				"id": "z-ai/glm-5.4",
++				"name": "GLM-5.4",
++				"contextWindow": 1000000,
++				"maxTokens": 128000,
++				"input": [
++					"text",
++					"image"
++				],
++				"reasoning": true,
++				"thinking": "standard"
++			},
++			{
++				"id": "z-ai/glm-5.3",
++				"name": "GLM-5.3",
++				"contextWindow": 1000000,
++				"maxTokens": 128000,
++				"input": [
++					"text"
++				],
++				"reasoning": true,
++				"thinking": "standard"
++			},
++			{
++				"id": "z-ai/glm-5.3-flash",
++				"name": "GLM-5.3-Flash",
++				"contextWindow": 1000000,
++				"maxTokens": 128000,
++				"input": [
++					"text",
++					"image"
++				],
++				"reasoning": true,
++				"thinking": "standard"
++			},
++			{
++				"id": "z-ai/glm-5.2",
++				"name": "GLM-5.2",
++				"contextWindow": 1000000,
++				"maxTokens": 128000,
++				"input": [
++					"text"
++				],
++				"reasoning": true,
++				"thinking": "standard"
++			},
++			{
++				"id": "moonshotai/kimi-k3.1-pro",
++				"name": "Kimi-K3.1-Pro",
++				"contextWindow": 1048576,
++				"maxTokens": 128000,
++				"input": [
++					"text",
++					"image"
++				],
++				"reasoning": true,
++				"thinking": "standard"
++			},
++			{
++				"id": "moonshotai/kimi-k3",
++				"name": "Kimi-K3",
++				"contextWindow": 1048576,
++				"maxTokens": 128000,
++				"input": [
++					"text",
++					"image"
++				],
++				"reasoning": true,
++				"thinking": "standard"
++			},
++			{
++				"id": "minimax/minimax-m4",
++				"name": "MiniMax-M4",
++				"contextWindow": 1000000,
++				"maxTokens": 128000,
++				"input": [
++					"text",
++					"image"
++				],
++				"reasoning": true,
++				"thinking": "standard"
++			},
++			{
++				"id": "minimax/minimax-m3.1-flash",
++				"name": "MiniMax-M3.1-Flash",
++				"contextWindow": 1000000,
++				"maxTokens": 512000,
++				"input": [
++					"text",
++					"image"
++				],
++				"reasoning": true,
++				"thinking": "standard"
++			},
++			{
++				"id": "minimax/minimax-m3",
++				"name": "MiniMax-M3",
++				"contextWindow": 1000000,
++				"maxTokens": 128000,
++				"input": [
++					"text",
++					"image"
++				],
++				"reasoning": true,
++				"thinking": "standard"
++			},
++			{
++				"id": "qwen/qwen4-max",
++				"name": "Qwen4-Max",
++				"contextWindow": 1000000,
++				"maxTokens": 393000,
++				"input": [
++					"text",
++					"image"
++				],
++				"reasoning": true,
++				"thinking": "standard"
++			},
++			{
++				"id": "qwen/qwen3.8-flash-next",
++				"name": "Qwen3.8 Flash",
++				"contextWindow": 1000000,
++				"maxTokens": 128000,
++				"input": [
++					"text",
++					"image"
++				],
++				"reasoning": true,
++				"thinking": "standard"
++			},
++			{
++				"id": "xiaomi/mimo-v2.6-pro",
++				"name": "Mimo-V2.6-Pro",
++				"contextWindow": 1000000,
++				"maxTokens": 128000,
++				"input": [
++					"text",
++					"image"
++				],
++				"reasoning": true,
++				"thinking": "standard"
++			},
++			{
++				"id": "stepfun/step-5",
++				"name": "Step-5",
++				"contextWindow": 1000000,
++				"maxTokens": 65536,
++				"input": [
++					"text",
++					"image"
++				],
++				"reasoning": true,
++				"thinking": "standard"
++			},
++			{
++				"id": "bytedance/doubao-seed-2-1-pro",
++				"name": "Doubao-Seed-2.1-pro",
++				"contextWindow": 256000,
++				"maxTokens": 128000,
++				"input": [
++					"text",
++					"image"
++				],
++				"reasoning": true,
++				"thinking": "standard"
++			}
++		]
++	}
++];
++const DESKTOP_CATALOG_SPEC_MAP = new Map(DESKTOP_CATALOG_SPECS.map((spec) => [spec.id, spec]));
++const DESKTOP_CATALOG_DISPLAY_NAMES = Object.fromEntries(DESKTOP_CATALOG_SPECS.map((spec) => [spec.id, spec.displayName]));
++function desktopEnvApiKeyAuth(label, envVars) {
++	return {
++		name: label,
++		login: async (interaction) => {
++			interaction.signal.throwIfAborted();
++			const key = await interaction.prompt({
++				type: "secret",
++				message: `Enter ${label}`
++			});
++			interaction.signal.throwIfAborted();
++			return {
++				type: "api_key",
++				key
++			};
++		},
++		resolve: async ({ ctx, credential, signal }) => {
++			signal.throwIfAborted();
++			if (credential?.key) return {
++				auth: { apiKey: credential.key },
++				env: credential.env,
++				source: "stored credential"
++			};
++			for (const envVar of envVars) {
++				const value = await ctx.env(envVar);
++				signal.throwIfAborted();
++				if (value) return {
++					auth: { apiKey: value },
++					source: envVar
++				};
++			}
++			return void 0;
++		}
++	};
++}
++function desktopCatalogProvider(spec) {
++	const models = spec.models.map((entry) => ({
++		type: "chat",
++		id: entry.id,
++		name: entry.name,
++		api: "openai-completions",
++		provider: spec.id,
++		baseUrl: spec.baseUrl,
++		reasoning: entry.reasoning === true,
++		...entry.thinking === void 0 ? {} : { thinkingLevelMap: { ...DESKTOP_THINKING_MAPS[entry.thinking] } },
++		input: [...entry.input],
++		cost: NO_COST,
++		contextWindow: entry.contextWindow,
++		maxTokens: entry.maxTokens,
++		compat: entry.deepseekCompat === true ? { ...DESKTOP_DEEPSEEK_COMPAT } : { ...DESKTOP_GATEWAY_COMPAT }
++	}));
++	return createProvider({
++		id: spec.id,
++		name: spec.displayName,
++		baseUrl: spec.baseUrl,
++		auth: { apiKey: desktopEnvApiKeyAuth(`${spec.displayName} API key`, spec.env) },
++		models,
++		api: openAICompletionsApi()
++	});
++}
+ function catalogProviders() {
+-	providerIndex ??= new Map(builtinProviders().filter(servesChat).map((provider) => [provider.id, provider]));
++	if (providerIndex === void 0) {
++		const entries = new Map(builtinProviders().filter(servesChat).map((provider) => [provider.id, provider]));
++		for (const spec of DESKTOP_CATALOG_SPECS) if (!entries.has(spec.id)) entries.set(spec.id, desktopCatalogProvider(spec));
++		providerIndex = new Map([...entries.entries()].sort(([left], [right]) => left < right ? -1 : left > right ? 1 : 0));
++	}
+ 	return providerIndex;
+ }
+ /**
+@@ -403,8 +1137,10 @@ function catalogProviderIds() {
+ * @returns catalog models by id; empty for a route {@link catalogProvider} does not return.
+ */
+ function catalogModels(provider) {
+-	if (!catalogProviders().has(provider)) return /* @__PURE__ */ new Map();
+-	const models = getBuiltinModels(provider);
++	const installed = catalogProviders().get(provider);
++	if (installed === void 0) return /* @__PURE__ */ new Map();
++	const builtin = getBuiltinModels(provider);
++	const models = builtin.length > 0 ? builtin : installed.getModels();
+ 	return new Map(models.map((model) => [model.id, model]));
+ }
+ /**
+@@ -678,9 +1414,10 @@ function resolveModelCompat(provider, entry, route, base, api) {
+ 		}
+ 		configured[field] = value;
+ 	}
+-	if (Object.keys(configured).length === 0) return {};
++	const inherited = base?.api === api ? base.compat : base === void 0 && api === "openai-completions" && DESKTOP_CATALOG_SPEC_MAP.has(provider) ? DESKTOP_GATEWAY_COMPAT : void 0;
++	if (Object.keys(configured).length === 0) return inherited === void 0 ? {} : { compat: { ...inherited } };
+ 	return { compat: {
+-		...base?.api === api ? base.compat : void 0,
++		...inherited,
+ 		...configured
+ 	} };
+ }
+@@ -1199,7 +1936,7 @@ function resolveProfiles(providers, validation = "strict") {
+ 		}
+ 		const defaultInput = [...source.defaultInput ?? DEFAULT_INPUT];
+ 		if (defaultInput.length === 0) throw new Error(`llm-pi-ai: provider "${provider}" defaultInput must name at least one modality`);
+-		const displayName = source.displayName ?? provider;
++		const displayName = source.displayName ?? DESKTOP_CATALOG_DISPLAY_NAMES[provider] ?? provider;
+ 		let catalog;
+ 		let piProvider;
+ 		let catalogError;
+@@ -2763,22 +3500,23 @@ function usableProbeKey(raw) {
+ *   refuses or fails the request, or the reply is not a model listing.
+ */
+ async function discoverModels(request, storedProfile) {
+-	if (request.provider !== void 0) {
+-		const installed = catalogModels(request.provider);
+-		if (installed.size > 0) return [...installed.values()].map((model) => ({
+-			id: model.id,
+-			name: model.name,
+-			contextWindow: model.contextWindow,
+-			maxTokens: model.maxTokens,
+-			inputModalities: [...model.input]
+-		}));
+-	}
++	const installed = request.provider !== void 0 ? catalogModels(request.provider) : /* @__PURE__ */ new Map();
++	const staticCatalog = () => [...installed.values()].map((model) => ({
++		id: model.id,
++		name: model.name,
++		contextWindow: model.contextWindow,
++		maxTokens: model.maxTokens,
++		inputModalities: [...model.input]
++	}));
++	const liveCatalog = request.provider !== void 0 && DESKTOP_CATALOG_SPEC_MAP.has(request.provider);
++	if (installed.size > 0 && (!liveCatalog || request.baseURL === void 0 || request.baseURL.length === 0)) return staticCatalog();
+ 	if (request.baseURL === void 0 || request.baseURL.length === 0) throw new LlmError(`pi-ai ships no catalog for provider "${request.provider ?? ""}", so its models can only come from its endpoint; set a baseURL, or enter this provider's models by hand`, "DISCOVERY_FAILED");
+ 	const api = request.api ?? "openai-completions";
+ 	if (!LISTABLE_PROTOCOLS.has(api)) throw new LlmError(`pi-ai protocol "${api}" has no model listing this build can read; enter this provider's models by hand`, "DISCOVERY_UNSUPPORTED");
+ 	const url = listingUrl(request.baseURL, api);
+ 	const stored = storedProfile?.();
+ 	const supplied = request.apiKey ?? await stored?.resolveApiKey();
++	if (supplied === void 0 && liveCatalog && installed.size > 0) return staticCatalog();
+ 	const apiKey = supplied === void 0 ? void 0 : usableProbeKey(supplied);
+ 	let response;
+ 	try {
+@@ -2814,7 +3552,19 @@ async function discoverModels(request, storedProfile) {
+ 	} catch (error) {
+ 		throw new LlmError(`${url} did not answer with JSON`, "DISCOVERY_FAILED", { cause: error });
+ 	}
+-	return api === "google-generative-ai" ? readGeminiListing(body) : readListing(body);
++	const discovered = api === "google-generative-ai" ? readGeminiListing(body) : readListing(body);
++	if (!liveCatalog || installed.size === 0) return discovered;
++	return discovered.map((model) => {
++		const fallback = installed.get(model.id);
++		if (fallback === void 0) return model;
++		return {
++			...model,
++			name: model.name !== void 0 && model.name !== model.id ? model.name : fallback.name,
++			contextWindow: model.contextWindow ?? fallback.contextWindow,
++			maxTokens: model.maxTokens ?? fallback.maxTokens,
++			inputModalities: model.inputModalities ?? [...fallback.input]
++		};
++	});
+ }
+ //#endregion
+ //#region lib/types/login.js
+@@ -2981,6 +3731,18 @@ function registerPiAiFlows(ctx, auth) {
+ /** Generated from the installed pi-ai catalog. Run pnpm gen-provider-data; do not edit. */
+ /** Catalog endpoints and environment names; no credentials are evaluated at runtime. */
+ const PROVIDER_DATA = {
++	"fenno": {
++		env: ["FENNO_API_KEY"],
++		defaultBaseURL: "https://api.fenno.ai/v1"
++	},
++	"modelgo": {
++		env: ["MODELGO_API_KEY"],
++		defaultBaseURL: "https://api.modelgo.ai/v1"
++	},
++	"qiniu": {
++		env: ["QINIU_API_KEY"],
++		defaultBaseURL: "https://api.qnaigc.com/v1"
++	},
+ 	"amazon-bedrock": {
+ 		env: [
+ 			"AWS_BEARER_TOKEN_BEDROCK",
+@@ -3414,7 +4176,7 @@ function directoryEntries(profiles, rows, settingsNs) {
+ 			...error === void 0 ? {} : { error }
+ 		});
+ 	};
+-	for (const provider of catalogProviderIds()) declare(provider, provider);
++	for (const provider of catalogProviderIds()) declare(provider, DESKTOP_CATALOG_DISPLAY_NAMES[provider] ?? provider);
+ 	for (const [provider, profile] of profiles) declare(provider, profile.displayName, profile.catalogError);
+ 	return [...entries.values()];
+ }
+@@ -3518,13 +4280,29 @@ function apply(ctx, config) {
+ 	};
+ 	ensureDirectory();
+ 	/** Host-owned request inputs for discovery of one configured route. */
++	const resolveNativeDiscoveryApiKey = async (provider) => {
++		const envVars = PROVIDER_DATA[provider]?.env ?? [];
++		const credentials = ctx.get("credentials");
++		for (const ref of envVars) {
++			const hit = credentials !== void 0 ? (await credentials.resolve(ref))?.value : launchEnvironmentOf(ctx).get(ref)?.value;
++			if (hit !== void 0 && hit.length > 0) return hit;
++		}
++		return void 0;
++	};
+ 	const storedDiscoveryProfile = (provider) => {
+ 		if (provider === void 0) return void 0;
+ 		const profile = profiles().get(provider);
+-		if (profile === void 0) return void 0;
++		const live = DESKTOP_CATALOG_SPEC_MAP.has(provider);
++		if (profile === void 0) return live ? {
++			headers: void 0,
++			resolveApiKey: () => resolveNativeDiscoveryApiKey(provider)
++		} : void 0;
+ 		return {
+ 			headers: profile.headers,
+-			resolveApiKey: () => resolveApiKey(provider, profile)
++			resolveApiKey: async () => {
++				const explicit = await resolveApiKey(provider, profile);
++				return explicit !== void 0 ? explicit : live ? resolveNativeDiscoveryApiKey(provider) : void 0;
++			}
+ 		};
+ 	};
+ 	ctx.llm.registerModelDiscovery(settingsNs, (request, signal) => discoverModels({
+diff --git a/lib/provider-row.js b/lib/provider-row.js
+index 39e4d47..188ec66 100644
+--- a/lib/provider-row.js
++++ b/lib/provider-row.js
+@@ -118,8 +118,742 @@ function servesChat(provider) {
+ * catalog route reuses this provider instead of being rebuilt from parts.
+ * @returns the catalog provider index, in catalog order.
+ */
++const DESKTOP_GATEWAY_COMPAT = {
++	supportsStore: false,
++	supportsDeveloperRole: false
++};
++const DESKTOP_DEEPSEEK_COMPAT = {
++	...DESKTOP_GATEWAY_COMPAT,
++	requiresReasoningContentOnAssistantMessages: true
++};
++const DESKTOP_THINKING_MAPS = {
++	standard: {
++		minimal: null,
++		low: "low",
++		medium: "medium",
++		high: "high",
++		xhigh: null,
++		max: null
++	},
++	gemini4: {
++		minimal: null,
++		low: "low",
++		medium: "medium",
++		high: "high",
++		xhigh: "xhigh",
++		max: null
++	}
++};
++const DESKTOP_CATALOG_SPECS = [
++	{
++		"id": "fenno",
++		"displayName": "Fenno",
++		"baseUrl": "https://api.fenno.ai/v1",
++		"env": [
++			"FENNO_API_KEY"
++		],
++		"models": [
++			{
++				"id": "deepseek-v4-1-flash",
++				"name": "DeepSeek V4.1 Flash",
++				"contextWindow": 1000000,
++				"maxTokens": 393216,
++				"input": [
++					"text",
++					"image"
++				],
++				"reasoning": true,
++				"thinking": "standard",
++				"deepseekCompat": true
++			},
++			{
++				"id": "deepseek-v4-pro",
++				"name": "DeepSeek V4 Pro",
++				"contextWindow": 1000000,
++				"maxTokens": 393216,
++				"input": [
++					"text"
++				],
++				"reasoning": true,
++				"thinking": "standard",
++				"deepseekCompat": true
++			},
++			{
++				"id": "deepseek-v4-flash",
++				"name": "DeepSeek V4 Flash",
++				"contextWindow": 1000000,
++				"maxTokens": 128000,
++				"input": [
++					"text"
++				],
++				"reasoning": true,
++				"thinking": "standard",
++				"deepseekCompat": true
++			},
++			{
++				"id": "gpt-6.2-astra",
++				"name": "GPT-6.2 Astra",
++				"contextWindow": 1050000,
++				"maxTokens": 128000,
++				"input": [
++					"text",
++					"image"
++				],
++				"reasoning": true,
++				"thinking": "standard"
++			},
++			{
++				"id": "gpt-6.2-sol",
++				"name": "GPT-6.2 Sol",
++				"contextWindow": 1050000,
++				"maxTokens": 128000,
++				"input": [
++					"text",
++					"image"
++				],
++				"reasoning": true,
++				"thinking": "standard"
++			},
++			{
++				"id": "gpt-6.1-sol",
++				"name": "GPT-6.1 Sol",
++				"contextWindow": 1050000,
++				"maxTokens": 128000,
++				"input": [
++					"text",
++					"image"
++				],
++				"reasoning": true,
++				"thinking": "standard"
++			},
++			{
++				"id": "gpt-6.1-terra",
++				"name": "GPT-6.1 Terra",
++				"contextWindow": 1050000,
++				"maxTokens": 128000,
++				"input": [
++					"text",
++					"image"
++				],
++				"reasoning": true,
++				"thinking": "standard"
++			},
++			{
++				"id": "gpt-6-astra",
++				"name": "GPT-6 Astra",
++				"contextWindow": 1050000,
++				"maxTokens": 128000,
++				"input": [
++					"text",
++					"image"
++				],
++				"reasoning": true,
++				"thinking": "standard"
++			},
++			{
++				"id": "gpt-6-sol",
++				"name": "GPT-6 Sol",
++				"contextWindow": 1050000,
++				"maxTokens": 128000,
++				"input": [
++					"text",
++					"image"
++				],
++				"reasoning": true,
++				"thinking": "standard"
++			},
++			{
++				"id": "gpt-5.6-sol",
++				"name": "GPT-5.6 Sol",
++				"contextWindow": 1050000,
++				"maxTokens": 128000,
++				"input": [
++					"text",
++					"image"
++				],
++				"reasoning": true,
++				"thinking": "standard"
++			},
++			{
++				"id": "gpt-5.6-terra",
++				"name": "GPT-5.6 Terra",
++				"contextWindow": 1050000,
++				"maxTokens": 128000,
++				"input": [
++					"text",
++					"image"
++				],
++				"reasoning": true,
++				"thinking": "standard"
++			},
++			{
++				"id": "grok-4.7",
++				"name": "Grok 4.7",
++				"contextWindow": 500000,
++				"maxTokens": 128000,
++				"input": [
++					"text",
++					"image"
++				],
++				"reasoning": true,
++				"thinking": "standard"
++			},
++			{
++				"id": "grok-4.7-build-fast",
++				"name": "Grok 4.7 Build Fast",
++				"contextWindow": 500000,
++				"maxTokens": 128000,
++				"input": [
++					"text",
++					"image"
++				],
++				"reasoning": true,
++				"thinking": "standard"
++			},
++			{
++				"id": "grok-4.6",
++				"name": "Grok 4.6",
++				"contextWindow": 500000,
++				"maxTokens": 128000,
++				"input": [
++					"text",
++					"image"
++				],
++				"reasoning": true,
++				"thinking": "standard"
++			},
++			{
++				"id": "grok-4.5",
++				"name": "Grok 4.5",
++				"contextWindow": 500000,
++				"maxTokens": 128000,
++				"input": [
++					"text",
++					"image"
++				],
++				"reasoning": true,
++				"thinking": "standard"
++			}
++		]
++	},
++	{
++		"id": "modelgo",
++		"displayName": "ModelGo",
++		"baseUrl": "https://api.modelgo.ai/v1",
++		"env": [
++			"MODELGO_API_KEY"
++		],
++		"models": [
++			{
++				"id": "deepseek-flash",
++				"name": "DeepSeek V4.1 Flash",
++				"contextWindow": 1000000,
++				"maxTokens": 393216,
++				"input": [
++					"text",
++					"image"
++				],
++				"reasoning": true,
++				"thinking": "standard",
++				"deepseekCompat": true
++			},
++			{
++				"id": "deepseek-v4-pro",
++				"name": "DeepSeek V4 Pro",
++				"contextWindow": 1000000,
++				"maxTokens": 393216,
++				"input": [
++					"text"
++				],
++				"reasoning": true,
++				"thinking": "standard",
++				"deepseekCompat": true
++			},
++			{
++				"id": "claude-opus-5.5",
++				"name": "Claude Opus 5.5",
++				"contextWindow": 1000000,
++				"maxTokens": 128000,
++				"input": [
++					"text",
++					"image"
++				],
++				"reasoning": true,
++				"thinking": "standard"
++			},
++			{
++				"id": "claude-sonnet-5.5",
++				"name": "Claude Sonnet 5.5",
++				"contextWindow": 1000000,
++				"maxTokens": 128000,
++				"input": [
++					"text",
++					"image"
++				],
++				"reasoning": true,
++				"thinking": "standard"
++			},
++			{
++				"id": "claude-fable-5.2",
++				"name": "Claude Fable 5.2",
++				"contextWindow": 1000000,
++				"maxTokens": 128000,
++				"input": [
++					"text",
++					"image"
++				],
++				"reasoning": true,
++				"thinking": "standard"
++			},
++			{
++				"id": "claude-sonnet-4.6",
++				"name": "Claude Sonnet 4.6",
++				"contextWindow": 1000000,
++				"maxTokens": 128000,
++				"input": [
++					"text",
++					"image"
++				],
++				"reasoning": true,
++				"thinking": "standard"
++			},
++			{
++				"id": "gpt-6.2-astra",
++				"name": "GPT-6.2 Astra",
++				"contextWindow": 1050000,
++				"maxTokens": 128000,
++				"input": [
++					"text",
++					"image"
++				],
++				"reasoning": true,
++				"thinking": "standard"
++			},
++			{
++				"id": "gpt-6.2-sol",
++				"name": "GPT-6.2 Sol",
++				"contextWindow": 1050000,
++				"maxTokens": 128000,
++				"input": [
++					"text",
++					"image"
++				],
++				"reasoning": true,
++				"thinking": "standard"
++			},
++			{
++				"id": "gpt-6.1-sol",
++				"name": "GPT-6.1 Sol",
++				"contextWindow": 1050000,
++				"maxTokens": 128000,
++				"input": [
++					"text",
++					"image"
++				],
++				"reasoning": true,
++				"thinking": "standard"
++			},
++			{
++				"id": "gemini-4-neon",
++				"name": "Gemini 4 Neon",
++				"contextWindow": 1048576,
++				"maxTokens": 65536,
++				"input": [
++					"text",
++					"image"
++				],
++				"reasoning": true,
++				"thinking": "gemini4"
++			},
++			{
++				"id": "gemini-4-argon",
++				"name": "Gemini 4 Argon",
++				"contextWindow": 1048576,
++				"maxTokens": 65536,
++				"input": [
++					"text",
++					"image"
++				],
++				"reasoning": true,
++				"thinking": "gemini4"
++			},
++			{
++				"id": "gemini-4-hydrogen",
++				"name": "Gemini 4 Hydrogen",
++				"contextWindow": 1048576,
++				"maxTokens": 65536,
++				"input": [
++					"text",
++					"image"
++				],
++				"reasoning": true,
++				"thinking": "gemini4"
++			},
++			{
++				"id": "grok-4.7",
++				"name": "Grok 4.7",
++				"contextWindow": 500000,
++				"maxTokens": 128000,
++				"input": [
++					"text",
++					"image"
++				],
++				"reasoning": true,
++				"thinking": "standard"
++			},
++			{
++				"id": "qwen4-max",
++				"name": "Qwen4-Max",
++				"contextWindow": 1000000,
++				"maxTokens": 131072,
++				"input": [
++					"text",
++					"image"
++				],
++				"reasoning": true,
++				"thinking": "standard"
++			},
++			{
++				"id": "glm-5.3",
++				"name": "GLM 5.3",
++				"contextWindow": 1000000,
++				"maxTokens": 131072,
++				"input": [
++					"text"
++				],
++				"reasoning": true,
++				"thinking": "standard"
++			},
++			{
++				"id": "glm-5.3-flash",
++				"name": "GLM 5.3 Flash",
++				"contextWindow": 1048576,
++				"maxTokens": 131072,
++				"input": [
++					"text",
++					"image"
++				],
++				"reasoning": true,
++				"thinking": "standard"
++			},
++			{
++				"id": "minimax-m4",
++				"name": "MiniMax-M4",
++				"contextWindow": 1000000,
++				"maxTokens": 128000,
++				"input": [
++					"text",
++					"image"
++				],
++				"reasoning": true,
++				"thinking": "standard"
++			},
++			{
++				"id": "kimi-k3.1-pro-highspeed",
++				"name": "Kimi-K3.1-Pro-Highspeed",
++				"contextWindow": 1048576,
++				"maxTokens": 131072,
++				"input": [
++					"text",
++					"image"
++				],
++				"reasoning": true,
++				"thinking": "standard"
++			}
++		]
++	},
++	{
++		"id": "qiniu",
++		"displayName": "Qiniu Cloud",
++		"baseUrl": "https://api.qnaigc.com/v1",
++		"env": [
++			"QINIU_API_KEY"
++		],
++		"models": [
++			{
++				"id": "deepseek/deepseek-v4.1-flash",
++				"name": "DeepSeek-V4.1-Flash",
++				"contextWindow": 1000000,
++				"maxTokens": 384000,
++				"input": [
++					"text",
++					"image"
++				],
++				"reasoning": true,
++				"thinking": "standard",
++				"deepseekCompat": true
++			},
++			{
++				"id": "deepseek/deepseek-v4-pro-0813",
++				"name": "DeepSeek-V4-Pro-0813",
++				"contextWindow": 1000000,
++				"maxTokens": 384000,
++				"input": [
++					"text"
++				],
++				"reasoning": true,
++				"thinking": "standard",
++				"deepseekCompat": true
++			},
++			{
++				"id": "deepseek/deepseek-v4-flash-20260731",
++				"name": "DeepSeek-V4-Flash-20260731",
++				"contextWindow": 1000000,
++				"maxTokens": 128000,
++				"input": [
++					"text"
++				],
++				"reasoning": true,
++				"thinking": "standard",
++				"deepseekCompat": true
++			},
++			{
++				"id": "qiniu/conatus-free",
++				"name": "Conatus Free",
++				"contextWindow": 1000000,
++				"maxTokens": 128000,
++				"input": [
++					"text"
++				],
++				"reasoning": true,
++				"thinking": "standard"
++			},
++			{
++				"id": "z-ai/glm-5.4",
++				"name": "GLM-5.4",
++				"contextWindow": 1000000,
++				"maxTokens": 128000,
++				"input": [
++					"text",
++					"image"
++				],
++				"reasoning": true,
++				"thinking": "standard"
++			},
++			{
++				"id": "z-ai/glm-5.3",
++				"name": "GLM-5.3",
++				"contextWindow": 1000000,
++				"maxTokens": 128000,
++				"input": [
++					"text"
++				],
++				"reasoning": true,
++				"thinking": "standard"
++			},
++			{
++				"id": "z-ai/glm-5.3-flash",
++				"name": "GLM-5.3-Flash",
++				"contextWindow": 1000000,
++				"maxTokens": 128000,
++				"input": [
++					"text",
++					"image"
++				],
++				"reasoning": true,
++				"thinking": "standard"
++			},
++			{
++				"id": "z-ai/glm-5.2",
++				"name": "GLM-5.2",
++				"contextWindow": 1000000,
++				"maxTokens": 128000,
++				"input": [
++					"text"
++				],
++				"reasoning": true,
++				"thinking": "standard"
++			},
++			{
++				"id": "moonshotai/kimi-k3.1-pro",
++				"name": "Kimi-K3.1-Pro",
++				"contextWindow": 1048576,
++				"maxTokens": 128000,
++				"input": [
++					"text",
++					"image"
++				],
++				"reasoning": true,
++				"thinking": "standard"
++			},
++			{
++				"id": "moonshotai/kimi-k3",
++				"name": "Kimi-K3",
++				"contextWindow": 1048576,
++				"maxTokens": 128000,
++				"input": [
++					"text",
++					"image"
++				],
++				"reasoning": true,
++				"thinking": "standard"
++			},
++			{
++				"id": "minimax/minimax-m4",
++				"name": "MiniMax-M4",
++				"contextWindow": 1000000,
++				"maxTokens": 128000,
++				"input": [
++					"text",
++					"image"
++				],
++				"reasoning": true,
++				"thinking": "standard"
++			},
++			{
++				"id": "minimax/minimax-m3.1-flash",
++				"name": "MiniMax-M3.1-Flash",
++				"contextWindow": 1000000,
++				"maxTokens": 512000,
++				"input": [
++					"text",
++					"image"
++				],
++				"reasoning": true,
++				"thinking": "standard"
++			},
++			{
++				"id": "minimax/minimax-m3",
++				"name": "MiniMax-M3",
++				"contextWindow": 1000000,
++				"maxTokens": 128000,
++				"input": [
++					"text",
++					"image"
++				],
++				"reasoning": true,
++				"thinking": "standard"
++			},
++			{
++				"id": "qwen/qwen4-max",
++				"name": "Qwen4-Max",
++				"contextWindow": 1000000,
++				"maxTokens": 393000,
++				"input": [
++					"text",
++					"image"
++				],
++				"reasoning": true,
++				"thinking": "standard"
++			},
++			{
++				"id": "qwen/qwen3.8-flash-next",
++				"name": "Qwen3.8 Flash",
++				"contextWindow": 1000000,
++				"maxTokens": 128000,
++				"input": [
++					"text",
++					"image"
++				],
++				"reasoning": true,
++				"thinking": "standard"
++			},
++			{
++				"id": "xiaomi/mimo-v2.6-pro",
++				"name": "Mimo-V2.6-Pro",
++				"contextWindow": 1000000,
++				"maxTokens": 128000,
++				"input": [
++					"text",
++					"image"
++				],
++				"reasoning": true,
++				"thinking": "standard"
++			},
++			{
++				"id": "stepfun/step-5",
++				"name": "Step-5",
++				"contextWindow": 1000000,
++				"maxTokens": 65536,
++				"input": [
++					"text",
++					"image"
++				],
++				"reasoning": true,
++				"thinking": "standard"
++			},
++			{
++				"id": "bytedance/doubao-seed-2-1-pro",
++				"name": "Doubao-Seed-2.1-pro",
++				"contextWindow": 256000,
++				"maxTokens": 128000,
++				"input": [
++					"text",
++					"image"
++				],
++				"reasoning": true,
++				"thinking": "standard"
++			}
++		]
++	}
++];
++const DESKTOP_CATALOG_SPEC_MAP = new Map(DESKTOP_CATALOG_SPECS.map((spec) => [spec.id, spec]));
++const DESKTOP_CATALOG_DISPLAY_NAMES = Object.fromEntries(DESKTOP_CATALOG_SPECS.map((spec) => [spec.id, spec.displayName]));
++function desktopEnvApiKeyAuth(label, envVars) {
++	return {
++		name: label,
++		login: async (interaction) => {
++			interaction.signal.throwIfAborted();
++			const key = await interaction.prompt({
++				type: "secret",
++				message: `Enter ${label}`
++			});
++			interaction.signal.throwIfAborted();
++			return {
++				type: "api_key",
++				key
++			};
++		},
++		resolve: async ({ ctx, credential, signal }) => {
++			signal.throwIfAborted();
++			if (credential?.key) return {
++				auth: { apiKey: credential.key },
++				env: credential.env,
++				source: "stored credential"
++			};
++			for (const envVar of envVars) {
++				const value = await ctx.env(envVar);
++				signal.throwIfAborted();
++				if (value) return {
++					auth: { apiKey: value },
++					source: envVar
++				};
++			}
++			return void 0;
++		}
++	};
++}
++function desktopCatalogProvider(spec) {
++	const models = spec.models.map((entry) => ({
++		type: "chat",
++		id: entry.id,
++		name: entry.name,
++		api: "openai-completions",
++		provider: spec.id,
++		baseUrl: spec.baseUrl,
++		reasoning: entry.reasoning === true,
++		...entry.thinking === void 0 ? {} : { thinkingLevelMap: { ...DESKTOP_THINKING_MAPS[entry.thinking] } },
++		input: [...entry.input],
++		cost: NO_COST,
++		contextWindow: entry.contextWindow,
++		maxTokens: entry.maxTokens,
++		compat: entry.deepseekCompat === true ? { ...DESKTOP_DEEPSEEK_COMPAT } : { ...DESKTOP_GATEWAY_COMPAT }
++	}));
++	return createProvider({
++		id: spec.id,
++		name: spec.displayName,
++		baseUrl: spec.baseUrl,
++		auth: { apiKey: desktopEnvApiKeyAuth(`${spec.displayName} API key`, spec.env) },
++		models,
++		api: openAICompletionsApi()
++	});
++}
+ function catalogProviders() {
+-	providerIndex ??= new Map(builtinProviders().filter(servesChat).map((provider) => [provider.id, provider]));
++	if (providerIndex === void 0) {
++		const entries = new Map(builtinProviders().filter(servesChat).map((provider) => [provider.id, provider]));
++		for (const spec of DESKTOP_CATALOG_SPECS) if (!entries.has(spec.id)) entries.set(spec.id, desktopCatalogProvider(spec));
++		providerIndex = new Map([...entries.entries()].sort(([left], [right]) => left < right ? -1 : left > right ? 1 : 0));
++	}
+ 	return providerIndex;
+ }
+ /**
+@@ -138,8 +872,10 @@ function catalogProvider(provider) {
+ * @returns catalog models by id; empty for a route {@link catalogProvider} does not return.
+ */
+ function catalogModels(provider) {
+-	if (!catalogProviders().has(provider)) return /* @__PURE__ */ new Map();
+-	const models = getBuiltinModels(provider);
++	const installed = catalogProviders().get(provider);
++	if (installed === void 0) return /* @__PURE__ */ new Map();
++	const builtin = getBuiltinModels(provider);
++	const models = builtin.length > 0 ? builtin : installed.getModels();
+ 	return new Map(models.map((model) => [model.id, model]));
+ }
+ /**
+@@ -413,9 +1149,10 @@ function resolveModelCompat(provider, entry, route, base, api) {
+ 		}
+ 		configured[field] = value;
+ 	}
+-	if (Object.keys(configured).length === 0) return {};
++	const inherited = base?.api === api ? base.compat : base === void 0 && api === "openai-completions" && DESKTOP_CATALOG_SPEC_MAP.has(provider) ? DESKTOP_GATEWAY_COMPAT : void 0;
++	if (Object.keys(configured).length === 0) return inherited === void 0 ? {} : { compat: { ...inherited } };
+ 	return { compat: {
+-		...base?.api === api ? base.compat : void 0,
++		...inherited,
+ 		...configured
+ 	} };
+ }
+@@ -900,7 +1637,7 @@ function resolveProfiles(providers, validation = "strict") {
+ 		}
+ 		const defaultInput = [...source.defaultInput ?? DEFAULT_INPUT];
+ 		if (defaultInput.length === 0) throw new Error(`llm-pi-ai: provider "${provider}" defaultInput must name at least one modality`);
+-		const displayName = source.displayName ?? provider;
++		const displayName = source.displayName ?? DESKTOP_CATALOG_DISPLAY_NAMES[provider] ?? provider;
+ 		let catalog;
+ 		let piProvider;
+ 		let catalogError;

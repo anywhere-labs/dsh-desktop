@@ -144,6 +144,17 @@ export function wrapFallback(fallback: WebFallback, wrap: ResponderWrappers): We
 /** Profile selections retired by this upstream family; session data is never rewritten. */
 export const RETIRED_PROFILE_BUNDLES: readonly string[] = ['@deepseek-ai/dsh-experimental-agent-team-profile', '@deepseek-ai/dsh-experimental-agent-team-web-profile', '@deepseek-ai/dsh-experimental-tool-worktree']
 
+/** Profile bundle selections renamed by this upstream family, migrated in place after a recovery backup. */
+export const RENAMED_PROFILE_BUNDLES: Readonly<Record<string, string>> = {}
+
+/** Operating systems this upstream release's DeepSeek Platform account identity accepts as Desktop clients. */
+export type DesktopPlatformAccountOs = 'darwin' | 'win32'
+
+/** Map the host OS to the Platform client platform accepted by this upstream release, or null for Web fallback. */
+export function resolveDesktopPlatformAccountOs(platform: NodeJS.Platform): DesktopPlatformAccountOs | null {
+  return platform === 'darwin' || platform === 'win32' ? platform : null
+}
+
 /** Office skills now reside in their package and must be readable by external tools. */
 export function installOfficeSkillResolution(runtimeDir: string) { return installUnpackedPackageResolution(runtimeDir, '@deepseek-ai/dsh-skill-office', 'Office skills') }
 

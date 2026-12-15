@@ -9,7 +9,7 @@ import ComputerUseRegistry from '@deepseek-ai/dsh-computer-use'
 import { ToolCallId } from '@deepseek-ai/dsh-llm'
 import { createScope, type Scope } from '@deepseek-ai/dsh-scope'
 import { buildSessionHeader, SessionId, SessionLogOffset, type SessionEvent } from '@deepseek-ai/dsh-session'
-import { appendInheritedSeedMarker, ArraySessionData } from '@deepseek-ai/dsh-session-data'
+import { appendInheritedSeedMarker } from '@deepseek-ai/dsh-session-data'
 import SessionStore from '@deepseek-ai/dsh-session-store'
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
@@ -36,7 +36,7 @@ import type {
   InputTriggerCandidate,
   InputTriggerSource,
 } from '@deepseek-ai/dsh-client-ui-input-trigger/client'
-import { defineContentToolFixture, executeToolFixture, installToolExecution } from './upstream-family.ts'
+import { createArraySessionData, defineContentToolFixture, executeToolFixture, installSessionData, installToolExecution } from './upstream-family.ts'
 
 const native = vi.hoisted(() => ({
   create: vi.fn(),
@@ -89,7 +89,7 @@ function createTestSession(
     events: [...seed],
   }
   appendInheritedSeedMarker(log)
-  const session = ctx.sessions.prepare(new ArraySessionData(log), { mode: 'create' })
+  const session = ctx.sessions.prepare(createArraySessionData(ctx, log), { mode: 'create' })
   ctx.sessions.enter(session)
   ctx.sessions.announce(session)
   return session
@@ -149,6 +149,7 @@ describe('installComputerUseCommand', () => {
         },
       },
     })
+    await installSessionData(ctx)
     await ctx.plugin(SessionStore)
     await ctx.plugin(SessionProjectionRegistry)
     await ctx.plugin(AgentRegistry)

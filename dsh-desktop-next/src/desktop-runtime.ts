@@ -7,7 +7,9 @@ import { DesktopBackendController } from './backend-controller.ts'
 import { DesktopHostExitError, DesktopHostFatalError, DesktopHostProcess, type DesktopAnywhereBridge, type DesktopHotReloadResult, type DesktopPlatformLoginRequest, type DesktopQuitInspection, type DesktopServiceSettingsHandler } from './host-process.ts'
 import { isDesktopAppIcon } from './app-icon.ts'
 import { DesktopPreferenceStore, parsePreferences } from './desktop-preferences.ts'
-import { DEFAULT_FEATURES, NextProfiles } from './profiles.ts'
+import { DEFAULT_FEATURES, NEXT_PACKAGE, NextProfiles } from './profiles.ts'
+import { bundledPnpmInvocation } from './bundled-pnpm.ts'
+import { prepareTokensAnywhereOnStartup } from './plugin-updates.ts'
 import { DEFAULT_PREFERENCES, DEFAULT_PROFILE, SAFE_MODE_PREFERENCES, type DesktopBrowserLinks, type DesktopFailureReport, type DesktopPreferences, type DesktopState, type DesktopNotification } from './desktop-contract.ts'
 import { DesktopDiagnostics } from './diagnostics.ts'
 import type { DesktopHostExit } from './exit-code.ts'
@@ -235,7 +237,21 @@ export class NextDesktopRuntime {
         safe.setFeatures(DEFAULT_PROFILE, { remoteControl: false, market: false })
       }
       if (this.safeMode) this.preferences = { ...SAFE_MODE_PREFERENCES }
-      if (!this.safeMode) this.profiles.ensure(this.selected)
+      if (!this.safeMode) {
+        this.profiles.ensure(this.selected)
+        try {
+          const pnpm = bundledPnpmInvocation(this.options.root)
+          prepareTokensAnywhereOnStartup({
+            home: this.options.home,
+            profileName: this.selected,
+            installAnchor: NEXT_PACKAGE,
+            pnpm,
+            log: message => this.diagnostics.append(message),
+          })
+        } catch (error) {
+          this.diagnostics.append(`Tokens Anywhere startup update preparation skipped: ${String(error)}`, 'warn')
+        }
+      }
       this.hostStage = 'host-boot'
     })
     // The backend publishes failures after owned process cleanup.
