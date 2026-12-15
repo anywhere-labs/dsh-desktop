@@ -52,6 +52,7 @@ import { auxiliaryWindowChromeOptions, auxiliaryWindowHasCustomFrame } from '../
 import { cleanupDisposableTree } from '../../dsh-plugin-desktop/src/disposable-tree.ts'
 import { installEditingContextMenu } from '../../dsh-plugin-desktop/src/context-menu.ts'
 import { atomicJson, privateDirectory } from './private-files.ts'
+import { electronDataError } from './startup-permissions.ts'
 import { windowMaterial } from './window-material.ts'
 import { syncWindowFullscreenState, WindowHideController } from './window-fullscreen.ts'
 import { captureMainWindowState, FileMainWindowStateStore, fitMainWindowBounds, sameMainWindowState, type MainWindowState } from './main-window-state.ts'
@@ -131,7 +132,13 @@ try {
   privateDirectory(normalElectronData)
   normalElectronDataReady = true
 } catch (error) {
-  if (!safeModeRequested) throw error
+  if (!safeModeRequested) {
+    if (process.platform !== 'win32') throw error
+    const text = electronDataError(error, normalElectronData, preferredDesktopLocale(app.getPreferredSystemLanguages()))
+    if (!text) throw error
+    dialog.showErrorBox(text.title, text.message)
+    app.exit(1)
+  }
   safeStartupWarnings.push(`Safe Mode normal state directory unavailable (${normalElectronData}): ${error instanceof Error ? error.message : String(error)}`)
 }
 let safeElectronData = join(normalElectronData, 'safe-mode')

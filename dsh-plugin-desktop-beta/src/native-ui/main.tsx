@@ -12,6 +12,7 @@ import { useDesktopState } from '../client/desktop-state.ts'
 import { NextSettingsAdapter } from '../client/settings-adapter.ts'
 import type { DesktopCommand } from '../desktop-contract.ts'
 import { hostExitDetail } from '../exit-code.ts'
+import { loginStorageHint } from '../startup-permissions.ts'
 import { recoverySupport } from '../recovery-support.ts'
 import './theme.css'
 import { Onboarding } from './onboarding.tsx'
@@ -152,10 +153,12 @@ function NativePages({ adapter }: { adapter: NextSettingsAdapter }) {
           : t(`本次故障已保存为 ${reportName}，反馈问题时可作为附件。分享前请检查其中的本机路径和插件输出。`,
             `This failure was saved as ${reportName}; attach it when asking for support. Review it for local paths and plugin output before sharing.`) }],
   ]
+  const failureDetail = state.failureExit === undefined ? state.failure : hostExitDetail(state.failureExit, locale)
+  const storageHint = state.failureStage === 'host-boot' ? loginStorageHint(state.failure, state.logs, locale) : undefined
   const recovery: RecoveryState = {
     locale, failureStage: state.failureStage ?? 'host-boot',
     failureContext: state.failureContext,
-    failureDetail: state.failureExit === undefined ? state.failure : hostExitDetail(state.failureExit, locale), requested: !state.failure,
+    failureDetail: storageHint ? `${failureDetail}\n\n${storageHint}` : failureDetail, requested: !state.failure,
     snapshot: { profileName: state.selected, bundles: state.recovery?.bundles ?? [], checkpoints: (['slot-1', 'slot-2', 'slot-3'] as const).map((slotId, index) => {
       const checkpoint = state.recovery?.checkpoints[index]
       return { slotId, status: checkpoint ? 'available' as const : 'empty' as const,
