@@ -7,6 +7,7 @@ import { basename, dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { app, BrowserWindow, protocol, session } from 'electron'
 import { NextDesktopRuntime } from '../lib/desktop-runtime.js'
+import { installWindowNavigationGuards } from '../lib/frame-navigation.js'
 import { forwardWebRequest, serveWebDocument } from '../lib/web-document.js'
 
 const SHELL_PARTITION = 'dsh-shell'
@@ -37,6 +38,51 @@ async function verifyPluginFrames() {
   const observed = []
   const shellObserved = []
   const redirected = []
+  const pluginHits = []
+  const preventedSubFrames = []
+  const shellPreventedSubFrames = []
+  const pluginServer = createServer((request, response) => {
+    pluginHits.push(request.url)
+    if (request.url?.startsWith('/__bili/')) {
+      response.setHeader('content-type', 'text/html; charset=utf-8')
+      response.setHeader('access-control-allow-origin', 'dsh-app://app')
+      response.end(`<!doctype html><h1 id="loopback-proof">Loopback panel loaded</h1><script>
+        Promise.resolve().then(async () => {
+          let appFetchStatus = 'blocked'
+          try {
+            const r = await fetch('dsh-app://app/loopback-probe', { method: 'POST', body: 'probe' })
+            appFetchStatus = String(r.status)
+          } catch {
+            appFetchStatus = 'blocked'
+          }
+          const workerCode = "self.onmessage = async () => { try { const r = await fetch('dsh-app://app/loopback-worker-probe', { method: 'POST', body: 'probe' }); postMessage(String(r.status)); } catch { postMessage('blocked'); } }"
+          const worker = new Worker(URL.createObjectURL(new Blob([workerCode], { type: 'text/javascript' })))
+          const workerFetchStatus = await new Promise((resolve) => {
+            worker.onmessage = (event) => { worker.terminate(); resolve(String(event.data)) }
+            worker.onerror = () => { worker.terminate(); resolve('blocked') }
+            worker.postMessage('go')
+          })
+          window.parent.postMessage({
+            kind: 'loopback-panel',
+            path: location.pathname + location.search + location.hash,
+            title: document.querySelector('#loopback-proof')?.textContent ?? '',
+            hasBridge: Boolean(globalThis.desktopNext || globalThis.dshDesktop),
+            appFetchStatus,
+            workerFetchStatus,
+          }, '*')
+        })
+      </script>`)
+    } else if (request.url === '/__bili') {
+      response.writeHead(302, { location: '/__bili/?from=redirect' })
+      response.end()
+    } else if (request.url === '/external-redirect') {
+      response.writeHead(302, { location: 'https://foreign.example/blocked' })
+      response.end()
+    } else {
+      response.writeHead(404)
+      response.end()
+    }
+  })
   const server = createServer((request, response) => {
     if (request.url === '/redirect-target') {
       redirected.push(request.headers)
@@ -67,13 +113,16 @@ async function verifyPluginFrames() {
   let window
   let shellWindow
   let host
+  let pluginOrigin
   let code = 0
   let stage = 'Electron ready'
   const deadline = setTimeout(() => { console.error(`Plugin frame check timed out: ${stage}`); app.exit(1) }, 45_000)
   try {
     await app.whenReady()
     await new Promise(resolve => server.listen(0, '127.0.0.1', resolve))
+    await new Promise(resolve => pluginServer.listen(0, '127.0.0.1', resolve))
     host = `http://127.0.0.1:${server.address().port}`
+    pluginOrigin = `http://127.0.0.1:${pluginServer.address().port}`
     const shellSession = session.fromPartition(SHELL_PARTITION)
     shellSession.protocol.handle('dsh-app', async request => {
       const url = new URL(request.url)
@@ -96,6 +145,13 @@ async function verifyPluginFrames() {
     })
     const options = { show: false, webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false } }
     window = new BrowserWindow(options)
+    installWindowNavigationGuards(window.webContents, { primary: true, openExternal() {} })
+    window.webContents.on('will-frame-navigate', (event) => {
+      if (event.defaultPrevented) preventedSubFrames.push(`nav:${event.url}`)
+    })
+    window.webContents.on('will-redirect', (event) => {
+      if (event.defaultPrevented) preventedSubFrames.push(`redirect:${event.url}`)
+    })
     stage = 'owned main frame'
     await window.loadURL('dsh-app://app/')
     assert.equal(await window.webContents.executeJavaScript('fetch("/main-check").then(response => response.status)'), 200)
@@ -116,10 +172,66 @@ async function verifyPluginFrames() {
       assert.ok(forwarded.includes(path), `Host did not receive ${path}`)
       assert.ok(observed.some(request => request.path === path && request.status === 200), `Expected 200 for ${path}`)
     }
+    stage = 'cross-origin loopback iframe navigation and redirect'
+    const loopbackInitial = await window.webContents.executeJavaScript(`new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error('loopback iframe timed out')), 10_000)
+      const onMessage = (event) => {
+        if (event.data?.kind !== 'loopback-panel') return
+        clearTimeout(timer); window.removeEventListener('message', onMessage); resolve(event.data)
+      }
+      window.addEventListener('message', onMessage)
+      const frame = document.createElement('iframe'); frame.id = 'loopback-frame'
+      frame.src = ${JSON.stringify(`${pluginOrigin}/__bili/?embed=1&lang=zh#/session/s1`)}
+      document.body.append(frame)
+    })`)
+    assert.deepEqual(loopbackInitial, {
+      kind: 'loopback-panel',
+      path: '/__bili/?embed=1&lang=zh#/session/s1',
+      title: 'Loopback panel loaded',
+      hasBridge: false,
+      appFetchStatus: '403',
+      workerFetchStatus: '403',
+    })
+    assert.ok(!forwarded.includes('/loopback-probe'), 'Loopback iframe must never reach the authenticated Host')
+    assert.ok(!forwarded.includes('/loopback-worker-probe'), 'Loopback iframe Worker must never reach the authenticated Host')
+    const loopbackRedirect = await window.webContents.executeJavaScript(`new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error('loopback redirect iframe timed out')), 10_000)
+      const onMessage = (event) => {
+        if (event.data?.kind !== 'loopback-panel') return
+        clearTimeout(timer); window.removeEventListener('message', onMessage); resolve(event.data)
+      }
+      window.addEventListener('message', onMessage)
+      const frame = document.createElement('iframe'); frame.id = 'loopback-redirect-frame'
+      frame.src = ${JSON.stringify(`${pluginOrigin}/__bili`)}
+      document.body.append(frame)
+    })`)
+    assert.equal(loopbackRedirect.path, '/__bili/?from=redirect')
+    assert.equal(loopbackRedirect.title, 'Loopback panel loaded')
+    stage = 'blocked external sub-frame navigation and redirect'
+    await window.webContents.executeJavaScript(`new Promise(resolve => {
+      const ext = document.createElement('iframe'); ext.src = 'https://foreign.example/blocked'
+      const redir = document.createElement('iframe'); redir.src = ${JSON.stringify(`${pluginOrigin}/external-redirect`)}
+      document.body.append(ext, redir)
+      setTimeout(resolve, 400)
+    })`)
+    assert.ok(preventedSubFrames.includes('nav:https://foreign.example/blocked'), `Expected external sub-frame nav to be blocked: ${JSON.stringify(preventedSubFrames)}`)
+    assert.ok(preventedSubFrames.includes('redirect:https://foreign.example/blocked'), `Expected external sub-frame redirect to be blocked: ${JSON.stringify(preventedSubFrames)}`)
     stage = 'isolated shell partition rejection'
     shellWindow = new BrowserWindow({ show: false, webPreferences: { partition: SHELL_PARTITION, sandbox: true, contextIsolation: true, nodeIntegration: false } })
+    installWindowNavigationGuards(shellWindow.webContents, { primary: false, openExternal() {} })
+    shellWindow.webContents.on('will-frame-navigate', (event) => {
+      if (event.defaultPrevented) shellPreventedSubFrames.push(event.url)
+    })
     await shellWindow.loadURL('dsh-app://shell/foreign/')
     await shellWindow.webContents.executeJavaScript('globalThis.foreignProof')
+    const hitsBeforeShell = pluginHits.length
+    await shellWindow.webContents.executeJavaScript(`new Promise(resolve => {
+      const frame = document.createElement('iframe'); frame.src = ${JSON.stringify(`${pluginOrigin}/__bili/?from=shell`)}
+      document.body.append(frame)
+      setTimeout(resolve, 300)
+    })`)
+    assert.ok(shellPreventedSubFrames.includes(`${pluginOrigin}/__bili/?from=shell`), `Expected shell loopback sub-frame to be blocked: ${JSON.stringify(shellPreventedSubFrames)}`)
+    assert.equal(pluginHits.length, hitsBeforeShell, 'Shell window must not request loopback sub-frame')
     assert.ok(shellObserved.some(request => request.host === 'app' && request.path === '/foreign-check' && request.status === 403))
     assert.ok(!forwarded.includes('/foreign-check'))
     stage = 'redirect credential stripping'
@@ -129,7 +241,8 @@ async function verifyPluginFrames() {
     assert.equal(redirected[0].cookie, undefined)
     console.log('Plugin frame navigation metadata:', JSON.stringify(observed))
     console.log('Shell partition rejection metadata:', JSON.stringify(shellObserved))
-    console.log('Next plugin frames passed: owned main frame, initial same-origin iframe navigation, child script/style/fetch, isolated shell 403, redirected credentials stripped.')
+    console.log('Prevented sub-frame metadata:', JSON.stringify({ primary: preventedSubFrames, shell: shellPreventedSubFrames }))
+    console.log('Next plugin frames passed: owned main frame, same-origin & loopback iframe navigation/redirect, blocked external & shell sub-frames, isolated shell 403, redirected credentials stripped.')
   } catch (error) {
     console.error(`Plugin frame check failed at ${stage}:`, error)
     code = 1
@@ -137,6 +250,8 @@ async function verifyPluginFrames() {
     clearTimeout(deadline)
     shellWindow?.destroy()
     window?.destroy()
+    pluginServer.closeAllConnections()
+    await new Promise(resolve => pluginServer.close(resolve))
     server.closeAllConnections()
     await new Promise(resolve => server.close(resolve))
     app.exit(code)

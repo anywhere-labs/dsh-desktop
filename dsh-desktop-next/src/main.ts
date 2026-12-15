@@ -9,6 +9,7 @@ import { freemem, totalmem } from 'node:os'
 import { dirname, isAbsolute, join, resolve } from 'node:path'
 import { app, BrowserWindow, clipboard, crashReporter, dialog, ipcMain, Menu, nativeImage, nativeTheme, net, Notification, powerMonitor, protocol, safeStorage, screen, session, shell, type IpcMainInvokeEvent, type MenuItemConstructorOptions, type OpenDialogOptions } from 'electron'
 import { forwardWebRequest, serveWebDocument, type LoadingTheme } from './web-document.ts'
+import { installWindowNavigationGuards } from './frame-navigation.ts'
 import { installDesktopFileDrag, installFileActions, resolveDesktopPlatformAccountOs } from './upstream-family.ts'
 import { claimDesktopSingleInstance, desktopNonGuiRequest, handleDesktopNonGuiRequest } from './single-instance.ts'
 import { NEXT_PACKAGE, NextProfiles, parseFeatures, profileName } from './profiles.ts'
@@ -945,21 +946,7 @@ function createWindow(preload: string, primary = false): BrowserWindow {
       }
     } catch { /* Ignore malformed external links. */ }
   }
-  // Pages open their windows in the system browser, the LiveShare owner's Relay sign-in among them.
-  window.webContents.setWindowOpenHandler((details) => {
-    openExternal(details.url)
-    return { action: 'deny' }
-  })
-  window.webContents.on('will-navigate', (event, url) => {
-    if (!url.startsWith(primary ? APP_URL : SHELL_URL)) { event.preventDefault(); openExternal(url) }
-  })
-  window.webContents.on('will-frame-navigate', (event) => {
-    if (!event.isMainFrame && event.url !== 'about:srcdoc' && event.url !== 'about:blank'
-      && !event.url.startsWith('blob:') && !event.url.startsWith(primary ? APP_URL : SHELL_URL)) {
-      event.preventDefault()
-    }
-  })
-  window.webContents.on('will-redirect', (event, url) => { if (!url.startsWith(primary ? APP_URL : SHELL_URL)) event.preventDefault() })
+  installWindowNavigationGuards(window.webContents, { primary, openExternal })
   // The official Desktop pops the same editing menu: native roles without shortcut
   // labels, availability from Chromium, and Windows labels in the application language.
   installEditingContextMenu(window.webContents, window, {
