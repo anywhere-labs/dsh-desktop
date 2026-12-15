@@ -124,6 +124,10 @@ function isBinaryPath(relativePath) {
 }
 
 const FILE_SPECIFIC_PAIRS = {
+  'cordis.patch.yml': [
+    ["- id: product-analytics\n  disabled: true\n# dsh 0.3 mounts the Office skill in the Web bundle; Next mounts it itself from the bundled payload\n# (see src/host/office.ts), and two providers under one name cannot coexist.\n- id: skill-office\n  disabled: true",
+     "- id: product-analytics\n  disabled: true"],
+  ],
   'package.json': [
     [
       '"description": "Experimental upstream-inspired DSH Desktop with Profiles, recovery, remote control and Community Market"',

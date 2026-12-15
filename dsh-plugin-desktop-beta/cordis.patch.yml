@@ -16,6 +16,14 @@
       disabled: true
       isolate:
         computerUse: computer-use-next
+    - id: browser-use
+      name: '@deepseek-ai/dsh-browser-use'
+    - id: browser-use-playwright-mcp
+      name: '@deepseek-ai/dsh-experimental-browser-use-playwright-mcp'
+      config:
+        mode: launch
+        headless: false
+        executablePath: !!js "process.env.DSH_BROWSER_EXECUTABLE_PATH || (process.env.LOCALAPPDATA ? process.env.LOCALAPPDATA + '/Google/Chrome/Application/chrome.exe' : undefined)"
 # Upstream mounts its Desktop product analytics for every Profile named
 # `desktop` and reports to DeepSeek's collector by default. DSH Desktop does
 # not take part in that collection. Its exporter also requires the upstream

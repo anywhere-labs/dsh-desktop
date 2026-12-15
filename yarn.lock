@@ -3308,6 +3308,25 @@ __metadata:
   languageName: node
   linkType: hard
 
+"@deepseek-ai/dsh-browser-use@file:vendor/dsh-runtime/0.2.2-rc.1/deepseek-ai-dsh-browser-use-0.2.2-rc.1.tgz::locator=deepseek-harness-desktop%40workspace%3A.":
+  version: 0.2.2-rc.1
+  resolution: "@deepseek-ai/dsh-browser-use@file:vendor/dsh-runtime/0.2.2-rc.1/deepseek-ai-dsh-browser-use-0.2.2-rc.1.tgz#vendor/dsh-runtime/0.2.2-rc.1/deepseek-ai-dsh-browser-use-0.2.2-rc.1.tgz::hash=eb31fe&locator=deepseek-harness-desktop%40workspace%3A."
+  peerDependencies:
+    "@deepseek-ai/cordis": ~4.1.0
+    "@deepseek-ai/dsh-brand": 0.2.2-rc.1
+  checksum: 10c0/e582d86807cf8c471b505fc0de99834402a1d8cc584f2b722de6466198b0ba8e6f7e011e73f60ea9b42c917413540bc60a30eaab883dd0afd04503d33ad1fd3f
+  languageName: node
+  linkType: hard
+
+"@deepseek-ai/dsh-browser-use@file:vendor/dsh-runtime/0.3.0-rc.2/deepseek-ai-dsh-browser-use-0.3.0-rc.2.tgz::locator=deepseek-harness-desktop%40workspace%3A.":
+  version: 0.3.0-rc.2
+  resolution: "@deepseek-ai/dsh-browser-use@file:vendor/dsh-runtime/0.3.0-rc.2/deepseek-ai-dsh-browser-use-0.3.0-rc.2.tgz#vendor/dsh-runtime/0.3.0-rc.2/deepseek-ai-dsh-browser-use-0.3.0-rc.2.tgz::hash=ffee04&locator=deepseek-harness-desktop%40workspace%3A."
+  peerDependencies:
+    "@deepseek-ai/cordis": ~4.2.0
+  checksum: 10c0/e93662f95a1bc73e564612583b6b1cc8fec65aedea900946c09ef0de8848772d42a0d0f7382a2c3c9bc4668bb8a82e91bee4787e54e1c8a0b400456e46bb876b
+  languageName: node
+  linkType: hard
+
 "@deepseek-ai/dsh-chunked-list@file:vendor/dsh-runtime/0.2.1-rc.3/deepseek-ai-dsh-chunked-list-0.2.1-rc.3.tgz::locator=deepseek-harness-desktop%40workspace%3A.":
   version: 0.2.1-rc.3
   resolution: "@deepseek-ai/dsh-chunked-list@file:vendor/dsh-runtime/0.2.1-rc.3/deepseek-ai-dsh-chunked-list-0.2.1-rc.3.tgz#vendor/dsh-runtime/0.2.1-rc.3/deepseek-ai-dsh-chunked-list-0.2.1-rc.3.tgz::hash=b7e9e2&locator=deepseek-harness-desktop%40workspace%3A."
@@ -7164,6 +7183,78 @@ __metadata:
   peerDependencies:
     "@deepseek-ai/cordis": ~4.2.0
   checksum: 10c0/5b46d7fc796cc0e25a5a3064044549e4ebe023f451b483d00ce43ecf0578b371b3d380cbf9bc574531931e0dc53843bca146a00eb88eb5f08a16bdae6b7c41c8
+  languageName: node
+  linkType: hard
+
+"@deepseek-ai/dsh-experimental-browser-use-playwright-mcp@file:vendor/dsh-runtime/0.2.2-rc.1/deepseek-ai-dsh-experimental-browser-use-playwright-mcp-0.2.2-rc.1.tgz::locator=deepseek-harness-desktop%40workspace%3A.":
+  version: 0.2.2-rc.1
+  resolution: "@deepseek-ai/dsh-experimental-browser-use-playwright-mcp@file:vendor/dsh-runtime/0.2.2-rc.1/deepseek-ai-dsh-experimental-browser-use-playwright-mcp-0.2.2-rc.1.tgz#vendor/dsh-runtime/0.2.2-rc.1/deepseek-ai-dsh-experimental-browser-use-playwright-mcp-0.2.2-rc.1.tgz::hash=859099&locator=deepseek-harness-desktop%40workspace%3A."
+  dependencies:
+    "@deepseek-ai/dsh-experimental-browser-use-runtime": "npm:0.2.2-rc.1"
+    "@playwright/mcp": "npm:0.0.80"
+  peerDependencies:
+    "@deepseek-ai/cordis": ~4.1.0
+    "@deepseek-ai/dsh-agent": 0.2.2-rc.1
+    "@deepseek-ai/dsh-browser-use": 0.2.2-rc.1
+    "@deepseek-ai/dsh-system-prompt": 0.2.2-rc.1
+    "@deepseek-ai/dsh-tools": 0.2.2-rc.1
+    "@deepseek-ai/dsh-working-directory": 0.2.2-rc.1
+  checksum: 10c0/73ea89d0a5e38c380c0a85bf2e889e0e5eb5fad90a97cebc9637b07bd01a691ac2f1d18e73cf681d8ecde45438daa66ddcaf7d1119fb8295be5d5d8b82339d68
+  languageName: node
+  linkType: hard
+
+"@deepseek-ai/dsh-experimental-browser-use-playwright-mcp@file:vendor/dsh-runtime/0.3.0-rc.2/deepseek-ai-dsh-experimental-browser-use-playwright-mcp-0.3.0-rc.2.tgz::locator=deepseek-harness-desktop%40workspace%3A.":
+  version: 0.3.0-rc.2
+  resolution: "@deepseek-ai/dsh-experimental-browser-use-playwright-mcp@file:vendor/dsh-runtime/0.3.0-rc.2/deepseek-ai-dsh-experimental-browser-use-playwright-mcp-0.3.0-rc.2.tgz#vendor/dsh-runtime/0.3.0-rc.2/deepseek-ai-dsh-experimental-browser-use-playwright-mcp-0.3.0-rc.2.tgz::hash=4f0d79&locator=deepseek-harness-desktop%40workspace%3A."
+  dependencies:
+    "@deepseek-ai/dsh-experimental-browser-use-runtime": "npm:0.3.0-rc.2"
+    "@playwright/mcp": "npm:0.0.80"
+  peerDependencies:
+    "@deepseek-ai/cordis": ~4.2.0
+    "@deepseek-ai/dsh-agent": 0.3.0-rc.2
+    "@deepseek-ai/dsh-browser-use": 0.3.0-rc.2
+    "@deepseek-ai/dsh-system-prompt": 0.3.0-rc.2
+    "@deepseek-ai/dsh-tools": 0.3.0-rc.2
+    "@deepseek-ai/dsh-working-directory": 0.3.0-rc.2
+  checksum: 10c0/f171518fe63aa045418a7c4c31ee88f1ab8f9c185fbd3e097b25895ce9f0e5cfe539eb5d4cf222586c8f8fe84ed87995c55d97554135ff6e92e1e9017e2756ce
+  languageName: node
+  linkType: hard
+
+"@deepseek-ai/dsh-experimental-browser-use-runtime@file:vendor/dsh-runtime/0.2.2-rc.1/deepseek-ai-dsh-experimental-browser-use-runtime-0.2.2-rc.1.tgz::locator=deepseek-harness-desktop%40workspace%3A.":
+  version: 0.2.2-rc.1
+  resolution: "@deepseek-ai/dsh-experimental-browser-use-runtime@file:vendor/dsh-runtime/0.2.2-rc.1/deepseek-ai-dsh-experimental-browser-use-runtime-0.2.2-rc.1.tgz#vendor/dsh-runtime/0.2.2-rc.1/deepseek-ai-dsh-experimental-browser-use-runtime-0.2.2-rc.1.tgz::hash=e2ad16&locator=deepseek-harness-desktop%40workspace%3A."
+  dependencies:
+    "@deepseek-ai/schemastery": "npm:~3.19.0"
+  peerDependencies:
+    "@deepseek-ai/cordis": ~4.1.0
+    "@deepseek-ai/dsh-agent": 0.2.2-rc.1
+    "@deepseek-ai/dsh-browser-use": 0.2.2-rc.1
+    "@deepseek-ai/dsh-mcp-client": 0.2.2-rc.1
+    "@deepseek-ai/dsh-scope": 0.2.2-rc.1
+    "@deepseek-ai/dsh-system-prompt": 0.2.2-rc.1
+    "@deepseek-ai/dsh-tools": 0.2.2-rc.1
+    "@deepseek-ai/dsh-working-directory": 0.2.2-rc.1
+  checksum: 10c0/6fda4b51910299bd209810e9683736a1e154a19e7d787abc86f49fc66029e699b31779e0b58967a706d1983707b087583d53cc1c19f9708ae4f78054bdf2aac0
+  languageName: node
+  linkType: hard
+
+"@deepseek-ai/dsh-experimental-browser-use-runtime@file:vendor/dsh-runtime/0.3.0-rc.2/deepseek-ai-dsh-experimental-browser-use-runtime-0.3.0-rc.2.tgz::locator=deepseek-harness-desktop%40workspace%3A.":
+  version: 0.3.0-rc.2
+  resolution: "@deepseek-ai/dsh-experimental-browser-use-runtime@file:vendor/dsh-runtime/0.3.0-rc.2/deepseek-ai-dsh-experimental-browser-use-runtime-0.3.0-rc.2.tgz#vendor/dsh-runtime/0.3.0-rc.2/deepseek-ai-dsh-experimental-browser-use-runtime-0.3.0-rc.2.tgz::hash=30d007&locator=deepseek-harness-desktop%40workspace%3A."
+  dependencies:
+    "@deepseek-ai/dsh-brand": "npm:0.3.0-rc.2"
+    "@deepseek-ai/schemastery": "npm:~3.20.0"
+  peerDependencies:
+    "@deepseek-ai/cordis": ~4.2.0
+    "@deepseek-ai/dsh-agent": 0.3.0-rc.2
+    "@deepseek-ai/dsh-browser-use": 0.3.0-rc.2
+    "@deepseek-ai/dsh-error": 0.3.0-rc.2
+    "@deepseek-ai/dsh-mcp-client": 0.3.0-rc.2
+    "@deepseek-ai/dsh-scope": 0.3.0-rc.2
+    "@deepseek-ai/dsh-system-prompt": 0.3.0-rc.2
+    "@deepseek-ai/dsh-tools": 0.3.0-rc.2
+    "@deepseek-ai/dsh-working-directory": 0.3.0-rc.2
+  checksum: 10c0/c13497a64982382a1540e1cf96cd8bae283e0b4a38bd98a8281e2bbeaf6c3b8c43cdf5975315192c7e2a6ba0d7c2154d917f025ef84b43ffd06d66e404f8a665
   languageName: node
   linkType: hard
 
@@ -21354,6 +21445,18 @@ __metadata:
   languageName: node
   linkType: hard
 
+"@playwright/mcp@npm:0.0.80":
+  version: 0.0.80
+  resolution: "@playwright/mcp@npm:0.0.80"
+  dependencies:
+    playwright: "npm:1.63.0-alpha-2026-08-31"
+    playwright-core: "npm:1.63.0-alpha-2026-08-31"
+  bin:
+    playwright-mcp: cli.js
+  checksum: 10c0/d5b628948257fd008d4929796f6ae3367e1b08be8757952d37a4e6f9609e5c2b16b272baf01aa2ac930eb27dae6929694b397c71375d49bf5f79a385676d9cb2
+  languageName: node
+  linkType: hard
+
 "@protobufjs/aspromise@npm:^1.1.1, @protobufjs/aspromise@npm:^1.1.2":
   version: 1.1.2
   resolution: "@protobufjs/aspromise@npm:1.1.2"
@@ -24571,6 +24674,7 @@ __metadata:
     "@deepseek-ai/dsh-base": "npm:0.3.0-rc.2"
     "@deepseek-ai/dsh-bash-local": "npm:0.3.0-rc.2"
     "@deepseek-ai/dsh-brand": "npm:0.3.0-rc.2"
+    "@deepseek-ai/dsh-browser-use": "npm:0.3.0-rc.2"
     "@deepseek-ai/dsh-client-connection": "npm:0.3.0-rc.2"
     "@deepseek-ai/dsh-client-file-upload": "npm:0.3.0-rc.2"
     "@deepseek-ai/dsh-client-locale": "npm:0.3.0-rc.2"
@@ -24621,6 +24725,7 @@ __metadata:
     "@deepseek-ai/dsh-exec-host": "npm:0.3.0-rc.2"
     "@deepseek-ai/dsh-experimental-auto-review": "npm:0.3.0-rc.2"
     "@deepseek-ai/dsh-experimental-badge-skill-bundle": "npm:0.3.0-rc.2"
+    "@deepseek-ai/dsh-experimental-browser-use-playwright-mcp": "npm:0.3.0-rc.2"
     "@deepseek-ai/dsh-experimental-computer-use-cua-driver-native": "npm:0.3.0-rc.2"
     "@deepseek-ai/dsh-experimental-cot-translation-bundle": "npm:0.3.0-rc.2"
     "@deepseek-ai/dsh-experimental-forge-bundle": "npm:0.3.0-rc.2"
@@ -24838,6 +24943,7 @@ __metadata:
     "@deepseek-ai/dsh-base": "npm:0.2.2-rc.1"
     "@deepseek-ai/dsh-bash-local": "npm:0.2.2-rc.1"
     "@deepseek-ai/dsh-brand": "npm:0.2.2-rc.1"
+    "@deepseek-ai/dsh-browser-use": "npm:0.2.2-rc.1"
     "@deepseek-ai/dsh-client-connection": "npm:0.2.2-rc.1"
     "@deepseek-ai/dsh-client-file-upload": "npm:0.2.2-rc.1"
     "@deepseek-ai/dsh-client-locale": "npm:0.2.2-rc.1"
@@ -24884,6 +24990,7 @@ __metadata:
     "@deepseek-ai/dsh-experimental-agent-team-profile": "npm:0.2.2-rc.1"
     "@deepseek-ai/dsh-experimental-auto-review": "npm:0.2.2-rc.1"
     "@deepseek-ai/dsh-experimental-badge-skill-bundle": "npm:0.2.2-rc.1"
+    "@deepseek-ai/dsh-experimental-browser-use-playwright-mcp": "npm:0.2.2-rc.1"
     "@deepseek-ai/dsh-experimental-computer-use-cua-driver-native": "npm:0.2.2-rc.1"
     "@deepseek-ai/dsh-experimental-cot-translation-bundle": "npm:0.2.2-rc.1"
     "@deepseek-ai/dsh-experimental-forge-bundle": "npm:0.2.2-rc.1"
@@ -29665,6 +29772,15 @@ __metadata:
   languageName: node
   linkType: hard
 
+"playwright-core@npm:1.63.0-alpha-2026-08-31":
+  version: 1.63.0-alpha-2026-08-31
+  resolution: "playwright-core@npm:1.63.0-alpha-2026-08-31"
+  bin:
+    playwright-core: cli.js
+  checksum: 10c0/502654b75f156c1dad1f546b6da549c00e52ca1569b48137bd213b06584786f8fd62ca02ad7a053c6338dd602be44b1d4fe6e679fe79903f02efa6f2bd9a2f0d
+  languageName: node
+  linkType: hard
+
 "playwright@npm:1.63.0":
   version: 1.63.0
   resolution: "playwright@npm:1.63.0"
@@ -29673,6 +29789,17 @@ __metadata:
   bin:
     playwright: cli.js
   checksum: 10c0/d1fd048a89be27c9aba6757dc4f70eff4a5163b49f439ad691767be8b2a482327d0dd1928b4f73c8fe0d8b33aab2c9dc2670424ab60f112d9e98e91b94e3b090
+  languageName: node
+  linkType: hard
+
+"playwright@npm:1.63.0-alpha-2026-08-31":
+  version: 1.63.0-alpha-2026-08-31
+  resolution: "playwright@npm:1.63.0-alpha-2026-08-31"
+  dependencies:
+    playwright-core: "npm:1.63.0-alpha-2026-08-31"
+  bin:
+    playwright: cli.js
+  checksum: 10c0/c97543b9661ffa54ecc5e4bc5a69f48bd1aa46f6712700a36b706fc557cb4971299e7d00e2d4fd640fd80e7cf0e7b2aa0234c930fa1f1936b5fc1ed05b8c98c8
   languageName: node
   linkType: hard
 
