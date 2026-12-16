@@ -103,14 +103,14 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@agents-anywhere/dsh-tokens-anywhere@file:vendor/dsh-tokens-anywhere/agents-anywhere-dsh-tokens-anywhere-1.0.0-desktop.c456f3facf57a.rb59a2bcd.tgz::locator=deepseek-harness-desktop%40workspace%3A.":
-  version: 1.0.0-desktop.c456f3facf57a.rb59a2bcd
-  resolution: "@agents-anywhere/dsh-tokens-anywhere@file:vendor/dsh-tokens-anywhere/agents-anywhere-dsh-tokens-anywhere-1.0.0-desktop.c456f3facf57a.rb59a2bcd.tgz#vendor/dsh-tokens-anywhere/agents-anywhere-dsh-tokens-anywhere-1.0.0-desktop.c456f3facf57a.rb59a2bcd.tgz::hash=45e6a7&locator=deepseek-harness-desktop%40workspace%3A."
+"@agents-anywhere/dsh-tokens-anywhere@file:vendor/dsh-tokens-anywhere/agents-anywhere-dsh-tokens-anywhere-1.0.0-desktop.c750019b25d52.rb59a2bcd.tgz::locator=deepseek-harness-desktop%40workspace%3A.":
+  version: 1.0.0-desktop.c750019b25d52.rb59a2bcd
+  resolution: "@agents-anywhere/dsh-tokens-anywhere@file:vendor/dsh-tokens-anywhere/agents-anywhere-dsh-tokens-anywhere-1.0.0-desktop.c750019b25d52.rb59a2bcd.tgz#vendor/dsh-tokens-anywhere/agents-anywhere-dsh-tokens-anywhere-1.0.0-desktop.c750019b25d52.rb59a2bcd.tgz::hash=82d98c&locator=deepseek-harness-desktop%40workspace%3A."
   peerDependencies:
     "@deepseek-ai/cordis": ~4.1.0 || ~4.2.0-alpha.1
     "@deepseek-ai/dsh-credentials": 0.2.3-alpha.4 || 0.3.0-rc.3
     "@deepseek-ai/schemastery": ~3.19.0 || ~3.20.0-alpha.1
-  checksum: 10c0/2695449869067e6321e0b464f5bc84d104f38e6ffce64ae3372faac431a7945732743afaeb6db37d8c75cb5a8b16a588a7f92a55c8834cfc4e87e78a23dd87b3
+  checksum: 10c0/b525468bfdcb30f6b17d0f4b0636ebbe762b7e5d1ebb26631f98856ed77e3d5ef4e7abeb0a523cd0ed890ac5d7a1529a32bd1cb69649db47822902205e9ee99b
   languageName: node
   linkType: hard
 
@@ -26701,7 +26701,7 @@ __metadata:
     "@agents-anywhere/dsh-agent-bridge": "npm:^1.1.0"
     "@agents-anywhere/dsh-bridge-next": "file:../vendor/agents-anywhere/agents-anywhere-dsh-bridge-next-2.2.0-desktop.c3daca01be781.rfe8c8bdf.tgz"
     "@agents-anywhere/dsh-organize": "file:../vendor/dsh-organize/agents-anywhere-dsh-organize-0.1.0-desktop.cf7f4a69f409b.rcb11e9fb.tgz"
-    "@agents-anywhere/dsh-tokens-anywhere": "file:../vendor/dsh-tokens-anywhere/agents-anywhere-dsh-tokens-anywhere-1.0.0-desktop.c456f3facf57a.rb59a2bcd.tgz"
+    "@agents-anywhere/dsh-tokens-anywhere": "file:../vendor/dsh-tokens-anywhere/agents-anywhere-dsh-tokens-anywhere-1.0.0-desktop.c750019b25d52.rb59a2bcd.tgz"
     "@base-ui/react": "npm:^1.7.0"
     "@deepseek-ai/cordis": "npm:4.2.1"
     "@deepseek-ai/cordis-plugin-group": "npm:1.2.1"
@@ -26982,7 +26982,7 @@ __metadata:
     "@agents-anywhere/dsh-agent-bridge": "npm:^1.1.0"
     "@agents-anywhere/dsh-bridge-next": "file:../vendor/agents-anywhere/agents-anywhere-dsh-bridge-next-2.2.0-desktop.c3daca01be781.rfe8c8bdf.tgz"
     "@agents-anywhere/dsh-organize": "file:../vendor/dsh-organize/agents-anywhere-dsh-organize-0.1.0-desktop.cf7f4a69f409b.rcb11e9fb.tgz"
-    "@agents-anywhere/dsh-tokens-anywhere": "file:../vendor/dsh-tokens-anywhere/agents-anywhere-dsh-tokens-anywhere-1.0.0-desktop.c456f3facf57a.rb59a2bcd.tgz"
+    "@agents-anywhere/dsh-tokens-anywhere": "file:../vendor/dsh-tokens-anywhere/agents-anywhere-dsh-tokens-anywhere-1.0.0-desktop.c750019b25d52.rb59a2bcd.tgz"
     "@base-ui/react": "npm:^1.7.0"
     "@deepseek-ai/cordis": "npm:4.2.0-alpha.3"
     "@deepseek-ai/cordis-plugin-group": "npm:1.2.0-alpha.3"

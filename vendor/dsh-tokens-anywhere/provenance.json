@@ -1,17 +1,17 @@
 {
   "repository": "https://github.com/anywhere-labs/dsh-tokens-anywhere.git",
   "branch": "main",
-  "commit": "456f3facf57a99c93ccbf648ad6ea79ea47a72fa",
+  "commit": "750019b25d52e552f3cc6818ef9c9f08fdebfb93",
   "packageDirectory": ".",
   "sourceVersion": "1.0.0",
-  "desktopVersion": "1.0.0-desktop.c456f3facf57a.rb59a2bcd",
-  "artifact": "agents-anywhere-dsh-tokens-anywhere-1.0.0-desktop.c456f3facf57a.rb59a2bcd.tgz",
-  "sha256": "cc6b9b416e441677c61dcdb4d27a2eea428db778a62985d473e6fe0ed29af5a1",
+  "desktopVersion": "1.0.0-desktop.c750019b25d52.rb59a2bcd",
+  "artifact": "agents-anywhere-dsh-tokens-anywhere-1.0.0-desktop.c750019b25d52.rb59a2bcd.tgz",
+  "sha256": "5a5ff0d6c8b6567733937655762c8d3d996380adb880989cbf57712e5a69350d",
   "runtimePeers": {
     "@deepseek-ai/dsh-credentials": "0.2.3-alpha.4 || 0.3.0-rc.3"
   },
   "manifestChanges": [
-    "version set to 1.0.0-desktop.c456f3facf57a.rb59a2bcd",
+    "version set to 1.0.0-desktop.c750019b25d52.rb59a2bcd",
     "release staging removes prepare/prepack/postpack/prepublishOnly hooks after running pnpm run check",
     "@deepseek-ai/dsh-credentials peer accepts 0.2.3-alpha.4 || 0.3.0-rc.3"
   ],
