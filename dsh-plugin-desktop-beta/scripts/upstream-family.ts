@@ -12,6 +12,8 @@ export const LEGACY_AGENT_TEAM_BUNDLE: string | undefined = undefined
 export const HOST_VERIFY_OPTIONAL_BUNDLES: readonly string[] = ['@deepseek-ai/dsh-client-ui-environment', '@deepseek-ai/dsh-deepseek-chat-import']
 /** From dsh 0.3.0, `@deepseek-ai/dsh-deepseek-chat-import` is mounted by `dsh-web-app` instead of an optional bundle. */
 export const CHAT_IMPORT_IN_WEB_APP = false
+/** From dsh 0.3.0-rc.3, `ui-cua` enables official Computer Use by default on macOS and Windows, mounting `cua-provider-registry`. */
+export const OFFICIAL_CUA_DEFAULT_ENABLED = false
 
 export { cuaNativeExclusion, prepareCuaNative } from './upstream-family/cua-native.ts'
 export { cuaWindowsHelperRoot, cuaWindowsNativeExclusion, prepareCuaWindowsNative, verifyCuaWindowsHelper } from './upstream-family/cua-windows-native.ts'

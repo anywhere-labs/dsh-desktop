@@ -46,10 +46,10 @@ function desktop(options: { bundle?: boolean; appCast?: boolean; kitVersion?: st
   const root = temporary('desktop-app-cast-win-')
   const bundle = options.bundle ?? true
   const kitVersion = options.kitVersion ?? '0.2.5'
-  write(join(root, 'package.json'), JSON.stringify({ name: 'dsh-desktop-next', dependencies: bundle ? { [BUNDLE]: '0.3.0-rc.2' } : {} }))
-  if (bundle) write(join(root, 'node_modules', BUNDLE, 'package.json'), JSON.stringify({ name: BUNDLE, version: '0.3.0-rc.2' }))
+  write(join(root, 'package.json'), JSON.stringify({ name: 'dsh-desktop-next', dependencies: bundle ? { [BUNDLE]: '0.3.0-rc.3' } : {} }))
+  if (bundle) write(join(root, 'node_modules', BUNDLE, 'package.json'), JSON.stringify({ name: BUNDLE, version: '0.3.0-rc.3' }))
   if (bundle && (options.appCast ?? true)) {
-    write(join(root, 'node_modules', APP_CAST, 'package.json'), JSON.stringify({ name: APP_CAST, version: '0.3.0-rc.2' }))
+    write(join(root, 'node_modules', APP_CAST, 'package.json'), JSON.stringify({ name: APP_CAST, version: '0.3.0-rc.3' }))
     write(join(root, 'node_modules', APP_CAST, 'native', 'build.mjs'), '// build.mjs\n')
     write(join(root, 'node_modules', APP_CAST, 'native', 'windows', 'Main.cpp'), 'int main() { return 0; }\n')
   }

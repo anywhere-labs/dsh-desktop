@@ -6,7 +6,7 @@ import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { delimiter, join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
-import { ACCOUNT_NOTIFICATIONS_INTERVAL_MARKER, CHAT_IMPORT_IN_WEB_APP, HOST_VERIFY_OPTIONAL_BUNDLES, LEGACY_AGENT_TEAM_BUNDLE } from './upstream-family.ts'
+import { ACCOUNT_NOTIFICATIONS_INTERVAL_MARKER, CHAT_IMPORT_IN_WEB_APP, HOST_VERIFY_OPTIONAL_BUNDLES, LEGACY_AGENT_TEAM_BUNDLE, OFFICIAL_CUA_DEFAULT_ENABLED } from './upstream-family.ts'
 import { CONNECTOR_BUNDLES } from '@deepseek-ai/dsh-official-bundles'
 import { DesktopHostProcess } from '../lib/host-process.js'
 import { NextRecovery } from '../lib/recovery.js'
@@ -552,10 +552,13 @@ try {
   await switchedState.body?.cancel()
   await stop()
   // The official Computer Use bundle mounts a computer-use registry of its own; Computer Use (Next)
-  // keeps its registry in a separate realm, so both start.
+  // keeps its registry in a separate realm, so both start. When the upstream release enables `ui-cua`
+  // by default, `cua-provider-registry` is already mounted in the root realm, so skip the synthetic row.
   manager.create('computer-use-registries')
-  writeFileSync(join(manager.directory('computer-use-registries'), 'cordis.patch.yml'),
-    "- insert:\n    - id: official-computer-use-registry\n      name: '@deepseek-ai/dsh-computer-use'\n")
+  if (!OFFICIAL_CUA_DEFAULT_ENABLED) {
+    writeFileSync(join(manager.directory('computer-use-registries'), 'cordis.patch.yml'),
+      "- insert:\n    - id: official-computer-use-registry\n      name: '@deepseek-ai/dsh-computer-use'\n")
+  }
   ;({ origin, cookie } = await boot('computer-use-registries'))
   const registries = (await rpc('listPlugins')).filter(row => row.moduleName === '@deepseek-ai/dsh-computer-use')
   assert.equal(registries.length, 2, JSON.stringify(registries))
