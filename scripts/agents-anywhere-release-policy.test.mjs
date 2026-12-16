@@ -180,6 +180,17 @@ test('sourceTreesMatch ignores unrelated monorepo commits and flags bridge/conne
   const c4 = writeAndCommit('connector/main.py', 'print("v2")\n', 'connector change')
   assert.equal(sourceTreesMatch(repo, c3, c4, AA_SOURCE_PATHS), false)
 
+  // Archiving unchanged bridge/connector directories under _deprecated/v2 preserves tree identity.
+  mkdirSync(join(repo, '_deprecated', 'v2'), { recursive: true })
+  git('mv', 'dsh-bridge-next', '_deprecated/v2/dsh-bridge-next')
+  git('mv', 'connector', '_deprecated/v2/connector')
+  git('commit', '-m', 'archive v2 bridge and connector')
+  const c5 = git('rev-parse', 'HEAD')
+  assert.equal(sourceTreesMatch(repo, c4, c5, AA_SOURCE_PATHS), true)
+
+  const c6 = writeAndCommit('_deprecated/v2/dsh-bridge-next/index.ts', 'export const bridge = 3\n', 'archived bridge change')
+  assert.equal(sourceTreesMatch(repo, c5, c6, AA_SOURCE_PATHS), false)
+
   // Fails closed on unreachable commit SHAs
   assert.equal(sourceTreesMatch(repo, c1, 'f'.repeat(40), AA_SOURCE_PATHS), false)
 })

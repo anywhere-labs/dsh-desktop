@@ -9,6 +9,8 @@ export const AA_WORKSPACES = ['dsh-plugin-desktop', 'dsh-plugin-desktop-beta', '
 export const AA_PEERS = ['@deepseek-ai/dsh-typert-protocol', '@deepseek-ai/dsh-llm', '@deepseek-ai/dsh-session']
 /** Source directories in Agents-Anywhere that feed the packaged Desktop bridge tarball. */
 export const AA_SOURCE_PATHS = ['dsh-bridge-next', 'connector']
+/** Parent directories under which Agents-Anywhere keeps {@link AA_SOURCE_PATHS} (root before #1127, archived v2 since #1127). */
+export const AA_SOURCE_PREFIXES = ['', '_deprecated/v2']
 
 export function aaArtifactResolution(artifact) {
   return `file:vendor/agents-anywhere/${artifact}`
