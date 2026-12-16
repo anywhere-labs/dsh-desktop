@@ -64,6 +64,30 @@ index ccc3052..8d4f082 100644
  	}
  	async closeSession(id) {
  		const session = this.sessions.get(id);
+diff --git a/lib/log-cH_xC2Z3.js b/lib/log-cH_xC2Z3.js
+--- a/lib/log-cH_xC2Z3.js
++++ b/lib/log-cH_xC2Z3.js
+@@ -1560,7 +1560,7 @@ const DEFAULT_CONNECTOR_SETTINGS = {
+ 	enabled: true,
+ 	serverUrl: ""
+ };
+-const DEFAULT_ORCHES_SETTINGS = { enabled: true };
++const DEFAULT_ORCHES_SETTINGS = { enabled: false };
+ const DEFAULT_STARTUP = {
+ 	enabled: true,
+ 	mode: "desktop",
+diff --git a/lib/panel.js b/lib/panel.js
+--- a/lib/panel.js
++++ b/lib/panel.js
+@@ -3750,7 +3750,7 @@
+ 					refresh: false
+ 				});
+ 			};
+-			const orchesEnabled = orches?.enabled ?? true;
++			const orchesEnabled = orches?.enabled ?? false;
+ 			const bindings = orches?.bindings ?? [];
+ 			const ownership = connector?.ownership ?? "none";
+ 			const connectorActive = ownership === "managed" || ownership === "delegated" && connector?.desktop?.status !== "installed";
 diff --git a/package.json b/package.json
 index fd4523d..5e86fa3 100644
 --- a/package.json
