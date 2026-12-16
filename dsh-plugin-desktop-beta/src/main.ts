@@ -9,8 +9,9 @@ import { freemem, totalmem } from 'node:os'
 import { dirname, isAbsolute, join, resolve } from 'node:path'
 import { app, BrowserWindow, clipboard, crashReporter, dialog, ipcMain, Menu, nativeImage, nativeTheme, net, Notification, powerMonitor, protocol, safeStorage, screen, session, shell, type IpcMainInvokeEvent, type MenuItemConstructorOptions, type OpenDialogOptions } from 'electron'
 import { forwardWebRequest, serveWebDocument, type LoadingTheme } from './web-document.ts'
+import { installWindowNavigationGuards } from './frame-navigation.ts'
 import { installDesktopFileDrag, installFileActions, resolveDesktopPlatformAccountOs } from './upstream-family.ts'
-import { claimDesktopSingleInstance } from './single-instance.ts'
+import { claimDesktopSingleInstance, desktopNonGuiRequest, handleDesktopNonGuiRequest } from './single-instance.ts'
 import { NEXT_PACKAGE, NextProfiles, parseFeatures, profileName } from './profiles.ts'
 import { APP_URL, IPC, SHELL_PARTITION, SHELL_URL } from './ipc.ts'
 import { clientDiagnosticRecord, parseClientDiagnostic } from './client-diagnostic.ts'
@@ -89,15 +90,29 @@ import { createSandboxLaunchReporter, gpuLaunchFailure, lowIntegrityLaunchDialog
 import { pickOutsideProgramDirectory, programDirectory, programDirectoryRefusal, refusedProgramDirectoryOverlap, type ProgramDirectoryOverlap, type ProgramDirectoryPurpose } from './program-directory.ts'
 import { startCrashReporting } from './crash-reporting.ts'
 
+const manifest = JSON.parse(readFileSync(NEXT_PACKAGE, 'utf8')) as { version: string; desktopName?: string }
+const version = manifest.version
+// Non-GUI probes (`--version`, `--help`) and accidentally re-entered Node commands must exit before elevation checks,
+// data-directory creation, or single-instance IPC so they never boot the app or steal focus from a minimized window (#1914).
+const nonGuiRequest = desktopNonGuiRequest(process.argv, process.platform, { packaged: app.isPackaged === true, defaultApp: process.defaultApp === true })
+if (nonGuiRequest !== undefined) {
+  handleDesktopNonGuiRequest(nonGuiRequest, {
+    productName: 'DSH Desktop Beta',
+    version,
+    exit: code => app.exit(code),
+  })
+}
 // Below Medium integrity Chromium cannot start its GPU process and ends the launch without a word (#1564).
-const lowIntegrity = lowIntegrityAtStartup({ platform: process.platform, argv: process.argv, executable: process.execPath })
+const lowIntegrity = nonGuiRequest === undefined ? lowIntegrityAtStartup({ platform: process.platform, argv: process.argv, executable: process.execPath }) : undefined
 if (lowIntegrity) {
   const text = lowIntegrityLaunchDialog(lowIntegrity, preferredDesktopLocale(app.getPreferredSystemLanguages()))
   dialog.showErrorBox(text.title, `${text.message}\n\n${text.detail}`)
   app.exit(1)
 }
 // An elevated Windows launch restarts with the user's normal token before Chromium starts any child (#1487).
-const startupElevation = deElevateAtStartup({ platform: process.platform, packaged: app.isPackaged, argv: process.argv, executable: process.execPath })
+const startupElevation = nonGuiRequest === undefined
+  ? deElevateAtStartup({ platform: process.platform, packaged: app.isPackaged, argv: process.argv, executable: process.execPath })
+  : { relaunched: false as const, state: {} }
 if (startupElevation.relaunched) app.exit(0)
 const startupElevationState = startupElevation.relaunched ? {} : startupElevation.state
 
@@ -120,7 +135,7 @@ const dshArguments = dshCommandArguments(process.argv, process.platform, process
 if (dshArguments !== undefined) execDshCommand(dshArguments)
 // Linux without a display server: Chromium has already picked its platform, so restart on the headless one
 // before it sets up the interface. That launch has no tray or window and serves the user through browser access.
-const displaylessArguments = displaylessRestartArguments(process.platform, process.env, process.argv)
+const displaylessArguments = nonGuiRequest === undefined ? displaylessRestartArguments(process.platform, process.env, process.argv) : undefined
 if (displaylessArguments !== undefined) process.execve!(process.execPath, [process.execPath, ...displaylessArguments], process.env)
 const displayless = displaylessLaunch(process.platform, process.argv)
 if (displayless) app.disableHardwareAcceleration()
@@ -128,18 +143,20 @@ const safeModeRequested = process.argv.includes(SAFE_ARGUMENT)
 const normalElectronData = join(home, 'electron-user-data')
 const safeStartupWarnings: string[] = []
 let normalElectronDataReady = false
-try {
-  privateDirectory(normalElectronData)
-  normalElectronDataReady = true
-} catch (error) {
-  if (!safeModeRequested) {
-    if (process.platform !== 'win32') throw error
-    const text = electronDataError(error, normalElectronData, preferredDesktopLocale(app.getPreferredSystemLanguages()))
-    if (!text) throw error
-    dialog.showErrorBox(text.title, text.message)
-    app.exit(1)
+if (nonGuiRequest === undefined) {
+  try {
+    privateDirectory(normalElectronData)
+    normalElectronDataReady = true
+  } catch (error) {
+    if (!safeModeRequested) {
+      if (process.platform !== 'win32') throw error
+      const text = electronDataError(error, normalElectronData, preferredDesktopLocale(app.getPreferredSystemLanguages()))
+      if (!text) throw error
+      dialog.showErrorBox(text.title, text.message)
+      app.exit(1)
+    }
+    safeStartupWarnings.push(`Safe Mode normal state directory unavailable (${normalElectronData}): ${error instanceof Error ? error.message : String(error)}`)
   }
-  safeStartupWarnings.push(`Safe Mode normal state directory unavailable (${normalElectronData}): ${error instanceof Error ? error.message : String(error)}`)
 }
 let safeElectronData = join(normalElectronData, 'safe-mode')
 let lockUserData = normalElectronData
@@ -155,14 +172,15 @@ app.setName('DSH Desktop Beta')
 app.setPath('userData', lockUserData)
 // app.exit() before the message loop exits at once; never let the replaced launch own the instance regardless.
 // Without a display, another launch can only ask for the browser link again.
-const ownsInstance = !startupElevation.relaunched
+const ownsInstance = nonGuiRequest === undefined
+  && !startupElevation.relaunched
   && claimDesktopSingleInstance(app, (argv) => {
     if (displayless) announceWithoutDisplay(true)
     else {
       openMain()
       if (argv.some(isAnywhereLoginLink)) openAnywhereLink()
     }
-  })
+  }, { platform: process.platform, argv: process.argv, packaged: app.isPackaged === true, defaultApp: process.defaultApp === true })
 if (ownsInstance) {
   if (safeModeRequested) {
     if (normalElectronDataReady) {
@@ -248,8 +266,6 @@ let liveThemeSource: { readonly profile: string; readonly source: ThemeSource } 
 let nativeThemeSynced = true
 const require = createRequire(NEXT_PACKAGE)
 const webRoot = dirname(require.resolve('@deepseek-ai/dsh-web-frontend/dist/index.html'))
-const manifest = JSON.parse(readFileSync(NEXT_PACKAGE, 'utf8')) as { version: string; desktopName?: string }
-const version = manifest.version
 /** The dsh runtime beside this shell; a development tree may hoist it elsewhere, and the packaged check then reports it. */
 let dshVersion: string | undefined
 try { dshVersion = readInstalledPackageVersion(root, '@deepseek-ai/dsh') } catch { /* Not installed beside the shell; only diagnostics lose the field. */ }
@@ -268,7 +284,7 @@ if (ownsInstance) {
 const shellEnvironment = ownsInstance && !safeModeRequested ? readShellEnvironment() : undefined
 const language = (): 'zh' | 'en' => windowsLanguage.toLowerCase().startsWith('zh') ? 'zh' : 'en'
 const t = (zh: string, en: string): string => language() === 'zh' ? zh : en
-if (!ownsInstance && displayless) {
+if (!ownsInstance && nonGuiRequest === undefined && displayless) {
   windowsLanguage = preferredDesktopLocale(app.getPreferredSystemLanguages())
   // This launch cannot tell how the running one started; each kind shows the link in its own place.
   process.stderr.write(`${t(
@@ -937,21 +953,7 @@ function createWindow(preload: string, primary = false): BrowserWindow {
       }
     } catch { /* Ignore malformed external links. */ }
   }
-  // Pages open their windows in the system browser, the LiveShare owner's Relay sign-in among them.
-  window.webContents.setWindowOpenHandler((details) => {
-    openExternal(details.url)
-    return { action: 'deny' }
-  })
-  window.webContents.on('will-navigate', (event, url) => {
-    if (!url.startsWith(primary ? APP_URL : SHELL_URL)) { event.preventDefault(); openExternal(url) }
-  })
-  window.webContents.on('will-frame-navigate', (event) => {
-    if (!event.isMainFrame && event.url !== 'about:srcdoc' && event.url !== 'about:blank'
-      && !event.url.startsWith('blob:') && !event.url.startsWith(primary ? APP_URL : SHELL_URL)) {
-      event.preventDefault()
-    }
-  })
-  window.webContents.on('will-redirect', (event, url) => { if (!url.startsWith(primary ? APP_URL : SHELL_URL)) event.preventDefault() })
+  installWindowNavigationGuards(window.webContents, { primary, openExternal })
   // The official Desktop pops the same editing menu: native roles without shortcut
   // labels, availability from Chromium, and Windows labels in the application language.
   installEditingContextMenu(window.webContents, window, {
