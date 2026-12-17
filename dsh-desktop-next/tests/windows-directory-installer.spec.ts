@@ -121,7 +121,12 @@ it('vendors the upstream directory transaction and only inserts the Desktop hook
   const vendored = readFileSync(new URL('../../dsh-plugin-desktop/build/installer-directories.nsh', import.meta.url), 'utf8')
   const upstream = readFileSync(new URL('../../deepseek-harness/apps/desktop/scripts/installer-directories.nsh', import.meta.url), 'utf8')
   const inserted = vendored.match(/^ *; dsh-desktop:start\n[\s\S]*?^ *; dsh-desktop:end\n/gmu) ?? []
-  expect(inserted.map(block => /!insertmacro (\w+)/u.exec(block)?.[1])).toEqual(['customInstallerStageFailed', 'customInstallerStaged'])
+  expect(inserted.map(block => /!insertmacro (\w+)/u.exec(block)?.[1])).toEqual([
+    'customInstallerDirectoryRetry',
+    'customInstallerStageFailed',
+    'customInstallerStaged',
+    'customInstallerBeforePromote',
+  ])
   const header = /^(?:;.*\n){2}/u
   expect(inserted.reduce((text, block) => text.replace(block, ''), vendored.replace(header, ''))).toBe(upstream)
 })

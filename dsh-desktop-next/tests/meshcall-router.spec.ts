@@ -1,3 +1,4 @@
+import { createRequire } from 'node:module'
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -6,6 +7,7 @@ import {
   MESHCALL_ROUTER_ENV,
   archivedMeshcallRouterBinary,
   configureArchivedMeshcallRouter,
+  installMeshcallRouterResolution,
 } from '../src/host/meshcall-router.ts'
 
 const roots: string[] = []
@@ -17,6 +19,48 @@ function writePackage(base: string, name: string): string {
   writeFileSync(join(dir, 'package.json'), JSON.stringify({ name, version: '0.0.0' }))
   return dir
 }
+
+it('resolves archived meshcall-router platform packages to app.asar.unpacked without setting MESHCALL_ROUTER_BINARY', () => {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'desktop-meshcall-hook-')))
+  roots.push(root)
+  const runtimeDir = join(root, 'app.asar')
+  const unpackedDir = join(root, 'app.asar.unpacked')
+  mkdirSync(runtimeDir, { recursive: true })
+  writeFileSync(join(runtimeDir, 'package.json'), JSON.stringify({ name: 'desktop-test', version: '0.0.0' }))
+  const archivedMeshcall = writePackage(runtimeDir, 'meshcall')
+  const platformPkg = `meshcall-router-${process.platform}-${process.arch}`
+  writePackage(runtimeDir, platformPkg)
+  const unpackedPlatform = writePackage(unpackedDir, platformPkg)
+  const nestedBridge = writePackage(runtimeDir, '@agents-anywhere/dsh-agent-bridge')
+  const nestedMeshcall = writePackage(nestedBridge, 'meshcall')
+  writePackage(nestedMeshcall, platformPkg)
+  const unpackedNestedPlatform = writePackage(join(unpackedDir, 'node_modules', '@agents-anywhere', 'dsh-agent-bridge', 'node_modules', 'meshcall'), platformPkg)
+
+  const prevEnv = process.env[MESHCALL_ROUTER_ENV]
+  delete process.env[MESHCALL_ROUTER_ENV]
+  const hooks = installMeshcallRouterResolution(runtimeDir)
+  try {
+    expect(hooks).toBeDefined()
+    expect(process.env[MESHCALL_ROUTER_ENV]).toBeUndefined()
+    expect(createRequire(join(archivedMeshcall, 'package.json')).resolve(`${platformPkg}/package.json`))
+      .toBe(join(unpackedPlatform, 'package.json'))
+    expect(createRequire(join(nestedMeshcall, 'package.json')).resolve(`${platformPkg}/package.json`))
+      .toBe(join(unpackedNestedPlatform, 'package.json'))
+    // Non-router packages remain inside app.asar.
+    expect(createRequire(join(runtimeDir, 'package.json')).resolve('meshcall/package.json'))
+      .toBe(join(archivedMeshcall, 'package.json'))
+  } finally {
+    hooks?.deregister()
+    if (prevEnv === undefined) delete process.env[MESHCALL_ROUTER_ENV]
+    else process.env[MESHCALL_ROUTER_ENV] = prevEnv
+  }
+})
+
+it('skips hook installation for physical runtimes', () => {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'desktop-meshcall-physical-')))
+  roots.push(root)
+  expect(installMeshcallRouterResolution(root)).toBeUndefined()
+})
 
 it('points MESHCALL_ROUTER_BINARY at the unpacked platform package inside an archived runtime', () => {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'desktop-meshcall-router-')))

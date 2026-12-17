@@ -540,7 +540,7 @@
       "**/@deepseek-ai/node-addon-system-*/bin/landlock-run",
       "**/@vscode/ripgrep-*/bin/rg",
       "**/@dataiku/uv-*/bin/uv",
-      "**/meshcall-router-*/bin/*",
+      "**/meshcall-router-*/**/*",
       "**/node_modules/@deepseek-ai/libreoffice-kit-*/**/*",
       "**/node_modules/@trycua/cua-driver-*/**/*",
       "**/node_modules/sherpa-onnx-*/**/*",

@@ -54,6 +54,11 @@ Var dshRecoveryStopped
     ${If} $0 >= 10
       ${ExitDo}
     ${EndIf}
+    ; dsh-desktop:start
+    !ifmacrodef customInstallerDirectoryRetry
+      !insertmacro customInstallerDirectoryRetry "${PHASE}" $0 ${RESULT}
+    !endif
+    ; dsh-desktop:end
     IntOp $1 $0 * 250
     Sleep $1
   ${Loop}
@@ -187,6 +192,11 @@ Function dshPromoteDirectories
   !endif
   ; SetOutPath opens a directory handle; release it before either rename.
   SetOutPath $PLUGINSDIR
+  ; dsh-desktop:start
+  !ifmacrodef customInstallerBeforePromote
+    !insertmacro customInstallerBeforePromote
+  !endif
+  ; dsh-desktop:end
   ClearErrors
   ${If} ${FileExists} "$dshFinalDirectory\*.*"
     StrCpy $dshDirectorySource $dshFinalDirectory
