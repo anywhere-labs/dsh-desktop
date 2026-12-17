@@ -4,7 +4,7 @@ import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSy
 import { createRequire } from 'node:module'
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { bundlePatchPaths, evaluatePluginCompatibility, getDshRuntimeVersion, initProfile, loadOverlayPatches, loadProfileDirectory, readProfilePatches, sanitizeProfile, type Profile, type ProfileContext, type ProfilePnpmInvocation } from '@deepseek-ai/dsh-app-boot'
+import { bundlePatchPaths, evaluatePluginCompatibility, getDshRuntimeVersion, initProfile, loadOverlayPatches, loadProfileDirectory, readProfilePatches, readProfileVersionExemptions, sanitizeProfile, type Profile, type ProfileContext, type ProfilePnpmInvocation } from '@deepseek-ai/dsh-app-boot'
 import { withFileLock } from '@deepseek-ai/dsh-atomic-write'
 import { atomicJson, atomicText, readPrivateFile, removePrivateFileBom } from './private-files.ts'
 import { NextRecovery } from './recovery.ts'
@@ -29,6 +29,14 @@ export const AGENT_BRIDGE_PACKAGE = '@agents-anywhere/dsh-agent-bridge'
 export const COMMUNITY_MARKET_PACKAGE = 'dsh-community-market'
 export const DSH_MARKET_PACKAGE = 'dshmarket'
 export const OFFICIAL_MARKET_PACKAGE = '@deepseek-ai/dsh-experimental-plugin-market-bundle'
+/** Bundled optional packages that users can self-update into a Profile (e.g. via the Market UI). */
+const SELF_UPDATABLE_BUNDLED_OPTIONAL = new Set<string>([DSH_MARKET_PACKAGE])
+
+export interface OnDemandRemovalResult {
+  readonly removed: string[]
+  readonly staleRemoved: string[]
+  readonly bundledRemoved: string[]
+}
 /** Legacy shell shape, now projected from the standard Profile bundle selection. */
 export interface Features { remoteControl: boolean; market: boolean; dshMarket?: boolean; officialMarket?: boolean }
 export interface OnboardingChoices { features: Features; computerUse: boolean }
@@ -331,12 +339,20 @@ export class NextProfiles {
    * @returns The bundles removed; empty when none was installed for another release.
    */
   removeStaleOnDemandBundles(name: string, pnpm: ProfilePnpmInvocation, runtimeVersion = getDshRuntimeVersion(), installAnchor = NEXT_PACKAGE): string[] {
+    return this.retireOnDemandBundles(name, pnpm, runtimeVersion, installAnchor).removed
+  }
+  /**
+   * Categorized retirement of stale release-pinned bundles and superseded bundled-optional overrides.
+   */
+  retireOnDemandBundles(name: string, pnpm: ProfilePnpmInvocation, runtimeVersion = getDshRuntimeVersion(), installAnchor = NEXT_PACKAGE): OnDemandRemovalResult {
     const dir = this.directory(name)
     const declared = this.manifest(name).dependencies
     const dependencies = isRecord(declared) ? declared : {}
     // Bundles that Desktop now ships as installation optionalBundles must leave the Profile's own
     // dependencies so the Host loads the single bundled copy (avoiding duplicate instances),
     // while preserving the user's bundle enablement in `dsh.profile.bundles`.
+    // Managed overrides and strictly newer, compatible self-updated bundles (e.g. `dshmarket`)
+    // stay in the Profile until Desktop's bundled version catches up or runtime compatibility breaks.
     const bundled = new Set([
       ...OFFICIAL_IM_BUNDLE === undefined ? [] : [OFFICIAL_IM_BUNDLE],
       ...bundledOptionalBundles(installAnchor),
@@ -349,7 +365,8 @@ export class NextProfiles {
         || (compareSemver(managedOverride.version, bundledTaVersion) ?? -1) >= 0)
     const movedToBundled = [...bundled].filter(bundle =>
       Object.hasOwn(dependencies, bundle)
-      && !(bundle === TOKENS_ANYWHERE_PACKAGE && keepManagedTokensAnywhere))
+      && !(bundle === TOKENS_ANYWHERE_PACKAGE && keepManagedTokensAnywhere)
+      && readVerifiedSelfUpdatableBundle(dir, bundle, installAnchor, runtimeVersion, dependencies) === undefined)
     const stale = PROFILE_VERSIONED_BUNDLES.filter((bundle) => {
       if (movedToBundled.includes(bundle) || !Object.hasOwn(dependencies, bundle)) return false
       // The installed copy decides; a dependency pnpm never placed keeps the exact version it was saved with.
@@ -379,7 +396,16 @@ export class NextProfiles {
     }
     const currentDeps = this.manifest(name).dependencies
     const orphaned = pruneOrphanedBundledLinks(dir, isRecord(currentDeps) ? currentDeps : {}, bundled)
-    return [...toRemove, ...orphaned.filter(bundle => !toRemove.includes(bundle))]
+    const staleRemoved = [...stale]
+    const bundledRemoved = [
+      ...movedToBundled,
+      ...orphaned.filter(bundle => !movedToBundled.includes(bundle) && !staleRemoved.includes(bundle)),
+    ]
+    return {
+      removed: [...toRemove, ...orphaned.filter(bundle => !toRemove.includes(bundle))],
+      staleRemoved,
+      bundledRemoved,
+    }
   }
   /**
    * Repair a Profile as upstream Desktop's plugin recovery does, after a complete backup: the Profile
@@ -414,6 +440,104 @@ export class NextProfiles {
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+function isStrictSemver(value: string): boolean {
+  const trimmed = value.trim()
+  return trimmed.length > 0 && !trimmed.startsWith('v') && !trimmed.startsWith('V') && compareSemver(trimmed, trimmed) === 0
+}
+
+function readPackageVersion(packageJsonPath: string): string | undefined {
+  try {
+    const version = (JSON.parse(readFileSync(packageJsonPath, 'utf8')) as { version?: unknown }).version
+    return typeof version === 'string' && version.length > 0 ? version : undefined
+  } catch {
+    return undefined
+  }
+}
+
+function resolveBundledPackageVersion(packageName: string, installAnchor: string): string | undefined {
+  try {
+    const resolved = createRequire(installAnchor).resolve(`${packageName}/package.json`)
+    const version = readPackageVersion(resolved)
+    if (version !== undefined && isStrictSemver(version)) return version
+  } catch { /* fall back to dependency version when running against a fixture manifest */ }
+  try {
+    const manifest = JSON.parse(readFileSync(installAnchor, 'utf8')) as { dependencies?: Record<string, unknown> }
+    const spec = isRecord(manifest.dependencies) ? manifest.dependencies[packageName] : undefined
+    if (typeof spec === 'string' && isStrictSemver(spec)) return spec
+  } catch { /* unreadable manifest */ }
+  return undefined
+}
+
+interface VerifiedSelfUpdatableBundle {
+  readonly version: string
+  readonly packageDir: string
+  readonly patchPaths: string[]
+  readonly patches: Profile['layers'][number]['patches']
+}
+
+function readProfileDependencies(projectDir: string): Record<string, unknown> {
+  try {
+    const parsed = JSON.parse(readPrivateFile(join(projectDir, 'package.json')) ?? 'null') as { dependencies?: unknown } | null
+    return isRecord(parsed?.dependencies) ? parsed.dependencies : {}
+  } catch {
+    return {}
+  }
+}
+
+/**
+ * Validate a self-updated Profile copy of an allowlisted bundled-optional plugin (e.g. `dshmarket`).
+ * Keeps it only when: declared in Profile `dependencies`, manifest name matches, valid SemVer 2.0.0
+ * strictly newer than Desktop's bundled version, compatible with the running DSH release (respecting
+ * saved Profile exemptions), and its bundle patch files resolve and parse cleanly.
+ */
+function readVerifiedSelfUpdatableBundle(
+  projectDir: string,
+  packageName: string,
+  installAnchor: string,
+  runtimeVersion = getDshRuntimeVersion(),
+  dependencies: Record<string, unknown> = readProfileDependencies(projectDir),
+): VerifiedSelfUpdatableBundle | undefined {
+  if (!SELF_UPDATABLE_BUNDLED_OPTIONAL.has(packageName)) return undefined
+  if (!Object.hasOwn(dependencies, packageName)) return undefined
+  const overrideDir = join(projectDir, 'node_modules', ...packageName.split('/'))
+  const pkgPath = join(overrideDir, 'package.json')
+  if (!existsSync(pkgPath)) return undefined
+  try {
+    const pkg = JSON.parse(readFileSync(pkgPath, 'utf8')) as {
+      name?: unknown
+      version?: unknown
+      dsh?: { bundle?: { patch?: unknown } }
+    }
+    if (pkg.name !== packageName) return undefined
+    if (typeof pkg.version !== 'string' || !isStrictSemver(pkg.version)) return undefined
+    const bundledVersion = resolveBundledPackageVersion(packageName, installAnchor)
+    if (bundledVersion !== undefined) {
+      const cmp = compareSemver(pkg.version, bundledVersion)
+      if (cmp === undefined || cmp <= 0) return undefined
+    }
+    const exemptions = readProfileVersionExemptions(projectDir)
+    const issue = evaluatePluginCompatibility(pkg, exemptions, runtimeVersion)
+    if (issue !== undefined && !issue.exempted) return undefined
+    const bundle = pkg.dsh?.bundle
+    if (!bundle || typeof bundle !== 'object' || bundle.patch === undefined) return undefined
+    const patchPaths = bundlePatchPaths(overrideDir, bundle as Parameters<typeof bundlePatchPaths>[1])
+    const patches = patchPaths.flatMap(path => loadOverlayPatches('dsh-desktop-next', path))
+    return { version: pkg.version, packageDir: overrideDir, patchPaths, patches }
+  } catch {
+    return undefined
+  }
+}
+
+/** Active version for a self-updatable bundled optional plugin, preferring a verified Profile override. */
+export function readActiveSelfUpdatedBundleVersion(
+  projectDir: string,
+  packageName: string,
+  installAnchor = NEXT_PACKAGE,
+  runtimeVersion = getDshRuntimeVersion(),
+): string | undefined {
+  return readVerifiedSelfUpdatableBundle(projectDir, packageName, installAnchor, runtimeVersion)?.version
 }
 
 function bundledOptionalBundles(installAnchor: string): string[] {
@@ -497,9 +621,12 @@ function retireLinkProjections(projectDir: string): void {
  */
 function retireStaleOnDemandBundles(manager: NextProfiles, name: string, pnpm: ProfilePnpmInvocation, installAnchor = NEXT_PACKAGE): void {
   try {
-    const removed = manager.removeStaleOnDemandBundles(name, pnpm, undefined, installAnchor)
-    if (removed.length > 0) {
-      process.stderr.write(`dsh-desktop-next: removed ${removed.join(', ')} from Profile ${name}: installed for another DSH release than ${getDshRuntimeVersion()}; reinstall from its plugin page for this release\n`)
+    const result = manager.retireOnDemandBundles(name, pnpm, undefined, installAnchor)
+    if (result.staleRemoved.length > 0) {
+      process.stderr.write(`dsh-desktop-next: removed ${result.staleRemoved.join(', ')} from Profile ${name}: installed for another DSH release than ${getDshRuntimeVersion()}; reinstall from its plugin page for this release\n`)
+    }
+    if (result.bundledRemoved.length > 0) {
+      process.stderr.write(`dsh-desktop-next: removed ${result.bundledRemoved.join(', ')} from Profile ${name}: superseded by Desktop's bundled copy; selection preserved\n`)
     }
   } catch (cause) {
     process.stderr.write(`dsh-desktop-next: could not remove on-demand bundles of another DSH release from Profile ${name}: ${String(cause)}\n`)
@@ -534,6 +661,7 @@ export function loadNextProfile(projectDir: string, home: string, installAnchor 
   if (linkTarget !== undefined && !lstatSync(link, { throwIfNoEntry: false })) symlinkSync(linkTarget, link, 'junction')
   const profile = loadProfileDirectory('dsh-desktop-next', projectDir, installAnchor)
   applyManagedTokensAnywhereLayer(profile, projectDir)
+  applySelfUpdatedBundleLayers(profile, projectDir, installAnchor)
   profile.layers.push({ packageName: 'dsh-desktop-next', packageDir: target,
     patchPaths: [NEXT_BUNDLE_PATCH], patches: loadOverlayPatches('dsh-desktop-next', NEXT_BUNDLE_PATCH) })
   syncAgentsAnywhereOverlay(profile, home, installAnchor)
@@ -575,6 +703,32 @@ function applyManagedTokensAnywhereLayer(profile: Profile, projectDir: string, r
   }
 }
 
+/**
+ * When a self-updatable bundled optional plugin (such as `dshmarket`) has a verified newer copy
+ * installed in the Profile's `node_modules`, point its bundle layer at the Profile copy so its
+ * `cordis.patch.yml` stays aligned with the Host and Client modules resolved from `profile/node_modules`.
+ */
+function applySelfUpdatedBundleLayers(
+  profile: Profile,
+  projectDir: string,
+  installAnchor: string,
+  runtimeVersion = getDshRuntimeVersion(),
+): void {
+  const dependencies = readProfileDependencies(projectDir)
+  for (const packageName of SELF_UPDATABLE_BUNDLED_OPTIONAL) {
+    const layerIndex = profile.layers.findIndex(layer => layer.packageName === packageName)
+    if (layerIndex < 0) continue
+    const verified = readVerifiedSelfUpdatableBundle(projectDir, packageName, installAnchor, runtimeVersion, dependencies)
+    if (verified === undefined) continue
+    profile.layers[layerIndex] = {
+      packageName,
+      packageDir: verified.packageDir,
+      patchPaths: verified.patchPaths,
+      patches: verified.patches,
+    }
+  }
+}
+
 function syncAgentsAnywhereOverlay(profile: Profile, home: string, installAnchor: string): void {
   const overlay = profile.layers.some(layer => layer.packageName === AA_PACKAGE) ? [
     { id: 'agents-anywhere-bridge-next', config: {
@@ -613,6 +767,7 @@ function archivedAgentsAnywhereConfig(installAnchor: string): { connectorSourceD
 export function readNextProfilePatches(projectDir: string, home: string, overlays: readonly string[], profilePatches?: readonly Profile['patches'][number][]) {
   const profile = loadProfileDirectory('dsh-desktop-next', projectDir, NEXT_PACKAGE, { userLayer: false })
   applyManagedTokensAnywhereLayer(profile, projectDir)
+  applySelfUpdatedBundleLayers(profile, projectDir, NEXT_PACKAGE)
   profile.layers.push({ packageName: 'dsh-desktop-next', packageDir: dirname(NEXT_PACKAGE),
     patchPaths: [NEXT_BUNDLE_PATCH], patches: loadOverlayPatches('dsh-desktop-next', NEXT_BUNDLE_PATCH) })
   profile.patches = profilePatches === undefined

@@ -1,12 +1,13 @@
 import { existsSync, lstatSync, mkdtempSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, expect, it, vi } from 'vitest'
-import { composeEntries, createRuntimeResolution, getDshRuntimeVersion, loadOverlayPatches, loadProfileDirectory, resolveBundleDir, type ProfilePnpmInvocation } from '@deepseek-ai/dsh-app-boot'
+import { composeEntries, createRuntimeResolution, getDshRuntimeVersion, loadOverlayPatches, loadProfileDirectory, resolveBundleDir, setProfileVersionExemption, type ProfilePnpmInvocation } from '@deepseek-ai/dsh-app-boot'
 import { OFFICIAL_ON_DEMAND_CATALOG, ON_DEMAND_BUNDLES } from '@deepseek-ai/dsh-official-bundles'
 import { OPTIONAL_BUNDLES } from '../src/upstream-family.ts'
-import { AA_PACKAGE, AGENT_BRIDGE_PACKAGE, COMMUNITY_MARKET_PACKAGE, DSH_MARKET_PACKAGE, loadNextProfile, NEXT_PACKAGE, NextProfiles, OFFICIAL_MARKET_PACKAGE, profileName, readNextProfilePatches, TOKENS_ANYWHERE_PACKAGE, WEB_BUNDLES } from '../src/profiles.ts'
+import { AA_PACKAGE, AGENT_BRIDGE_PACKAGE, COMMUNITY_MARKET_PACKAGE, DSH_MARKET_PACKAGE, loadNextProfile, NEXT_PACKAGE, NextProfiles, OFFICIAL_MARKET_PACKAGE, profileName, readActiveSelfUpdatedBundleVersion, readNextProfilePatches, TOKENS_ANYWHERE_PACKAGE, WEB_BUNDLES } from '../src/profiles.ts'
 import { DEFAULT_OFFICIAL_MARKET_INDEX_URL } from '../src/profile-plugin-market.ts'
 import * as privateFiles from '../src/private-files.ts'
 import * as linkProjections from '../../dsh-plugin-desktop/src/link-projections.ts'
@@ -846,6 +847,97 @@ it('still loads the Profile when pnpm cannot remove on-demand bundles of another
     expect(readFileSync(join(dir, 'package.json'), 'utf8')).toBe(before)
     expect(stderr).toHaveBeenCalledWith(expect.stringMatching(/could not remove on-demand bundles of another DSH release from Profile desktop: .*ERR_PNPM_FAKE/u))
   } finally { stderr.mockRestore() }
+})
+
+it('preserves a verified self-updated Profile copy of dshmarket and redirects its bundle layer and active version (#1902)', async () => {
+  const manager = profiles()
+  const dir = manager.ensure('desktop')
+  saveOnDemand(dir, { [DSH_MARKET_PACKAGE]: '9999.0.0' })
+  const overrideDir = join(dir, 'node_modules', DSH_MARKET_PACKAGE)
+  writeFileSync(join(overrideDir, 'cordis.patch.yml'), '- insert:\n    - id: dsh-market\n      name: dshmarket\n      config:\n        fromSelfUpdate: true\n')
+  const pnpm = fakePnpm(manager.home)
+  const stderr = vi.spyOn(process.stderr, 'write').mockImplementation(() => true)
+  try {
+    const profile = loadNextProfile(dir, manager.home, NEXT_PACKAGE, pnpm.invocation)
+    expect(pnpm.calls()).toEqual([])
+    const manifest = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8'))
+    expect(manifest.dependencies).toEqual({ [DSH_MARKET_PACKAGE]: '9999.0.0' })
+    expect(manifest.dsh.profile.bundles).toContain(DSH_MARKET_PACKAGE)
+    expect(existsSync(overrideDir)).toBe(true)
+    const layer = profile.layers.find(entry => entry.packageName === DSH_MARKET_PACKAGE)
+    expect(layer?.packageDir).toBe(overrideDir)
+    const rows = composeEntries([...profile.layers.map(entry => entry.patches), profile.patches])
+    expect(rows.find(row => row.id === 'dsh-market')?.config).toEqual({ fromSelfUpdate: true })
+    const rereadRows = composeEntries([readNextProfilePatches(dir, manager.home, [])])
+    expect(rereadRows.find(row => row.id === 'dsh-market')?.config).toEqual({ fromSelfUpdate: true })
+    expect(readActiveSelfUpdatedBundleVersion(dir, DSH_MARKET_PACKAGE, NEXT_PACKAGE)).toBe('9999.0.0')
+    const runtime = await createRuntimeResolution({ installAnchor: NEXT_PACKAGE, profile, home: manager.home })
+    expect(runtime.localPackageNames).toContain(DSH_MARKET_PACKAGE)
+    expect(stderr).not.toHaveBeenCalled()
+  } finally { stderr.mockRestore() }
+})
+
+it('retires older, equal, missing, broken, or incompatible Profile copies of dshmarket back to Desktop’s bundled copy (#1902)', async () => {
+  const bundledVersion = (JSON.parse(readFileSync(createRequire(NEXT_PACKAGE).resolve(`${DSH_MARKET_PACKAGE}/package.json`), 'utf8')) as { version: string }).version
+  const bundledDir = dirname(createRequire(NEXT_PACKAGE).resolve(`${DSH_MARKET_PACKAGE}/package.json`))
+  for (const [label, setup] of [
+    ['older', (dir: string) => saveOnDemand(dir, { [DSH_MARKET_PACKAGE]: '1.0.0' })],
+    ['equal', (dir: string) => saveOnDemand(dir, { [DSH_MARKET_PACKAGE]: bundledVersion })],
+    ['missing', (dir: string) => saveOnDemand(dir, { [DSH_MARKET_PACKAGE]: '9999.0.0' }, { [DSH_MARKET_PACKAGE]: undefined })],
+    ['broken-patch', (dir: string) => {
+      saveOnDemand(dir, { [DSH_MARKET_PACKAGE]: '9999.0.0' })
+      writeFileSync(join(dir, 'node_modules', DSH_MARKET_PACKAGE, 'cordis.patch.yml'), ': invalid: [yaml\n')
+    }],
+    ['wrong-name', (dir: string) => {
+      saveOnDemand(dir, { [DSH_MARKET_PACKAGE]: '9999.0.0' })
+      writeFileSync(join(dir, 'node_modules', DSH_MARKET_PACKAGE, 'package.json'), JSON.stringify({
+        name: 'spoofed-market', version: '9999.0.0', dsh: { bundle: { patch: './cordis.patch.yml' } },
+      }))
+    }],
+    ['incompatible-dsh', (dir: string) => {
+      saveOnDemand(dir, { [DSH_MARKET_PACKAGE]: '9999.0.0' })
+      writeFileSync(join(dir, 'node_modules', DSH_MARKET_PACKAGE, 'package.json'), JSON.stringify({
+        name: DSH_MARKET_PACKAGE, version: '9999.0.0',
+        peerDependencies: { '@deepseek-ai/dsh-settings': '^0.0.1' },
+        dsh: { bundle: { patch: './cordis.patch.yml' } },
+      }))
+    }],
+  ] as const) {
+    const manager = profiles()
+    const dir = manager.create(label)
+    setup(dir)
+    const pnpm = fakePnpm(manager.home)
+    const stderr = vi.spyOn(process.stderr, 'write').mockImplementation(() => true)
+    try {
+      const profile = loadNextProfile(dir, manager.home, NEXT_PACKAGE, pnpm.invocation)
+      expect(pnpm.calls()).toEqual([{ args: ['--config.offline=true', 'remove', DSH_MARKET_PACKAGE], cwd: realpathSync(dir) }])
+      const manifest = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8'))
+      expect(manifest.dependencies).toEqual({})
+      expect(manifest.dsh.profile.bundles).toContain(DSH_MARKET_PACKAGE)
+      const layer = profile.layers.find(entry => entry.packageName === DSH_MARKET_PACKAGE)
+      expect(layer?.packageDir).toBe(bundledDir)
+      expect(readActiveSelfUpdatedBundleVersion(dir, DSH_MARKET_PACKAGE, NEXT_PACKAGE)).toBeUndefined()
+      expect(stderr).toHaveBeenCalledWith(expect.stringContaining(`removed ${DSH_MARKET_PACKAGE} from Profile ${label}: superseded by Desktop's bundled copy`))
+      expect(stderr).not.toHaveBeenCalledWith(expect.stringContaining('installed for another DSH release'))
+    } finally { stderr.mockRestore() }
+  }
+
+  // Respect an explicit saved version exemption for a newer self-updated copy.
+  const manager = profiles()
+  const exemptedDir = manager.create('exempted')
+  saveOnDemand(exemptedDir, { [DSH_MARKET_PACKAGE]: '9999.0.0' })
+  writeFileSync(join(exemptedDir, 'node_modules', DSH_MARKET_PACKAGE, 'package.json'), JSON.stringify({
+    name: DSH_MARKET_PACKAGE, version: '9999.0.0',
+    peerDependencies: { '@deepseek-ai/dsh-settings': '^0.0.1' },
+    dsh: { bundle: { patch: './cordis.patch.yml' } },
+  }))
+  await setProfileVersionExemption(exemptedDir, `${DSH_MARKET_PACKAGE}@9999.0.0`, getDshRuntimeVersion(), true, true)
+  const pnpm = fakePnpm(manager.home)
+  const exemptedProfile = loadNextProfile(exemptedDir, manager.home, NEXT_PACKAGE, pnpm.invocation)
+  expect(pnpm.calls()).toEqual([])
+  expect(exemptedProfile.layers.find(entry => entry.packageName === DSH_MARKET_PACKAGE)?.packageDir)
+    .toBe(join(exemptedDir, 'node_modules', DSH_MARKET_PACKAGE))
+  expect(readActiveSelfUpdatedBundleVersion(exemptedDir, DSH_MARKET_PACKAGE, NEXT_PACKAGE)).toBe('9999.0.0')
 })
 
 it('leaves no Profile link into an archived installation and points the AA bridge at its unpacked files', () => {
