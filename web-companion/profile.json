@@ -1,0 +1,13 @@
+{
+  "name": "dsh-profile-web-workhub",
+  "private": true,
+  "dependencies": {
+    "@ahao430/dsh-workhub": "0.2.0",
+    "dsh-web-copilot": "0.1.0"
+  },
+  "dsh": {
+    "profile": {
+      "bundles": ["@deepseek-ai/dsh-base", "@deepseek-ai/dsh-web-app"]
+    }
+  }
+}

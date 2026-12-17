@@ -1,0 +1,10 @@
+- insert:
+    - id: web-copilot
+      name: dsh-web-copilot
+      config: {}
+    - id: workhub
+      name: '@ahao430/dsh-workhub'
+      config:
+        enabled: false
+        requireBrowserAuth: true
+        loginMode: device
