@@ -1,5 +1,78 @@
+diff --git a/lib/connector.js b/lib/connector.js
+index a83cc24..b217e8b 100644
+--- a/lib/connector.js
++++ b/lib/connector.js
+@@ -51240,8 +51240,46 @@ async function runCli(argv, rawIo = {}) {
+ * When `DSH_BRIDGE_CONNECTOR_OVERRIDE` is set, resolves external dependencies from the plugin's own
+ * `node_modules` via `module.registerHooks` and bootstraps the cached hot-update `.mjs` bundle.
+ */
++function installArchivedMeshcallRouterHook() {
++	const selfPath = fileURLToPath(import.meta.url);
++	const marker = `${path.sep}app.asar${path.sep}`;
++	const idx = selfPath.indexOf(marker);
++	if (idx < 0) return;
++	const archive = selfPath.slice(0, idx + marker.length - 1);
++	const source = `${pathToFileURL(archive).href}/`;
++	const destination = `${pathToFileURL(`${archive}.unpacked`).href}/`;
++	const pattern = /\/node_modules\/meshcall-router-(?:darwin|win32|linux)-[^/]+\//u;
++	registerHooks({ resolve(specifier, context, nextResolve) {
++		const resolved = nextResolve(specifier, context);
++		if (!resolved.url.startsWith("file:") || !pattern.test(new URL(resolved.url).pathname)) return resolved;
++		const canonical = pathToFileURL(realpathSync(fileURLToPath(resolved.url))).href;
++		if (!canonical.startsWith(source)) return resolved;
++		const targetPath = fileURLToPath(destination + canonical.slice(source.length));
++		if (!existsSync(targetPath)) return resolved;
++		return {
++			...resolved,
++			url: pathToFileURL(realpathSync(targetPath)).href
++		};
++	} });
++}
+ async function main() {
+ 	delete process.env.ELECTRON_RUN_AS_NODE;
++	installArchivedMeshcallRouterHook();
++	installSqliteWarningFilter();
++	const parent = process.ppid;
++	const watchdog = setInterval(() => {
++		try {
++			process.kill(parent, 0);
++		} catch {
++			clearInterval(watchdog);
++			try {
++				process.kill(process.pid, "SIGTERM");
++			} catch {
++				process.exit(1);
++			}
++		}
++	}, 5e3);
++	watchdog.unref();
+ 	const override = process.env.DSH_BRIDGE_CONNECTOR_OVERRIDE?.trim();
+ 	if (override) {
+ 		delete process.env.DSH_BRIDGE_CONNECTOR_OVERRIDE;
+@@ -51262,21 +51300,6 @@ async function main() {
+ 		await import(bundleUrl);
+ 		return;
+ 	}
+-	installSqliteWarningFilter();
+-	const parent = process.ppid;
+-	const watchdog = setInterval(() => {
+-		try {
+-			process.kill(parent, 0);
+-		} catch {
+-			clearInterval(watchdog);
+-			try {
+-				process.kill(process.pid, "SIGTERM");
+-			} catch {
+-				process.exit(1);
+-			}
+-		}
+-	}, 5e3);
+-	watchdog.unref();
+ 	const code = await runCli(process.argv.slice(2));
+ 	process.exit(code);
+ }
 diff --git a/lib/index.js b/lib/index.js
-index ccc3052..8d4f082 100644
+index ccc3052..38dbdfe 100644
 --- a/lib/index.js
 +++ b/lib/index.js
 @@ -4166,7 +4166,7 @@ function workspaceSessionIds(workspaces) {
@@ -64,6 +137,129 @@ index ccc3052..8d4f082 100644
  	}
  	async closeSession(id) {
  		const session = this.sessions.get(id);
+@@ -9605,6 +9607,7 @@ async function spawnDetached(executablePath, args, windowsHide) {
+ 			detached: true,
+ 			stdio: "ignore",
+ 			windowsHide,
++			cwd: dirname(executablePath),
+ 			env: launchEnvironment(process.env)
+ 		});
+ 		child.once("error", reject);
+@@ -10771,7 +10774,7 @@ var ConnectorSupervisor = class {
+ 		}
+ 		return false;
+ 	}
+-	async stopManagedInternal() {
++	async stopManagedInternal(timeoutMs = STOP_TIMEOUT_MS) {
+ 		if (!this.desktopHandoffEnabled) this.clearRoleWatch();
+ 		this.watchAbort?.abort();
+ 		this.watchAbort = void 0;
+@@ -10795,7 +10798,7 @@ var ConnectorSupervisor = class {
+ 		try {
+ 			child.stdin?.end();
+ 		} catch {}
+-		if (!await waitWithTimeout(exited, STOP_TIMEOUT_MS) && typeof child.exitCode !== "number" && typeof child.signalCode !== "string") {
++		if (!await waitWithTimeout(exited, timeoutMs) && typeof child.exitCode !== "number" && typeof child.signalCode !== "string") {
+ 			if (process.platform === "win32") {
+ 				await terminateProcessTree(child);
+ 				await waitWithTimeout(exited, 500);
+@@ -10898,6 +10901,7 @@ var ConnectorSupervisor = class {
+ 		}
+ 	}
+ 	async spawnManagedWithLaunch(generation, launch) {
++		if (this.closing || generation !== this.generation) return;
+ 		const env = {
+ 			...process.env,
+ 			...this.electron ? { ELECTRON_RUN_AS_NODE: "1" } : {},
+@@ -11127,6 +11131,7 @@ var ConnectorSupervisor = class {
+ 		const settings = await this.loadSettings();
+ 		if (this.desktopHandoffEnabled) {
+ 			const detected = await this.detectCurrentDesktop();
++			if (this.closing) return this.snapshot();
+ 			if (detected.status === "running") {
+ 				await this.applyDesktopRunning(detected, {
+ 					...options.forceProfile ? { forceProfile: true } : {},
+@@ -11210,7 +11215,9 @@ var ConnectorSupervisor = class {
+ 		return this.snapshot();
+ 	}
+ 	async start() {
++		if (this.closing) return this.snapshot();
+ 		await this.updater.resolveLaunch().catch(() => void 0);
++		if (this.closing) return this.snapshot();
+ 		return this.exclusive(() => this.syncRoleInternal({
+ 			syncDetails: true,
+ 			allowRecover: true,
+@@ -11560,21 +11567,11 @@ var ConnectorSupervisor = class {
+ 		this.clearRoleWatch();
+ 		this.clearAutoUpdateWatch();
+ 		this.generation++;
+-		await this.exclusive(async () => {
+-			this.clearRoleWatch();
+-			this.clearAutoUpdateWatch();
+-			if (this.ownership === "delegated") {
+-				this.watchAbort?.abort();
+-				this.watchAbort = void 0;
+-				this.loginWatchAbort?.abort();
+-				this.loginWatchAbort = void 0;
+-				const mesh = this.adminMesh;
+-				this.adminMesh = void 0;
+-				if (mesh) await mesh.close().catch(() => void 0);
+-				return;
+-			}
+-			await this.stopManagedInternal();
+-		});
++		this.watchAbort?.abort();
++		this.watchAbort = void 0;
++		this.loginWatchAbort?.abort();
++		this.loginWatchAbort = void 0;
++		await this.stopManagedInternal(1500);
+ 	}
+ };
+ // src/logs/connector-logs.ts
+@@ -16062,7 +16059,6 @@ function apply(ctx, config) {
+ 	ctx.effect(() => {
+ 		return async () => {
+ 			const alone = unloadedAlone(ctx, active);
+-			await started;
+ 			await Promise.allSettled([connector.close(), bridge.close()]);
+ 			if (alone) await bridge.withdrawLauncher().catch((error) => pluginLog.warn("agent-bridge: could not withdraw the launcher", error));
+ 			await Promise.allSettled([runtimeLogs.flush(), bootstrapLogs.flush()]);
+diff --git a/lib/log-cH_xC2Z3.js b/lib/log-cH_xC2Z3.js
+index ea36de9..80d8293 100644
+--- a/lib/log-cH_xC2Z3.js
++++ b/lib/log-cH_xC2Z3.js
+@@ -744,8 +744,8 @@ function desktopLaunch(executable, platform, electron) {
+ 		waitForExit: false
+ 	};
+ }
+-/** Variables that put Electron in Node mode or load code into Node: the app must start as itself. */
+-const NODE_MODE_VARIABLES = /^(?:ELECTRON_RUN_AS_NODE|ELECTRON_NO_ATTACH_CONSOLE|NODE_OPTIONS)$/iu;
++/** Variables that put Electron in Node mode, load code into Node, or bind host-private paths: launched apps must start cleanly as themselves. */
++const NODE_MODE_VARIABLES = /^(?:ELECTRON_RUN_AS_NODE|ELECTRON_NO_ATTACH_CONSOLE|NODE_OPTIONS|MESHCALL_ROUTER_BINARY|MESHCALL_ROUTER_VERSION|DSH_NEXT_.*|DSH_USER_AGENT_SUFFIX)$/iu;
+ /** The environment of a directly started app: this one without the Node-mode variables. */
+ function launchEnvironment(env) {
+ 	return Object.fromEntries(Object.entries(env).filter(([name]) => !NODE_MODE_VARIABLES.test(name)));
+@@ -1560,7 +1560,7 @@ const DEFAULT_CONNECTOR_SETTINGS = {
+ 	enabled: true,
+ 	serverUrl: ""
+ };
+-const DEFAULT_ORCHES_SETTINGS = { enabled: true };
++const DEFAULT_ORCHES_SETTINGS = { enabled: false };
+ const DEFAULT_STARTUP = {
+ 	enabled: true,
+ 	mode: "desktop",
+diff --git a/lib/panel.js b/lib/panel.js
+--- a/lib/panel.js
++++ b/lib/panel.js
+@@ -3750,7 +3750,7 @@
+ 					refresh: false
+ 				});
+ 			};
+-			const orchesEnabled = orches?.enabled ?? true;
++			const orchesEnabled = orches?.enabled ?? false;
+ 			const bindings = orches?.bindings ?? [];
+ 			const ownership = connector?.ownership ?? "none";
+ 			const connectorActive = ownership === "managed" || ownership === "delegated" && connector?.desktop?.status !== "installed";
 diff --git a/package.json b/package.json
 index fd4523d..5e86fa3 100644
 --- a/package.json

@@ -26,7 +26,7 @@ import { installPlatformSessionPublisher } from './platform-session.ts'
 import { installAgentPresetResolution } from './agent-preset.ts'
 import { installCuaDriverResolution } from './cua-driver.ts'
 import { installOfficeEngineResolution } from './office-engine.ts'
-import { configureArchivedMeshcallRouter } from './meshcall-router.ts'
+import { installMeshcallRouterResolution } from './meshcall-router.ts'
 import { installSharpWasmResolution } from './sharp-wasm.ts'
 import { installSkillBadgeResolution } from './skill-badge.ts'
 import { formatFatalDiagnostic } from './fatal-diagnostic.ts'
@@ -58,9 +58,9 @@ export async function main(): Promise<void> {
   installSkillBadgeResolution(runtimeDir)
   // Linux sharp must not load its native backends beside the GLib Electron links; it runs its WebAssembly build instead.
   installSharpWasmResolution(runtimeDir)
-  // MeshCall spawns meshcall-router in both the Host (@agents-anywhere/dsh-agent-bridge) and its embedded Connector child process,
-  // so MESHCALL_ROUTER_BINARY must point to the unpacked copy beside app.asar.
-  configureArchivedMeshcallRouter(runtimeDir)
+  // Resolve packaged meshcall-router packages from app.asar.unpacked via module hooks rather than
+  // mutating global MESHCALL_ROUTER_BINARY, so detached child apps never lock DSH's installation folder.
+  installMeshcallRouterResolution(runtimeDir)
   const preferences = parsePreferences(JSON.parse(process.env.DSH_NEXT_PREFERENCES ?? '{}'))
   configureHostLogging(preferences)
   hostLog({ source: 'host', event: 'process.start', fields: { profile: basename(projectDir), node: process.version } })
