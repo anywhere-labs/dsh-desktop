@@ -233,11 +233,15 @@ describe('catalog identity and local source records', () => {
     expect(catalogIdentityChoices(item).map(choice => choice.kind)).toEqual(['package', 'repository'])
   })
 
-  it('rejects ambiguous repository paths', () => {
+  it('rejects ambiguous or shell-unsafe repository paths', () => {
     expect(() => normalizeRepositoryIdentity({
       url: 'https://github.com/example/plugin',
       subdirectory: 'packages//market',
     })).toThrow(CatalogContractError)
+    expect(() => normalizeRepositoryIdentity({
+      url: 'https://github.com/example/plugin',
+      subdirectory: 'packages/market;$(id)',
+    })).toThrow(/unsupported path characters/u)
     expect(() => normalizeRepositoryIdentity({ url: 'https://github.com/example/plugin/issues' }))
       .toThrow(/exactly owner and repository/u)
   })
