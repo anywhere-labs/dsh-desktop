@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url'
 import { bundlePatchPaths, evaluatePluginCompatibility, getDshRuntimeVersion, initProfile, loadOverlayPatches, loadProfileDirectory, readProfilePatches, readProfileVersionExemptions, sanitizeProfile, type Profile, type ProfileContext, type ProfilePnpmInvocation } from '@deepseek-ai/dsh-app-boot'
 import { withFileLock } from '@deepseek-ai/dsh-atomic-write'
 import { mergeSpawnEnv } from './bundled-pnpm.ts'
+import { reconcileProfilePnpmStoreOnStartup } from './pnpm-store-state.ts'
 import { atomicJson, atomicText, readPrivateFile, removePrivateFileBom } from './private-files.ts'
 import { NextRecovery } from './recovery.ts'
 import { DEFAULT_PROFILE } from './desktop-contract.ts'
@@ -762,6 +763,30 @@ function retireLinkProjections(projectDir: string): void {
 }
 
 /**
+ * Recover any interrupted pnpm store migration backup and reconcile stale `.modules.yaml` store
+ * metadata before startup bundle retirement or Host plugin resolution runs. Empty Profiles clear
+ * only pnpm's stale metadata (`.modules.yaml` / `.pnpm`); populated Profiles stay untouched so
+ * offline startups never lose installed plugins.
+ */
+function reconcileProfileStore(projectDir: string, name: string): void {
+  try {
+    const result = reconcileProfilePnpmStoreOnStartup(projectDir)
+    if (result.restoredBackup !== undefined) {
+      process.stderr.write(`dsh-desktop-next: restored interrupted pnpm store migration backup (${result.restoredBackup}) for Profile ${name}\n`)
+    }
+    if (result.action === 'cleared-empty-profile') {
+      const detail = result.inspection.detail ?? result.inspection.reason ?? 'incompatible store'
+      process.stderr.write(`dsh-desktop-next: cleared stale pnpm store metadata (${detail}) from empty Profile ${name} so bundled pnpm can manage plugins cleanly\n`)
+    } else if (result.action === 'deferred-populated-profile') {
+      const detail = result.inspection.detail ?? result.inspection.reason ?? 'incompatible store'
+      process.stderr.write(`dsh-desktop-next: Profile ${name} node_modules uses an incompatible pnpm store (${detail}); keeping installed plugins intact until the next online plugin operation migrates the store\n`)
+    }
+  } catch (cause) {
+    process.stderr.write(`dsh-desktop-next: could not inspect pnpm store state for Profile ${name}: ${String(cause)}\n`)
+  }
+}
+
+/**
  * Remove the official on-demand bundles a Profile installed for another DSH release before the Host resolves its
  * packages (see {@link NextProfiles.removeStaleOnDemandBundles}). A failed removal must not keep the Host from
  * starting; the next launch retries.
@@ -804,6 +829,7 @@ export function loadNextProfile(
   if (manager.directory(basename(projectDir)) !== resolve(projectDir)) throw new Error('Profile must belong to Next home')
   manager.ensure(basename(projectDir))
   retireLinkProjections(projectDir)
+  reconcileProfileStore(projectDir, basename(projectDir))
   if (pnpm !== undefined) retireStaleOnDemandBundles(manager, basename(projectDir), pnpm, installAnchor, cleanupOptions)
   // Upstream bundle discovery walks physical node_modules before installing its
   // runtime resolver. Project only this application's bundle, not its dependency
