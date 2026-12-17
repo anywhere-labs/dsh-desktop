@@ -25,7 +25,7 @@ __metadata:
 
 "@agents-anywhere/dsh-agent-bridge@file:vendor/dsh-agent-bridge/agents-anywhere-dsh-agent-bridge-1.2.1.tgz::locator=deepseek-harness-desktop%40workspace%3A.":
   version: 1.2.1
-  resolution: "@agents-anywhere/dsh-agent-bridge@file:vendor/dsh-agent-bridge/agents-anywhere-dsh-agent-bridge-1.2.1.tgz#vendor/dsh-agent-bridge/agents-anywhere-dsh-agent-bridge-1.2.1.tgz::hash=c402de&locator=deepseek-harness-desktop%40workspace%3A."
+  resolution: "@agents-anywhere/dsh-agent-bridge@file:vendor/dsh-agent-bridge/agents-anywhere-dsh-agent-bridge-1.2.1.tgz#vendor/dsh-agent-bridge/agents-anywhere-dsh-agent-bridge-1.2.1.tgz::hash=defd21&locator=deepseek-harness-desktop%40workspace%3A."
   dependencies:
     "@agentclientprotocol/sdk": "npm:1.4.0"
     "@anthropic-ai/claude-agent-sdk": "npm:0.3.336"
@@ -44,7 +44,7 @@ __metadata:
     "@deepseek-ai/schemastery": ">=3.18.4 || >=3.20.0-0"
   bin:
     dsh-agent-bridge: ./lib/stdio.js
-  checksum: 10c0/cfa32ed033f99b9ac4950320fe122e2f544ddd2c31d1e5f82997d50e9a701a4e22c7ec65a95de0890dc2562bce45ae24dfb3aac87a82796de3d9e17551e642f7
+  checksum: 10c0/4f33d1de5c82c096e193bf94f132aacde723ad2cffef6a3cd0887345d8d8b9c9d8c03f465efc6084caa6c71135d9d73fc56b801f4b891a38ca019fcfb4e086e4
   languageName: node
   linkType: hard
 
