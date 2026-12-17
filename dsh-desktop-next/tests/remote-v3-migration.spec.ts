@@ -116,6 +116,13 @@ function mountPrompt(options: {
   }
 }
 
+function nodeText(value: unknown): string {
+  if (typeof value === 'string') return value
+  if (Array.isArray(value)) return value.map(nodeText).join('')
+  if (value && typeof value === 'object' && 'props' in value) return nodeText((value as Node).props.children)
+  return ''
+}
+
 it('shows the v3 upgrade modal when v2 remote was previously used and opens the v3 modal on confirm', async () => {
   const mounted = mountPrompt({ pending: true, v3LoggedIn: false, hasTrigger: true })
   await vi.advanceTimersByTimeAsync(1_100)
@@ -123,9 +130,11 @@ it('shows the v3 upgrade modal when v2 remote was previously used and opens the 
   await vi.advanceTimersByTimeAsync(300)
   const tree = mounted.renderOverlay()
   expect(tree.props.open).toBe(true)
-  expect(tree.props.title).toBe('远程桌面与连接已升级至 3.0')
+  expect(tree.props.headless).toBe(true)
+  expect(tree.props.title).toBe('远程插件已升级到 V3')
+  expect(nodeText(tree)).toContain('请重新注册登录并绑定当前设备。')
 
-  const loginBtn = nodes(tree).find(node => node.type === 'button' && node.props.children === '立即登录 v3 远程')!
+  const loginBtn = nodes(tree).find(node => node.type === 'button' && nodeText(node).includes('去登录并绑定'))!
   await loginBtn.props.onClick()
   await vi.advanceTimersByTimeAsync(100)
   expect(mounted.command).toHaveBeenCalledWith({ type: 'dismiss-remote-v3-migration' })
@@ -147,7 +156,7 @@ it('waits until another startup dialog closes and enables the plugin via ctx.get
   const tree = mounted.renderOverlay()
   expect(tree.props.open).toBe(true)
 
-  const loginBtn = nodes(tree).find(node => node.type === 'button' && node.props.children === '立即登录 v3 远程')!
+  const loginBtn = nodes(tree).find(node => node.type === 'button' && nodeText(node).includes('去登录并绑定'))!
   await loginBtn.props.onClick()
   await vi.advanceTimersByTimeAsync(100)
   expect(mounted.setBundleEnabled).toHaveBeenCalledWith('@agents-anywhere/dsh-agent-bridge', true)

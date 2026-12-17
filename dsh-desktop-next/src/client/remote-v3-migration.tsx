@@ -1,23 +1,270 @@
 /**
  * One-time v2 -> v3 remote connection migration prompt: when an upgraded Profile previously had
  * legacy v2 remote control enabled (or v2 credentials on disk) and v3 Connector is not yet signed
- * in, show a clear modal guiding the user to sign in to the new v3 Remote Desktop & Connect modal.
+ * in, show a minimal Onboarding-inspired split modal guiding the user to sign in and bind this
+ * device in the v3 Remote Desktop & Connect modal.
  */
 import { useEffect, useState } from 'react'
 import type { Context } from '@deepseek-ai/cordis'
 import type { MainPanelId } from '@deepseek-ai/dsh-client-ui-layout/client'
 import type { PropsLocale } from '@deepseek-ai/dsh-client-ui-slots'
 import { Button, Modal } from '@deepseek-ai/dsh-client-ui-primitives'
+import { AGENTS_ANYWHERE_WORDMARK } from './agents-anywhere-wordmark.ts'
 import { ONBOARDING_STYLE_ATTRIBUTE } from './onboarding-style-scope.ts'
+import phoneArtwork from '../native-ui/assets/agents-anywhere-phone.webp'
+import tabletArtwork from '../native-ui/assets/agents-anywhere-tablet.webp'
 
 const AGENT_BRIDGE_PACKAGE = '@agents-anywhere/dsh-agent-bridge'
 const AGENT_BRIDGE_MANAGEMENT_PATH = '/api/agents-anywhere/agent-bridge'
 const OPEN_REMOTE_MODAL_EVENT = 'dsh-agent-bridge:open-remote-modal'
+const STYLE_ID = 'dsh-desktop-remote-v3-migration-styles'
 const INITIAL_EVAL_DELAY_MS = 1_000
 const PROMPT_CHECK_RETRY_MS = 1_200
 const DIALOG_SETTLE_MS = 250
 const DIALOG_POLL_MS = 600
 const MAX_PROBE_ATTEMPTS = 12
+
+const STYLES = `
+.dshRemoteV3Modal[role="dialog"] {
+  width: min(600px, 100%);
+  padding: 0;
+  gap: 0;
+  border-radius: 24px;
+  overflow: hidden;
+}
+
+.dshRemoteV3Card {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(200px, 0.85fr);
+  min-height: 300px;
+  color: var(--dsw-alias-label-primary);
+}
+
+.dshRemoteV3Close {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  border-radius: 9999px;
+  background: transparent;
+  color: var(--dsw-alias-label-secondary);
+  cursor: pointer;
+  transition: background-color 140ms ease, color 140ms ease;
+}
+
+@media (hover: hover) {
+  .dshRemoteV3Close:hover {
+    background: var(--dsw-alias-interactive-bg-hover);
+    color: var(--dsw-alias-label-primary);
+  }
+}
+
+.dshRemoteV3Close:focus-visible {
+  outline: var(--dsw-focus-ring-width, 2px) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
+  outline-offset: 2px;
+}
+
+.dshRemoteV3Left {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 28px;
+  padding: 36px 28px 34px 36px;
+  min-width: 0;
+}
+
+.dshRemoteV3Copy {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+
+.dshRemoteV3Eyebrow {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 9px;
+}
+
+.dshRemoteV3Wordmark {
+  display: inline-block;
+  flex: none;
+  font-size: 20px;
+  fill: currentColor;
+  color: var(--dsw-alias-label-primary);
+}
+
+.dshRemoteV3Jump {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 22px;
+  padding: 0 9px;
+  border-radius: 9999px;
+  border: 0.5px solid var(--dsw-alias-border-l2);
+  background: var(--dsw-alias-bg-layer-1);
+  color: var(--dsw-alias-label-primary);
+  font-family: var(--dsw-font-mono, ui-monospace, SFMono-Regular, Consolas, monospace);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.dshRemoteV3JumpMuted {
+  color: var(--dsw-alias-label-tertiary);
+  font-weight: 500;
+}
+
+.dshRemoteV3Title {
+  margin: 4px 0 0;
+  font-size: 24px;
+  font-weight: 600;
+  line-height: 1.3;
+  letter-spacing: -0.02em;
+  color: var(--dsw-alias-label-primary);
+}
+
+.dshRemoteV3Subtitle {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.6;
+  color: var(--dsw-alias-label-secondary);
+}
+
+.dshRemoteV3Actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.dshRemoteV3Modal .dshRemoteV3PrimaryBtn {
+  height: 40px;
+  padding: 0 18px;
+  border-radius: 9999px;
+  gap: 6px;
+}
+
+.dshRemoteV3Modal .dshRemoteV3GhostBtn {
+  height: 40px;
+  padding: 0 14px;
+  border-radius: 9999px;
+  color: var(--dsw-alias-label-secondary);
+}
+
+.dshRemoteV3Right {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 40px 24px 28px;
+  border-left: 0.5px solid var(--dsw-alias-border-l2);
+  background: color-mix(in srgb, var(--dsw-alias-bg-layer-1) 75%, var(--dsw-alias-bg-layer-2));
+}
+
+.dshRemoteV3Devices {
+  display: grid;
+  grid-template-columns: repeat(20, minmax(0, 1fr));
+  align-items: end;
+  width: 100%;
+  max-width: 220px;
+  margin: 0;
+}
+
+.dshRemoteV3Devices img {
+  grid-row: 1;
+  width: 100%;
+  height: auto;
+  display: block;
+  filter: drop-shadow(0 14px 20px color-mix(in srgb, var(--dsw-alias-label-primary) 12%, transparent));
+  user-select: none;
+}
+
+.dshRemoteV3Tablet {
+  grid-column: 4 / 21;
+}
+
+.dshRemoteV3Phone {
+  grid-column: 1 / 8;
+  z-index: 1;
+  transform: translateY(6%);
+}
+
+@media (max-width: 640px) {
+  .dshRemoteV3Card {
+    grid-template-columns: 1fr;
+    min-height: auto;
+  }
+
+  .dshRemoteV3Right {
+    display: none;
+  }
+
+  .dshRemoteV3Left {
+    padding: 28px 24px 24px;
+  }
+}
+`
+
+function installRemoteV3MigrationStyles(): () => void {
+  if (typeof document === 'undefined' || !document.head) return () => {}
+  const existing = document.getElementById(STYLE_ID)
+  if (existing !== null) {
+    existing.textContent = STYLES
+    return () => {}
+  }
+  const style = document.createElement('style')
+  style.id = STYLE_ID
+  style.dataset.plugin = 'dsh-desktop/remote-v3-migration'
+  style.textContent = STYLES
+  document.head.append(style)
+  return () => { style.remove() }
+}
+
+function AgentsAnywhereWordmark() {
+  const { unitsPerEm, top, advance, path } = AGENTS_ANYWHERE_WORDMARK
+  return (
+    <svg
+      role="img"
+      aria-label="Agents Anywhere"
+      viewBox={`0 ${-top} ${advance} ${top}`}
+      overflow="visible"
+      className="dshRemoteV3Wordmark"
+      style={{
+        width: `${advance / unitsPerEm}em`,
+        height: `${top / unitsPerEm}em`,
+      }}
+    >
+      <path d={path} />
+    </svg>
+  )
+}
+
+function CloseIcon() {
+  return (
+    <svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" aria-hidden="true">
+      <path d="M18 6 6 18M6 6l12 12" />
+    </svg>
+  )
+}
+
+function ArrowRightIcon() {
+  return (
+    <svg width={15} height={15} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M5 12h14" />
+      <path d="m12 5 7 7-7 7" />
+    </svg>
+  )
+}
 
 interface AgentBridgeStatusResponse {
   readonly connector?: {
@@ -181,6 +428,7 @@ function RemoteV3MigrationOverlay({ ctx, t }: PropsLocale<'desktop-next'> & { ct
   }, [eligible, dismissed])
 
   const open = eligible && !dismissed && !blockedByOtherDialog
+  const title = zh ? '远程插件已升级到 V3' : 'Remote plugin upgraded to V3'
 
   const handleDismiss = async (): Promise<void> => {
     if (busy) return
@@ -214,35 +462,75 @@ function RemoteV3MigrationOverlay({ ctx, t }: PropsLocale<'desktop-next'> & { ct
     <Modal
       open={open}
       onClose={() => { void handleDismiss() }}
-      title={zh ? '远程桌面与连接已升级至 3.0' : 'Remote Desktop & Connect upgraded to 3.0'}
-      closeLabel={zh ? '关闭提示' : 'Close notice'}
-      description={zh
-        ? '检测到你之前开启过旧版（v2）远程控制。现已全面升级为新一代端到端加密「远程桌面与连接」（v3），旧版登录态已不再兼容，请重新登录一次以继续在手机和网页端远程连接本机。'
-        : 'Legacy v2 Remote Control was enabled previously. Remote access has been upgraded to end-to-end encrypted Remote Desktop & Connect (v3). Please sign in again to reconnect from mobile or Web.'}
-      footer={
-        <>
-          <Button variant="outline" size="sm" disabled={busy} onClick={() => { void handleDismiss() }}>
-            {zh ? '稍后再说' : 'Later'}
-          </Button>
-          <Button variant="primary" size="sm" disabled={busy} onClick={() => { void handleLoginNow() }}>
-            {zh ? '立即登录 v3 远程' : 'Sign in to v3 remote'}
-          </Button>
-        </>
-      }
+      title={title}
+      headless
+      className="dshRemoteV3Modal"
     >
-      <p
-        data-remote-v3-migration-dialog=""
-        style={{ margin: 0, fontSize: 13, lineHeight: '20px', color: 'var(--dsw-alias-label-secondary)' }}
-      >
-        {zh
-          ? '升级后支持 Agents Anywhere 3.0 手机扫码登录、端到端加密安全码配对以及多 Agent 协议直连。你随时也可以从左下角侧边栏的「远程桌面与连接」打开控制面板。'
-          : 'v3 adds Agents Anywhere 3.0 mobile QR login, end-to-end encrypted pairing, and ACP/AAP agent bridging. You can also open it anytime from “Remote Desktop & Connect” in the sidebar.'}
-      </p>
+      <div className="dshRemoteV3Card" data-remote-v3-migration-dialog="">
+        <button
+          type="button"
+          className="dshRemoteV3Close"
+          aria-label={zh ? '关闭提示' : 'Close notice'}
+          disabled={busy}
+          onClick={() => { void handleDismiss() }}
+        >
+          <CloseIcon />
+        </button>
+
+        <div className="dshRemoteV3Left">
+          <div className="dshRemoteV3Copy">
+            <div className="dshRemoteV3Eyebrow">
+              <AgentsAnywhereWordmark />
+              <span className="dshRemoteV3Jump">
+                <span className="dshRemoteV3JumpMuted">V2</span>
+                <span className="dshRemoteV3JumpMuted" aria-hidden="true">→</span>
+                <span>V3</span>
+              </span>
+            </div>
+
+            <h2 className="dshRemoteV3Title">{title}</h2>
+
+            <p className="dshRemoteV3Subtitle">
+              {zh ? '请重新注册登录并绑定当前设备。' : 'Please sign in again and bind this device.'}
+            </p>
+          </div>
+
+          <div className="dshRemoteV3Actions">
+            <Button
+              variant="primary"
+              className="dshRemoteV3PrimaryBtn"
+              disabled={busy}
+              onClick={() => { void handleLoginNow() }}
+            >
+              <span>{zh ? '去登录并绑定' : 'Sign in & bind'}</span>
+              <ArrowRightIcon />
+            </Button>
+            <Button
+              variant="ghost"
+              className="dshRemoteV3GhostBtn"
+              disabled={busy}
+              onClick={() => { void handleDismiss() }}
+            >
+              {zh ? '稍后再说' : 'Later'}
+            </Button>
+          </div>
+        </div>
+
+        <aside className="dshRemoteV3Right" aria-hidden="true">
+          <figure className="dshRemoteV3Devices">
+            <img className="dshRemoteV3Tablet" src={tabletArtwork} width="1500" height="1067" alt="" draggable={false} />
+            <img className="dshRemoteV3Phone" src={phoneArtwork} width="720" height="1487" alt="" draggable={false} />
+          </figure>
+        </aside>
+      </div>
     </Modal>
   )
 }
 
 export function registerRemoteV3MigrationPrompt(ctx: Context): void {
+  if (typeof ctx.effect === 'function') {
+    ctx.effect(installRemoteV3MigrationStyles, 'Remote v3 migration modal styles')
+  }
   ctx.slots.inject('shell.overlay', () => ctx.slots.register({
     name: 'shell.overlay',
     id: 'desktop-next-remote-v3-migration',
