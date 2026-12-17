@@ -1,11 +1,13 @@
 /** Next-owned profile state. Recovery works without importing any user plugin. */
 import { spawnSync } from 'node:child_process'
-import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, realpathSync, rmdirSync, symlinkSync, unlinkSync } from 'node:fs'
+import { createHash } from 'node:crypto'
+import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, realpathSync, rmdirSync, rmSync, symlinkSync, unlinkSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { bundlePatchPaths, evaluatePluginCompatibility, getDshRuntimeVersion, initProfile, loadOverlayPatches, loadProfileDirectory, readProfilePatches, readProfileVersionExemptions, sanitizeProfile, type Profile, type ProfileContext, type ProfilePnpmInvocation } from '@deepseek-ai/dsh-app-boot'
 import { withFileLock } from '@deepseek-ai/dsh-atomic-write'
+import { mergeSpawnEnv } from './bundled-pnpm.ts'
 import { atomicJson, atomicText, readPrivateFile, removePrivateFileBom } from './private-files.ts'
 import { NextRecovery } from './recovery.ts'
 import { DEFAULT_PROFILE } from './desktop-contract.ts'
@@ -23,6 +25,23 @@ export const WEB_BUNDLES = [...PROFILE_TEMPLATES.web!.bundles]
 const NEXT_BUNDLE_PATCH = fileURLToPath(new URL('../cordis.patch.yml', import.meta.url))
 /** How long removing on-demand bundles of another DSH release may hold up a Host start; pnpm runs offline. */
 const ON_DEMAND_REMOVAL_TIMEOUT_MS = 30_000
+/** How long an `ETIMEDOUT` bundle cleanup backs off before retrying automatically when inputs stay identical. */
+export const ON_DEMAND_REMOVAL_BACKOFF_MS = 24 * 60 * 60 * 1000
+const CLEANUP_BACKOFF_FILE = 'dsh-desktop-next-cleanup-backoff.json'
+/**
+ * pnpm flags for offline startup bundle retirement:
+ * - `offline=true`: never contact registries before the Host configures proxy policy.
+ * - `trust-lockfile=true`: skip lockfile supply-chain verification (which fails with `ERR_PNPM_NO_OFFLINE_META`
+ *   or stalls on uncached registries during offline removals).
+ * - `confirm-modules-purge=false`: never wait on interactive stdin prompts.
+ * - `manage-package-manager-versions=false`: never try to fetch another pnpm version from `packageManager`.
+ */
+export const OFFLINE_CLEANUP_PNPM_ARGS = [
+  '--config.offline=true',
+  '--config.trust-lockfile=true',
+  '--config.confirm-modules-purge=false',
+  '--config.manage-package-manager-versions=false',
+] as const
 export const AA_PACKAGE = '@agents-anywhere/dsh-bridge-next'
 export const TOKENS_ANYWHERE_PACKAGE = '@agents-anywhere/dsh-tokens-anywhere'
 export const AGENT_BRIDGE_PACKAGE = '@agents-anywhere/dsh-agent-bridge'
@@ -32,10 +51,16 @@ export const OFFICIAL_MARKET_PACKAGE = '@deepseek-ai/dsh-experimental-plugin-mar
 /** Bundled optional packages that users can self-update into a Profile (e.g. via the Market UI). */
 const SELF_UPDATABLE_BUNDLED_OPTIONAL = new Set<string>([DSH_MARKET_PACKAGE])
 
+export interface OnDemandRemovalOptions {
+  readonly timeoutMs?: number
+  readonly now?: number
+}
+
 export interface OnDemandRemovalResult {
   readonly removed: string[]
   readonly staleRemoved: string[]
   readonly bundledRemoved: string[]
+  readonly deferredByTimeout: string[]
 }
 /** Legacy shell shape, now projected from the standard Profile bundle selection. */
 export interface Features { remoteControl: boolean; market: boolean; dshMarket?: boolean; officialMarket?: boolean }
@@ -338,13 +363,26 @@ export class NextProfiles {
    * @param runtimeVersion - The DSH release this installation runs.
    * @returns The bundles removed; empty when none was installed for another release.
    */
-  removeStaleOnDemandBundles(name: string, pnpm: ProfilePnpmInvocation, runtimeVersion = getDshRuntimeVersion(), installAnchor = NEXT_PACKAGE): string[] {
-    return this.retireOnDemandBundles(name, pnpm, runtimeVersion, installAnchor).removed
+  removeStaleOnDemandBundles(
+    name: string,
+    pnpm: ProfilePnpmInvocation,
+    runtimeVersion = getDshRuntimeVersion(),
+    installAnchor = NEXT_PACKAGE,
+    options?: OnDemandRemovalOptions,
+  ): string[] {
+    return this.retireOnDemandBundles(name, pnpm, runtimeVersion, installAnchor, options).removed
   }
   /**
-   * Categorized retirement of stale release-pinned bundles and superseded bundled-optional overrides.
+   * Categorized retirement of stale release-pinned bundles and superseded bundled-optional overrides,
+   * with fingerprint-keyed `ETIMEDOUT` deferral so a stuck cleanup never blocks every subsequent startup.
    */
-  retireOnDemandBundles(name: string, pnpm: ProfilePnpmInvocation, runtimeVersion = getDshRuntimeVersion(), installAnchor = NEXT_PACKAGE): OnDemandRemovalResult {
+  retireOnDemandBundles(
+    name: string,
+    pnpm: ProfilePnpmInvocation,
+    runtimeVersion = getDshRuntimeVersion(),
+    installAnchor = NEXT_PACKAGE,
+    options: OnDemandRemovalOptions = {},
+  ): OnDemandRemovalResult {
     const dir = this.directory(name)
     const declared = this.manifest(name).dependencies
     const dependencies = isRecord(declared) ? declared : {}
@@ -376,36 +414,61 @@ export class NextProfiles {
       return version !== runtimeVersion
     })
     const toRemove = [...movedToBundled, ...stale]
-    if (toRemove.length > 0) {
-      const run = spawnSync(pnpm.command, [...pnpm.args, '--config.offline=true', 'remove', ...toRemove], {
-        cwd: dir, env: { ...process.env, ...pnpm.env }, encoding: 'utf8', timeout: ON_DEMAND_REMOVAL_TIMEOUT_MS, windowsHide: true,
-      })
-      if (run.error !== undefined) throw run.error
-      if (run.status !== 0) throw new Error(`pnpm remove exited with ${String(run.status)}: ${`${run.stdout}${run.stderr}`.trim().slice(-2_000)}`)
-      const manifest = this.manifest(name)
-      let manifestChanged = false
-      if (stale.length > 0) {
-        manifest.dsh.profile.bundles = manifest.dsh.profile.bundles.filter(bundle => !stale.includes(bundle))
-        manifestChanged = true
+    const now = options.now ?? Date.now()
+    const timeoutMs = options.timeoutMs ?? ON_DEMAND_REMOVAL_TIMEOUT_MS
+    let deferredByTimeout: string[] = []
+    let executedRemoval = false
+    if (toRemove.length === 0) {
+      clearCleanupBackoff(this.home, name)
+    } else {
+      const fingerprint = cleanupFingerprint(dir, runtimeVersion, installAnchor, pnpm.command, toRemove, dependencies)
+      if (isCleanupBackedOff(this.home, name, fingerprint, now)) {
+        deferredByTimeout = toRemove
+      } else {
+        const run = spawnSync(pnpm.command, [...pnpm.args, ...OFFLINE_CLEANUP_PNPM_ARGS, 'remove', ...toRemove], {
+          cwd: dir,
+          env: mergeSpawnEnv(process.env, pnpm.env),
+          stdio: ['ignore', 'pipe', 'pipe'],
+          encoding: 'utf8',
+          timeout: timeoutMs,
+          windowsHide: true,
+        })
+        if (run.error !== undefined) {
+          if ((run.error as NodeJS.ErrnoException).code === 'ETIMEDOUT') {
+            recordCleanupBackoff(this.home, name, fingerprint, now)
+          }
+          throw run.error
+        }
+        if (run.status !== 0) {
+          throw new Error(`pnpm remove exited with ${String(run.status)}: ${`${run.stdout}${run.stderr}`.trim().slice(-2_000)}`)
+        }
+        executedRemoval = true
+        clearCleanupBackoff(this.home, name)
+        const manifest = this.manifest(name)
+        let manifestChanged = false
+        if (stale.length > 0) {
+          manifest.dsh.profile.bundles = manifest.dsh.profile.bundles.filter(bundle => !stale.includes(bundle))
+          manifestChanged = true
+        }
+        if (movedToBundled.includes(TOKENS_ANYWHERE_PACKAGE) && manifest.dsh.desktopNextTokensAnywhereManagedOverride !== undefined) {
+          delete manifest.dsh.desktopNextTokensAnywhereManagedOverride
+          manifestChanged = true
+        }
+        if (manifestChanged) atomicJson(join(dir, 'package.json'), manifest)
       }
-      if (movedToBundled.includes(TOKENS_ANYWHERE_PACKAGE) && manifest.dsh.desktopNextTokensAnywhereManagedOverride !== undefined) {
-        delete manifest.dsh.desktopNextTokensAnywhereManagedOverride
-        manifestChanged = true
-      }
-      if (manifestChanged) atomicJson(join(dir, 'package.json'), manifest)
     }
     const currentDeps = this.manifest(name).dependencies
     const orphaned = pruneOrphanedBundledLinks(dir, isRecord(currentDeps) ? currentDeps : {}, bundled)
-    const staleRemoved = [...stale]
+    const staleRemoved = executedRemoval ? [...stale] : []
     const bundledRemoved = [
-      ...movedToBundled,
-      ...orphaned.filter(bundle => !movedToBundled.includes(bundle) && !staleRemoved.includes(bundle)),
+      ...(executedRemoval ? movedToBundled : []),
+      ...orphaned.filter(bundle => !(executedRemoval && movedToBundled.includes(bundle)) && !staleRemoved.includes(bundle)),
     ]
-    return {
-      removed: [...toRemove, ...orphaned.filter(bundle => !toRemove.includes(bundle))],
-      staleRemoved,
-      bundledRemoved,
-    }
+    const removed = [
+      ...(executedRemoval ? toRemove : []),
+      ...orphaned.filter(bundle => !(executedRemoval && toRemove.includes(bundle))),
+    ]
+    return { removed, staleRemoved, bundledRemoved, deferredByTimeout }
   }
   /**
    * Repair a Profile as upstream Desktop's plugin recovery does, after a complete backup: the Profile
@@ -433,6 +496,7 @@ export class NextProfiles {
       atomicJson(join(dir, 'package.json'), repaired)
       atomicText(join(dir, 'cordis.patch.yml'), '[]\n')
       this.setFeatures(name, { remoteControl: false, market: false })
+      clearCleanupBackoff(this.home, name)
       return backup
     })
   }
@@ -540,6 +604,89 @@ export function readActiveSelfUpdatedBundleVersion(
   return readVerifiedSelfUpdatableBundle(projectDir, packageName, installAnchor, runtimeVersion)?.version
 }
 
+interface CleanupBackoffEntry {
+  readonly fingerprint: string
+  readonly timedOutAt: string
+}
+
+interface CleanupBackoffRecord {
+  readonly version: 1
+  readonly profiles: Record<string, CleanupBackoffEntry>
+}
+
+function cleanupBackoffPath(home: string): string {
+  return join(home, CLEANUP_BACKOFF_FILE)
+}
+
+function readCleanupBackoff(home: string): CleanupBackoffRecord {
+  try {
+    const raw = JSON.parse(readPrivateFile(cleanupBackoffPath(home)) ?? 'null') as unknown
+    if (!isRecord(raw) || raw.version !== 1 || !isRecord(raw.profiles)) return { version: 1, profiles: {} }
+    const profiles: Record<string, CleanupBackoffEntry> = {}
+    for (const [profile, entry] of Object.entries(raw.profiles)) {
+      if (!isRecord(entry)) continue
+      if (typeof entry.fingerprint === 'string' && typeof entry.timedOutAt === 'string') {
+        profiles[profile] = { fingerprint: entry.fingerprint, timedOutAt: entry.timedOutAt }
+      }
+    }
+    return { version: 1, profiles }
+  } catch {
+    return { version: 1, profiles: {} }
+  }
+}
+
+function writeCleanupBackoff(home: string, record: CleanupBackoffRecord): void {
+  const path = cleanupBackoffPath(home)
+  try {
+    if (Object.keys(record.profiles).length === 0) {
+      rmSync(path, { force: true })
+      return
+    }
+    atomicJson(path, record)
+  } catch { /* Best-effort cache; never block startup or mask the primary cleanup error. */ }
+}
+
+function clearCleanupBackoff(home: string, name: string): void {
+  if (!existsSync(cleanupBackoffPath(home))) return
+  const record = readCleanupBackoff(home)
+  if (!Object.hasOwn(record.profiles, name)) return
+  delete record.profiles[name]
+  writeCleanupBackoff(home, record)
+}
+
+function recordCleanupBackoff(home: string, name: string, fingerprint: string, now: number): void {
+  const record = readCleanupBackoff(home)
+  record.profiles[name] = { fingerprint, timedOutAt: new Date(now).toISOString() }
+  writeCleanupBackoff(home, record)
+}
+
+function cleanupFingerprint(
+  dir: string,
+  runtimeVersion: string,
+  installAnchor: string,
+  pnpmCommand: string,
+  toRemove: readonly string[],
+  dependencies: Record<string, unknown>,
+): string {
+  const targets = [...toRemove].sort().map(bundle => [
+    bundle,
+    dependencies[bundle] ?? null,
+    readPackageVersion(join(dir, 'node_modules', ...bundle.split('/'), 'package.json')) ?? null,
+    resolveBundledPackageVersion(bundle, installAnchor) ?? null,
+  ])
+  return createHash('sha256')
+    .update(JSON.stringify({ runtimeVersion, commandName: basename(pnpmCommand), targets }))
+    .digest('hex')
+}
+
+function isCleanupBackedOff(home: string, name: string, fingerprint: string, now: number): boolean {
+  const { profiles } = readCleanupBackoff(home)
+  const entry = Object.hasOwn(profiles, name) ? profiles[name] : undefined
+  if (!entry || entry.fingerprint !== fingerprint) return false
+  const elapsed = now - Date.parse(entry.timedOutAt)
+  return Number.isFinite(elapsed) && elapsed >= 0 && elapsed < ON_DEMAND_REMOVAL_BACKOFF_MS
+}
+
 function bundledOptionalBundles(installAnchor: string): string[] {
   try {
     const manifest = JSON.parse(readFileSync(installAnchor, 'utf8')) as {
@@ -619,14 +766,23 @@ function retireLinkProjections(projectDir: string): void {
  * packages (see {@link NextProfiles.removeStaleOnDemandBundles}). A failed removal must not keep the Host from
  * starting; the next launch retries.
  */
-function retireStaleOnDemandBundles(manager: NextProfiles, name: string, pnpm: ProfilePnpmInvocation, installAnchor = NEXT_PACKAGE): void {
+function retireStaleOnDemandBundles(
+  manager: NextProfiles,
+  name: string,
+  pnpm: ProfilePnpmInvocation,
+  installAnchor = NEXT_PACKAGE,
+  options?: OnDemandRemovalOptions,
+): void {
   try {
-    const result = manager.retireOnDemandBundles(name, pnpm, undefined, installAnchor)
+    const result = manager.retireOnDemandBundles(name, pnpm, undefined, installAnchor, options)
     if (result.staleRemoved.length > 0) {
       process.stderr.write(`dsh-desktop-next: removed ${result.staleRemoved.join(', ')} from Profile ${name}: installed for another DSH release than ${getDshRuntimeVersion()}; reinstall from its plugin page for this release\n`)
     }
     if (result.bundledRemoved.length > 0) {
       process.stderr.write(`dsh-desktop-next: removed ${result.bundledRemoved.join(', ')} from Profile ${name}: superseded by Desktop's bundled copy; selection preserved\n`)
+    }
+    if (result.deferredByTimeout.length > 0) {
+      process.stderr.write(`dsh-desktop-next: deferred removal of ${result.deferredByTimeout.join(', ')} from Profile ${name} after a previous startup timeout; will retry when dependencies or DSH release change\n`)
     }
   } catch (cause) {
     process.stderr.write(`dsh-desktop-next: could not remove on-demand bundles of another DSH release from Profile ${name}: ${String(cause)}\n`)
@@ -637,12 +793,18 @@ function retireStaleOnDemandBundles(manager: NextProfiles, name: string, pnpm: P
  * Add product capabilities without replacing the upstream Web presentation.
  * @param pnpm - The bundled pnpm; the Host passes it so that on-demand bundles of another DSH release leave the Profile first.
  */
-export function loadNextProfile(projectDir: string, home: string, installAnchor = NEXT_PACKAGE, pnpm?: ProfilePnpmInvocation): Profile {
+export function loadNextProfile(
+  projectDir: string,
+  home: string,
+  installAnchor = NEXT_PACKAGE,
+  pnpm?: ProfilePnpmInvocation,
+  cleanupOptions?: OnDemandRemovalOptions,
+): Profile {
   const manager = new NextProfiles(home)
   if (manager.directory(basename(projectDir)) !== resolve(projectDir)) throw new Error('Profile must belong to Next home')
   manager.ensure(basename(projectDir))
   retireLinkProjections(projectDir)
-  if (pnpm !== undefined) retireStaleOnDemandBundles(manager, basename(projectDir), pnpm, installAnchor)
+  if (pnpm !== undefined) retireStaleOnDemandBundles(manager, basename(projectDir), pnpm, installAnchor, cleanupOptions)
   // Upstream bundle discovery walks physical node_modules before installing its
   // runtime resolver. Project only this application's bundle, not its dependency
   // tree; the runtime resolver owns all other package fallbacks. No
