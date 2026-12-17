@@ -26,10 +26,11 @@ import { listPluginBundles } from './upstream-family.ts'
 import type { LaunchPresetBundle } from '../launch-presets.ts'
 import { registerLaunchPresets } from './launch-presets.tsx'
 
-const REMOTE = '@agents-anywhere/dsh-bridge-next'
+const LEGACY_REMOTE = '@agents-anywhere/dsh-bridge-next'
 const TOKENS_ANYWHERE = '@agents-anywhere/dsh-tokens-anywhere'
 const ORGANIZE = '@agents-anywhere/dsh-organize'
 const AGENT_BRIDGE = '@agents-anywhere/dsh-agent-bridge'
+const OPEN_REMOTE_MODAL_EVENT = 'dsh-agent-bridge:open-remote-modal'
 const COMPUTER_ITEM = 'desktop-next-computer-use'
 
 type Translate = (cn: string, en: string) => string
@@ -91,7 +92,7 @@ export function registerPluginControls(ctx: Context): void {
       const dispose = inner.slots.register({ name: 'plugins.overview', id: 'desktop-next', order: 0,
         locale: 'desktop-next', inject: () => ({ context: inner }),
       }, PluginControls)
-      const hidden = [COMMUNITY, MARKET, REMOTE, TOKENS_ANYWHERE, ORGANIZE, AGENT_BRIDGE]
+      const hidden = [COMMUNITY, MARKET, LEGACY_REMOTE, TOKENS_ANYWHERE, ORGANIZE, AGENT_BRIDGE]
         .map(key => inner.slots.register({ name: 'plugins.bundle.hidden', key }, () => null))
       // The members leave the official lists for this group's section and More page, which draw the official cards.
       const group = BETA_PLUGIN_BUNDLES.length === 0 ? () => {} : inner.slots.register({ name: 'plugins.group', id: BETA_PLUGINS_GROUP,
@@ -161,7 +162,6 @@ function PluginControls({ context, t: translate, onOpenBundle, onOpenItem }: Pro
   }, [cache, context, revision])
   const community = bundles.find(row => row.name === COMMUNITY)
   const market = bundles.find(row => row.name === MARKET)
-  const remoteRow = bundles.find(row => row.name === REMOTE)
   const tokensRow = bundles.find(row => row.name === TOKENS_ANYWHERE)
   const organizeRow = bundles.find(row => row.name === ORGANIZE)
   const agentBridgeRow = bundles.find(row => row.name === AGENT_BRIDGE)
@@ -228,11 +228,6 @@ function PluginControls({ context, t: translate, onOpenBundle, onOpenItem }: Pro
       {bothMarkets && <p role="status" className="dshDesktopSettingsHint">{t('当前两个市场均已开启，请选择保留其中一个。', 'Both markets are currently enabled. Choose which one to keep.')}</p>}
     </section>
     <div className="dshNextPluginSections">
-      <PluginCard title={t('远程控制', 'Remote Control')} description={remoteDescription(t)}
-        icon={<BundleArtwork key={remoteRow?.meta?.icon} src={remoteRow?.meta?.icon} fallback={<RemoteControlPluginArtwork size={36} />} />} onOpen={() => { onOpenBundle(REMOTE) }}>
-        <RemoteControlSettings context={context} t={t} row={remoteRow} loading={loading}
-          onChanged={() => { refresh(value => value + 1) }} />
-      </PluginCard>
       <PluginCard title="Tokens Anywhere" description={tokensAnywhereDescription(t)}
         icon={<BundleArtwork key={tokensRow?.meta?.icon} src={tokensRow?.meta?.icon} fallback={<TokensAnywherePluginArtwork size={36} />} />} onOpen={() => { onOpenBundle(TOKENS_ANYWHERE) }}>
         <TokensAnywhereSettings context={context} t={t} row={tokensRow} loading={loading}
@@ -248,7 +243,7 @@ function PluginControls({ context, t: translate, onOpenBundle, onOpenItem }: Pro
         <OrganizeSettings context={context} t={t} row={organizeRow} loading={loading}
           onChanged={() => { refresh(value => value + 1) }} />
       </PluginCard>
-      <PluginCard title={t('Agent 接入', 'Agent Bridge')} description={agentBridgeDescription(t)}
+      <PluginCard title={t('远程桌面与连接', 'Remote Desktop & Connect')} description={agentBridgeDescription(t)}
         icon={<BundleArtwork key={agentBridgeRow?.meta?.icon} src={agentBridgeRow?.meta?.icon} fallback={<AgentBridgePluginArtwork size={36} />} />} onOpen={() => { onOpenBundle(AGENT_BRIDGE) }}>
         <AgentBridgeSettings context={context} t={t} row={agentBridgeRow} loading={loading}
           onOpen={() => { onOpenBundle(AGENT_BRIDGE) }}
@@ -534,11 +529,6 @@ function MarketSourcesDialog({ open, onClose, context, bundles, preferredMarket,
 }
 
 
-const remoteDescription = (t: Translate): string => t(
-  '通过 Agents Anywhere 从手机或其他设备连接。启用后，在侧边栏的“远程控制”中完成配对。',
-  'Connect from your phone or another device with Agents Anywhere. After enabling, pair it from Remote Control in the sidebar.',
-)
-
 const tokensAnywhereDescription = (t: Translate): string => t(
   '登录 Tokens Anywhere 账户，自动配置模型，查看余额和用量。',
   'Sign in to your Tokens Anywhere account to get its models set up and see your balance and usage.',
@@ -555,8 +545,8 @@ const organizeDescription = (t: Translate): string => t(
 )
 
 const agentBridgeDescription = (t: Translate): string => t(
-  '通过 ACP 与原生 AAP v0.1 协议，让外部应用、脚本和 Agents Anywhere 共用 DSH 会话、模型与工具。',
-  'Connect external apps, scripts and Agents Anywhere to DSH sessions, models and tools over ACP and native AAP v0.1.',
+  '支持端到端加密的手机与 Web 远程连接，同时通过 ACP 与原生 AAP v0.1 协议让外部应用和脚本共用 DSH 会话、模型与工具。',
+  'End-to-end encrypted mobile and Web remote access, plus ACP and native AAP v0.1 bridging for external apps and scripts.',
 )
 
 function BundleArtwork({ src, fallback, size = 36 }: {
@@ -568,25 +558,6 @@ function BundleArtwork({ src, fallback, size = 36 }: {
   return src === undefined || src === failedSource
     ? fallback
     : <img className="dshNextPluginIconImage" src={src} width={size} height={size} alt="" onError={() => { setFailedSource(src) }} />
-}
-
-function RemoteControlPluginArtwork({ size }: { size: number }) {
-  return <svg width={size} height={size} viewBox="0 0 36 36" fill="none" aria-hidden="true">
-    <path d="M18 6.5C20.6 6.5 22.1 7.6 22.1 10.2V16.9A2.8 2.8 0 0 0 24.9 19.7H29.374A11.5 11.5 0 1 1 18 6.5Z" fill="url(#dsh-remote-control-overview-body)" fillOpacity="0.85" />
-    <path d="M23.7 10.3L28.9 18.1H24.9A1.2 1.2 0 0 1 23.7 16.9V10.3Z" fill="url(#dsh-remote-control-overview-flap)" />
-    <path d="M12.2 12.6L16.3 16L12.2 19.4" fill="none" stroke="#FFFFFF" strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round" />
-    <path d="M15.8 21.5H20.8" fill="none" stroke="#FFFFFF" strokeWidth="2.3" strokeLinecap="round" />
-    <defs>
-      <linearGradient id="dsh-remote-control-overview-body" x1="18" y1="6.5" x2="18" y2="29.5" gradientUnits="userSpaceOnUse">
-        <stop stopColor="#7AC2FF" />
-        <stop offset="1" stopColor="#4A65E8" />
-      </linearGradient>
-      <linearGradient id="dsh-remote-control-overview-flap" x1="23.7" y1="10.3" x2="28.9" y2="18.1" gradientUnits="userSpaceOnUse">
-        <stop stopColor="#5CE2EE" />
-        <stop offset="1" stopColor="#2BB5D6" />
-      </linearGradient>
-    </defs>
-  </svg>
 }
 
 function TokensAnywherePluginArtwork({ size }: { size: number }) {
@@ -737,10 +708,20 @@ function AgentBridgeSettings({ context, t, row, loading, onOpen, onChanged }: {
     } catch (failure) { setError(failure instanceof Error ? failure.message : String(failure)) }
     finally { setBusy(false); onChanged() }
   }
+  const openPanel = (): void => {
+    const trigger = document.querySelector<HTMLButtonElement>('[data-agent-bridge-remote-trigger]')
+    if (trigger) {
+      setError('')
+      window.dispatchEvent(new CustomEvent(OPEN_REMOTE_MODAL_EVENT, { detail: { tab: 'connection' } }))
+      return
+    }
+    onOpen()
+  }
   return <div className="dshNextPluginDetail" data-next-agent-bridge>
     <div className="dshNextPluginActions">
+      <Button variant="outline" size="sm" disabled={!row?.enabled || loading || busy} onClick={openPanel}>{t('打开面板', 'Open panel')}</Button>
       <Button variant="outline" size="sm" disabled={!row?.enabled || loading || busy} onClick={onOpen}>{t('打开配置', 'Open settings')}</Button>
-      <Switch label={t('启用 Agent 接入', 'Enable Agent Bridge')} checked={row?.enabled ?? false}
+      <Switch label={t('启用远程桌面与连接', 'Enable Remote Desktop & Connect')} checked={row?.enabled ?? false}
         disabled={loading || busy || !row || row.readOnlyReason !== undefined || row.error !== undefined}
         onChange={enabled => { void change(enabled) }} />
     </div>
@@ -777,46 +758,6 @@ function TokensAnywhereSettings({ context, t, row, loading, onOpen, onChanged }:
     <div className="dshNextPluginActions">
       <Button variant="outline" size="sm" disabled={!row?.enabled || loading || busy} onClick={onOpen}>{t('打开配置', 'Open settings')}</Button>
       <Switch label={t('启用 Tokens Anywhere', 'Enable Tokens Anywhere')} checked={row?.enabled ?? false}
-        disabled={loading || busy || !row || row.readOnlyReason !== undefined || row.error !== undefined}
-        onChange={enabled => { void change(enabled) }} />
-    </div>
-    {notice && <span role="status" className="dshDesktopSettingsHint">{notice}</span>}
-    {error && <span role="alert" className="dshDesktopSettingsError">{error}</span>}
-  </div>
-}
-
-function RemoteControlSettings({ context, t, row, loading, onChanged }: {
-  context: Context
-  t: Translate
-  row: BundleInfo | undefined
-  loading: boolean
-  onChanged(): void
-}) {
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
-  const [notice, setNotice] = useState('')
-  const change = async (enabled: boolean): Promise<void> => {
-    if (busy || loading || !row) return
-    setBusy(true); setError(''); setNotice('')
-    try {
-      const result = await context.remote.pluginManager.setBundleEnabled(REMOTE, enabled)
-      if (!result.ok) throw new Error(result.error.message)
-      const change = result.value
-      if (change.application === 'failed' || change.application === 'cancelled') throw new Error(change.error?.diagnostic ?? t('无法更改插件状态。', 'Could not change the plugin state.'))
-      if (change.application === 'restart-required') setNotice(t('已保存，请重启后台服务以应用。', 'Saved. Restart the background service to apply.'))
-      if (change.application === 'overridden') setNotice(t('已保存，但当前配置覆盖了此选择。', 'Saved, but another configuration overrides this choice.'))
-    } catch (failure) { setError(failure instanceof Error ? failure.message : String(failure)) }
-    finally { setBusy(false); onChanged() }
-  }
-  const openPanel = (): void => {
-    const trigger = document.querySelector<HTMLButtonElement>('[data-slot="sidebar.footer.action"] button[aria-haspopup="dialog"][aria-label="远程控制"], [data-slot="sidebar.footer.action"] button[aria-haspopup="dialog"][aria-label="Remote Control"], [data-slot="sidebar.footer.action"] button[aria-haspopup="dialog"][aria-label="Mobile connection"], [data-slot="sidebar.footer.action"] button[aria-haspopup="dialog"][aria-label="手机连接"], [data-slot="sidebar.footer.action"] button[aria-haspopup="dialog"][aria-label="Agents Anywhere"]')
-    if (trigger) { setError(''); trigger.click() }
-    else setError(t('远程控制界面尚未就绪，请稍后重试。', 'Remote control is not ready yet. Try again shortly.'))
-  }
-  return <div className="dshNextPluginDetail" data-next-remote-control>
-    <div className="dshNextPluginActions">
-      <Button variant="outline" size="sm" disabled={!row?.enabled || loading || busy} onClick={openPanel}>{t('打开面板', 'Open panel')}</Button>
-      <Switch label={t('启用远程控制', 'Enable remote control')} checked={row?.enabled ?? false}
         disabled={loading || busy || !row || row.readOnlyReason !== undefined || row.error !== undefined}
         onChange={enabled => { void change(enabled) }} />
     </div>

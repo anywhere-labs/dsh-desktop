@@ -673,8 +673,10 @@ function state(withLogs = false): DesktopState {
     recovery = { bundles: [], checkpoints: [], profileDirectory: join(home, 'profiles', runtime.selected),
       usingDefaultDirectory, error: String(error), diagnosticsFile, notice: recoveryNotice }
   }
+  const remoteV3MigrationPending = !onboarding && !runtime.safeMode && !runtime.recoveryMode
+    && runtime.profiles.remoteV3MigrationPending(runtime.selected)
   return { ...runtime.state(), logs: withLogs ? runtime.diagnostics.snapshot() : '', recovery, dataDirectory: { source: dataSource, environmentHome: environmentHome === undefined ? null : resolve(environmentHome) },
-    onboarding, ...(onboarding ? { onboardingComputerUse } : {}), ...(experienceProgramLocked ? { experienceProgramLocked: true } : {}), platform: process.platform, version,
+    onboarding, ...(onboarding ? { onboardingComputerUse } : {}), ...(remoteV3MigrationPending ? { remoteV3MigrationPending: true } : {}), ...(experienceProgramLocked ? { experienceProgramLocked: true } : {}), platform: process.platform, version,
     ...(['darwin', 'win32', 'linux'].includes(process.platform) ? { updates: updates.snapshot() } : {}),
     trayAvailable: native.available, notificationsAvailable: Notification.isSupported() }
 }
@@ -1310,6 +1312,12 @@ async function performCommand(input: Record<string, unknown>, type: string, sour
   if (runtime.busy || deferredServiceRestart !== undefined || quitting) throw new Error(t('另一项操作正在进行，请稍候。', 'Another operation is in progress.'))
   runtime.busy = true; native.refresh()
   try {
+    if (type === 'dismiss-remote-v3-migration') {
+      if (!runtime.safeMode && !runtime.recoveryMode) {
+        runtime.profiles.dismissRemoteV3Migration(runtime.selected)
+      }
+      return
+    }
     if (type === 'onboarding-complete' || type === 'onboarding-skip') {
       if (!onboarding || runtime.safeMode || runtime.recoveryMode || input.profile !== runtime.selected) throw new Error('Onboarding is unavailable for this Profile')
       if (type === 'onboarding-complete' && ((input.browserAccess !== undefined && typeof input.browserAccess !== 'boolean')
