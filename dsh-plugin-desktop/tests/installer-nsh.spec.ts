@@ -47,8 +47,13 @@ describe('Windows NSIS running-app handoff', () => {
     expect(call).toBeGreaterThan(stopped)
     expect(script).toContain('!ifdef DSH_SEVENZIP_PATH')
     // Match by image path so helpers of another installation or unrelated programs are left alone.
-    expect(script).toContain("$$_.Path.StartsWith('$INSTDIR\\', 'CurrentCultureIgnoreCase')")
-    expect(script).toContain('Stop-Process -Id $$_.ProcessId')
+    expect(script).toContain('SetEnvironmentVariableW(w "DSH_INSTALL_DIR", w "$INSTDIR")')
+    expect(script).toContain("$$_.Path.StartsWith($$p,'OrdinalIgnoreCase')")
+    expect(script).toContain('Stop-Process -Id $$id -Force -ErrorAction Stop')
+    expect(script).toContain('WaitForExit(3000)')
+    expect(script).toContain('!macro customInstallerBeforePromote')
+    expect(script).toContain('!macro customInstallerDirectoryRetry')
+    expect(script).toContain('Function dshLogLockingProcesses')
     // PowerShell is the only matcher; without it the cleanup is skipped rather than killed by name.
     expect(script).toContain('PowerShell is unavailable; leftover processes under $INSTDIR were not stopped')
     // The builder declares its probe Vars only where customCheckAppRunning expands, far below the
