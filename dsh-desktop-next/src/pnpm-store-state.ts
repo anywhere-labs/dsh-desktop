@@ -7,8 +7,8 @@
  * `ERR_PNPM_UNEXPECTED_VIRTUAL_STORE_DIR`, or `ERR_PNPM_MODULES_BREAKING_CHANGE`.
  */
 import { spawnSync } from 'node:child_process'
-import { existsSync, lstatSync, readdirSync, readFileSync, renameSync, rmSync, rmdirSync } from 'node:fs'
-import { join } from 'node:path'
+import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, rmdirSync } from 'node:fs'
+import { join, posix as posixPath, win32 as win32Path } from 'node:path'
 import { parse as parseYaml } from 'yaml'
 import type { ProfilePnpmInvocation } from '@deepseek-ai/dsh-app-boot'
 import { mergeSpawnEnv } from './bundled-pnpm.ts'
@@ -62,6 +62,23 @@ function normalizeFsPath(value: string, platform: NodeJS.Platform = process.plat
     ? unified
     : unified.replace(/\/+$/u, '')
   return platform === 'win32' ? trimmed.toLowerCase() : trimmed
+}
+
+function resolveModulesRelativePath(modulesDir: string, candidate: string, platform: NodeJS.Platform): string {
+  const pathApi = platform === 'win32' ? win32Path : posixPath
+  const normalizedBase = platform === 'win32' ? modulesDir : modulesDir.replaceAll('\\', '/')
+  const normalizedCandidate = platform === 'win32' ? candidate : candidate.replaceAll('\\', '/')
+  return pathApi.isAbsolute(normalizedCandidate)
+    ? pathApi.normalize(normalizedCandidate)
+    : pathApi.join(normalizedBase, normalizedCandidate)
+}
+
+function sameRealPath(left: string, right: string, platform: NodeJS.Platform): boolean {
+  try {
+    return normalizeFsPath(realpathSync(left), platform) === normalizeFsPath(realpathSync(right), platform)
+  } catch {
+    return false
+  }
 }
 
 function finalPathSegment(value: string): string {
@@ -124,9 +141,16 @@ export function inspectProfileModulesStore(
     }
   }
 
+  const modulesDir = join(profileDir, 'node_modules')
+
   if (recordedVirtualStoreDir !== undefined) {
-    const expectedVirtual = join(profileDir, 'node_modules', '.pnpm')
-    if (normalizeFsPath(recordedVirtualStoreDir, platform) !== normalizeFsPath(expectedVirtual, platform)) {
+    // On macOS and Linux, pnpm writes `virtualStoreDir` relative to `node_modules` (typically `.pnpm`)
+    // and resolves non-absolute entries against `modulesDir` in `readModulesManifest()`.
+    const resolvedRecorded = resolveModulesRelativePath(modulesDir, recordedVirtualStoreDir, platform)
+    const expectedVirtual = resolveModulesRelativePath(modulesDir, '.pnpm', platform)
+    const matchesVirtual = normalizeFsPath(resolvedRecorded, platform) === normalizeFsPath(expectedVirtual, platform)
+      || (options.platform === undefined && sameRealPath(resolvedRecorded, expectedVirtual, platform))
+    if (!matchesVirtual) {
       return {
         status: 'mismatched',
         reason: 'virtual-store-dir',
@@ -143,11 +167,16 @@ export function inspectProfileModulesStore(
   if (options.expectedStoreDir !== undefined) {
     const expectedNorm = normalizeFsPath(options.expectedStoreDir, platform)
     const fallbackParent = parentPath(options.expectedStoreDir)
-    const fallbackNorm = fallbackParent.length > 0
-      ? normalizeFsPath(`${fallbackParent}/${COMPATIBLE_FALLBACK_STORE_VERSION}`, platform)
-      : ''
+    const fallbackPath = fallbackParent.length > 0 ? `${fallbackParent}/${COMPATIBLE_FALLBACK_STORE_VERSION}` : ''
+    const fallbackNorm = fallbackPath.length > 0 ? normalizeFsPath(fallbackPath, platform) : ''
     const recordedNorm = normalizeFsPath(recordedStoreDir, platform)
-    if (recordedNorm !== expectedNorm && (fallbackNorm.length === 0 || recordedNorm !== fallbackNorm)) {
+    const matchesStore = recordedNorm === expectedNorm
+      || (fallbackNorm.length > 0 && recordedNorm === fallbackNorm)
+      || (options.platform === undefined && (
+        sameRealPath(recordedStoreDir, options.expectedStoreDir, platform)
+        || (fallbackPath.length > 0 && sameRealPath(recordedStoreDir, fallbackPath, platform))
+      ))
+    if (!matchesStore) {
       return {
         status: 'mismatched',
         reason: 'store-dir',

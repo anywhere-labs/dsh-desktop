@@ -70,6 +70,13 @@ describe('pnpm store drift detection and non-destructive recovery (#1797)', () =
       platform: 'win32',
       expectedStoreDir: 'C:\\Users\\alice\\AppData\\Local\\pnpm\\store\\v11',
     })).toMatchObject({ status: 'mismatched', reason: 'store-dir' })
+
+    // On macOS and Linux, pnpm writes `virtualStoreDir: ".pnpm"` relative to `node_modules`.
+    writeModulesYaml(dir, { layoutVersion: 5, storeDir: '/home/alice/.local/share/pnpm/store/v11', virtualStoreDir: '.pnpm' })
+    expect(inspectProfileModulesStore(dir, { platform: 'linux' }).status).toBe('compatible')
+    expect(inspectProfileModulesStore(dir, { platform: 'darwin' }).status).toBe('compatible')
+    writeModulesYaml(dir, { layoutVersion: 5, storeDir: '/home/alice/.local/share/pnpm/store/v11', virtualStoreDir: '../other/.pnpm' })
+    expect(inspectProfileModulesStore(dir, { platform: 'linux' })).toMatchObject({ status: 'mismatched', reason: 'virtual-store-dir' })
   })
 
   it('clears stale v10 pnpm metadata from an empty Profile at startup while preserving unmanaged dirs, unblocking real bundled pnpm 11 add', () => {
