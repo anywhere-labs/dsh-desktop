@@ -94,6 +94,7 @@ Var pid
   !ifdef DSH_SEVENZIP_PATH
     !ifndef BUILD_UNINSTALLER
       Call dshStopLeftoverInstallationProcesses
+      StrCpy $dshLeftoversStopped "1"
     !endif
   !endif
 !macroend
@@ -176,6 +177,7 @@ Var pid
       Var dshMessage
       Var dshIntegrity
       Var dshLabelPath
+      Var dshLeftoversStopped
 
       !include "${DSH_INSTALLER_SCRIPTS_DIR}\installer-directories.nsh"
 
@@ -183,20 +185,32 @@ Var pid
       ; $INSTDIR and keep the folder open, so the directory transaction cannot
       ; rename it (Win32 error 5). Match by image path, not by file name, so a
       ; helper of another installation or an unrelated program with the same
-      ; name is left alone. PowerShell is required for the path match; without
-      ; it the cleanup is skipped rather than guessing by name.
+      ; name is left alone. Pass $INSTDIR via environment variable to avoid
+      ; PowerShell quoting hazards, wait for stopped processes to exit, and log
+      ; stopped PIDs or termination failures rather than swallowing errors.
       Function dshStopLeftoverInstallationProcesses
         Push $0
         Push $1
+        Push $2
         ; Do not gate this on the builder's IS_POWERSHELL_AVAILABLE probe: an inline
         ; -Command still runs under the Restricted execution policy, which the probe
         ; treats as unavailable and would skip the cleanup on stock Windows.
         StrCpy $0 "$SYSDIR\WindowsPowerShell\v1.0\powershell.exe"
         IfFileExists "$0" 0 dsh_stop_helpers_no_powershell
-          nsExec::ExecToStack `"$0" -NoProfile -NonInteractive -C "Get-CimInstance -ClassName Win32_Process | ? {$$_.Path -and $$_.Path.StartsWith('$INSTDIR\', 'CurrentCultureIgnoreCase')} | % { Stop-Process -Id $$_.ProcessId -Force -ErrorAction SilentlyContinue }"`
+          System::Call 'kernel32::SetEnvironmentVariableW(w "DSH_INSTALL_DIR", w "$INSTDIR")'
+          nsExec::ExecToStack `"$0" -NoProfile -NonInteractive -C "if(-not $$env:DSH_INSTALL_DIR){exit 0};$$p=[IO.Path]::GetFullPath($$env:DSH_INSTALL_DIR).TrimEnd('\')+'\';$$hit=@();$$err=@();Get-CimInstance -ClassName Win32_Process|?{$$_.ProcessId -ne $$PID -and $$_.Path -and $$_.Path.StartsWith($$p,'OrdinalIgnoreCase')}|%{$$id=[int]$$_.ProcessId;$$nm=$$_.Name;try{Stop-Process -Id $$id -Force -ErrorAction Stop;try{[Diagnostics.Process]::GetProcessById($$id).WaitForExit(3000)|Out-Null}catch{};$$hit+=($$nm+'('+$$id+')')}catch{try{[Diagnostics.Process]::GetProcessById($$id)|Out-Null;$$err+=($$nm+'('+$$id+'):'+$$_.Exception.Message)}catch{}}};if($$hit.Count){'stopped: '+($$hit -join ', ')};if($$err.Count){'failed: '+($$err -join '; ');exit 1}"`
           Pop $0
           Pop $1
-          !insertmacro dshLog "Stopped leftover processes under $INSTDIR (PowerShell exit $0)"
+          System::Call 'kernel32::SetEnvironmentVariableW(w "DSH_INSTALL_DIR", p 0)'
+          StrCpy $2 $1 "" -2
+          ${if} $2 == "$\r$\n"
+            StrCpy $1 $1 -2
+          ${endIf}
+          ${if} $1 != ""
+            !insertmacro dshLog "Stopped leftover processes under $INSTDIR (PowerShell exit $0): $1"
+          ${else}
+            !insertmacro dshLog "Stopped leftover processes under $INSTDIR (PowerShell exit $0)"
+          ${endIf}
           ${if} $0 != 0
             DetailPrint "Leftover process cleanup under $INSTDIR failed: $1"
           ${endIf}
@@ -205,6 +219,34 @@ Var pid
           !insertmacro dshLog "PowerShell is unavailable; leftover processes under $INSTDIR were not stopped"
         dsh_stop_helpers_done:
         Sleep 300
+        Pop $2
+        Pop $1
+        Pop $0
+      FunctionEnd
+
+      ; Record processes whose image path or command line still references
+      ; $dshFinalDirectory when directory replacement fails with a lock error.
+      Function dshLogLockingProcesses
+        Push $0
+        Push $1
+        Push $2
+        StrCpy $0 "$SYSDIR\WindowsPowerShell\v1.0\powershell.exe"
+        IfFileExists "$0" 0 dsh_log_lockers_done
+          System::Call 'kernel32::SetEnvironmentVariableW(w "DSH_INSTALL_DIR", w "$dshFinalDirectory")'
+          nsExec::ExecToStack `"$0" -NoProfile -NonInteractive -C "if(-not $$env:DSH_INSTALL_DIR){exit 0};$$d=[IO.Path]::GetFullPath($$env:DSH_INSTALL_DIR).TrimEnd('\');$$p=$$d+'\';$$m=@(Get-CimInstance -ClassName Win32_Process|?{$$_.ProcessId -ne $$PID -and (($$_.Path -and $$_.Path.StartsWith($$p,'OrdinalIgnoreCase')) -or ($$_.CommandLine -and $$_.CommandLine.IndexOf($$d,[StringComparison]::OrdinalIgnoreCase) -ge 0))}|%{$$_.Name+'('+$$_.ProcessId+')'});if($$m.Count){$$m -join ', '}"`
+          Pop $0
+          Pop $1
+          System::Call 'kernel32::SetEnvironmentVariableW(w "DSH_INSTALL_DIR", p 0)'
+          StrCpy $2 $1 "" -2
+          ${if} $2 == "$\r$\n"
+            StrCpy $1 $1 -2
+          ${endIf}
+          ${if} $0 == 0
+          ${andIf} $1 != ""
+            !insertmacro dshLog "Processes referencing $dshFinalDirectory after lock failure: $1"
+          ${endIf}
+        dsh_log_lockers_done:
+        Pop $2
         Pop $1
         Pop $0
       FunctionEnd
@@ -564,6 +606,26 @@ Var pid
   MessageBox MB_OK|MB_ICONSTOP "$dshMessage" /SD IDOK
 !macroend
 
+; Per-machine elevated installers skip CHECK_APP_RUNNING in UAC_IsInnerInstance.
+; Ensure leftover processes under $INSTDIR are stopped before promoting directories.
+!macro customInstallerBeforePromote
+  ${if} $dshLeftoversStopped != "1"
+    Call dshStopLeftoverInstallationProcesses
+    StrCpy $dshLeftoversStopped "1"
+  ${endIf}
+!macroend
+
+; Re-run leftover process cleanup if backup rename still hits a lock error on retry
+; (e.g. a helper that exited late or was respawned during staging).
+!macro customInstallerDirectoryRetry PHASE ATTEMPT ERROR
+  ${if} "${PHASE}" == "backup"
+    ${if} ${ATTEMPT} == 2
+    ${orIf} ${ATTEMPT} == 6
+      Call dshStopLeftoverInstallationProcesses
+    ${endIf}
+  ${endIf}
+!macroend
+
 ; dshReportDirectoryFailure calls this after rollback. A failed restoration keeps
 ; the complete backup, which exit cleanup then leaves alone.
 !macro customInstallerDirectoryFailed
@@ -571,6 +633,11 @@ Var pid
   ; Every failed attempt is recorded below $PLUGINSDIR, which Setup deletes on exit.
   System::Call 'kernel32::CopyFileW(w "$PLUGINSDIR\directory-operations.log", w "$dshDirectoryLogDirectory\directory-operations.log", i 0)'
   !insertmacro dshLog "Cannot move $dshDirectorySource to $dshDirectoryDestination (Win32 error $dshDirectoryError: $dshErrorText); restore error $dshRestoreError; attempts in directory-operations.log"
+  ${if} $dshDirectoryError == 5
+  ${orIf} $dshDirectoryError == 32
+  ${orIf} $dshDirectoryError == 33
+    Call dshLogLockingProcesses
+  ${endIf}
   StrCpy $dshMessage "无法替换安装目录：$\r$\n$dshFinalDirectory$\r$\n系统错误 $dshDirectoryError：$dshErrorText$\r$\n$\r$\n"
   ${if} $dshRestoreError = 0
     StrCpy $dshMessage "$dshMessage安装目录保持原样，已安装的版本仍可使用。通常是仍在运行的程序、资源管理器窗口、编辑器或安全软件占用了安装目录中的文件，请关闭它们后重新运行安装包：$\r$\n$EXEPATH$\r$\n"
