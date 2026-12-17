@@ -196,11 +196,16 @@ interface ParsedSemver {
 export function parseSemver(raw: string): ParsedSemver | undefined {
   const match = SEMVER_RE.exec(raw.trim())
   if (!match) return undefined
+  const prerelease = match[4] ? match[4].split('.') : []
+  for (const part of prerelease) {
+    if (part.length === 0) return undefined
+    if (/^[0-9]+$/u.test(part) && part.length > 1 && part.startsWith('0')) return undefined
+  }
   return {
     major: Number(match[1]),
     minor: Number(match[2]),
     patch: Number(match[3]),
-    prerelease: match[4] ? match[4].split('.') : [],
+    prerelease,
   }
 }
 
@@ -222,7 +227,11 @@ export function compareSemver(left: string, right: string): -1 | 0 | 1 | undefin
     if (idA === idB) continue
     const numA = /^[0-9]+$/u.test(idA)
     const numB = /^[0-9]+$/u.test(idB)
-    if (numA && numB) return Number(idA) < Number(idB) ? -1 : 1
+    if (numA && numB) {
+      const diff = BigInt(idA) - BigInt(idB)
+      if (diff !== 0n) return diff < 0n ? -1 : 1
+      continue
+    }
     if (numA !== numB) return numA ? -1 : 1
     return idA < idB ? -1 : 1
   }

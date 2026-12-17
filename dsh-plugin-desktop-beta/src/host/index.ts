@@ -10,7 +10,7 @@ import type {} from '@deepseek-ai/dsh-client-connection'
 import type {} from '@deepseek-ai/dsh-hmr'
 import type {} from '@deepseek-ai/dsh-host-webserver'
 import { installOfficeSkillResolution, installOfficialCuaResolution, hostLaunchUrl, hostOperationDiagnostics, installHostFileDragResources, webIndexInjections } from '../upstream-family.ts'
-import { loadNextProfile, NEXT_PACKAGE, readNextProfilePatches, TOKENS_ANYWHERE_PACKAGE } from '../profiles.ts'
+import { DSH_MARKET_PACKAGE, loadNextProfile, NEXT_PACKAGE, readActiveSelfUpdatedBundleVersion, readNextProfilePatches, TOKENS_ANYWHERE_PACKAGE } from '../profiles.ts'
 import { confirmTokensAnywhereBoot, readActiveTokensAnywhereVersion } from '../plugin-updates.ts'
 import { bundledPnpmInvocation } from '../bundled-pnpm.ts'
 import { configureNextBrowserAccess } from '../desktop-browser-access.ts'
@@ -267,9 +267,15 @@ export async function main(): Promise<void> {
     if (pluginManager && typeof pluginManager.listing === 'function') {
       const originalListing = pluginManager.listing.bind(pluginManager)
       pluginManager.listing = (only?: Set<string>) => originalListing(only).map((bundle) => {
-        if (bundle.name !== TOKENS_ANYWHERE_PACKAGE) return bundle
-        const activeVersion = readActiveTokensAnywhereVersion(projectDir, NEXT_PACKAGE)
-        return activeVersion ? { ...bundle, version: activeVersion } : bundle
+        if (bundle.name === TOKENS_ANYWHERE_PACKAGE) {
+          const activeVersion = readActiveTokensAnywhereVersion(projectDir, NEXT_PACKAGE)
+          return activeVersion ? { ...bundle, version: activeVersion } : bundle
+        }
+        if (bundle.name === DSH_MARKET_PACKAGE) {
+          const activeVersion = readActiveSelfUpdatedBundleVersion(projectDir, DSH_MARKET_PACKAGE, NEXT_PACKAGE)
+          return activeVersion ? { ...bundle, version: activeVersion } : bundle
+        }
+        return bundle
       })
     }
   }
