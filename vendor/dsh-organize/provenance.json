@@ -4,16 +4,16 @@
   "commit": "f7f4a69f409b5bd92996c36c43ce9180915eb40a",
   "packageDirectory": ".",
   "sourceVersion": "0.1.0",
-  "desktopVersion": "0.1.0-desktop.cf7f4a69f409b.rcb11e9fb",
-  "artifact": "agents-anywhere-dsh-organize-0.1.0-desktop.cf7f4a69f409b.rcb11e9fb.tgz",
-  "sha256": "ea3f95df7aee45eb3ebb6a8d9de157b451d6b0ed5d62ee2ae78930d4527acb8b",
+  "desktopVersion": "0.1.0-desktop.cf7f4a69f409b.r3e15ee34",
+  "artifact": "agents-anywhere-dsh-organize-0.1.0-desktop.cf7f4a69f409b.r3e15ee34.tgz",
+  "sha256": "b53aeae2f15d2431f38fd5bb36d06e78afa3e80b9c4414776e4284f7f48c95f7",
   "runtimePeers": {
-    "@deepseek-ai/dsh-client-ui-primitives": "0.2.3-alpha.4 || 0.3.0-rc.3"
+    "@deepseek-ai/dsh-client-ui-primitives": "0.2.3-alpha.4 || 0.3.0-rc.4"
   },
   "manifestChanges": [
-    "version set to 0.1.0-desktop.cf7f4a69f409b.rcb11e9fb",
+    "version set to 0.1.0-desktop.cf7f4a69f409b.r3e15ee34",
     "release staging removes prepack/postpack/prepublishOnly hooks after running pnpm run check",
-    "@deepseek-ai/dsh-client-ui-primitives peer accepts 0.2.3-alpha.4 || 0.3.0-rc.3"
+    "@deepseek-ai/dsh-client-ui-primitives peer accepts 0.2.3-alpha.4 || 0.3.0-rc.4"
   ],
   "sourceChanges": []
 }
