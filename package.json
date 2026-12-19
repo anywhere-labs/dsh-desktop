@@ -1593,7 +1593,7 @@
     "@deepseek-ai/dsh-wecom@npm:0.2.3-alpha.4": "file:vendor/dsh-runtime/0.2.3-alpha.4/deepseek-ai-dsh-wecom-0.2.3-alpha.4.tgz",
     "@deepseek-ai/dsh-wecom@npm:^0.2.3-alpha.4": "file:vendor/dsh-runtime/0.2.3-alpha.4/deepseek-ai-dsh-wecom-0.2.3-alpha.4.tgz",
     "@agents-anywhere/dsh-organize": "file:vendor/dsh-organize/agents-anywhere-dsh-organize-0.1.0-desktop.cf7f4a69f409b.r3e15ee34.tgz",
-    "@agents-anywhere/dsh-tokens-anywhere": "file:vendor/dsh-tokens-anywhere/agents-anywhere-dsh-tokens-anywhere-1.0.0-desktop.c5fcdd79a24a0.rcb59966c.tgz",
+    "@agents-anywhere/dsh-tokens-anywhere": "file:vendor/dsh-tokens-anywhere/agents-anywhere-dsh-tokens-anywhere-1.0.0-desktop.c8c694ff91267.rcb59966c.tgz",
     "@earendil-works/pi-ai@npm:1.9.0": "patch:@earendil-works/pi-ai@npm%3A1.9.0#./patches/pi-ai@1.9.0.patch",
     "@earendil-works/pi-ai@npm:^1.9.0": "patch:@earendil-works/pi-ai@npm%3A1.9.0#./patches/pi-ai@1.9.0.patch",
     "@earendil-works/pi-coding-agent@npm:^1.9.0": "1.9.0",
