@@ -102,6 +102,8 @@ export interface DesktopState {
   onboardingComputerUse?: boolean
   /** True once after upgrading from a Profile that previously enabled legacy v2 remote control. */
   remoteV3MigrationPending?: boolean
+  /** True when a legacy Agents Anywhere v2 Desktop client is detected locally while v3 Desktop is not installed. */
+  remoteV3MigrationLegacyDesktop?: boolean
   home: string
   /** How `home` was chosen: in the app (wins), by `DSH_DESKTOP_NEXT_HOME`, or by default. */
   dataDirectory?: { source: 'desktop' | 'environment' | 'default'; environmentHome: string | null }

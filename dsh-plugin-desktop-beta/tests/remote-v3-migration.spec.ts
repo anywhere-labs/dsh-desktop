@@ -38,6 +38,8 @@ function mountPrompt(options: {
   v3LoggedIn: boolean
   hasTrigger?: boolean
   otherDialogOpen?: boolean
+  legacyDesktop?: boolean
+  language?: 'zh' | 'en'
 }) {
   vi.useFakeTimers()
   const command = vi.fn(async () => {})
@@ -67,6 +69,7 @@ function mountPrompt(options: {
     desktopNext: {
       state: vi.fn(async () => ({
         remoteV3MigrationPending: options.pending,
+        ...(options.legacyDesktop ? { remoteV3MigrationLegacyDesktop: true } : {}),
         safeMode: false,
         onboarding: false,
       })),
@@ -99,7 +102,7 @@ function mountPrompt(options: {
   }
   const renderOverlay = () => {
     hooks.cursor = 0
-    const tree = Overlay!({ ctx, t: (key: string) => key === 'language' ? 'zh' : key })
+    const tree = Overlay!({ ctx, t: (key: string) => key === 'language' ? (options.language ?? 'zh') : key })
     flushEffects()
     return tree
   }
@@ -133,6 +136,7 @@ it('shows the v3 upgrade modal when v2 remote was previously used and opens the 
   expect(tree.props.headless).toBe(true)
   expect(tree.props.title).toBe('远程插件已升级到 V3')
   expect(nodeText(tree)).toContain('请重新注册登录并绑定当前设备。')
+  expect(nodeText(tree)).not.toContain('前往下载')
 
   const loginBtn = nodes(tree).find(node => node.type === 'button' && nodeText(node).includes('去登录并绑定'))!
   await loginBtn.props.onClick()
@@ -176,4 +180,30 @@ it('does nothing when no v2 migration is pending', async () => {
   const tree = mounted.renderOverlay()
   expect(tree.props.open).toBe(false)
   expect(mounted.command).not.toHaveBeenCalled()
+})
+
+it('shows the Agents Anywhere v3 desktop download notice only when a local v2 client is detected', async () => {
+  const mounted = mountPrompt({ pending: true, v3LoggedIn: false, legacyDesktop: true })
+  await vi.advanceTimersByTimeAsync(1_100)
+  mounted.renderOverlay()
+  await vi.advanceTimersByTimeAsync(300)
+  const tree = mounted.renderOverlay()
+  expect(tree.props.open).toBe(true)
+  expect(nodeText(tree)).toContain('Agents Anywhere 客户端已升级到 V3。')
+  const downloadLink = nodes(tree).find(node => node.type === 'a' && nodeText(node).includes('前往下载'))
+  expect(downloadLink).toBeDefined()
+  expect(downloadLink?.props.href).toBe('https://www.agents-anywhere.com')
+  expect(downloadLink?.props.target).toBe('_blank')
+  expect(downloadLink?.props.rel).toBe('noopener noreferrer')
+})
+
+it('renders the English Agents Anywhere v3 desktop download notice when locale is English', async () => {
+  const mounted = mountPrompt({ pending: true, v3LoggedIn: false, legacyDesktop: true, language: 'en' })
+  await vi.advanceTimersByTimeAsync(1_100)
+  mounted.renderOverlay()
+  await vi.advanceTimersByTimeAsync(300)
+  const tree = mounted.renderOverlay()
+  expect(nodeText(tree)).toContain('Agents Anywhere Desktop has upgraded to V3.')
+  const downloadLink = nodes(tree).find(node => node.type === 'a' && nodeText(node).includes('Download'))
+  expect(downloadLink?.props.href).toBe('https://www.agents-anywhere.com')
 })

@@ -17,6 +17,7 @@ import tabletArtwork from '../native-ui/assets/agents-anywhere-tablet.webp'
 const AGENT_BRIDGE_PACKAGE = '@agents-anywhere/dsh-agent-bridge'
 const AGENT_BRIDGE_MANAGEMENT_PATH = '/api/agents-anywhere/agent-bridge'
 const OPEN_REMOTE_MODAL_EVENT = 'dsh-agent-bridge:open-remote-modal'
+const AGENTS_ANYWHERE_DOWNLOAD_URL = 'https://www.agents-anywhere.com'
 const STYLE_ID = 'dsh-desktop-remote-v3-migration-styles'
 const INITIAL_EVAL_DELAY_MS = 1_000
 const PROMPT_CHECK_RETRY_MS = 1_200
@@ -139,6 +140,39 @@ const STYLES = `
   font-size: 14px;
   line-height: 1.6;
   color: var(--dsw-alias-label-secondary);
+}
+
+.dshRemoteV3DesktopNote {
+  margin: 2px 0 0;
+  padding-top: 12px;
+  border-top: 0.5px solid var(--dsw-alias-border-l2);
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--dsw-alias-label-secondary);
+}
+
+.dshRemoteV3DownloadLink {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-weight: 500;
+  color: var(--dsw-alias-state-business-primary, var(--dsw-alias-label-primary));
+  text-decoration: none;
+  white-space: nowrap;
+  border-radius: 4px;
+  transition: opacity 140ms ease;
+}
+
+@media (hover: hover) {
+  .dshRemoteV3DownloadLink:hover {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+}
+
+.dshRemoteV3DownloadLink:focus-visible {
+  outline: var(--dsw-focus-ring-width, 2px) solid var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary));
+  outline-offset: 2px;
 }
 
 .dshRemoteV3Actions {
@@ -266,6 +300,15 @@ function ArrowRightIcon() {
   )
 }
 
+function ExternalLinkIcon() {
+  return (
+    <svg width={12} height={12} viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth={1.75} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M5 11L11 5" />
+      <path d="M6 5h5v5" />
+    </svg>
+  )
+}
+
 interface AgentBridgeStatusResponse {
   readonly connector?: {
     readonly status?: {
@@ -331,6 +374,7 @@ function openRemoteV3Modal(ctx: Context): void {
 function RemoteV3MigrationOverlay({ ctx, t }: PropsLocale<'desktop-next'> & { ctx: Context }) {
   const zh = t('language') === 'zh'
   const [eligible, setEligible] = useState(false)
+  const [hasLegacyDesktop, setHasLegacyDesktop] = useState(false)
   const [blockedByOtherDialog, setBlockedByOtherDialog] = useState(true)
   const [dismissed, setDismissed] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -355,6 +399,7 @@ function RemoteV3MigrationOverlay({ ctx, t }: PropsLocale<'desktop-next'> & { ct
         return
       }
       if (cancelled || !desktopState.remoteV3MigrationPending || desktopState.safeMode || desktopState.onboarding) return
+      setHasLegacyDesktop(desktopState.remoteV3MigrationLegacyDesktop === true)
 
       try {
         const response = await fetch(AGENT_BRIDGE_MANAGEMENT_PATH, { cache: 'no-store' })
@@ -493,6 +538,23 @@ function RemoteV3MigrationOverlay({ ctx, t }: PropsLocale<'desktop-next'> & { ct
             <p className="dshRemoteV3Subtitle">
               {zh ? '请重新注册登录并绑定当前设备。' : 'Please sign in again and bind this device.'}
             </p>
+
+            {hasLegacyDesktop && (
+              <p className="dshRemoteV3DesktopNote" data-remote-v3-legacy-desktop-note="">
+                <span>
+                  {zh ? 'Agents Anywhere 客户端已升级到 V3。' : 'Agents Anywhere Desktop has upgraded to V3. '}
+                </span>
+                <a
+                  className="dshRemoteV3DownloadLink"
+                  href={AGENTS_ANYWHERE_DOWNLOAD_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  <span>{zh ? '前往下载' : 'Download'}</span>
+                  <ExternalLinkIcon />
+                </a>
+              </p>
+            )}
           </div>
 
           <div className="dshRemoteV3Actions">

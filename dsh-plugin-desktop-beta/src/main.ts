@@ -77,6 +77,7 @@ import { updateDownloadDirectory } from './update-downloads.ts'
 import { isWindowsPortableCopy } from './update-portable.ts'
 import { createArtifactRequest } from './update-transport.ts'
 import { NextUpdateInstaller } from './update-installer.ts'
+import { detectLegacyAaV2DesktopInstalled } from './legacy-aa-v2-desktop.ts'
 import { macUpdateArch } from './update-arch.ts'
 import { manualUpdate, manualUpdateHint, releaseNotesUrl, updateLabel } from './update-state.ts'
 import { DESKTOP_SHUTDOWN_TIMEOUT_MS } from '../../dsh-plugin-desktop/src/shutdown.ts'
@@ -675,8 +676,9 @@ function state(withLogs = false): DesktopState {
   }
   const remoteV3MigrationPending = !onboarding && !runtime.safeMode && !runtime.recoveryMode
     && runtime.profiles.remoteV3MigrationPending(runtime.selected)
+  const remoteV3MigrationLegacyDesktop = remoteV3MigrationPending && detectLegacyAaV2DesktopInstalled()
   return { ...runtime.state(), logs: withLogs ? runtime.diagnostics.snapshot() : '', recovery, dataDirectory: { source: dataSource, environmentHome: environmentHome === undefined ? null : resolve(environmentHome) },
-    onboarding, ...(onboarding ? { onboardingComputerUse } : {}), ...(remoteV3MigrationPending ? { remoteV3MigrationPending: true } : {}), ...(experienceProgramLocked ? { experienceProgramLocked: true } : {}), platform: process.platform, version,
+    onboarding, ...(onboarding ? { onboardingComputerUse } : {}), ...(remoteV3MigrationPending ? { remoteV3MigrationPending: true } : {}), ...(remoteV3MigrationLegacyDesktop ? { remoteV3MigrationLegacyDesktop: true } : {}), ...(experienceProgramLocked ? { experienceProgramLocked: true } : {}), platform: process.platform, version,
     ...(['darwin', 'win32', 'linux'].includes(process.platform) ? { updates: updates.snapshot() } : {}),
     trayAvailable: native.available, notificationsAvailable: Notification.isSupported() }
 }
