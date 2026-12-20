@@ -33,7 +33,7 @@ it('archives the application like upstream Desktop while keeping fuses and nativ
   expect(next.build.asarUnpack).toEqual(expect.arrayContaining(['**/*.{node,dylib,dll,so,exe}', '**/*.so.*', '**/spawn-helper',
     '**/@deepseek-ai/node-addon-system-*/bin/landlock-run', '**/@vscode/ripgrep-*/bin/rg', '**/@dataiku/uv-*/bin/uv', '**/meshcall-router-*/**/*',
     '**/node_modules/@deepseek-ai/libreoffice-kit-*/**/*', '**/node_modules/pnpm/**/*',
-    '**/node_modules/@agents-anywhere/dsh-bridge-next/lib/bundled-connector/**/*', '**/node_modules/@deepseek-ai/dsh-agent-preset/**/*',
+    '**/node_modules/@deepseek-ai/dsh-agent-preset/**/*',
     '**/node_modules/@deepseek-ai/dsh-skill-badge/**/*', '**/node_modules/@deepseek-ai/dsh-skill-office/**/*',
     '**/node_modules/@deepseek-ai/dsh-cua-macos/**/*', '**/node_modules/@deepseek-ai/dsh-cua-windows/native/bin/**/*',
     '**/node_modules/@deepseek-ai/dsh-app-cast/native/bin/**/*', '**/node_modules/@deepseek-ai/dsh-cua-animations/native/bin/**/*']))

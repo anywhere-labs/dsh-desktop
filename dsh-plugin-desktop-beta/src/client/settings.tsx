@@ -65,7 +65,7 @@ export function NextDesktopSettings({ adapter, language, onOpenPlugins }: { adap
 
 export function NextPluginSettingsNotice({ language, onOpenPlugins }: { language: string; onOpenPlugins(): void }) {
   return <div className="dshDesktopSettingsNotice dshNextPluginSettingsNotice" data-next-plugin-settings-notice>
-    <span>{language.startsWith('zh') ? '插件市场和远程控制设置已移至插件页面。' : 'Plugin market and remote control settings have moved to the Plugins page.'}</span>
+    <span>{language.startsWith('zh') ? '插件市场和远程桌面与连接设置已移至插件页面。' : 'Plugin market and Remote Desktop & Connect settings have moved to the Plugins page.'}</span>
     <Button variant="outline" size="sm" className="dshDesktopSettingsButton" onClick={onOpenPlugins}>{language.startsWith('zh') ? '前往插件页面' : 'Go to Plugins'}</Button>
   </div>
 }
