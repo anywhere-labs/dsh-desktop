@@ -52,7 +52,7 @@
   "dependencies": {
     "@agents-anywhere/dsh-agent-bridge": "file:../vendor/dsh-agent-bridge/agents-anywhere-dsh-agent-bridge-1.2.1.tgz",
     "@agents-anywhere/dsh-organize": "file:../vendor/dsh-organize/agents-anywhere-dsh-organize-0.1.0-desktop.cf7f4a69f409b.r3e15ee34.tgz",
-    "@agents-anywhere/dsh-tokens-anywhere": "file:../vendor/dsh-tokens-anywhere/agents-anywhere-dsh-tokens-anywhere-1.0.0-desktop.c750019b25d52.rcb59966c.tgz",
+    "@agents-anywhere/dsh-tokens-anywhere": "file:../vendor/dsh-tokens-anywhere/agents-anywhere-dsh-tokens-anywhere-1.0.0-desktop.c8c694ff91267.rcb59966c.tgz",
     "@deepseek-ai/cordis": "4.2.1",
     "@deepseek-ai/cordis-plugin-group": "1.2.1",
     "@deepseek-ai/cordis-plugin-im-adapter-telegram": "4.0.2",

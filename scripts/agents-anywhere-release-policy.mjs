@@ -1,11 +1,11 @@
-/** Validate the AA artifact selected by Stable, Beta and Next. */
+/** Validate the legacy v2 AA artifact retained only by retired Stable (Beta and Next use v3 Agent Bridge). */
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { basename, join } from 'node:path'
 
 export const AA_REPOSITORY = 'https://github.com/anywhere-labs/Agents-Anywhere.git'
 export const AA_PACKAGE = '@agents-anywhere/dsh-bridge-next'
-export const AA_WORKSPACES = ['dsh-plugin-desktop', 'dsh-plugin-desktop-beta', 'dsh-desktop-next']
+export const AA_WORKSPACES = ['dsh-plugin-desktop']
 export const AA_PEERS = ['@deepseek-ai/dsh-typert-protocol', '@deepseek-ai/dsh-llm', '@deepseek-ai/dsh-session']
 /** Source directories in Agents-Anywhere that feed the packaged Desktop bridge tarball. */
 export const AA_SOURCE_PATHS = ['dsh-bridge-next', 'connector']

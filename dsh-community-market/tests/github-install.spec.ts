@@ -77,12 +77,21 @@ const manualBase = {
 }
 
 describe('manual install hints', () => {
-  it('renders pinned GitHub sources as non-executable display commands', () => {
+  it('renders pinned GitHub sources as safely quoted display commands', () => {
     expect(manualInstallHint(manualBase)).toMatchObject({
       kind: 'github',
       mutable: false,
       desktopVerification: 'not-verified',
-      displayCommand: 'dsh plugin add github:example/plugin#0123456789abcdef0123456789abcdef01234567&path:/packages/plugin',
+      displayCommand: 'dsh plugin add "github:example/plugin#0123456789abcdef0123456789abcdef01234567&path:/packages/plugin"',
+    })
+  })
+
+  it('accepts scoped and hyphenated subdirectory paths cleanly', () => {
+    expect(manualInstallHint({
+      ...manualBase,
+      repository: { url: 'https://github.com/example/plugin', subdirectory: 'packages/@scope/my-plugin_v1.2+rc' },
+    })).toMatchObject({
+      displayCommand: 'dsh plugin add "github:example/plugin#0123456789abcdef0123456789abcdef01234567&path:/packages/@scope/my-plugin_v1.2+rc"',
     })
   })
 
@@ -90,6 +99,31 @@ describe('manual install hints', () => {
     expect(manualInstallHint({
       ...manualBase,
       installSource: { kind: 'github', commit: 'not-a-commit' },
+    })).toBeUndefined()
+  })
+
+  it.each([
+    'packages/plugin;id',
+    'packages/$(whoami)',
+    'packages/`id`',
+    'packages/plugin&calc',
+    'packages/plugin|sh',
+    'packages/plugin\nid',
+    "packages/plugin'bad",
+    'packages/plugin"bad',
+    'packages/plugin with space',
+    'packages/plugin%3Bid',
+  ])('rejects shell metacharacters or whitespace in repository subdirectory: %s', subdirectory => {
+    expect(manualInstallHint({
+      ...manualBase,
+      repository: { url: 'https://github.com/example/plugin', subdirectory },
+    })).toBeUndefined()
+  })
+
+  it('rejects shell metacharacters in GitHub owner or repository segments', () => {
+    expect(manualInstallHint({
+      ...manualBase,
+      repository: { url: 'https://github.com/example/plugin;id' },
     })).toBeUndefined()
   })
 })
