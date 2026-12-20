@@ -28,6 +28,7 @@ import type { DesktopSettingsLocaleKey } from '../../../dsh-plugin-desktop/src/c
 import { installRendererRecovery } from './renderer-recovery.ts'
 import { installClientDiagnostics } from './client-diagnostics.ts'
 import { registerTokensAnywhereGrowth } from './tokens-anywhere-growth.tsx'
+import { registerRemoteV3MigrationPrompt } from './remote-v3-migration.tsx'
 
 declare module '@deepseek-ai/dsh-client-ui-slots' {
   interface LocaleNamespaceMap {
@@ -109,6 +110,7 @@ export function apply(ctx: Context): void {
       name: 'shell.overlay', id: 'desktop-next-safe-mode', order: 100, locale: 'desktop-next',
     }, SafeModeNotice))
     registerTokensAnywhereGrowth(ctx)
+    registerRemoteV3MigrationPrompt(ctx)
   } else {
     const t = ctx.locale.bind('desktop-next')
     const client = new ServiceSettingsClient()

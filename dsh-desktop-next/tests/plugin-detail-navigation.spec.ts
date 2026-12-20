@@ -440,12 +440,12 @@ it('returns from item, plugin and row pages, a More list and a contributed tab t
 })
 
 
-it('seeds PluginControls, RemoteControlSettings, and ComputerUseSettings from the official snapshot and first-mount cache without disabling switches on remount', async () => {
+it('seeds PluginControls, AgentBridgeSettings, and ComputerUseSettings from the official snapshot and first-mount cache without disabling switches on remount', async () => {
   vi.stubGlobal('window', { addEventListener: vi.fn(), removeEventListener: vi.fn() })
   const packages = [
     { name: 'dsh-community-market', enabled: true },
     { name: 'dshmarket', enabled: false },
-    { name: '@agents-anywhere/dsh-bridge-next', enabled: true },
+    { name: '@agents-anywhere/dsh-agent-bridge', enabled: true },
   ]
   const cuaRow = {
     entryId: 'include:cua',
@@ -521,12 +521,12 @@ it('seeds PluginControls, RemoteControlSettings, and ComputerUseSettings from th
   expect(marketSwitch.props.disabled).toBe(false)
 
   const remoteCard = nodes(tree).find(
-    node => typeof node.type === 'function' && node.type.name === 'PluginCard' && node.props.title === '远程控制',
+    node => typeof node.type === 'function' && node.type.name === 'PluginCard' && node.props.title === '远程桌面与连接',
   )!
   expect(typeof remoteCard.props.icon.type === 'function' && remoteCard.props.icon.type.name).toBe('BundleArtwork')
-  expect(typeof remoteCard.props.icon.props.fallback?.type === 'function' && remoteCard.props.icon.props.fallback.type.name).toBe('RemoteControlPluginArtwork')
-  const remoteNode = render(component(tree, 'RemoteControlSettings')!)
-  const remoteSwitch = nodes(remoteNode).find(node => node.type === 'input' && node.props.label === '启用远程控制')!
+  expect(typeof remoteCard.props.icon.props.fallback?.type === 'function' && remoteCard.props.icon.props.fallback.type.name).toBe('AgentBridgePluginArtwork')
+  const remoteNode = render(component(tree, 'AgentBridgeSettings')!)
+  const remoteSwitch = nodes(remoteNode).find(node => node.type === 'input' && node.props.label === '启用远程桌面与连接')!
   expect(remoteSwitch.props.checked).toBe(true)
   expect(remoteSwitch.props.disabled).toBe(false)
 

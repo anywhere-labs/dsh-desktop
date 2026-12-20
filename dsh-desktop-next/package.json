@@ -50,8 +50,7 @@
     "check:linux-package": "yarn workspace dsh-community-market build && yarn build && yarn verify:frontend"
   },
   "dependencies": {
-    "@agents-anywhere/dsh-agent-bridge": "^1.1.0",
-    "@agents-anywhere/dsh-bridge-next": "file:../vendor/agents-anywhere/agents-anywhere-dsh-bridge-next-2.2.0-desktop.c100e0c4d36b5.re3eb913f.tgz",
+    "@agents-anywhere/dsh-agent-bridge": "file:../vendor/dsh-agent-bridge/agents-anywhere-dsh-agent-bridge-1.2.1.tgz",
     "@agents-anywhere/dsh-organize": "file:../vendor/dsh-organize/agents-anywhere-dsh-organize-0.1.0-desktop.cf7f4a69f409b.r3e15ee34.tgz",
     "@agents-anywhere/dsh-tokens-anywhere": "file:../vendor/dsh-tokens-anywhere/agents-anywhere-dsh-tokens-anywhere-1.0.0-desktop.c8c694ff91267.rcb59966c.tgz",
     "@deepseek-ai/cordis": "4.2.1",
@@ -357,7 +356,6 @@
     "optionalBundles": [
       "dsh-community-market",
       "dshmarket",
-      "@agents-anywhere/dsh-bridge-next",
       "@agents-anywhere/dsh-tokens-anywhere",
       "@agents-anywhere/dsh-organize",
       "@agents-anywhere/dsh-agent-bridge",
@@ -544,7 +542,6 @@
       "**/node_modules/@deepseek-ai/libreoffice-kit-*/**/*",
       "**/node_modules/@trycua/cua-driver-*/**/*",
       "**/node_modules/sherpa-onnx-*/**/*",
-      "**/node_modules/@agents-anywhere/dsh-bridge-next/lib/bundled-connector/**/*",
       "**/node_modules/@deepseek-ai/dsh-agent-preset/**/*",
       "**/node_modules/@deepseek-ai/dsh-skill-badge/**/*",
       "**/node_modules/pnpm/**/*",

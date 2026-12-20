@@ -3,6 +3,7 @@ import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, realpathSync, rmdirSync, rmSync, symlinkSync, unlinkSync } from 'node:fs'
 import { createRequire } from 'node:module'
+import { homedir } from 'node:os'
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { bundlePatchPaths, evaluatePluginCompatibility, getDshRuntimeVersion, initProfile, loadOverlayPatches, loadProfileDirectory, readProfilePatches, readProfileVersionExemptions, sanitizeProfile, type Profile, type ProfileContext, type ProfilePnpmInvocation } from '@deepseek-ai/dsh-app-boot'
@@ -17,7 +18,7 @@ import { pluginMarketPatch } from './profile-plugin-market.ts'
 import { RETIRED_SCHEDULE_BUNDLE, retiredSchedulePatch } from './profile-schedule.ts'
 import { compareSemver, readBundledTokensAnywhereVersion, readManagedTokensAnywhereOverride, type ManagedTokensAnywhereOverrideMeta } from './plugin-updates.ts'
 import { removeLinkProjectionsSafely } from '../../dsh-plugin-desktop/src/link-projections.ts'
-import { insideArchive, unpackedPath } from './asar-archive-policy.ts'
+import { insideArchive } from './asar-archive-policy.ts'
 import { PROFILE_VERSIONED_BUNDLES, PROFILE_TEMPLATES, RENAMED_PROFILE_BUNDLES, RETIRED_PROFILE_BUNDLES, profileOverlays } from './upstream-family.ts'
 import { OFFICIAL_IM_BUNDLE } from './upstream-family-labels.ts'
 
@@ -43,9 +44,12 @@ export const OFFLINE_CLEANUP_PNPM_ARGS = [
   '--config.confirm-modules-purge=false',
   '--config.manage-package-manager-versions=false',
 ] as const
-export const AA_PACKAGE = '@agents-anywhere/dsh-bridge-next'
+/** Retired v2 Agents Anywhere bridge package; removed from Profiles on upgrade in favor of v3 Agent Bridge. */
+export const LEGACY_AA_V2_PACKAGE = '@agents-anywhere/dsh-bridge-next'
 export const TOKENS_ANYWHERE_PACKAGE = '@agents-anywhere/dsh-tokens-anywhere'
 export const AGENT_BRIDGE_PACKAGE = '@agents-anywhere/dsh-agent-bridge'
+/** Active remote-control package (v3). Exported under the legacy symbol name for existing callers. */
+export const AA_PACKAGE = AGENT_BRIDGE_PACKAGE
 export const COMMUNITY_MARKET_PACKAGE = 'dsh-community-market'
 export const DSH_MARKET_PACKAGE = 'dshmarket'
 export const OFFICIAL_MARKET_PACKAGE = '@deepseek-ai/dsh-experimental-plugin-market-bundle'
@@ -82,17 +86,51 @@ interface ProfileManifest {
     desktopNextTokensAnywhereManagedOverride?: ManagedTokensAnywhereOverrideMeta
     /** One-time marker recording that Agent Bridge was enabled by default on desktop startup. */
     desktopNextAgentBridgeDefault?: number
+    /** One-time v2 -> v3 remote connection migration state; triggers a re-login prompt when v2 was previously enabled. */
+    desktopNextRemoteV3Migration?: {
+      version: 1
+      pending: boolean
+      source?: 'profile' | 'state'
+      detectedAt?: string
+    }
     desktopNextOnboarding?: { version: number; outcome: 'completed' | 'skipped'; accountPending?: boolean }
     profile: { bundles: string[] }
   }
   [key: string]: unknown
 }
 
+function defaultLegacyV2RemoteStateRoots(): readonly string[] {
+  const override = process.env.DSH_NEXT_V2_REMOTE_STATE_DIRS
+  if (override !== undefined) {
+    return override.split(process.platform === 'win32' ? ';' : ':').map(value => value.trim()).filter(Boolean)
+  }
+  if (process.env.VITEST) return []
+  const home = homedir()
+  return [
+    join(home, '.agents-anywhere', 'dsh-bridge-next'),
+    join(home, '.agentsanywhere', 'dsh-bridge-next'),
+  ]
+}
+
+function hasLegacyV2RemoteState(roots: readonly string[]): boolean {
+  for (const root of roots) {
+    if (!root || !existsSync(root)) continue
+    if (existsSync(join(root, 'account.json'))) return true
+    const bindingsDir = join(root, 'bindings')
+    if (existsSync(bindingsDir)) {
+      try {
+        if (readdirSync(bindingsDir).some(file => file.endsWith('.json'))) return true
+      } catch { /* ignore unreadable directory */ }
+    }
+  }
+  return false
+}
+
 function applyFeatures(manifest: ProfileManifest, features: Features): void {
-  const optional = [AA_PACKAGE, COMMUNITY_MARKET_PACKAGE, DSH_MARKET_PACKAGE, OFFICIAL_MARKET_PACKAGE]
+  const optional = [LEGACY_AA_V2_PACKAGE, AGENT_BRIDGE_PACKAGE, COMMUNITY_MARKET_PACKAGE, DSH_MARKET_PACKAGE, OFFICIAL_MARKET_PACKAGE]
   manifest.dsh.profile.bundles = [...manifest.dsh.profile.bundles.filter(name => !optional.includes(name)),
     ...(features.market ? [COMMUNITY_MARKET_PACKAGE] : []), ...(features.dshMarket ? [DSH_MARKET_PACKAGE] : []),
-    ...(features.officialMarket ? [OFFICIAL_MARKET_PACKAGE] : []), ...(features.remoteControl ? [AA_PACKAGE] : [])]
+    ...(features.officialMarket ? [OFFICIAL_MARKET_PACKAGE] : []), ...(features.remoteControl ? [AGENT_BRIDGE_PACKAGE] : [])]
   manifest.dsh.desktopNextPlugins = 1
 }
 
@@ -120,8 +158,10 @@ export function parseFeatures(value: unknown): Features {
 }
 
 export class NextProfiles {
-  constructor(readonly home: string) {
+  private readonly legacyV2StateRoots: readonly string[]
+  constructor(readonly home: string, options?: { readonly legacyV2StateRoots?: readonly string[] }) {
     if (!isAbsolute(home)) throw new Error('Next home must be absolute')
+    this.legacyV2StateRoots = options?.legacyV2StateRoots ?? defaultLegacyV2RemoteStateRoots()
   }
   directory(name: string): string {
     const root = join(this.home, 'profiles')
@@ -178,6 +218,7 @@ export class NextProfiles {
         atomicJson(join(dir, 'package.json'), migrated)
       }
     } else this.setFeatures(name, DEFAULT_FEATURES)
+    this.migrateRemoteControlV2(name, existing)
     this.migrateSchedule(name)
     this.retireUpstreamBundles(name)
     return dir
@@ -188,9 +229,73 @@ export class NextProfiles {
     mkdirSync(dir, { mode: 0o700 })
     initProfile(dir, WEB_BUNDLES)
     this.setFeatures(name, DEFAULT_FEATURES)
+    this.migrateRemoteControlV2(name, false)
     this.migrateSchedule(name)
     this.retireUpstreamBundles(name)
     return dir
+  }
+  /**
+   * Retire legacy v2 remote control (`@agents-anywhere/dsh-bridge-next`) from Profile manifests.
+   * When an existing Profile had v2 enabled (or v2 credentials/bindings exist on disk), enable
+   * v3 (`@agents-anywhere/dsh-agent-bridge`) and record a one-time re-login prompt flag.
+   */
+  private migrateRemoteControlV2(name: string, existingProfile: boolean): void {
+    const manifest = this.manifest(name)
+    const hadV2Bundle = manifest.dsh.profile.bundles.includes(LEGACY_AA_V2_PACKAGE)
+    const alreadyEvaluated = manifest.dsh.desktopNextRemoteV3Migration?.version === 1
+    if (!hadV2Bundle && alreadyEvaluated) return
+
+    let changed = false
+    if (hadV2Bundle) {
+      new NextRecovery(this).backup(name, 'before-remote-v2-retirement')
+      manifest.dsh.profile.bundles = manifest.dsh.profile.bundles.filter(bundle => bundle !== LEGACY_AA_V2_PACKAGE)
+      changed = true
+    }
+
+    if (!alreadyEvaluated) {
+      const hadV2State = !hadV2Bundle && existingProfile && hasLegacyV2RemoteState(this.legacyV2StateRoots)
+      if (hadV2Bundle || hadV2State) {
+        if (!manifest.dsh.profile.bundles.includes(AGENT_BRIDGE_PACKAGE)) {
+          manifest.dsh.profile.bundles = [...manifest.dsh.profile.bundles, AGENT_BRIDGE_PACKAGE]
+        }
+        manifest.dsh.desktopNextAgentBridgeDefault = 1
+        manifest.dsh.desktopNextRemoteV3Migration = {
+          version: 1,
+          pending: true,
+          source: hadV2Bundle ? 'profile' : 'state',
+          detectedAt: new Date().toISOString(),
+        }
+      } else {
+        manifest.dsh.desktopNextRemoteV3Migration = { version: 1, pending: false }
+      }
+      changed = true
+    } else if (hadV2Bundle && !manifest.dsh.profile.bundles.includes(AGENT_BRIDGE_PACKAGE)) {
+      manifest.dsh.profile.bundles = [...manifest.dsh.profile.bundles, AGENT_BRIDGE_PACKAGE]
+      manifest.dsh.desktopNextAgentBridgeDefault = 1
+      manifest.dsh.desktopNextRemoteV3Migration = {
+        version: 1,
+        pending: true,
+        source: 'profile',
+        detectedAt: new Date().toISOString(),
+      }
+    }
+
+    if (changed) atomicJson(join(this.directory(name), 'package.json'), manifest)
+  }
+  remoteV3MigrationPending(name: string): boolean {
+    try {
+      return this.manifest(name).dsh.desktopNextRemoteV3Migration?.pending === true
+    } catch { return false }
+  }
+  dismissRemoteV3Migration(name: string): void {
+    const manifest = this.manifest(name)
+    if (manifest.dsh.desktopNextRemoteV3Migration?.pending !== true) return
+    manifest.dsh.desktopNextRemoteV3Migration = {
+      ...manifest.dsh.desktopNextRemoteV3Migration,
+      version: 1,
+      pending: false,
+    }
+    atomicJson(join(this.directory(name), 'package.json'), manifest)
   }
   /** Remove obsolete or rename migrated upstream bundle selections after a recovery backup; keep all user patches. */
   private retireUpstreamBundles(name: string): void {
@@ -264,6 +369,8 @@ export class NextProfiles {
       nextPatch = computerUsePatch(originalPatch ?? '[]\n', choices.computerUse).text
       if (features.officialMarket) nextPatch = pluginMarketPatch(nextPatch, true).text
       applyFeatures(manifest, features)
+      // Respect the user's explicit onboarding choice for Remote Desktop & Connect.
+      manifest.dsh.desktopNextAgentBridgeDefault = 1
     }
     manifest.dsh.desktopNextOnboarding = { version: 1, outcome: value === undefined ? 'skipped' : 'completed',
       ...(value === undefined ? {} : { accountPending: true }) }
@@ -494,6 +601,7 @@ export class NextProfiles {
       delete repaired.dsh.desktopNextTokensAnywhereDefault
       delete repaired.dsh.desktopNextTokensAnywhereManagedOverride
       delete repaired.dsh.desktopNextAgentBridgeDefault
+      repaired.dsh.desktopNextRemoteV3Migration = { version: 1, pending: false }
       atomicJson(join(dir, 'package.json'), repaired)
       atomicText(join(dir, 'cordis.patch.yml'), '[]\n')
       this.setFeatures(name, { remoteControl: false, market: false })
@@ -917,38 +1025,11 @@ function applySelfUpdatedBundleLayers(
   }
 }
 
-function syncAgentsAnywhereOverlay(profile: Profile, home: string, installAnchor: string): void {
-  const overlay = profile.layers.some(layer => layer.packageName === AA_PACKAGE) ? [
-    { id: 'agents-anywhere-bridge-next', config: {
-      dshHome: home,
-      ...archivedAgentsAnywhereConfig(installAnchor),
-    } },
-  ] : []
-  // Leave AA stateRoot unset to share its default credentials and device binding with Stable/Beta.
-  // Keep an empty patch when AA is absent because the Host always passes this file to DSH.
-  // HMR watches the file, so only write when the generated configuration changes.
+function syncAgentsAnywhereOverlay(profile: Profile, _home: string, _installAnchor: string): void {
+  // Legacy v2 bridge has been retired; keep an empty patch file because the Host passes this path to DSH.
   const path = join(profile.dir, 'desktop-next.cordis.patch.json')
-  const text = `${JSON.stringify(overlay, null, 2)}\n`
+  const text = '[]\n'
   if (readPrivateFile(path) !== text) atomicText(path, text)
-}
-
-/**
- * Paths the AA bridge cannot derive once it runs from app.asar: it copies its bundled Connector
- * project with `fs.cp` and spawns uv, and both need the copies unpacked beside the archive.
- * @param installAnchor - Next's package.json.
- * @returns Overrides for an archived installation; empty for a physical one.
- */
-function archivedAgentsAnywhereConfig(installAnchor: string): { connectorSourceDir?: string; uvPath?: string } {
-  if (!insideArchive(installAnchor)) return {}
-  let packageDir: string
-  try { packageDir = dirname(createRequire(installAnchor).resolve(`${AA_PACKAGE}/package.json`)) }
-  catch { return {} /* The bridge is optional; without it there is nothing to redirect. */ }
-  const config: { connectorSourceDir: string; uvPath?: string } = { connectorSourceDir: unpackedPath(join(packageDir, 'lib', 'bundled-connector')) }
-  try {
-    const uv = dirname(createRequire(join(packageDir, 'package.json')).resolve(`@dataiku/uv-${process.platform}-${process.arch}/package.json`))
-    config.uvPath = unpackedPath(join(uv, 'bin', process.platform === 'win32' ? 'uv.exe' : 'uv'))
-  } catch { /* No bundled uv for this platform; the bridge searches PATH as before. */ }
-  return config
 }
 
 /** Recompose Next's own layer before user/global patches on every manager or HMR read. */
