@@ -39,6 +39,17 @@ html[data-platform='darwin'] [data-plugin-bar][data-natural] [data-window-drag]:
   pointer-events: none;
   -webkit-app-region: no-drag;
 }
+
+/* The opt-in Linux hidden title bar uses the official drag rows with the same ownership rules as macOS. */
+:where(html[data-platform='linux'][data-linux-titlebar] *) { -webkit-app-region: initial; }
+html[data-platform='linux'][data-linux-titlebar] [data-window-drag] { -webkit-app-region: drag; }
+html[data-platform='linux'][data-linux-titlebar] [data-window-drag-recall] { -webkit-app-region: no-drag; }
+html[data-platform='linux'][data-linux-titlebar] body > :not(#root),
+html[data-platform='linux'][data-linux-titlebar] body > [data-document-portal] > * { -webkit-app-region: no-drag; }
+html[data-platform='linux'][data-linux-titlebar] [data-window-drag-exclude] { -webkit-app-region: no-drag; }
+html[data-platform='linux'][data-linux-titlebar] :where([data-window-drag],[data-window-drag-controls]) :is(button,a,input,select,textarea,summary,[contenteditable=true],[tabindex],[role=dialog],[role=alertdialog],[role=menu],[role=listbox],[role=tooltip],[role=button],[role=link],[role=tab],[role=menuitem],[role=menuitemcheckbox],[role=menuitemradio],[role=option],[role=checkbox],[role=radio],[role=switch],[role=slider],[role=combobox],[role=textbox]):where(:not([data-window-drag-exclude] *)) { -webkit-app-region: no-drag; }
+html[data-platform='linux'][data-linux-titlebar] [inert],
+html[data-platform='linux'][data-linux-titlebar] [inert] * { -webkit-app-region: initial; }
 `
 
 export function installWindowStyles(): () => void {

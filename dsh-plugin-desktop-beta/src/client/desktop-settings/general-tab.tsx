@@ -10,7 +10,7 @@ export function DesktopSettingsGeneralTab({ model }: { model: DesktopSettingsMod
     t, platform, version, desktopSettings, capabilities, presentationRows, tabSections, desktop, notifications, busy,
     restart, sidebarFooterOpen, setSidebarFooterOpen, sidebarFooterRegionId, notificationsOpen, setNotificationsOpen,
     notificationsRegionId, updateCheck, runPreference, settingsWritable, notificationsWritable, mode,
-    notificationValue, setMode, setMaterial, setNotification, runUpdateCheck,
+    notificationValue, setMode, setMaterial, setNotification, runUpdateCheck, requestRestart,
   } = model
   return (
     <>
@@ -60,6 +60,18 @@ export function DesktopSettingsGeneralTab({ model }: { model: DesktopSettingsMod
               onChange={setMaterial}
             />
           </div>
+        )}
+        {platform === 'linux' && (
+          <DesktopSettingsToggleRow
+            label={t('linuxHideTitlebar')}
+            description={t('linuxHideTitlebarBody')}
+            checked={desktop.value?.linuxHideTitlebar === true}
+            disabled={!settingsWritable || restart !== 'none'}
+            onChange={checked => { void runPreference(async () => {
+              await desktopSettings.set('linuxHideTitlebar', checked)
+              requestRestart()
+            }) }}
+          />
         )}
         <div className="dshDesktopSettingsExpandableGroup">
           <DesktopSettingsToggleRow

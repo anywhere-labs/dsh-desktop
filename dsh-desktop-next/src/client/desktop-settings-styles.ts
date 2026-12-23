@@ -473,6 +473,17 @@ html[data-windows-titlebar] .dshDesktopTopbarRestart {
 html[data-windows-titlebar][data-fullscreen] .dshDesktopTopbarRestart {
   right: 12px;
 }
+/* Linux opt-in hidden title bar: the restart button sits in the 40px caption strip,
+   left of the native window controls, instead of covering the top-right content. */
+html[data-linux-titlebar] .dshDesktopTopbarRestart {
+  top: 0;
+  left: auto;
+  right: clamp(12px, calc(100% - env(titlebar-area-x, 0px) - env(titlebar-area-width, calc(100% - 138px)) + 8px), 240px);
+  height: var(--dsh-linux-titlebar-height, 40px);
+}
+html[data-linux-titlebar][data-fullscreen] .dshDesktopTopbarRestart {
+  right: 12px;
+}
 .dshDesktopTopbarRestartButton {
   display: inline-flex;
   align-items: center;

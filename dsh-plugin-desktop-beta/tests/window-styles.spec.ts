@@ -19,4 +19,7 @@ it('clips the collapsed Plugins drag row using the official header hooks', () =>
     expect(text).toContain(hook)
   }
   expect(text).toContain('-webkit-app-region: no-drag')
+  expect(text).toContain(":where(html[data-platform='linux'][data-linux-titlebar] *)")
+  expect(text).toContain("html[data-platform='linux'][data-linux-titlebar] [data-window-drag] { -webkit-app-region: drag; }")
+  expect(text).toContain('data-window-drag-exclude')
 })

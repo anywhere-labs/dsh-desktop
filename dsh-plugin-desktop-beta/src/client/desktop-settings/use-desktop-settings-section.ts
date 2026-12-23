@@ -300,7 +300,7 @@ export function useDesktopSettingsSection({
     setSidebarFooterOpen, sidebarFooterRegionId, notificationsOpen, setNotificationsOpen, notificationsRegionId,
     updateCheck, load, runPreference, profileBusy, settingsWritable, notificationsWritable, browserAccess, mode,
     networkExposure, notificationValue, createProfile, selectProfile, commitProfileSwitch, deleteProfile, selectAa, selectMarket,
-    openBrowser, setMode, setMaterial, setNotification, runUpdateCheck, setBrowserAccess, setNetworkExposure,
+    openBrowser, setMode, setMaterial, setNotification, runUpdateCheck, setBrowserAccess, setNetworkExposure, requestRestart,
   }
 }
 

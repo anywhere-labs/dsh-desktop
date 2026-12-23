@@ -218,6 +218,7 @@ export class ServiceSettingsAdapter {
       macosMaterial: p.macosMaterial,
       windowsMaterial: p.windowsMaterial,
       linuxMaterial: p.linuxMaterial,
+      linuxHideTitlebar: p.linuxHideTitlebar === true,
       port: p.port,
       openBrowser: true,
       networkExposure: p.networkExposure,

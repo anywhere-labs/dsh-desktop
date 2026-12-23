@@ -45,6 +45,8 @@ export interface DesktopPreferences {
   appIcon: DesktopAppIcon
   /** Show the hot-reload and restart button in the top bar; stored apart, see desktop-preferences.ts. */
   topbarRestart: boolean
+  /** Use the in-app top bar instead of the native Linux title bar; stored apart, see desktop-preferences.ts. */
+  linuxHideTitlebar: boolean
   /** Join the User Experience Improvement Program (cloud feature previews & anonymous metrics); stored apart. */
   experienceProgram: boolean
 }
@@ -54,6 +56,7 @@ export const DEFAULT_PREFERENCES: Readonly<DesktopPreferences> = Object.freeze({
   browserAccess: false, networkExposure: 'loopback', port: 0, lanPort: 0, logLevel: 'info', developerLogging: false,
   sidebarFooterCompat: true, sidebarFooterBalanced: true, notifications: true, turnCompleted: true, turnFailed: true, jobCompleted: false, jobFailed: false,
   scheduleCompleted: true, scheduleFailed: true, hostStartupTimeout: DEFAULT_HOST_STARTUP_TIMEOUT, appIcon: 'default', topbarRestart: true,
+  linuxHideTitlebar: false,
   experienceProgram: true,
 })
 
