@@ -25,6 +25,8 @@ export function desktopTranslate(language: string): (key: string) => string {
     if (key === 'sidebarFooterBalancedBody') return language.startsWith('zh') ? '图标超出单行时自动均分每行数量并按列居中对齐；关闭后按顺序排满换行。' : 'Distribute icons evenly across rows and align columns when wrapping. Turn off to wrap greedily in order.'
     if (key === 'topbarRestart') return language.startsWith('zh') ? '在顶部栏显示重载与重启按钮' : 'Show reload and restart button in top bar'
     if (key === 'topbarRestartBody') return language.startsWith('zh') ? '在窗口顶部栏显示快捷按钮，提供热重载、重启与恢复模式入口，更改后立即生效。' : 'Show a quick button in the top bar for hot reload, restart, and recovery mode. Changes apply immediately.'
+    if (key === 'linuxHideTitlebar') return language.startsWith('zh') ? '隐藏原生标题栏' : 'Hide native title bar'
+    if (key === 'linuxHideTitlebarBody') return language.startsWith('zh') ? '在 Linux 上使用应用内顶栏，并显示原生窗口按钮。重启 DSH Desktop 后生效；GNOME、KDE 及 Wayland、X11 下的效果可能不同。' : 'Use the in-app top bar with native window buttons on Linux. Takes effect after DSH Desktop restarts; results may vary between GNOME, KDE, Wayland and X11.'
     if (key === 'reloadRenderer') return language.startsWith('zh') ? '热重载' : 'Hot reload'
     if (key === 'reloadRendererError') return language.startsWith('zh') ? '热重载失败。请重试。' : 'Hot reload failed. Please try again.'
     if (key === 'deleteProfileWarning') return language.startsWith('zh') ? '此 Profile 将移入恢复备份目录。共享的会话和设置会保留。' : 'Move this Profile to recovery backups. Shared sessions and settings are retained.'

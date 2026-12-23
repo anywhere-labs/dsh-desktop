@@ -687,6 +687,43 @@ it('keeps the Windows caption buttons transparent so full-window official surfac
   }
 })
 
+it('keeps the native Linux title bar by default', async () => {
+  const home = mkdtempSync(join(tmpdir(), 'next-linux-native-titlebar-'))
+  vi.stubEnv('DSH_DESKTOP_NEXT_HOME', home)
+  const platform = Object.getOwnPropertyDescriptor(process, 'platform')!
+  Object.defineProperty(process, 'platform', { ...platform, value: 'linux' })
+  try {
+    await import('../src/main.ts')
+    await vi.waitFor(() => expect(fixture.windows).toHaveLength(1))
+    const window = fixture.windows[0]
+    expect(window.options.titleBarStyle).toBeUndefined()
+    expect(window.options.titleBarOverlay).toBeUndefined()
+    expect(window.options.webPreferences.additionalArguments).toBeUndefined()
+  } finally {
+    Object.defineProperty(process, 'platform', platform)
+    vi.unstubAllEnvs(); rmSync(home, { recursive: true, force: true })
+  }
+})
+
+it('uses the in-app title bar on Linux only after linuxHideTitlebar is enabled', async () => {
+  const home = mkdtempSync(join(tmpdir(), 'next-linux-hidden-titlebar-'))
+  vi.stubEnv('DSH_DESKTOP_NEXT_HOME', home)
+  fixture.storedPreferences = { linuxHideTitlebar: true }
+  const platform = Object.getOwnPropertyDescriptor(process, 'platform')!
+  Object.defineProperty(process, 'platform', { ...platform, value: 'linux' })
+  try {
+    await import('../src/main.ts')
+    await vi.waitFor(() => expect(fixture.windows).toHaveLength(1))
+    const window = fixture.windows[0]
+    expect(window.options.titleBarStyle).toBe('hidden')
+    expect(window.options.titleBarOverlay).toEqual({ height: 40, color: '#00000000' })
+    expect(window.options.webPreferences.additionalArguments).toEqual(['--dsh-linux-titlebar'])
+  } finally {
+    Object.defineProperty(process, 'platform', platform)
+    vi.unstubAllEnvs(); rmSync(home, { recursive: true, force: true })
+  }
+})
+
 it('pops the official editing context menu with Windows labels in the application language', async () => {
   const home = mkdtempSync(join(tmpdir(), 'next-context-menu-'))
   vi.stubEnv('DSH_DESKTOP_NEXT_HOME', home)

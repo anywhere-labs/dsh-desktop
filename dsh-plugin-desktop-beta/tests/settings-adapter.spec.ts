@@ -70,6 +70,9 @@ it('restores persisted state after rejected or cancelled writes and accepts late
   await adapter.desktopSettings.set('topbarRestart', false)
   expect(state.preferences.topbarRestart).toBe(false)
   expect(adapter.desktopSettings.getSnapshot().value?.topbarRestart).toBe(false)
+  await adapter.desktopSettings.set('linuxHideTitlebar', true)
+  expect(state.preferences.linuxHideTitlebar).toBe(true)
+  expect(adapter.desktopSettings.getSnapshot().value?.linuxHideTitlebar).toBe(true)
   // Native confirmation cancellation resolves without applying the requested value.
   bridge.command = async () => {}
   await adapter.desktopSettings.set('openBrowser', false)

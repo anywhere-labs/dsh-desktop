@@ -34,7 +34,7 @@ declare module '@deepseek-ai/dsh-client-ui-slots' {
   interface LocaleNamespaceMap {
     'desktop.settings': DesktopSettingsLocaleKey | 'sidebarFooterCompat' | 'sidebarFooterCompatBody' | 'sidebarFooterBalanced' | 'sidebarFooterBalancedBody'
       | 'switchProfileTitle' | 'switchProfileBody' | 'switchProfileCancel' | 'switchProfileConfirm'
-      | 'topbarRestart' | 'topbarRestartBody'
+      | 'topbarRestart' | 'topbarRestartBody' | 'linuxHideTitlebar' | 'linuxHideTitlebarBody'
       | 'tabs' | 'tabGeneral' | 'tabProfiles' | 'tabAccess' | 'tabDiagnostics'
     'desktop-next': 'settings' | 'serviceSettings' | 'language' | 'safeMode' | 'safeModeDetail' | 'recovery' | 'dismiss'
   }

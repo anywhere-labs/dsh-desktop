@@ -16,6 +16,7 @@ import { NEXT_PACKAGE, NextProfiles, parseFeatures, profileName } from './profil
 import { APP_URL, IPC, SHELL_PARTITION, SHELL_URL } from './ipc.ts'
 import { clientDiagnosticRecord, parseClientDiagnostic } from './client-diagnostic.ts'
 import { WINDOWS_TITLEBAR_HEIGHT } from './windows-layout.ts'
+import { LINUX_TITLEBAR_ARGUMENT } from './preload-titlebar.ts'
 import { preferredDesktopLocale, resolveDesktopLocale, roleApplicationMenuTemplate } from './menu-locale.ts'
 import { NativeLocaleStore } from './native-locale.ts'
 import { NativeThemeStore, isEffectiveDark, isThemeSource, resolveLoadingTheme, safeNativeThemeDark, type ThemeSource } from './native-theme.ts'
@@ -839,6 +840,7 @@ function createWindow(preload: string, primary = false): BrowserWindow {
   const restored = primary ? restoreMainWindowState() : undefined
   if (primary) settledMainWindowState = restored
   const dark = currentThemeDark()
+  const linuxTitlebar = primary && process.platform === 'linux' && runtime.preferences.linuxHideTitlebar === true
   const window = new BrowserWindow({ width: MAIN_WINDOW_WIDTH, height: MAIN_WINDOW_HEIGHT, minWidth: MAIN_WINDOW_MIN_WIDTH, minHeight: MAIN_WINDOW_MIN_HEIGHT,
     ...(restored?.bounds ?? {}),
     show: false, title: 'DSH Desktop Beta',
@@ -850,6 +852,11 @@ function createWindow(preload: string, primary = false): BrowserWindow {
       titleBarStyle: 'hidden' as const,
       titleBarOverlay: { height: WINDOWS_TITLEBAR_HEIGHT, color: WINDOWS_CAPTION_FILL,
         symbolColor: dark ? '#f9fafb' : '#0f1115' },
+    } : {}),
+    ...(linuxTitlebar ? {
+      // Linux has no symbolColor; its overlay buttons follow the system theme.
+      titleBarStyle: 'hidden' as const,
+      titleBarOverlay: { height: WINDOWS_TITLEBAR_HEIGHT, color: WINDOWS_CAPTION_FILL },
     } : {}),
     ...(process.platform === 'darwin' ? {
       ...(primary ? { titleBarStyle: 'hiddenInset' as const, trafficLightPosition: { x: 16, y: 18 } } : {}),
@@ -865,6 +872,7 @@ function createWindow(preload: string, primary = false): BrowserWindow {
       preload: join(root, 'lib', preload),
       ...(!primary ? { partition: SHELL_PARTITION } : {}),
       contextIsolation: true, sandbox: true, nodeIntegration: false, webviewTag: primary,
+      ...(linuxTitlebar ? { additionalArguments: [LINUX_TITLEBAR_ARGUMENT] } : {}),
     },
   })
   // Keep the primitive ID: late console events can arrive after the native window is destroyed.
