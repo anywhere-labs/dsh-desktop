@@ -26900,7 +26900,7 @@ __metadata:
     clsx: "npm:^2.1.1"
     diff: "npm:^9.0.0"
     dsh-community-market: "npm:0.1.0-dev.0"
-    dshmarket: "npm:1.88.9"
+    dshmarket: "npm:1.88.10"
     electron: "npm:44.11.5"
     electron-builder: "npm:26.15.7"
     extract-zip: "npm:2.0.1"
@@ -27180,7 +27180,7 @@ __metadata:
     clsx: "npm:^2.1.1"
     diff: "npm:^9.0.0"
     dsh-community-market: "npm:0.1.0-dev.0"
-    dshmarket: "npm:1.88.9"
+    dshmarket: "npm:1.88.10"
     electron: "npm:44.11.5"
     electron-builder: "npm:26.15.7"
     extract-zip: "npm:2.0.1"
@@ -27429,7 +27429,7 @@ __metadata:
     class-variance-authority: "npm:^0.7.1"
     clsx: "npm:^2.1.1"
     dsh-community-market: "npm:0.1.0-dev.0"
-    dshmarket: "npm:1.88.9"
+    dshmarket: "npm:1.88.10"
     electron: "npm:44.7.0"
     electron-builder: "npm:26.15.7"
     extract-zip: "npm:2.0.1"
@@ -27467,41 +27467,41 @@ __metadata:
   languageName: unknown
   linkType: soft
 
-"dshmarket@npm:1.88.9":
-  version: 1.88.9
-  resolution: "dshmarket@npm:1.88.9"
+"dshmarket@npm:1.88.10":
+  version: 1.88.10
+  resolution: "dshmarket@npm:1.88.10"
   dependencies:
     js-yaml: "npm:^4.3.2"
     undici: "npm:^7.30.4"
   peerDependencies:
     "@deepseek-ai/cordis": ^4.0.1
-    "@deepseek-ai/dsh-settings": ^0.1.0-rc.7 || ^0.1.1-rc.2 || ^0.1.2-alpha.2 || ^0.2.0-rc.1 || ^0.2.1-alpha.3 || ^0.2.1-rc.1 || ^0.2.2-rc.1 || ^0.2.3-alpha.1 || ^0.3.0-alpha.1
+    "@deepseek-ai/dsh-settings": ^0.1.0-rc.7 || ^0.1.1-rc.2 || ^0.1.2-alpha.2 || ^0.2.0-rc.1 || ^0.2.1-alpha.3 || ^0.2.1-rc.1 || ^0.2.2-rc.1 || ^0.2.3-alpha.1 || ^0.3.0-alpha.1 || ^0.4.0-alpha.1
     "@deepseek-ai/schemastery": ^3.18.1
   peerDependenciesMeta:
     "@deepseek-ai/dsh-settings":
       optional: true
     "@deepseek-ai/schemastery":
       optional: true
-  checksum: 10c0/57868cd8b827251f0b0e13dfa565c605b08411c882105a08302c0b0fa36d819c559feb866cfc5d34f72c1bdca5a691f7156fe56deace9046d8f2d9a4353036a7
+  checksum: 10c0/95328fde2491f84e44386643e1f6ea12cb840fc01e53ea5a14bb32d0ce3277004cbe07c1713a68fe50d799a9f4d2486dcfa3a6a8039d0850b762ba8d3cc164da
   languageName: node
   linkType: hard
 
-"dshmarket@patch:dshmarket@npm%3A1.88.9#./.yarn/patches/dshmarket-desktop.patch::locator=deepseek-harness-desktop%40workspace%3A.":
-  version: 1.88.9
-  resolution: "dshmarket@patch:dshmarket@npm%3A1.88.9#./.yarn/patches/dshmarket-desktop.patch::version=1.88.9&hash=b2be65&locator=deepseek-harness-desktop%40workspace%3A."
+"dshmarket@patch:dshmarket@npm%3A1.88.10#./.yarn/patches/dshmarket-desktop.patch::locator=deepseek-harness-desktop%40workspace%3A.":
+  version: 1.88.10
+  resolution: "dshmarket@patch:dshmarket@npm%3A1.88.10#./.yarn/patches/dshmarket-desktop.patch::version=1.88.10&hash=b2be65&locator=deepseek-harness-desktop%40workspace%3A."
   dependencies:
     js-yaml: "npm:^4.3.2"
     undici: "npm:^7.30.4"
   peerDependencies:
     "@deepseek-ai/cordis": ^4.0.1
-    "@deepseek-ai/dsh-settings": ^0.1.0-rc.7 || ^0.1.1-rc.2 || ^0.1.2-alpha.2 || ^0.2.0-rc.1 || ^0.2.1-alpha.3 || ^0.2.1-rc.1 || ^0.2.2-rc.1 || ^0.2.3-alpha.1 || ^0.3.0-alpha.1
+    "@deepseek-ai/dsh-settings": ^0.1.0-rc.7 || ^0.1.1-rc.2 || ^0.1.2-alpha.2 || ^0.2.0-rc.1 || ^0.2.1-alpha.3 || ^0.2.1-rc.1 || ^0.2.2-rc.1 || ^0.2.3-alpha.1 || ^0.3.0-alpha.1 || ^0.4.0-alpha.1
     "@deepseek-ai/schemastery": ^3.18.1
   peerDependenciesMeta:
     "@deepseek-ai/dsh-settings":
       optional: true
     "@deepseek-ai/schemastery":
       optional: true
-  checksum: 10c0/8bd0437706ade0efc62267d269a664a1474614e880d27e5e18516d99a04a928cb893e0dbb74b57d08c0e93e6ddedfd2575ec12e21e18a83e7c922addb2a0a037
+  checksum: 10c0/a01b603c6d76a5c94d642fa428c751c8dfecc3ed86562426286ad8a2760398ca406a6252457ceed5cb2bb0cd2038a6e7783e12124fc6b3ef787ca0a680dcdd6e
   languageName: node
   linkType: hard
 
