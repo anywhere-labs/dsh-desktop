@@ -1,0 +1,13 @@
+diff --git a/lib/devtools/chunks/legacy-lsgT-0Yw.js b/lib/devtools/chunks/legacy-lsgT-0Yw.js
+index 9a46b42..d69c252 100644
+--- a/lib/devtools/chunks/legacy-lsgT-0Yw.js
++++ b/lib/devtools/chunks/legacy-lsgT-0Yw.js
+@@ -867,7 +867,7 @@ var Wn = function(e, t, n, r, i) {
+ 	setWhitelistedShortcuts(e) {}
+ 	setEyeDropperActive(e) {}
+ 	showCertificateViewer(e) {}
+-	reattach(e) {}
++	reattach(e) { e(); }
+ 	readyForTest() {}
+ 	connectionReady() {}
+ 	setOpenNewWindowForPopups(e) {}
