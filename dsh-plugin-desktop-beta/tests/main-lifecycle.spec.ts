@@ -45,6 +45,12 @@ const fixture = vi.hoisted(() => ({
   onPermission: undefined as ConstructorParameters<typeof NextDesktopRuntime>[0]['onPermission'],
   startupElevation: { relaunched: false, state: {} } as ReturnType<typeof import('../src/windows-elevation.ts').deElevateAtStartup>,
   elevation: undefined as import('../src/windows-elevation.ts').WindowsElevation | undefined,
+  linuxTrayHost: true,
+  linuxTrayItem: true,
+}))
+vi.mock('../src/linux-tray.ts', () => ({
+  hasLinuxTrayHost: async () => fixture.linuxTrayHost,
+  hasLinuxTrayItem: async () => fixture.linuxTrayItem,
 }))
 // Token queries and the de-elevated restart are Win32 calls; the lifecycle only sees their results.
 vi.mock('../src/windows-elevation.ts', async importOriginal => ({
@@ -143,7 +149,7 @@ vi.mock('electron', async () => {
     webContents = Object.assign(new EventEmitter(), { id: fixture.windows.length + 1,
       mainFrame: { url: '' }, getURL: () => this.webContents.mainFrame.url, setWindowOpenHandler: (handler: (details: { url: string }) => { action: string }) => { this.windowOpenHandler = handler }, send: vi.fn(), isDestroyed: () => false,
       isCrashed: () => this.rendererCrashed,
-      setIgnoreMenuShortcuts() {}, isFocused: () => true, executeJavaScript: vi.fn(async () => true) })
+      setIgnoreMenuShortcuts() {}, isFocused: () => true, getZoomFactor: () => 1, focus() {}, executeJavaScript: vi.fn(async () => true) })
     size: { width: number, height: number }
     minSize: { width: number, height: number }
     position: { x: number, y: number }
@@ -164,7 +170,9 @@ vi.mock('electron', async () => {
     isFullScreen() { return this.fullscreen }
     setFullScreen = vi.fn((flag: boolean) => { this.fullscreen = flag })
     isMaximized() { return this.maximized }
+    minimize = vi.fn()
     maximize() { this.maximized = true; this.visible = true; this.emit('maximize') }
+    unmaximize() { this.maximized = false; this.emit('unmaximize') }
     getNormalBounds() { return { ...this.position, ...this.size } }
     show = vi.fn(() => { this.visible = true })
     hide = vi.fn(() => { this.visible = false })
@@ -229,7 +237,7 @@ vi.mock('electron', async () => {
     screen: { getDisplayMatching: () => ({ workArea: { x: 0, y: 25, width: 1728, height: 1092 } }) },
     desktopCapturer: { getSources: vi.fn(async () => []) },
     powerMonitor: new EventEmitter(),
-    ipcMain: { removeHandler: (name: string) => fixture.handlers.delete(name), handle: (name: string, action: (...args: any[]) => any) => fixture.handlers.set(name, action), on: (name: string, action: (...args: any[]) => any) => fixture.handlers.set(name, action) },
+    ipcMain: { removeHandler: (name: string) => fixture.handlers.delete(name), removeListener: (name: string) => fixture.handlers.delete(name), handle: (name: string, action: (...args: any[]) => any) => fixture.handlers.set(name, action), on: (name: string, action: (...args: any[]) => any) => fixture.handlers.set(name, action) },
   }
 })
 
@@ -246,6 +254,7 @@ beforeEach(async () => {
   fixture.exportTo.mockReset().mockResolvedValue(undefined)
   fixture.locationRoot = mkdtempSync(join(tmpdir(), 'next-location-root-'))
   fixture.browserLinks = { localUrl: null, lanUrls: [] }; fixture.storedPreferences = {}
+  fixture.linuxTrayHost = true; fixture.linuxTrayItem = true
   // These mocks model a graphical session; launchWithoutDisplay clears both display variables.
   vi.stubEnv('DISPLAY', ':0')
   // A Linux launch without a display restarts itself; a test that reaches it must never replace the test worker.
@@ -3495,5 +3504,82 @@ it('shows a native error box and exits cleanly when electron-user-data cannot be
   } finally {
     vi.unstubAllEnvs()
     rmSync(blockedHome, { recursive: true, force: true })
+  }
+})
+
+it('aligns Linux frameless caption controls, popup menus, tray-aware dismiss, and compositor close separation', async () => {
+  const home = mkdtempSync(join(tmpdir(), 'next-linux-align-'))
+  vi.stubEnv('DSH_DESKTOP_NEXT_HOME', home)
+  const platform = Object.getOwnPropertyDescriptor(process, 'platform')!
+  Object.defineProperty(process, 'platform', { ...platform, value: 'linux' })
+  fixture.linuxTrayHost = true
+  fixture.linuxTrayItem = true
+  fixture.popup.mockReset().mockImplementation((_items: unknown, options: { callback?: () => void }) => { options.callback?.() })
+  const { app } = await import('electron')
+  vi.mocked(app.quit).mockClear()
+  try {
+    await import('../src/main.ts')
+    await vi.waitFor(() => expect(fixture.windows).toHaveLength(1))
+    const window = fixture.windows[0]
+    const sender = { sender: window.webContents, senderFrame: window.webContents.mainFrame }
+    expect(window.options).toMatchObject({ frame: false, autoHideMenuBar: true })
+    expect(fixture.trays).toHaveLength(1)
+
+    // Maximize / unmaximize syncs IPC.linuxMaximized.
+    const caption = fixture.handlers.get('dsh-next:linux-caption')!
+    window.webContents.send.mockClear()
+    caption(sender, 'maximize')
+    expect(window.isMaximized()).toBe(true)
+    caption(sender, 'maximize')
+    expect(window.isMaximized()).toBe(false)
+    expect(window.webContents.send.mock.calls).toEqual([
+      ['dsh-next:linux-maximized', true],
+      ['dsh-next:linux-maximized', false],
+    ])
+
+    // Popup menu supports application, edit (native role: 'copy'), and terminal (3 items).
+    const menuHandler = fixture.handlers.get('dsh-next:windows-menu')!
+    await menuHandler(sender, 'application', 48, 40)
+    expect(fixture.popup).toHaveBeenCalledTimes(1)
+    await menuHandler(sender, 'edit', 100, 40)
+    const editItems = fixture.popup.mock.calls.at(-1)![0] as Array<{ role?: string }>
+    expect(editItems.some(item => item.role === 'copy')).toBe(true)
+    await menuHandler(sender, 'terminal', 100, 40)
+    const terminalItems = fixture.popup.mock.calls.at(-1)![0] as Array<{ role?: string; label?: string; click?: () => void }>
+    expect(terminalItems).toHaveLength(3)
+    expect(terminalItems[0]!.role).toBe('copy')
+    expect(terminalItems[1]!.role).toBe('paste')
+    window.webContents.send.mockClear()
+    terminalItems[2]!.click?.()
+    expect(window.webContents.send).toHaveBeenCalledWith('dsh-next:terminal-select-all')
+
+    // Caption minimize calls minimize().
+    caption(sender, 'minimize')
+    expect(window.minimize).toHaveBeenCalledTimes(1)
+
+    // Caption dismiss hides when tray item is actually registered, and minimizes otherwise.
+    window.visible = true
+    fixture.linuxTrayItem = true
+    caption(sender, 'dismiss')
+    await vi.waitFor(() => expect(window.hide).toHaveBeenCalledTimes(1))
+    expect(app.quit).not.toHaveBeenCalled()
+
+    window.visible = true
+    window.minimize.mockClear()
+    fixture.linuxTrayItem = false
+    caption(sender, 'dismiss')
+    await vi.waitFor(() => expect(window.minimize).toHaveBeenCalledTimes(1))
+    expect(window.hide).toHaveBeenCalledTimes(1)
+    expect(app.quit).not.toHaveBeenCalled()
+
+    // Compositor close request (Alt+F4 / Dock Quit) quits instead of hiding.
+    const preventDefault = vi.fn()
+    window.emit('close', { preventDefault })
+    expect(preventDefault).toHaveBeenCalledOnce()
+    expect(app.quit).toHaveBeenCalledOnce()
+  } finally {
+    Object.defineProperty(process, 'platform', platform)
+    vi.unstubAllEnvs()
+    rmSync(home, { recursive: true, force: true })
   }
 })

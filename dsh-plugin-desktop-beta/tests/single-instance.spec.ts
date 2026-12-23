@@ -186,4 +186,26 @@ describe('desktop single-instance ownership', () => {
     expect(nonGui).toBeLessThan(privateDir)
     expect(nonGui).toBeLessThan(singleInstance)
   })
+
+  it('forwards launch metadata and second-instance additionalData for Linux AppImage adoption', () => {
+    let listener: ((event?: unknown, argv?: string[], workingDirectory?: string, additionalData?: unknown) => void) | undefined
+    const requestSingleInstanceLock = vi.fn(() => true)
+    const app = {
+      requestSingleInstanceLock,
+      quit: vi.fn(),
+      on: (_event: 'second-instance', handler: typeof listener) => { listener = handler },
+    }
+    const focus = vi.fn()
+    const launch = { appVersion: '2.0.25-beta.1', appImagePath: '/home/u/Apps/DSH.AppImage' }
+    expect(claimDesktopSingleInstance(app, focus, { platform: 'linux', argv: ['/home/u/Apps/DSH.AppImage'], launch })).toBe(true)
+    expect(requestSingleInstanceLock).toHaveBeenCalledWith(launch)
+    const moved = { appVersion: '2.0.25-beta.1', appImagePath: '/home/u/Moved/DSH.AppImage' }
+    listener?.({}, ['/home/u/Moved/DSH.AppImage'], '/home/u', moved)
+    expect(focus).toHaveBeenCalledWith(['/home/u/Moved/DSH.AppImage'], moved)
+    // Background and version probes still do not forward to focusOwner.
+    focus.mockClear()
+    listener?.({}, ['/home/u/Moved/DSH.AppImage', '--next-background'], '/home/u', moved)
+    listener?.({}, ['/home/u/Moved/DSH.AppImage', '--version'], '/home/u', moved)
+    expect(focus).not.toHaveBeenCalled()
+  })
 })

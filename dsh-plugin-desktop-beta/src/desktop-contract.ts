@@ -115,6 +115,8 @@ export interface DesktopState {
   updates?: import('./update-state.ts').NextUpdateState
   trayAvailable: boolean
   notificationsAvailable: boolean
+  /** True on packaged non-root Linux desktop sessions that offer `~/.local/bin/dsh` command management. */
+  cliCommandAvailable?: boolean
   browserUrl: string | null
   lan: DesktopLanHttpsRuntimeSnapshot | null
   recovery?: {
@@ -156,7 +158,7 @@ export type DesktopCommand =
   | { type: 'change-data-directory'; path?: string }
   | { type: 'pick-data-directory' | 'backup-data-directory' }
   | { type: 'restart' | 'recover' | 'safe-mode' | 'normal-mode' | 'rollback' | 'repair-global'
-    | 'reload' | 'devtools' | 'terminal' | 'open-home' | 'open-profile' | 'open-logs' | 'open-backups'
+    | 'reload' | 'devtools' | 'terminal' | 'manage-dsh-command' | 'open-home' | 'open-profile' | 'open-logs' | 'open-backups'
     | 'diagnostics' | 'open-browser' | 'open-lan' | 'copy-browser' | 'copy-lan' | 'export-ca' | 'quit' }
 
 /** Localized copy pair delivered by cloud experiment payloads. */

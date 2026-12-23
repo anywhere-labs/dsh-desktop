@@ -89,9 +89,9 @@ export function handleDesktopNonGuiRequest(
 
 /** Minimal Electron application operations needed for instance ownership. */
 export interface DesktopSingleInstanceApplication {
-  requestSingleInstanceLock(): boolean
+  requestSingleInstanceLock(additionalData?: Record<string, unknown>): boolean
   quit(): void
-  on(event: 'second-instance', listener: (event?: unknown, argv?: string[]) => void): unknown
+  on(event: 'second-instance', listener: (event?: unknown, argv?: string[], workingDirectory?: string, additionalData?: unknown) => void): unknown
 }
 
 /** Invocation facts checked when claiming or handling single-instance ownership. */
@@ -100,17 +100,18 @@ export interface DesktopSingleInstanceInvocation {
   readonly argv: readonly string[]
   readonly packaged?: boolean
   readonly defaultApp?: boolean
+  readonly launch?: Record<string, unknown>
 }
 
 /**
  * Claim the process-lifetime Desktop lock and route later launches to the owner.
  * @param application - Electron application singleton.
- * @param focusOwner - focus or recreate the primary window after a later launch, given that launch's arguments.
+ * @param focusOwner - focus or recreate the primary window after a later launch, given that launch's arguments and optional metadata.
  * @returns true only in the process that may access the Desktop profile.
  */
 export function claimDesktopSingleInstance(
   application: DesktopSingleInstanceApplication,
-  focusOwner: (argv: readonly string[]) => void,
+  focusOwner: (argv: readonly string[], additionalData?: unknown) => void,
   invocation: DesktopSingleInstanceInvocation = { platform: process.platform, argv: process.argv, packaged: process.defaultApp !== true, defaultApp: process.defaultApp === true },
 ): boolean {
   const requestOptions: DesktopNonGuiRequestOptions = {
@@ -122,16 +123,22 @@ export function claimDesktopSingleInstance(
     application.quit()
     return false
   }
-  if (!application.requestSingleInstanceLock()) {
+  const acquired = invocation.launch === undefined
+    ? application.requestSingleInstanceLock()
+    : application.requestSingleInstanceLock(invocation.launch)
+  if (!acquired) {
     application.quit()
     return false
   }
   if (isDesktopInstallerQuitRequest(invocation.argv, invocation.platform)) { application.quit(); return false }
-  application.on('second-instance', (_event, argv = []) => {
+  application.on('second-instance', (_event, argv = [], _workingDirectory, additionalData) => {
     if (isDesktopInstallerQuitRequest(argv, invocation.platform)) application.quit()
     // A background launcher (`--next-background`), version/help probe (`--version`), or re-entered Node command
     // leaves an existing instance's windows alone (#1914).
-    else if (!argv.includes(BACKGROUND_ARGUMENT) && desktopNonGuiRequest(argv, invocation.platform, requestOptions) === undefined) focusOwner(argv)
+    else if (!argv.includes(BACKGROUND_ARGUMENT) && desktopNonGuiRequest(argv, invocation.platform, requestOptions) === undefined) {
+      if (additionalData === undefined) focusOwner(argv)
+      else focusOwner(argv, additionalData)
+    }
   })
   return true
 }

@@ -2559,6 +2559,7 @@
     "dist:mac-smoke:beta": "yarn market:prepare && yarn organize:prepare-release && yarn tokens-anywhere:prepare-release && yarn workspace dsh-community-market build && yarn workspace dsh-plugin-desktop-beta dist:mac-smoke",
     "dist:win:beta": "yarn market:prepare && yarn organize:prepare-release && yarn organize:prepare-release --verify-release && yarn tokens-anywhere:prepare-release && yarn tokens-anywhere:prepare-release --verify-release && yarn workspace dsh-community-market build && yarn workspace dsh-plugin-desktop-beta dist:win",
     "dist:win-portable:beta": "yarn market:prepare && yarn organize:prepare-release && yarn organize:prepare-release --verify-release && yarn tokens-anywhere:prepare-release && yarn tokens-anywhere:prepare-release --verify-release && yarn workspace dsh-community-market build && yarn workspace dsh-plugin-desktop-beta dist:win-portable",
+    "dist:linux:beta": "yarn market:prepare && yarn organize:prepare-release && yarn tokens-anywhere:prepare-release && yarn workspace dsh-community-market build && yarn workspace dsh-plugin-desktop-beta dist:linux",
     "aa:check": "node scripts/prepare-agents-anywhere-release.mjs --check",
     "aa:prepare-release": "node scripts/prepare-agents-anywhere-release.mjs",
     "organize:check": "node scripts/prepare-dsh-organize-release.mjs --check",
