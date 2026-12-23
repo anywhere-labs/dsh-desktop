@@ -23,6 +23,7 @@ import { createDesktopSharedTextures } from '#desktop-textures/main'
 import { unpackedPath } from './asar-archive-policy.ts'
 import { NextDesktopRuntime } from './desktop-runtime.ts'
 import type { DesktopHotReloadResult } from './host-process.ts'
+import { DesktopHostControlTimeoutError, DesktopHostUnresponsiveError } from './host-unresponsive.ts'
 import { probeSystemProxy, type DesktopSystemProxyProbe } from './system-proxy.ts'
 import { readSystemProxyConfiguration } from './system-proxy-configuration.ts'
 import { resolveDesktopShellEnvironment, type DesktopShellEnvironmentResolution } from './shell-environment.ts'
@@ -87,6 +88,7 @@ import { collectRendererDiagnostics, rendererDiagnosticsFields } from './rendere
 import { RollingRendererEvidence } from './renderer-evidence.ts'
 import { deElevateAtStartup, lowIntegrityAtStartup, windowsElevation } from './windows-elevation.ts'
 import { createSandboxLaunchReporter, gpuLaunchFailure, lowIntegrityLaunchDialog, rendererLaunchFailure } from './sandbox-launch.ts'
+import { electronUserDataDialog } from './startup-storage-error.ts'
 import { pickOutsideProgramDirectory, programDirectory, programDirectoryRefusal, refusedProgramDirectoryOverlap, type ProgramDirectoryOverlap, type ProgramDirectoryPurpose } from './program-directory.ts'
 import { startCrashReporting } from './crash-reporting.ts'
 
@@ -143,13 +145,27 @@ const safeModeRequested = process.argv.includes(SAFE_ARGUMENT)
 const normalElectronData = join(home, 'electron-user-data')
 const safeStartupWarnings: string[] = []
 let normalElectronDataReady = false
+let electronDataStartupFailed = false
 if (nonGuiRequest === undefined) {
   try {
     privateDirectory(normalElectronData)
     normalElectronDataReady = true
   } catch (error) {
-    if (!safeModeRequested) throw error
-    safeStartupWarnings.push(`Safe Mode normal state directory unavailable (${normalElectronData}): ${error instanceof Error ? error.message : String(error)}`)
+    if (!safeModeRequested) {
+      electronDataStartupFailed = true
+      const text = electronUserDataDialog({
+        home,
+        directory: normalElectronData,
+        dataSource,
+        error,
+        language: preferredDesktopLocale(app.getPreferredSystemLanguages()),
+      })
+      if (displayless) process.stderr.write(`${text.title}: ${text.message}\n\n${text.detail}\n`)
+      else dialog.showErrorBox(text.title, `${text.message}\n\n${text.detail}`)
+      app.exit(1)
+    } else {
+      safeStartupWarnings.push(`Safe Mode normal state directory unavailable (${normalElectronData}): ${error instanceof Error ? error.message : String(error)}`)
+    }
   }
 }
 let safeElectronData = join(normalElectronData, 'safe-mode')
@@ -167,6 +183,7 @@ app.setPath('userData', lockUserData)
 // app.exit() before the message loop exits at once; never let the replaced launch own the instance regardless.
 // Without a display, another launch can only ask for the browser link again.
 const ownsInstance = nonGuiRequest === undefined
+  && !electronDataStartupFailed
   && !startupElevation.relaunched
   && claimDesktopSingleInstance(app, (argv) => {
     if (displayless) announceWithoutDisplay(true)
@@ -278,7 +295,7 @@ if (ownsInstance) {
 const shellEnvironment = ownsInstance && !safeModeRequested ? readShellEnvironment() : undefined
 const language = (): 'zh' | 'en' => windowsLanguage.toLowerCase().startsWith('zh') ? 'zh' : 'en'
 const t = (zh: string, en: string): string => language() === 'zh' ? zh : en
-if (!ownsInstance && nonGuiRequest === undefined && displayless) {
+if (!ownsInstance && !electronDataStartupFailed && nonGuiRequest === undefined && displayless) {
   windowsLanguage = preferredDesktopLocale(app.getPreferredSystemLanguages())
   // This launch cannot tell how the running one started; each kind shows the link in its own place.
   process.stderr.write(`${t(
@@ -1092,7 +1109,11 @@ function resetRendererRecovery(owner: BrowserWindow): void {
   rendererRecovery = new NextRendererRecovery({
     available: () => !quitting && !runtime.recoveryMode && mainWindow === owner && !owner.isDestroyed() && runtime.backend.state.phase !== 'error',
     reload: () => loadMainDocument(owner, 'recovery'),
-    exhausted: detail => runtime.report(new Error(`Renderer recovery exhausted: ${detail}`), rendererHealthy ? 'renderer-runtime' : 'renderer-startup'),
+    exhausted: detail => {
+      const unresponsive = runtime.hostUnresponsiveError?.({ requireConfirmed: false, downstreamSymptom: detail })
+      if (unresponsive !== undefined) runtime.report(unresponsive, 'host-runtime')
+      else runtime.report(new Error(`Renderer recovery exhausted: ${detail}`), rendererHealthy ? 'renderer-runtime' : 'renderer-startup')
+    },
     healthy: () => { rendererHealthy = true },
     record: (event, fields) => {
       // A scheduled or exhausted recovery means the page failed; the report it leads to records the failure itself.
@@ -1399,6 +1420,13 @@ async function performCommand(input: Record<string, unknown>, type: string, sour
         runtime.diagnostics.record({ source: 'desktop', event: 'hot-reload.failed', level: 'warn', error })
       }
       if (quitting) return
+      if (hotReloadError instanceof DesktopHostControlTimeoutError) {
+        const unresponsive = runtime.hostUnresponsiveError?.({ requireConfirmed: true, cause: hotReloadError })
+        if (unresponsive !== undefined) {
+          runtime.report(unresponsive, 'host-runtime')
+          return
+        }
+      }
       if (hotReload !== undefined) {
         runtime.diagnostics.record({
           source: 'desktop',
@@ -1413,7 +1441,7 @@ async function performCommand(input: Record<string, unknown>, type: string, sour
         })
       }
       await reloadMain()
-      if (quitting || displayless) return
+      if (quitting || displayless || runtime.recoveryMode || runtime.failure !== '') return
       if (hotReloadError !== undefined) {
         const message = maskSecrets(hotReloadError instanceof Error ? hotReloadError.message : String(hotReloadError))
         const owner = raiseDialogOwner()
@@ -2130,7 +2158,15 @@ async function main(): Promise<void> {
     const documentId = rendererDocumentId
     await runtime.startup
     if (!runtime.backend.host || !runtime.auth) throw new Error('Next Host is unavailable')
-    const injections = await runtime.injections()
+    let injections: readonly unknown[]
+    try {
+      injections = await runtime.injections()
+    } catch (error) {
+      if (error instanceof DesktopHostUnresponsiveError && !quitting && !runtime.recoveryMode) {
+        runtime.report(error, 'host-runtime')
+      }
+      throw error
+    }
     assertSender(event, mainWindow, APP_URL)
     if (documentId !== rendererDocumentId || quitting || runtime.recoveryMode) throw new Error('Next document was superseded')
     rendererRecovery?.booted()

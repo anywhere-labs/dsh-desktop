@@ -1,4 +1,4 @@
-/** Reproduce the rc.4 Desktop UI seams from the untouched, vendored official packages.
+/** Reproduce the rc.5 Desktop UI seams from the untouched, vendored official packages.
  * Run with Node from any directory. Every edit must match once; changed upstream bytes fail closed.
  * Existing official views and their controllers remain the owners of onboarding and plugin management.
  */
@@ -16,7 +16,7 @@ const require = createRequire(join(root, 'dsh-desktop-next/package.json'))
 const MagicString = require('magic-string')
 const remapping = require('@jridgewell/remapping')
 const ts = require('typescript')
-const version = '0.3.0-rc.4'
+const version = '0.3.0-rc.5'
 
 function onboarding() {
   function DesktopOnboardingNavigation({ busy, t, onBack, onSkip }) {

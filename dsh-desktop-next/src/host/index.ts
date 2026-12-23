@@ -34,6 +34,7 @@ import { resolveOfficeConfig } from './office.ts'
 import { PluginSummary, recordSkippedBundles } from './plugin-summary.ts'
 import { readLoaderInventory } from './official-diagnostics.ts'
 import { installDesktopQuitInspection } from './quit-inspection.ts'
+import { installPluginManagerLockGuard, installProfileNativeAddonTracker } from './plugin-manager-lock-guard.ts'
 import { readStartupEntries } from './startup-entries.ts'
 
 export async function main(): Promise<void> {
@@ -95,6 +96,7 @@ export async function main(): Promise<void> {
   })
   // Announced before the profile starts, so a startup failure and this run's plugin operations share one run identity.
   const operations = hostOperationDiagnostics?.(send, (key, active) => { hostHealth.activity(key, active) })
+  const nativeAddons = safeMode ? undefined : installProfileNativeAddonTracker(projectDir)
   const application = runProfile({
     environment, profile: basename(projectDir),
     resolvedProfile: { profile, installAnchor: NEXT_PACKAGE,
@@ -120,6 +122,7 @@ export async function main(): Promise<void> {
     clearInterval(memory)
     hostHealth.stop()
     accountWatch.abort()
+    nativeAddons?.dispose()
     await dragResources?.stop()
     const running = await application.catch(() => undefined)
     try { await running?.shutdown.shutdown(0); end() } catch (error) { end(error); throw error }
@@ -278,6 +281,19 @@ export async function main(): Promise<void> {
         return bundle
       })
     }
+    const installLockGuard = (manager: unknown): void => {
+      if (!manager || typeof manager !== 'object' || nativeAddons === undefined) return
+      installPluginManagerLockGuard({
+        pluginManager: manager as Parameters<typeof installPluginManagerLockGuard>[0]['pluginManager'],
+        profileDir: projectDir,
+        nativeAddons,
+        log: hostLog,
+      })
+    }
+    installLockGuard(ctx.get('pluginManager'))
+    ctx.inject(['pluginManager'], (scope) => {
+      installLockGuard(scope.get('pluginManager'))
+    })
   }
   hostLog({ source: 'host', event: 'process.ready' })
   await send({ type: 'ready', url: hostLaunchUrl(ctx, `http://127.0.0.1:${ctx.webServer.port}`),

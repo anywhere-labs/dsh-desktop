@@ -10,7 +10,10 @@ import type { DesktopNotification } from './desktop-contract.ts'
 import { exitSummary } from './exit-code.ts'
 import { FAIL_LOUD_LINE, hostCrash, outsidePackage, stackPackages, type HostCrash } from './host-crash.ts'
 import { isDesktopStartupEntry, MAX_STARTUP_ENTRIES, type DesktopStartupEntry } from './host-startup-limit.ts'
+import { DesktopHostControlTimeoutError, type DesktopHostControlOperation, type HostControlTimeoutRecord } from './host-unresponsive.ts'
 import { isHostMemoryUsage, type HostMemoryUsage, type MemoryHostExit } from './memory-monitor.ts'
+
+export { DesktopHostControlTimeoutError }
 import { isDesktopNotification } from './notifications.ts'
 import type { DesktopPermission, DesktopPermissionAction, DesktopPermissionSnapshot } from './permissions.ts'
 import type { DesktopQuitInspection } from './host/quit-inspection.ts'
@@ -370,6 +373,7 @@ export class DesktopHostProcess {
   private stopping = false
   private shutdownCompleted = false
   private nextControlId = 1
+  private lastControlTimeout: HostControlTimeoutRecord | undefined
   private readonly taskQueries = new Map<number, { resolve: (active: boolean) => void; reject: (error: Error) => void }>()
   private readonly accessRequests = new Map<number, { resolve: () => void; reject: (error: Error) => void }>()
   private readonly loggingRequests = new Map<number, { resolve: () => void; reject: (error: Error) => void }>()
@@ -445,6 +449,7 @@ export class DesktopHostProcess {
       stdio: ['ignore', 'pipe', 'pipe', 'ipc'],
     })
     this.child = child
+    this.lastControlTimeout = undefined
     this.diagnostic({ source: 'host.process', event: 'spawn', pid: child.pid })
     child.stderr?.setEncoding('utf8')
     child.stderr?.on('data', (chunk: string) => { this.stderr = (this.stderr + chunk).slice(-MAX_HOST_DIAGNOSTIC_CHARS); this.onLog?.(chunk, 'stderr', child.pid) })
@@ -455,16 +460,17 @@ export class DesktopHostProcess {
       fail: error => this.fail(error), stopping: () => this.stopping || this.failureReported,
     })
     child.on('message', (message: unknown) => {
-      if (textureMessage?.(message)) return
+      if (textureMessage?.(message)) { this.lastControlTimeout = undefined; return }
       // Like memory readings, operation evidence is observational and never reaches control handling.
-      try { if ((this.observer?.operation ?? isOperationEvidence)?.(message) === true) return } catch { /* A failing observer leaves the message to the events below. */ }
+      try { if ((this.observer?.operation ?? isOperationEvidence)?.(message) === true) { this.lastControlTimeout = undefined; return } } catch { /* A failing observer leaves the message to the events below. */ }
       // An authorization answer settles its own request; a malformed one fails below as invalid IPC.
-      if (this.dragResources?.receive(message) === true) return
+      if (this.dragResources?.receive(message) === true) { this.lastControlTimeout = undefined; return }
       if (!isDesktopHostEvent(message)) {
         this.fail(new Error('dsh desktop host sent an invalid IPC event'))
         child.kill('SIGTERM')
         return
       }
+      this.lastControlTimeout = undefined
       if (message.type === 'memory') {
         // Periodic evidence, not control traffic: it neither appears in the IPC log nor touches readiness.
         try { this.observer?.memory?.(message, child.pid) } catch { /* Observational only. */ }
@@ -610,6 +616,21 @@ export class DesktopHostProcess {
     return this.readyPromise
   }
 
+  /** The spawned Host process id, when present. */
+  get pid(): number | undefined { return this.child?.pid }
+
+  /** Latest unanswered control IPC timeout since the last IPC message from this Host. */
+  controlTimeoutState(): HostControlTimeoutRecord | undefined { return this.lastControlTimeout }
+
+  /** Retained Host stderr, capped at {@link MAX_HOST_DIAGNOSTIC_CHARS}. */
+  retainedStderr(): string { return this.stderr }
+
+  private controlTimeout(operation: DesktopHostControlOperation, timeoutMs: number, message: string): DesktopHostControlTimeoutError {
+    const consecutiveCount = (this.lastControlTimeout?.consecutiveCount ?? 0) + 1
+    this.lastControlTimeout = { operation, timeoutMs, at: Date.now(), consecutiveCount }
+    return new DesktopHostControlTimeoutError(operation, timeoutMs, message)
+  }
+
   private diagnostic(input: LogInput): void { try { this.onDiagnostic?.(input) } catch { /* Observational only. */ } }
 
   private controlOperation(type: string, requestId: number): (error?: unknown) => void {
@@ -635,7 +656,7 @@ export class DesktopHostProcess {
     try {
       await new Promise<void>((resolve, reject) => {
         this.loggingRequests.set(requestId, { resolve, reject })
-        timer = setTimeout(() => reject(new Error('Host logging configuration timed out')), 10_000)
+        timer = setTimeout(() => reject(this.controlTimeout('logging-config', 10_000, 'Host logging configuration timed out')), 10_000)
         child.send({ type: 'logging-config', requestId, ...value }, error => { if (error) reject(error) })
       }).catch(error => { end(error); throw error })
     } finally { end(); clearTimeout(timer); this.loggingRequests.delete(requestId) }
@@ -651,7 +672,7 @@ export class DesktopHostProcess {
     try {
       await new Promise<void>((resolve, reject) => {
         this.accessRequests.set(requestId, { resolve, reject })
-        timer = setTimeout(() => reject(new Error('Browser access change timed out')), 5_000)
+        timer = setTimeout(() => reject(this.controlTimeout('browser-access', 5_000, 'Browser access change timed out')), 5_000)
         child.send({ type: 'browser-access', requestId, enabled }, error => { if (error) reject(error) })
       }).catch(error => { end(error); throw error })
     } finally { end(); clearTimeout(timer); this.accessRequests.delete(requestId) }
@@ -684,7 +705,7 @@ export class DesktopHostProcess {
     try {
       return await new Promise<readonly unknown[]>((resolve, reject) => {
         this.injectionRequests.set(requestId, { resolve, reject })
-        timer = setTimeout(() => { reject(new Error('Web boot injection collection timed out')) }, 10_000)
+        timer = setTimeout(() => { reject(this.controlTimeout('injections', 10_000, 'Web boot injection collection timed out')) }, 10_000)
         child.send({ type: 'injections', requestId }, error => { if (error !== null) reject(error) })
       }).catch(error => { end(error); throw error })
     } finally { end(); clearTimeout(timer); this.injectionRequests.delete(requestId) }
@@ -703,7 +724,7 @@ export class DesktopHostProcess {
     try {
       return await new Promise<readonly DesktopStartupEntry[]>((resolve, reject) => {
         this.startupQueries.set(requestId, { resolve, reject })
-        timer = setTimeout(() => { reject(new Error('Startup entry query timed out')) }, 3_000)
+        timer = setTimeout(() => { reject(this.controlTimeout('startup-entries', 3_000, 'Startup entry query timed out')) }, 3_000)
         child.send({ type: 'startup-entries', requestId }, error => { if (error !== null) reject(error) })
       }).catch(error => { end(error); throw error })
     } finally { end(); clearTimeout(timer); this.startupQueries.delete(requestId) }
@@ -726,7 +747,7 @@ export class DesktopHostProcess {
     try {
       return await new Promise<boolean>((resolve, reject) => {
         this.taskQueries.set(requestId, { resolve, reject })
-        timer = setTimeout(() => { reject(new Error('desktop update: task inspection timed out')) }, 10_000)
+        timer = setTimeout(() => { reject(this.controlTimeout('update-tasks', 10_000, 'desktop update: task inspection timed out')) }, 10_000)
         child.send({ type: 'update-tasks', requestId, action }, (error) => { if (error !== null) reject(error) })
       }).catch(error => { end(error); throw error })
     } finally { end();
@@ -751,7 +772,7 @@ export class DesktopHostProcess {
     try {
       return await new Promise<DesktopHotReloadResult>((resolve, reject) => {
         this.hotReloadRequests.set(requestId, { resolve, reject })
-        timer = setTimeout(() => { reject(new Error('Host hot reload timed out')) }, timeoutMs)
+        timer = setTimeout(() => { reject(this.controlTimeout('hot-reload', timeoutMs, 'Host hot reload timed out')) }, timeoutMs)
         child.send({ type: 'hot-reload', requestId }, (error) => { if (error !== null) reject(error) })
       }).catch(error => { end(error); throw error })
     } finally { end(); clearTimeout(timer); this.hotReloadRequests.delete(requestId) }
@@ -773,7 +794,7 @@ export class DesktopHostProcess {
     try {
       return await new Promise<DesktopQuitInspection>((resolve, reject) => {
         this.quitQueries.set(requestId, { resolve, reject })
-        timer = setTimeout(() => { reject(new Error('desktop quit: inspection timed out')) }, QUIT_INSPECTION_DEADLINE_MS)
+        timer = setTimeout(() => { reject(this.controlTimeout('quit-inspection', QUIT_INSPECTION_DEADLINE_MS, 'desktop quit: inspection timed out')) }, QUIT_INSPECTION_DEADLINE_MS)
         child.send({ type: 'quit-inspection', requestId }, (error) => { if (error !== null) reject(error) })
       }).catch(error => { end(error); throw error })
     } finally { end(); clearTimeout(timer); this.quitQueries.delete(requestId) }

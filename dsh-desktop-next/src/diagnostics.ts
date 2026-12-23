@@ -32,7 +32,7 @@ const FAILED_FIBER_STATE = 3
 function hostHistoryOnly(input: LogInput): boolean {
   if (input.source !== 'host.plugins') return false
   if (input.event === 'plugin.state') return input.fields?.state !== FAILED_FIBER_STATE
-  return input.event === 'plugin.snapshot' || input.event === 'service.changed'
+  return input.event === 'plugin.snapshot' || input.event === 'service.changed' || input.event === 'plugin.cleared'
 }
 
 /** Readable lines of the current run, oldest first, within a character budget; a single longer line is kept whole. */
@@ -81,7 +81,9 @@ export class DesktopDiagnostics {
   crashDumps: string | undefined
   /** The launch facts `begin()` recorded, repeated in failure reports. */
   launch: LogInput['fields']
-  constructor(home: string, options?: LogHistoryOptions) {
+  private readonly onHostRecord: ((input: LogInput) => void) | undefined
+  constructor(home: string, options?: LogHistoryOptions, hooks?: { readonly onHostRecord?: (input: LogInput) => void }) {
+    this.onHostRecord = hooks?.onHostRecord
     const directory = join(home, 'logs')
     this.file = join(directory, 'desktop-next.log')
     this.marker = join(directory, 'active-run.json')
@@ -195,7 +197,12 @@ export class DesktopDiagnostics {
     if (line.startsWith(HOST_LOG_PREFIX)) {
       try {
         const input: unknown = JSON.parse(line.slice(HOST_LOG_PREFIX.length))
-        if (isLogInput(input)) { this.record({ ...input, pid, ...(hostHistoryOnly(input) ? { historyOnly: true } : {}) }); return }
+        if (isLogInput(input)) {
+          const record = { ...input, pid, ...(hostHistoryOnly(input) ? { historyOnly: true } : {}) }
+          try { this.onHostRecord?.(record) } catch { /* Observer must not disrupt logging. */ }
+          this.record(record)
+          return
+        }
       } catch { /* Malformed framing remains a plain process-output diagnostic. */ }
     }
     const level = /\b(error|fatal)\b/iu.test(line) ? 'error' : /\bwarn/iu.test(line) ? 'warn' : /\bdebug\b/iu.test(line) ? 'debug' : 'info'

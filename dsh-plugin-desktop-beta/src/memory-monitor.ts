@@ -72,6 +72,7 @@ export type MemoryIncidentTrigger =
   | { readonly process: 'renderer'; readonly reason: string; readonly exitCode: number }
   | { readonly process: 'child'; readonly type: string; readonly reason: string; readonly exitCode: number }
   | { readonly process: 'host'; readonly pid?: number | undefined; readonly exitCode: number | null; readonly signal: string | null; readonly expected: boolean }
+  | { readonly process: 'host'; readonly pid?: number | undefined; readonly reason: 'unresponsive' }
 
 /** How a Host process ended, as the main process observed it. */
 export interface MemoryHostExit {
@@ -191,6 +192,16 @@ export class DesktopMemoryMonitor {
   }
 
   /**
+   * Current Host heartbeat gap when a running Host has missed two intervals without pushing.
+   * Returns `undefined` while the Host is responsive, stopped, or after it recovers.
+   */
+  hostHeartbeatMissing(): { readonly pid: number | undefined; readonly silenceMs: number } | undefined {
+    const heartbeat = this.heartbeat
+    if (heartbeat === undefined || !heartbeat.missing) return undefined
+    return { pid: heartbeat.pid, silenceMs: Math.max(0, Date.now() - heartbeat.time) }
+  }
+
+  /**
    * A Host exit is an incident when nobody asked it to stop, and also when it ends with Chromium's
    * OOM code during a requested stop: in #1511 the Host died of OOM after a renderer OOM while the
    * recovery flow was stopping it.
@@ -297,6 +308,9 @@ export class DesktopMemoryMonitor {
 function triggerRecord(trigger: MemoryIncidentTrigger): TriggerRecord {
   const time = Date.now()
   if (trigger.process === 'host') {
+    if ('reason' in trigger) {
+      return { time, process: 'host', ...(trigger.pid === undefined ? {} : { pid: trigger.pid }), reason: label(trigger.reason) }
+    }
     return { time, process: 'host', ...(trigger.pid === undefined ? {} : { pid: trigger.pid }), reason: trigger.expected ? 'stopping' : 'unexpected',
       ...(trigger.exitCode === null ? {} : { exitCode: exitCodeHex(trigger.exitCode) }), ...(trigger.signal === null ? {} : { signal: label(trigger.signal) }) }
   }

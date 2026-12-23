@@ -1,12 +1,14 @@
-import { mkdtemp, rm, symlink } from 'node:fs/promises'
+import { chmod, mkdtemp, rm, symlink } from 'node:fs/promises'
 import { readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
 import { NextDesktopRuntime } from '../src/desktop-runtime.ts'
-import { DesktopHostExitError, DesktopHostFatalError, DesktopHostProcess, type DesktopHostObserver } from '../src/host-process.ts'
+import { DesktopHostControlTimeoutError, DesktopHostExitError, DesktopHostFatalError, DesktopHostProcess, type DesktopHostObserver } from '../src/host-process.ts'
+import { DesktopHostUnresponsiveError } from '../src/host-unresponsive.ts'
 import { hostCrash } from '../src/host-crash.ts'
 import { historyFiles } from '../src/log-history.ts'
+import { authenticateWebHost, DesktopHostAuthError } from '../src/web-document.ts'
 
 vi.mock('../src/web-document.ts', async importOriginal => ({
   ...await importOriginal<typeof import('../src/web-document.ts')>(),
@@ -310,4 +312,117 @@ it('reports a fatal desktop-runtime failure only when applyPreferences rollback 
   await expect(runtime.applyPreferences({ ...runtime.preferences, browserAccess: true })).rejects.toThrow('Host control channel closed')
   expect(onFailure).toHaveBeenCalledOnce()
   expect(runtime.state()).toMatchObject({ failureStage: 'desktop-runtime', failure: 'Host control channel closed' })
+})
+
+it('explains HTTP 503 login storage unavailability with the data directory and .credentials.yaml path', async () => {
+  vi.spyOn(DesktopHostProcess.prototype, 'stop').mockResolvedValue()
+  vi.spyOn(DesktopHostProcess.prototype, 'start').mockResolvedValue({ url: 'http://127.0.0.1:43120/?token=fixture', injections: [] })
+  vi.mocked(authenticateWebHost).mockRejectedValueOnce(new DesktopHostAuthError(
+    'Desktop Host login storage unavailable (HTTP 503): Browser login temporarily unavailable.',
+    503,
+    'storage-unavailable',
+    'Browser login temporarily unavailable.',
+  ))
+  const { runtime, onFailure } = await fixture()
+  await expect(runtime.start()).rejects.toThrow('login storage unavailable')
+  await vi.waitFor(() => expect(onFailure).toHaveBeenCalledOnce())
+  const state = runtime.state()
+  expect(state.failureStage).toBe('host-boot')
+  expect(state.failure).toContain('HTTP 503')
+  expect(state.failure).toContain(runtime.options.home)
+  expect(state.failure).toContain('.credentials.yaml')
+  expect(state.failure).not.toContain('Desktop Host authentication failed')
+})
+
+it('surfaces .credentials.yaml permission guidance when no Host authentication provider registers after lock EPERM', async () => {
+  const stderr = "[host.kernel.host-authentication-token] Error: EPERM: operation not permitted, open '.credentials.yaml.lock'"
+  vi.spyOn(DesktopHostProcess.prototype, 'stop').mockResolvedValue()
+  vi.spyOn(DesktopHostProcess.prototype, 'start').mockRejectedValueOnce(new DesktopHostFatalError(
+    'No Host authentication provider offers a sign-in address for the Desktop window',
+    'Error: provider failed',
+    stderr,
+  ))
+  const { runtime, onFailure } = await fixture()
+  await expect(runtime.start()).rejects.toThrow('login storage unavailable')
+  await vi.waitFor(() => expect(onFailure).toHaveBeenCalledOnce())
+  const state = runtime.state()
+  expect(state.failureStage).toBe('host-boot')
+  expect(state.failure).toContain('.credentials.yaml')
+  expect(state.failure).toContain(runtime.options.home)
+  const report = readFileSync((await runtime.failureReportFile())!, 'utf8')
+  expect(report).toContain('Error: provider failed')
+  expect(report).toContain('.credentials.yaml.lock')
+})
+
+it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)('marks failureReport permissionDenied when the logs directory cannot be created', async () => {
+  const { runtime, onFailure } = await fixture()
+  const logs = join(runtime.options.home, 'logs')
+  await chmod(logs, 0o500)
+  try {
+    runtime.report(new Error('Startup failed'), 'host-boot')
+    expect(onFailure).toHaveBeenCalledOnce()
+    expect(await runtime.failureReportFile()).toBeUndefined()
+    expect(runtime.state().failureReport).toEqual({ status: 'failed', permissionDenied: true, code: 'EACCES' })
+  } finally {
+    await chmod(logs, 0o700)
+  }
+})
+
+it('preserves fallback on non-timeout injection errors, rethrows first timeout, and escalates confirmed unresponsiveness with plugin evidence', async () => {
+  vi.spyOn(DesktopHostProcess.prototype, 'stop').mockResolvedValue()
+  vi.spyOn(DesktopHostProcess.prototype, 'start').mockResolvedValue({ url: 'http://127.0.0.1:43120/?token=fixture', injections: [{ kind: 'global', name: 'initial' }] })
+  const collect = vi.spyOn(DesktopHostProcess.prototype, 'collectInjections')
+  const { runtime } = await fixture()
+  await runtime.start()
+
+  // Non-timeout error where the Host answered still falls back to startup injections.
+  collect.mockRejectedValueOnce(new Error('Could not collect Web boot injections'))
+  expect(await runtime.injections()).toEqual([{ kind: 'global', name: 'initial' }])
+
+  // First IPC timeout without missing heartbeat rethrows the timeout instead of serving stale injections.
+  const firstTimeout = new DesktopHostControlTimeoutError('injections', 10_000, 'Web boot injection collection timed out')
+  vi.spyOn(DesktopHostProcess.prototype, 'controlTimeoutState').mockReturnValue({ operation: 'injections', timeoutMs: 10_000, at: Date.now(), consecutiveCount: 1 })
+  collect.mockRejectedValueOnce(firstTimeout)
+  await expect(runtime.injections()).rejects.toBe(firstTimeout)
+
+  // Feed Host plugin failures through diagnostics and mark heartbeat missing.
+  runtime.diagnostics.hostChunk(`@@dsh-next-log ${JSON.stringify({ source: 'host.plugins', event: 'plugin.failed', level: 'error', message: 'cannot get property "root" without inject; token=secret123', fields: { pluginId: 'openmotion-workspace', module: 'openmotion' } })}\n`, 'stdout', 4242)
+  runtime.diagnostics.hostChunk(`@@dsh-next-log ${JSON.stringify({ source: 'host.plugins', event: 'plugin.not-loaded', level: 'warn', message: 'Cannot find package', fields: { pluginId: 'orca-agent-hooks', module: '@deepseek-ai/dsh-hooks-claude-code' } })}\n`, 'stdout', 4242)
+  vi.spyOn(DesktopHostProcess.prototype, 'retainedStderr').mockReturnValue('last stderr line token=secret123')
+  vi.spyOn(runtime.memory, 'hostHeartbeatMissing').mockReturnValue({ pid: 4242, silenceMs: 83_054 })
+  collect.mockRejectedValueOnce(new DesktopHostControlTimeoutError('injections', 10_000, 'Web boot injection collection timed out'))
+
+  const error = await runtime.injections().then(() => undefined, cause => cause)
+  expect(error).toBeInstanceOf(DesktopHostUnresponsiveError)
+  expect((error as DesktopHostUnresponsiveError).message).toContain('no heartbeat for 83s')
+  expect((error as DesktopHostUnresponsiveError).message).toContain('openmotion-workspace (failed)')
+  expect((error as DesktopHostUnresponsiveError).message).toContain('orca-agent-hooks (not-loaded)')
+  expect((error as DesktopHostUnresponsiveError).stderr).toBe('last stderr line token=secret123')
+})
+
+it('writes Host unresponsiveness details and masked stderr to the host-runtime report with a memory snapshot', async () => {
+  const { runtime, onFailure, history } = await fixture()
+  const error = new DesktopHostUnresponsiveError({
+    pid: 4242,
+    heartbeatSilenceMs: 83_054,
+    controlTimeout: { operation: 'injections', timeoutMs: 10_000, at: Date.now(), consecutiveCount: 4 },
+    downstreamSymptom: 'desktop web: failed to load plugins/??@deepseek-ai/dsh-client-modules/client.js&rev=1',
+    problemPlugins: [
+      { id: 'openmotion-workspace', module: 'openmotion', kind: 'failed', diagnostic: 'cannot get property "root"; token=abcdef' },
+      { id: 'orca-agent-hooks', module: '@deepseek-ai/dsh-hooks-claude-code', kind: 'not-loaded', diagnostic: 'ModuleNotFoundError' },
+    ],
+  }, 'stderr detail token=abcdef')
+  runtime.report(error, 'host-runtime')
+  expect(onFailure).toHaveBeenCalledOnce()
+  const file = await runtime.failureReportFile()
+  expect(file).toMatch(/-host-runtime\.log$/u)
+  const text = readFileSync(file!, 'utf8')
+  expect(text).toContain('--- Host unresponsiveness ---')
+  expect(text).toContain('openmotion-workspace (openmotion): cannot get property "root"; token=****')
+  expect(text).toContain('orca-agent-hooks (@deepseek-ai/dsh-hooks-claude-code): ModuleNotFoundError')
+  expect(text).toContain('--- Host stderr (oldest first) ---')
+  expect(text).toContain('stderr detail token=****')
+  expect(text).not.toContain('abcdef')
+  expect(text).not.toContain('--- error details ---')
+  expect(history().find(record => record.event === 'memory.snapshot')?.fields).toMatchObject({ triggers: 'host unresponsive' })
 })
