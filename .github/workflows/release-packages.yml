@@ -227,9 +227,21 @@ jobs:
         uses: actions/cache/restore@v6
         with:
           path: ${{ env.DSH_PACKAGE_WORKSPACE }}/.desktop-build/cua-windows
-          key: cua-windows-helper-${{ runner.os }}-${{ matrix.arch }}-${{ hashFiles('deepseek-harness/packages/experimental/cua-windows/native/Directory.Build.props', 'deepseek-harness/packages/experimental/cua-windows/native/protocol.schema.json', 'deepseek-harness/packages/experimental/cua-windows/native/entry/**', 'deepseek-harness/packages/experimental/cua-windows/native/protocol/**', format('{0}/scripts/upstream-family/cua-windows-native.ts', env.DSH_PACKAGE_WORKSPACE)) }}
-      - name: Install .NET 10 for the official Windows Computer Use helper
-        if: steps.cua-windows-helper.outputs.cache-hit != 'true'
+          key: cua-windows-helper-${{ runner.os }}-${{ matrix.arch }}-${{ hashFiles('deepseek-harness/packages/computer-use/cua-windows/native/Directory.Build.props', 'deepseek-harness/packages/computer-use/cua-windows/native/protocol.schema.json', 'deepseek-harness/packages/computer-use/cua-windows/native/entry/**', 'deepseek-harness/packages/computer-use/cua-windows/native/protocol/**', 'deepseek-harness/packages/experimental/cua-windows/native/Directory.Build.props', 'deepseek-harness/packages/experimental/cua-windows/native/protocol.schema.json', 'deepseek-harness/packages/experimental/cua-windows/native/entry/**', 'deepseek-harness/packages/experimental/cua-windows/native/protocol/**', format('{0}/scripts/upstream-family/cua-windows-native.ts', env.DSH_PACKAGE_WORKSPACE)) }}
+      - name: Restore the official Windows Computer Use animator
+        id: cua-animations-helper
+        uses: actions/cache/restore@v6
+        with:
+          path: ${{ env.DSH_PACKAGE_WORKSPACE }}/.desktop-build/cua-animations
+          key: cua-animations-helper-${{ runner.os }}-${{ matrix.arch }}-${{ matrix.channel }}-${{ hashFiles('vendor/dsh-runtime/*/deepseek-ai-dsh-cua-animations-*.tgz', format('{0}/scripts/upstream-family/cua-animations-native.ts', env.DSH_PACKAGE_WORKSPACE)) }}
+      - name: Restore the official Windows application capture helper
+        id: app-cast-windows-helper
+        uses: actions/cache/restore@v6
+        with:
+          path: ${{ env.DSH_PACKAGE_WORKSPACE }}/.desktop-build/app-cast-windows
+          key: app-cast-windows-helper-${{ runner.os }}-${{ matrix.arch }}-${{ matrix.channel }}-${{ hashFiles('vendor/dsh-runtime/*/deepseek-ai-dsh-app-cast-*.tgz', format('{0}/scripts/upstream-family/app-cast-windows-native.ts', env.DSH_PACKAGE_WORKSPACE)) }}
+      - name: Install .NET 10 for the official Windows Computer Use helpers
+        if: steps.cua-windows-helper.outputs.cache-hit != 'true' || steps.cua-animations-helper.outputs.cache-hit != 'true'
         uses: actions/setup-dotnet@v5
         with:
           dotnet-version: '10.0.x'
@@ -268,6 +280,18 @@ jobs:
         with:
           path: ${{ env.DSH_PACKAGE_WORKSPACE }}/.desktop-build/cua-windows
           key: ${{ steps.cua-windows-helper.outputs.cache-primary-key }}
+      - name: Save the official Windows Computer Use animator
+        if: steps.cua-animations-helper.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: ${{ env.DSH_PACKAGE_WORKSPACE }}/.desktop-build/cua-animations
+          key: ${{ steps.cua-animations-helper.outputs.cache-primary-key }}
+      - name: Save the official Windows application capture helper
+        if: steps.app-cast-windows-helper.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: ${{ env.DSH_PACKAGE_WORKSPACE }}/.desktop-build/app-cast-windows
+          key: ${{ steps.app-cast-windows-helper.outputs.cache-primary-key }}
       - name: Write release artifact checksums
         run: |
           $artifacts = Get-ChildItem -LiteralPath '${{ env.DSH_PACKAGE_WORKSPACE }}/dist' -File | Where-Object { $_.Name -like '*-${{ matrix.arch }}-Setup.exe' -or $_.Name -like '*-${{ matrix.arch }}-Portable.zip' } | Sort-Object Name

@@ -61,6 +61,8 @@ function desktop(options: { bundle?: boolean; appCast?: boolean; kitVersion?: st
   write(join(sdkRoot, 'sdk.json'), JSON.stringify({
     version: kitVersion,
     header: 'include/dsh_frame_forwarding.h',
+    sources: ['src/transport.cc', 'src/producer.cc'],
+    buildSources: ['include/dsh_frame_forwarding.h', 'src/transport.h', 'src/transport.cc', 'src/producer.cc'],
     staticLibraries: {
       'win32-x64': 'prebuilds/win32-x64/dsh_frame_forwarding_sdk.lib',
       'win32-arm64': 'prebuilds/win32-arm64/dsh_frame_forwarding_sdk.lib',
@@ -68,6 +70,9 @@ function desktop(options: { bundle?: boolean; appCast?: boolean; kitVersion?: st
   }))
   write(join(sdkRoot, 'LICENSE'), 'MIT\n')
   write(join(sdkRoot, 'include', 'dsh_frame_forwarding.h'), '// header\n')
+  write(join(sdkRoot, 'src', 'transport.h'), '// transport header\n')
+  write(join(sdkRoot, 'src', 'transport.cc'), '// transport source\n')
+  write(join(sdkRoot, 'src', 'producer.cc'), '// producer source\n')
   write(join(sdkRoot, 'prebuilds', 'win32-x64', 'dsh_frame_forwarding_sdk.lib'), 'x64-lib')
   write(join(sdkRoot, 'prebuilds', 'win32-arm64', 'dsh_frame_forwarding_sdk.lib'), 'arm64-lib')
   return { root, sdkRoot }
@@ -143,6 +148,35 @@ it('builds, caches, invalidates on source or LibreOffice Kit SDK change, and ins
   prepareAppCastWindowsNative(root, ['x64'], run, { sdkRoot, toolchainId: 'msvc-2' })
   expect(run).toHaveBeenCalledTimes(4)
   expect(readFileSync(helper!).subarray(-2).toString('utf8')).toBe('v4')
+})
+
+it('invalidates the win32-arm64 cache when LibreOffice Kit sdk.sources or source headers change', () => {
+  const { root, sdkRoot } = desktop()
+  let marker = 1
+  const run = builder(() => Buffer.concat([pe(0xaa64), Buffer.from(`a${String(marker)}`)]))
+  const [helper] = prepareAppCastWindowsNative(root, ['arm64'], run, { sdkRoot, toolchainId: 'msvc-arm64-1' })
+  expect(run).toHaveBeenCalledTimes(1)
+  expect(readFileSync(helper!).subarray(-2).toString('utf8')).toBe('a1')
+
+  // Unchanged inputs reuse the cache even if installed native/bin was wiped.
+  marker = 2
+  rmSync(join(root, 'node_modules', APP_CAST, 'native', 'bin'), { recursive: true, force: true })
+  prepareAppCastWindowsNative(root, ['arm64'], run, { sdkRoot, toolchainId: 'msvc-arm64-1' })
+  expect(run).toHaveBeenCalledTimes(1)
+  expect(readFileSync(helper!).subarray(-2).toString('utf8')).toBe('a1')
+
+  // Editing an SDK source file invalidates the win32-arm64 cache.
+  write(join(sdkRoot, 'src', 'producer.cc'), '// producer source v2\n')
+  prepareAppCastWindowsNative(root, ['arm64'], run, { sdkRoot, toolchainId: 'msvc-arm64-1' })
+  expect(run).toHaveBeenCalledTimes(2)
+  expect(readFileSync(helper!).subarray(-2).toString('utf8')).toBe('a2')
+
+  // Editing an SDK header listed in buildSources also invalidates the win32-arm64 cache.
+  marker = 3
+  write(join(sdkRoot, 'src', 'transport.h'), '// transport header v2\n')
+  prepareAppCastWindowsNative(root, ['arm64'], run, { sdkRoot, toolchainId: 'msvc-arm64-1' })
+  expect(run).toHaveBeenCalledTimes(3)
+  expect(readFileSync(helper!).subarray(-2).toString('utf8')).toBe('a3')
 })
 
 it('skips build when official bundle is absent and rejects incomplete or mismatched build output', () => {
