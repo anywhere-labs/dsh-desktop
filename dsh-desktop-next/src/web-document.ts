@@ -92,6 +92,23 @@ export async function serveWebDocument(
   })
 }
 
+export type DesktopHostAuthFailureReason = 'storage-unavailable' | 'authentication-failed'
+
+/** Typed failure raised when exchanging the owned Host launch URL for a browser cookie. */
+export class DesktopHostAuthError extends Error {
+  readonly status: number
+  readonly reason: DesktopHostAuthFailureReason
+  readonly detail: string | undefined
+
+  constructor(message: string, status: number, reason: DesktopHostAuthFailureReason, detail?: string) {
+    super(message)
+    this.name = 'DesktopHostAuthError'
+    this.status = status
+    this.reason = reason
+    this.detail = detail
+  }
+}
+
 /**
  * Exchange the Host launch URL for an authority-bound browser cookie.
  * @param url - Authenticated URL reported by the owned Host process.
@@ -100,10 +117,26 @@ export async function serveWebDocument(
 export async function authenticateWebHost(url: string, nativeToken?: string): Promise<string> {
   const response = await fetch(url, { redirect: 'manual', ...(nativeToken ? { headers: { [NATIVE_ACCESS_HEADER]: nativeToken } } : {}) })
   const cookie = response.headers.get('set-cookie')
-  await response.body?.cancel()
-  if (response.status !== 303 || cookie === null) throw new Error('Desktop Host authentication failed')
-  const end = cookie.indexOf(';')
-  return end < 0 ? cookie : cookie.slice(0, end)
+  if (response.status === 303 && cookie !== null) {
+    await response.body?.cancel()
+    const end = cookie.indexOf(';')
+    return end < 0 ? cookie : cookie.slice(0, end)
+  }
+  const detail = (await response.text().catch(() => '')).trim().replace(/\s+/gu, ' ').slice(0, 240) || undefined
+  if (response.status === 503) {
+    throw new DesktopHostAuthError(
+      `Desktop Host login storage unavailable (HTTP 503)${detail ? `: ${detail}` : ''}`,
+      response.status,
+      'storage-unavailable',
+      detail,
+    )
+  }
+  throw new DesktopHostAuthError(
+    `Desktop Host authentication failed (HTTP ${String(response.status)})${detail ? `: ${detail}` : ''}`,
+    response.status,
+    'authentication-failed',
+    detail,
+  )
 }
 
 /**

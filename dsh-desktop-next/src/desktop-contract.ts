@@ -66,7 +66,10 @@ export const SAFE_MODE_PREFERENCES: Readonly<DesktopPreferences> = Object.freeze
 })
 
 /** A failure report being written, saved to `file`, or not written. */
-export type DesktopFailureReport = { status: 'pending' } | { status: 'saved'; file: string } | { status: 'failed' }
+export type DesktopFailureReport =
+  | { status: 'pending' }
+  | { status: 'saved'; file: string }
+  | { status: 'failed'; permissionDenied?: boolean; code?: string }
 
 export interface DesktopState {
   selected: string

@@ -55,6 +55,19 @@ it('lists an entry again only when its problem changes, and once more when it be
   expect(records.map(record => record.event)).toEqual(['plugins.summary'])
 })
 
+it('emits plugin.cleared when a previously problematic entry is disabled or removed', async () => {
+  const { records, plugins } = summary()
+  inventory.read.mockResolvedValue({ entries: [entry('broken', 'failed', { diagnostic: 'boom' }), entry('gone', null)] })
+  await plugins.summarize(running, 'ready')
+  records.length = 0
+  inventory.read.mockResolvedValue({ entries: [entry('broken', 'failed', { enabled: false, diagnostic: 'boom' })] })
+  await plugins.summarize(running, 'plugins-changed')
+  expect(records.filter(record => record.event === 'plugin.cleared')).toEqual([
+    { source: 'host.plugins', event: 'plugin.cleared', fields: { pluginId: 'broken' } },
+    { source: 'host.plugins', event: 'plugin.cleared', fields: { pluginId: 'gone' } },
+  ])
+})
+
 it('records an inventory it cannot read instead of rejecting, and skips a Host without a Loader', async () => {
   const { records, plugins } = summary()
   inventory.read.mockRejectedValue(new Error('disabled expression threw'))

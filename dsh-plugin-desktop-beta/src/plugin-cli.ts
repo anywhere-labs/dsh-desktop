@@ -7,6 +7,7 @@ import type { ProfilePnpmInvocation } from '@deepseek-ai/dsh-app-boot'
 import { runPluginCommand } from '@deepseek-ai/dsh-plugin-manager/operations'
 import { bundledPnpmEntry, bundledPnpmInvocation } from './bundled-pnpm.ts'
 import { NEXT_PACKAGE, NextProfiles, profileName } from './profiles.ts'
+import { cleanupPnpmTempDirs } from './pending-plugin-ops.ts'
 import { withDesktopPnpmPolicy } from './pnpm-policy.ts'
 import {
   inspectProfileModulesStore,
@@ -89,6 +90,16 @@ export async function runDesktopPluginCli(options: DesktopPluginCliOptions): Pro
       }, { waitMs: 120_000 })
       if (healed) {
         result = await execute()
+      }
+    }
+  }
+
+  if (result.exitCode !== 0 && mutatingOnline) {
+    const cleaned = cleanupPnpmTempDirs(dir)
+    if (cleaned.length > 0) {
+      logStore(`cleaned ${String(cleaned.length)} leftover pnpm staging director${cleaned.length === 1 ? 'y' : 'ies'} after failed plugin operation`)
+      if (process.platform === 'win32') {
+        logStore('a running DSH Host process may have locked a native module (.node) or watched directory; fully quit or restart DSH Desktop and retry')
       }
     }
   }

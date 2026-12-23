@@ -37,6 +37,8 @@ const fixture = vi.hoisted(() => ({
   dragResource: vi.fn(async (_address: string, _signal: AbortSignal): Promise<null> => null),
   inspectQuit: vi.fn((): Promise<{ activeTasks: boolean, scheduledTasks: boolean }> | undefined => undefined),
   hotReload: vi.fn((): Promise<import('../src/host-process.ts').DesktopHotReloadResult> | undefined => undefined),
+  injections: vi.fn(async (): Promise<readonly unknown[]> => []),
+  hostUnresponsiveError: vi.fn((_options?: unknown): unknown => undefined),
   saveStartupTimeout: vi.fn(),
   saveAppIcon: vi.fn(),
   dockIcon: vi.fn(),
@@ -66,7 +68,8 @@ vi.mock('../src/desktop-runtime.ts', async () => { const { NextProfiles } = awai
   backend = { stop: fixture.stop, get host() { return fixture.hostReady ? {} : undefined }, get state() { return { phase: fixture.phase } } }
   startup = Promise.resolve()
   get auth() { return fixture.hostReady ? { url: 'http://127.0.0.1:1234/' } : undefined }
-  async injections() { return [] }
+  async injections() { return await fixture.injections() }
+  hostUnresponsiveError(options?: unknown) { return fixture.hostUnresponsiveError(options) }
   profiles: NextProfiles
   recovery: import('../src/recovery.ts').NextRecovery
   diagnostics = { file: '/fixture/logs/desktop-next.log', append: fixture.diagnosticAppend, flush: vi.fn(), hostChunk: vi.fn(), record: fixture.diagnosticAppend, operation: vi.fn(() => vi.fn()), begin: vi.fn(), end: vi.fn(), pendingOperations: vi.fn(() => []), snapshot: fixture.diagnosticSnapshot, exportTo: fixture.exportTo }
@@ -200,7 +203,7 @@ vi.mock('electron', async () => {
   return { app, BrowserWindow, Tray, autoUpdater: Object.assign(new EventEmitter(), { setFeedURL: vi.fn(), checkForUpdates: vi.fn(), quitAndInstall: vi.fn() }), net: { fetch: vi.fn() },
     crashReporter: { start: fixture.crashStart },
     Notification: class { static isSupported() { return false } },
-    clipboard: { writeText: vi.fn() }, dialog: { showMessageBox: vi.fn(async () => ({ response: 0 })), showMessageBoxSync: vi.fn(() => 0), showOpenDialog: vi.fn(async () => ({ canceled: true, filePaths: [] })), showSaveDialog: vi.fn(async () => ({ canceled: true, filePath: '' })) }, shell: { showItemInFolder: vi.fn(), openExternal: vi.fn(async () => {}), openPath: vi.fn(async () => '') }, safeStorage: {}, nativeTheme: Object.assign(new EventEmitter(), { shouldUseDarkColors: true, shouldUseDarkColorsForSystemIntegratedUI: false }),
+    clipboard: { writeText: vi.fn() }, dialog: { showErrorBox: vi.fn(), showMessageBox: vi.fn(async () => ({ response: 0 })), showMessageBoxSync: vi.fn(() => 0), showOpenDialog: vi.fn(async () => ({ canceled: true, filePaths: [] })), showSaveDialog: vi.fn(async () => ({ canceled: true, filePath: '' })) }, shell: { showItemInFolder: vi.fn(), openExternal: vi.fn(async () => {}), openPath: vi.fn(async () => '') }, safeStorage: {}, nativeTheme: Object.assign(new EventEmitter(), { shouldUseDarkColors: true, shouldUseDarkColorsForSystemIntegratedUI: false }),
     nativeImage: { createFromPath: (path: string) => ({ path, isEmpty: () => false, setTemplateImage() {} }), createEmpty: () => ({ path: '', isEmpty: () => true }) },
     // Templates stay plain arrays for tray assertions; the popup spy is non-enumerable.
     Menu: { buildFromTemplate: (items: any) => Object.defineProperty(items, 'popup', { value: (options: unknown) => fixture.popup(items, options), configurable: true }), setApplicationMenu() {} },
@@ -238,6 +241,8 @@ beforeEach(async () => {
   fixture.dragResource.mockReset().mockResolvedValue(null)
   fixture.inspectQuit.mockReset().mockReturnValue(undefined)
   fixture.hotReload.mockReset().mockReturnValue(undefined)
+  fixture.injections.mockReset().mockResolvedValue([])
+  fixture.hostUnresponsiveError.mockReset().mockReturnValue(undefined)
   fixture.exportTo.mockReset().mockResolvedValue(undefined)
   fixture.locationRoot = mkdtempSync(join(tmpdir(), 'next-location-root-'))
   fixture.browserLinks = { localUrl: null, lanUrls: [] }; fixture.storedPreferences = {}
@@ -265,6 +270,7 @@ beforeEach(async () => {
   vi.mocked(app.exit).mockClear()
   vi.mocked(app.disableHardwareAcceleration).mockClear()
   vi.mocked(clipboard.writeText).mockClear()
+  vi.mocked(dialog.showErrorBox).mockClear()
   vi.mocked(dialog.showMessageBoxSync).mockClear()
   vi.mocked(dialog.showSaveDialog).mockReset().mockResolvedValue({ canceled: true, filePath: '' })
   vi.mocked(shell.showItemInFolder).mockClear()
@@ -3017,6 +3023,86 @@ it('follows system theme on first startup and persists live theme changes for re
   } finally { vi.unstubAllEnvs(); rmSync(home, { recursive: true, force: true }) }
 })
 
+it('reports host-runtime immediately when hot reload times out on a confirmed unresponsive Host', async () => {
+  const { DesktopHostControlTimeoutError } = await import('../src/host-process.ts')
+  const { DesktopHostUnresponsiveError } = await import('../src/host-unresponsive.ts')
+  const home = mkdtempSync(join(tmpdir(), 'next-unresponsive-hot-reload-'))
+  vi.stubEnv('DSH_DESKTOP_NEXT_HOME', home)
+  fixture.hostReady = true
+  try {
+    await import('../src/main.ts')
+    await vi.waitFor(() => expect(fixture.windows).toHaveLength(1))
+    const { dialog } = await import('electron')
+    vi.mocked(dialog.showMessageBox).mockClear()
+    const main = fixture.windows[0]
+    const sender = { sender: main.webContents, senderFrame: main.webContents.mainFrame }
+    const unresponsive = new DesktopHostUnresponsiveError({
+      pid: 4242,
+      heartbeatSilenceMs: 83_000,
+      controlTimeout: { operation: 'hot-reload', timeoutMs: 30_000, at: Date.now(), consecutiveCount: 1 },
+      problemPlugins: [],
+    })
+    fixture.hotReload.mockRejectedValueOnce(new DesktopHostControlTimeoutError('hot-reload', 30_000, 'Host hot reload timed out'))
+    fixture.hostUnresponsiveError.mockReturnValueOnce(unresponsive)
+    await fixture.handlers.get('dsh-next:command')!(sender, { type: 'reload' })
+    expect(fixture.report).toHaveBeenCalledExactlyOnceWith(unresponsive, 'host-runtime')
+    expect(main.loadedUrls).toHaveLength(1)
+    expect(dialog.showMessageBox).not.toHaveBeenCalled()
+  } finally { vi.unstubAllEnvs(); rmSync(home, { recursive: true, force: true }) }
+})
+
+it('reports host-runtime immediately when IPC.boot fails with an unresponsive Host error', async () => {
+  const { DesktopHostUnresponsiveError } = await import('../src/host-unresponsive.ts')
+  const home = mkdtempSync(join(tmpdir(), 'next-unresponsive-boot-'))
+  vi.stubEnv('DSH_DESKTOP_NEXT_HOME', home)
+  fixture.hostReady = true
+  try {
+    await import('../src/main.ts')
+    await vi.waitFor(() => expect(fixture.windows).toHaveLength(1))
+    const main = fixture.windows[0]
+    const sender = { sender: main.webContents, senderFrame: main.webContents.mainFrame }
+    const unresponsive = new DesktopHostUnresponsiveError({
+      pid: 4242,
+      heartbeatSilenceMs: 83_000,
+      controlTimeout: { operation: 'injections', timeoutMs: 10_000, at: Date.now(), consecutiveCount: 1 },
+      problemPlugins: [],
+    })
+    fixture.injections.mockRejectedValueOnce(unresponsive)
+    await expect(fixture.handlers.get('dsh-next:boot')!(sender)).rejects.toBe(unresponsive)
+    expect(fixture.report).toHaveBeenCalledExactlyOnceWith(unresponsive, 'host-runtime')
+  } finally { vi.unstubAllEnvs(); rmSync(home, { recursive: true, force: true }) }
+})
+
+it('attributes exhausted renderer recovery to host-runtime when the Host is unresponsive', async () => {
+  const { DesktopHostUnresponsiveError } = await import('../src/host-unresponsive.ts')
+  const home = mkdtempSync(join(tmpdir(), 'next-unresponsive-exhausted-'))
+  vi.stubEnv('DSH_DESKTOP_NEXT_HOME', home)
+  fixture.hostReady = true
+  fixture.report.mockImplementation(() => fixture.runtimeOptions!.onFailure())
+  try {
+    await import('../src/main.ts')
+    await vi.waitFor(() => expect(fixture.windows).toHaveLength(1))
+    const main = fixture.windows[0]
+    const sender = { sender: main.webContents, senderFrame: main.webContents.mainFrame }
+    const symptom = 'desktop web: failed to load plugins/??@deepseek-ai/dsh-client-modules/client.js&rev=1'
+    const unresponsive = new DesktopHostUnresponsiveError({
+      pid: 4242,
+      controlTimeout: { operation: 'injections', timeoutMs: 10_000, at: Date.now(), consecutiveCount: 2 },
+      downstreamSymptom: symptom,
+      problemPlugins: [],
+    })
+    fixture.hostUnresponsiveError.mockReturnValue(unresponsive)
+    vi.useFakeTimers()
+    for (const delay of [0, 1000, 3000]) {
+      await fixture.handlers.get('dsh-next:failed')!(sender, symptom)
+      await vi.advanceTimersByTimeAsync(delay)
+    }
+    await fixture.handlers.get('dsh-next:failed')!(sender, symptom)
+    expect(fixture.hostUnresponsiveError).toHaveBeenCalledWith({ requireConfirmed: false, downstreamSymptom: symptom })
+    expect(fixture.report).toHaveBeenCalledExactlyOnceWith(unresponsive, 'host-runtime')
+  } finally { vi.useRealTimers(); vi.unstubAllEnvs(); rmSync(home, { recursive: true, force: true }) }
+})
+
 it('honors a saved light theme at startup even when the OS reports dark', async () => {
   const home = mkdtempSync(join(tmpdir(), 'next-theme-light-'))
   mkdirSync(join(home, 'profiles', 'desktop'), { recursive: true })
@@ -3387,5 +3473,27 @@ it('enables Tokens Anywhere unconditionally on onboarding completion even when e
     fixture.needsOnboarding = false
     vi.unstubAllEnvs()
     rmSync(onboardingHome, { recursive: true, force: true })
+  }
+})
+
+it('shows a native error box and exits cleanly when electron-user-data cannot be initialized on normal startup', async () => {
+  const blockedHome = mkdtempSync(join(tmpdir(), 'next-blocked-home-'))
+  writeFileSync(join(blockedHome, 'electron-user-data'), 'not a directory')
+  vi.stubEnv('DSH_DESKTOP_NEXT_HOME', blockedHome)
+  try {
+    const { app, dialog } = await import('electron')
+    await expect(import('../src/main.ts')).resolves.toBeDefined()
+    expect(dialog.showErrorBox).toHaveBeenCalledOnce()
+    const [title, body] = vi.mocked(dialog.showErrorBox).mock.calls[0]!
+    expect(title).toBe('DSH Desktop Beta 无法启动')
+    expect(body).toContain(blockedHome)
+    expect(body).toContain('electron-user-data')
+    expect(body).toContain('--next-safe-mode')
+    expect(app.exit).toHaveBeenCalledWith(1)
+    expect(fixture.lockPaths).toEqual([])
+    expect(fixture.start).not.toHaveBeenCalled()
+  } finally {
+    vi.unstubAllEnvs()
+    rmSync(blockedHome, { recursive: true, force: true })
   }
 })
