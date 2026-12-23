@@ -61,6 +61,7 @@ export function appTrayIcon(root: string, platform: NodeJS.Platform, icon: Deskt
 export class NativeDesktop {
   private tray: Tray | undefined
   private readonly notifications = new Set<Notification>()
+  private rendererRepairNotice?: Notification
   /** The artwork the Dock, window frames and tray show, and whether windows show its Dark rendition; set by the first refresh. */
   private appIcon: DesktopAppIcon | undefined
   private dark: boolean | undefined
@@ -183,7 +184,28 @@ export class NativeDesktop {
     notification.show()
     return () => { if (this.notifications.delete(notification)) notification.close() }
   }
-  notifyUpdate(version: string, onSelect: () => void): void {
+  /**
+   * Show one notice while automatic renderer repair is retrying, so a blank
+   * startup window no longer leaves the user without any explanation.
+   * @param attempt - the retry that was just scheduled (1-based).
+   */
+  notifyRendererRepair(attempt: number): void {
+    if (!Notification.isSupported()) return
+    this.rendererRepairNotice?.close()
+    const zh = this.options.language().toLowerCase().startsWith('zh')
+    const notification = new Notification({
+      title: zh ? 'DSH Desktop Beta 界面正在自动恢复' : 'DSH Desktop Beta is restoring its interface',
+      body: zh ? `页面未能正常显示，正在第 ${attempt} 次自动重试。如一直无法打开，请从${process.platform === 'darwin' ? '菜单栏' : '托盘'}打开恢复助手。`
+        : `The interface did not render. Automatic retry ${attempt} is under way. If it keeps failing, open the recovery assistant from ${process.platform === 'darwin' ? 'the menu bar' : 'the tray'}.`,
+    })
+    this.rendererRepairNotice = notification
+    this.notifications.add(notification)
+    notification.once('click', this.options.show)
+    notification.once('close', () => { if (this.rendererRepairNotice === notification) this.rendererRepairNotice = undefined; this.notifications.delete(notification) })
+    notification.once('failed', (_event, error) => { if (this.rendererRepairNotice === notification) this.rendererRepairNotice = undefined; this.notifications.delete(notification); this.options.warn(error) })
+    notification.show()
+  }
+    notifyUpdate(version: string, onSelect: () => void): void {
     if (!Notification.isSupported()) { onSelect(); return }
     const zh = this.options.language().toLowerCase().startsWith('zh')
     const notification = new Notification({
@@ -201,5 +223,6 @@ export class NativeDesktop {
     this.tray?.destroy(); this.tray = undefined
     for (const item of this.notifications) item.close()
     this.notifications.clear()
+    this.rendererRepairNotice = undefined
   }
 }
