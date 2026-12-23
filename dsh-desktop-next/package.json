@@ -252,7 +252,7 @@
     "@deepseek-ai/dsh-workspace": "0.3.0-rc.5",
     "@deepseek-ai/schemastery": "^3.20.1",
     "dsh-community-market": "0.1.0-dev.0",
-    "dshmarket": "1.88.8",
+    "dshmarket": "1.88.9",
     "koffi": "3.1.1",
     "mdast-util-from-markdown": "^2.0.3",
     "mdast-util-gfm": "^3.1.0",
