@@ -64,6 +64,19 @@ it('checks without downloading; download completion waits for an explicit instal
   expect(options.install).toHaveBeenCalledOnce()
   expect(updates.snapshot().phase).toBe('installing')
 })
+it('retries update checks once the cache directory is usable again', async () => {
+  const { updates, options, request } = await fixture()
+  const cache = join(options.userData, 'next-updates')
+  await writeFile(cache, 'not a directory')
+  await updates.check()
+  expect(updates.snapshot().phase).toBe('error')
+  expect(request).not.toHaveBeenCalled()
+
+  await rm(cache)
+  await Promise.all([updates.check(), updates.check()])
+  expect(updates.snapshot().phase).toBe('available')
+  expect(request).toHaveBeenCalledOnce()
+})
 it('does not confuse an unpublished channel, invalid response or network failure with up to date', async () => {
   for (const response of [new Response('', { status: 400 }), new Response('', { status: 503 }), Response.json({ version: '2.0.20', channel: 'stable' })]) {
     const { updates } = await fixture({ request: async () => response })
