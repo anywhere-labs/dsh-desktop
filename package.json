@@ -1598,7 +1598,6 @@
     "@earendil-works/pi-ai@npm:^1.9.0": "patch:@earendil-works/pi-ai@npm%3A1.9.0#./patches/pi-ai@1.9.0.patch",
     "@earendil-works/pi-coding-agent@npm:^1.9.0": "1.9.0",
     "@agents-anywhere/dsh-agent-bridge": "file:vendor/dsh-agent-bridge/agents-anywhere-dsh-agent-bridge-1.2.1.tgz",
-    "dshmarket@npm:1.88.4": "patch:dshmarket@npm%3A1.88.4#./.yarn/patches/dshmarket-desktop.patch",
     "@deepseek-ai/dsh-brand@npm:0.3.0-rc.5": "file:vendor/dsh-runtime/0.3.0-rc.5/deepseek-ai-dsh-brand-0.3.0-rc.5.tgz",
     "@deepseek-ai/dsh-brand@npm:^0.3.0-rc.5": "file:vendor/dsh-runtime/0.3.0-rc.5/deepseek-ai-dsh-brand-0.3.0-rc.5.tgz",
     "@deepseek-ai/dsh-timeout@npm:0.3.0-rc.5": "file:vendor/dsh-runtime/0.3.0-rc.5/deepseek-ai-dsh-timeout-0.3.0-rc.5.tgz",
@@ -2486,7 +2485,8 @@
     "@deepseek-ai/dsh-webhook-github@npm:0.3.0-rc.5": "file:vendor/dsh-runtime/0.3.0-rc.5/deepseek-ai-dsh-webhook-github-0.3.0-rc.5.tgz",
     "@deepseek-ai/dsh-webhook-github@npm:^0.3.0-rc.5": "file:vendor/dsh-runtime/0.3.0-rc.5/deepseek-ai-dsh-webhook-github-0.3.0-rc.5.tgz",
     "@deepseek-ai/dsh-wecom@npm:0.3.0-rc.5": "file:vendor/dsh-runtime/0.3.0-rc.5/deepseek-ai-dsh-wecom-0.3.0-rc.5.tgz",
-    "@deepseek-ai/dsh-wecom@npm:^0.3.0-rc.5": "file:vendor/dsh-runtime/0.3.0-rc.5/deepseek-ai-dsh-wecom-0.3.0-rc.5.tgz"
+    "@deepseek-ai/dsh-wecom@npm:^0.3.0-rc.5": "file:vendor/dsh-runtime/0.3.0-rc.5/deepseek-ai-dsh-wecom-0.3.0-rc.5.tgz",
+    "dshmarket@npm:1.88.8": "patch:dshmarket@npm%3A1.88.8#./.yarn/patches/dshmarket-desktop.patch"
   },
   "dependenciesMeta": {
     "@deepseek-ai/dsh-subprocess-local": {
