@@ -29,7 +29,8 @@ DSH 的核心是插件。如果你写插件，请先阅读：
 git submodule update --init --recursive
 corepack yarn install --immutable
 corepack yarn check   # 完整 headless gate：构建、类型检查、测试与冒烟
-corepack yarn dev     # 有图形环境时启动应用（快速本地迭代可用 corepack yarn fast:dev）
+corepack yarn dev     # 有图形环境时启动 Next（快速本地迭代可用 corepack yarn fast:dev）
+# 如需启动 Beta，改用 corepack yarn dev:beta
 ```
 
 在 Windows 上运行 `yarn check`、`yarn build` 或打包命令需要 Visual Studio C++ Build Tools（MSVC + Windows SDK，用于编译 Beta/Next 的原生 Office 预览共享纹理模块），Windows 打包还需要 .NET 10 SDK；使用 `yarn dev` 或 `yarn fast:dev` 进行本地开发时，如未安装这些工具链会自动回退并继续启动。
@@ -37,7 +38,10 @@ corepack yarn dev     # 有图形环境时启动应用（快速本地迭代可�
 ### 仓库边界（开始前务必了解）
 
 - `deepseek-harness/` 是固定版本的上游子模块，**桌面开发不修改其中的任何文件**；上游内容更新走独立的 pin 提交。
-- 桌面代码位于 `dsh-plugin-desktop/`；`dsh-community-fabric/` 保存社区标准 Draft，`dsh-community-market/` 保存市场壳设计。两个社区 package 当前都只有文档、尚不可加载，三个自有 package 共用外层 Yarn workspace。
+- 当前维护的桌面版本是 Beta（`dsh-plugin-desktop-beta/`）和 Next（`dsh-desktop-next/`）。两个版本的代码不会自动同步。
+- 如果改动适用于两个版本，请先在 Beta 中开发并验证，再用 `corepack yarn sync:beta-to-next` 同步到 Next。提交前运行 `corepack yarn check:desktop-variants` 并验证两个版本。
+- Stable（`dsh-plugin-desktop/`）已停止维护。在此目录下，只修改 Beta 或 Next 仍在引用的共享辅助模块和 `native-ui/` 模块，改动后运行 `corepack yarn test:stable-shared`。
+- `dsh-community-fabric/` 保存社区互操作标准草案，`dsh-community-market/` 包含插件市场实现。这些包与桌面包共用根目录的 Yarn 工作区。
 - 构建、类型检查、单元测试和冒烟检查必须保持 headless-safe。
 
 ### 提交与 PR
