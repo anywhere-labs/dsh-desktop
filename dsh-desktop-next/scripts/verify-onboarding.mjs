@@ -133,7 +133,10 @@ try {
   const whale = () => shell.locator('.next-onboarding-whale').evaluate(node => node.style.maskImage)
   assert.equal(await shell.getByRole('radio', { name: '默认', exact: true }).isChecked(), true)
   assert.equal(await shell.getByRole('radio', { name: '经典', exact: true }).isChecked(), false)
-  assert.equal(await shell.locator('.next-onboarding-icon-choice img').evaluateAll(images => images.length === 2 && images.every(image => image.complete && image.naturalWidth > 0)), true)
+  await page.waitForFunction(() => {
+    const images = [...document.querySelectorAll('.next-onboarding .next-onboarding-icon-choice img')]
+    return images.length === 2 && images.every(image => image.complete && image.naturalWidth > 0)
+  })
   for (const element of await shell.locator('.next-onboarding-icon-choice, .next-onboarding-icon-choice [role="radio"]').all()) {
     assert.equal(await element.evaluate(node => getComputedStyle(node).getPropertyValue('-webkit-app-region')), 'no-drag', 'Icon choices must subtract the drag region')
   }
@@ -182,7 +185,10 @@ try {
   await recordNextPosition()
   await shell.getByRole('switch').check()
   assert.equal(await shell.getByRole('switch').evaluate(node => getComputedStyle(node).getPropertyValue('-webkit-app-region')), 'no-drag')
-  assert.equal(await shell.locator('img').evaluateAll(images => images.every(image => image.complete && image.naturalWidth > 0)), true)
+  await page.waitForFunction(() => {
+    const images = [...document.querySelectorAll('.next-onboarding img')]
+    return images.length > 0 && images.every(image => image.complete && image.naturalWidth > 0)
+  })
   await back()
   assert.equal(await shell.getByRole('radio', { name: 'dsh-market', exact: true }).isChecked(), true)
   await next()
