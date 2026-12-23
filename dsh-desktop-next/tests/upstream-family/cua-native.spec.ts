@@ -27,17 +27,17 @@ function desktop(options: { bundle?: boolean; provider?: boolean; appCast?: bool
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'desktop-cua-native-')))
   roots.push(root)
   const bundle = options.bundle ?? true
-  write(join(root, 'package.json'), JSON.stringify({ name: 'dsh-desktop-next', dependencies: bundle ? { [BUNDLE]: '0.3.0-rc.4' } : {} }))
-  if (bundle) write(join(root, 'node_modules', BUNDLE, 'package.json'), JSON.stringify({ name: BUNDLE, version: '0.3.0-rc.4' }))
+  write(join(root, 'package.json'), JSON.stringify({ name: 'dsh-desktop-next', dependencies: bundle ? { [BUNDLE]: '0.3.0-rc.5' } : {} }))
+  if (bundle) write(join(root, 'node_modules', BUNDLE, 'package.json'), JSON.stringify({ name: BUNDLE, version: '0.3.0-rc.5' }))
   if (bundle && (options.provider ?? true)) {
-    write(join(root, 'node_modules', PROVIDER, 'package.json'), JSON.stringify({ name: PROVIDER, version: '0.3.0-rc.4' }))
+    write(join(root, 'node_modules', PROVIDER, 'package.json'), JSON.stringify({ name: PROVIDER, version: '0.3.0-rc.5' }))
     write(join(root, 'node_modules', PROVIDER, 'native', 'build_app.py'), '# build_app\n')
     write(join(root, 'node_modules', PROVIDER, 'native', 'Package.swift'), '// swift\n')
     write(join(root, 'node_modules', PROVIDER, 'native', 'Sources', 'main.swift'), 'print("v1")\n')
     write(join(root, 'node_modules', PROVIDER, 'native', 'tests', 'swift', 'Tests.swift'), '// test\n')
   }
   if (bundle && (options.appCast ?? true)) {
-    write(join(root, 'node_modules', APP_CAST, 'package.json'), JSON.stringify({ name: APP_CAST, version: '0.3.0-rc.4' }))
+    write(join(root, 'node_modules', APP_CAST, 'package.json'), JSON.stringify({ name: APP_CAST, version: '0.3.0-rc.5' }))
     write(join(root, 'node_modules', APP_CAST, 'native', 'build.mjs'), '// build app-cast\n')
     write(join(root, 'node_modules', APP_CAST, 'native', 'macos', 'Main.swift'), 'print("cast-v1")\n')
   }
