@@ -5,6 +5,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
+import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { test } from 'node:test'
 import { pathToFileURL } from 'node:url'
@@ -61,7 +62,8 @@ for (const workspace of ['dsh-plugin-desktop-beta', 'dsh-desktop-next']) {
       }
       const ctx = new Context()
       ctx.provide('execHosts', execHosts)
-      const service = new ExecHostOptionService(ctx)
+      ctx.provide('execHostPolicy', { localAlias: 'local' })
+      const service = new ExecHostOptionService(ctx, { workspaces: tmpdir() })
       service.files = {
         registry: execHosts,
         files: {

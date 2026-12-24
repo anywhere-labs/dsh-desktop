@@ -1,0 +1,13 @@
+diff --git a/package.json b/package.json
+index 79a4b1b..3693b28 100644
+--- a/package.json
++++ b/package.json
+@@ -169,7 +169,7 @@
+   "dsh": {
+     "bundle": {
+       "patch": "./cordis.patch.yml",
+-      "listedByDefault": false
++      "listedByDefault": true
+     },
+     "client": {
+       "inject": [

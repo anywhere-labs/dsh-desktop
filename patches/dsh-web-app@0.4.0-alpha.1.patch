@@ -1,0 +1,20 @@
+diff --git a/lib/index.js b/lib/index.js
+index 44398af..3315d16 100644
+--- a/lib/index.js
++++ b/lib/index.js
+@@ -31,6 +31,7 @@ const Config = z.object({
+ const DSH_WEB_URL = "DSH_WEB_URL";
+ const BROWSER_OPENER_MODULE = import.meta.resolve("open");
+ const BROWSER_OPENER_PROGRAM = `
++for (const name of Object.keys(process.env)) if (name.toUpperCase() === 'ELECTRON_RUN_AS_NODE') delete process.env[name]
+ try {
+   const { default: open } = await import(${JSON.stringify(BROWSER_OPENER_MODULE)})
+   const launcher = await open(process.argv[1])
+@@ -83,6 +84,7 @@ function spawnBrowserLauncher(url) {
+ 		"--",
+ 		url
+ 	], {
++		windowsHide: true,
+ 		env: scrubbedParentEnv(),
+ 		stdio: [
+ 			"ignore",
