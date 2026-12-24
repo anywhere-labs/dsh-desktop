@@ -14,6 +14,7 @@ export const IPC = {
   material: 'dsh-next:material', windowFullscreen: 'dsh-next:window-fullscreen',
   locale: 'dsh-next:locale', localeRead: 'dsh-next:locale-read',
   nativeThemeSet: 'dsh-next:native-theme-set', windowsAppearance: 'dsh-next:windows-appearance', windowsMenu: 'dsh-next:windows-menu',
+  linuxCaption: 'dsh-next:linux-caption', linuxMaximized: 'dsh-next:linux-maximized', terminalSelectAll: 'dsh-next:terminal-select-all',
   cloudSnapshot: 'dsh-next:cloud-snapshot', cloudChanged: 'dsh-next:cloud-changed',
   cloudRefresh: 'dsh-next:cloud-refresh', cloudDismiss: 'dsh-next:cloud-dismiss', cloudTrack: 'dsh-next:cloud-track',
   windowVisibility: 'dsh-next:window-visibility', windowVisibilityRead: 'dsh-next:window-visibility-read',

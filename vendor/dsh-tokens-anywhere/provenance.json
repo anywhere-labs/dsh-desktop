@@ -4,16 +4,16 @@
   "commit": "8c694ff91267e1800a98b255950a9fe4c1b22798",
   "packageDirectory": ".",
   "sourceVersion": "1.0.0",
-  "desktopVersion": "1.0.0-desktop.c8c694ff91267.r69e9f5c9",
-  "artifact": "agents-anywhere-dsh-tokens-anywhere-1.0.0-desktop.c8c694ff91267.r69e9f5c9.tgz",
-  "sha256": "b3b77373463b1a04adf8cd944afde76d8f3cfedc645d1cc1c5c777a827fe92dc",
+  "desktopVersion": "1.0.0-desktop.c8c694ff91267.r193e5bf3",
+  "artifact": "agents-anywhere-dsh-tokens-anywhere-1.0.0-desktop.c8c694ff91267.r193e5bf3.tgz",
+  "sha256": "2dcf4bfc201ec333980fbb726eb642328bac49e73f8298fb4fd6b557ce30ed8a",
   "runtimePeers": {
-    "@deepseek-ai/dsh-credentials": "0.2.3-alpha.4 || 0.3.0-rc.5"
+    "@deepseek-ai/dsh-credentials": "0.4.0-alpha.1 || 0.3.0-rc.5"
   },
   "manifestChanges": [
-    "version set to 1.0.0-desktop.c8c694ff91267.r69e9f5c9",
+    "version set to 1.0.0-desktop.c8c694ff91267.r193e5bf3",
     "release staging removes prepare/prepack/postpack/prepublishOnly hooks after running pnpm run check",
-    "@deepseek-ai/dsh-credentials peer accepts 0.2.3-alpha.4 || 0.3.0-rc.5"
+    "@deepseek-ai/dsh-credentials peer accepts 0.4.0-alpha.1 || 0.3.0-rc.5"
   ],
   "sourceChanges": []
 }

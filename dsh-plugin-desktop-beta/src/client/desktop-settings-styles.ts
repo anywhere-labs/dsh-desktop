@@ -515,19 +515,20 @@ html[data-input-modality='pointer'] .dshDesktopTopbarRestartButton:focus-visible
 @media (prefers-reduced-motion: reduce) {
   .dshDesktopTopbarRestartButton[data-busy] svg { animation: none; }
 }
-/* On Linux (no macOS top-left strip or dedicated Windows caption row), reserve room at
+/* On native-titlebar Linux (without custom data-windows-titlebar chrome), reserve room at
    the top-right of whichever surface reaches the window's right edge so the topbar
-   restart button never overlaps ConversationHeader, SidebarRight, or Plugins controls. */
-html[data-platform='linux'] :has(> [data-shell-overlay] [data-desktop-topbar-restart]):not(:has([data-sidebar-right-session]:not([hidden]) [data-sidebar-right-open])) header:has([data-conversation-header-leading]) {
+   restart button never overlaps ConversationHeader, SidebarRight, or Plugins controls.
+   Custom-titlebar Linux uses html[data-windows-titlebar] .dshDesktopTopbarRestart above. */
+html[data-platform='linux']:not([data-windows-titlebar]) :has(> [data-shell-overlay] [data-desktop-topbar-restart]):not(:has([data-sidebar-right-session]:not([hidden]) [data-sidebar-right-open])) header:has([data-conversation-header-leading]) {
   padding-right: 64px;
 }
-html[data-platform='linux'] :has(> [data-shell-overlay] [data-desktop-topbar-restart]):not(:has([data-sidebar-right-session]:not([hidden]) [data-sidebar-right-open])) header:has([data-conversation-header-leading]):has([data-conversation-header-corner]:empty) {
+html[data-platform='linux']:not([data-windows-titlebar]) :has(> [data-shell-overlay] [data-desktop-topbar-restart]):not(:has([data-sidebar-right-session]:not([hidden]) [data-sidebar-right-open])) header:has([data-conversation-header-leading]):has([data-conversation-header-corner]:empty) {
   padding-right: 48px;
 }
-html[data-platform='linux'] :has(> [data-shell-overlay] [data-desktop-topbar-restart]):not([data-rightbar-fullscreen]) [data-sidebar-right-session]:not([hidden]) [data-sidebar-right-open] [data-dockkit-strip]:has([data-sidebar-right-toggle]) {
+html[data-platform='linux']:not([data-windows-titlebar]) :has(> [data-shell-overlay] [data-desktop-topbar-restart]):not([data-rightbar-fullscreen]) [data-sidebar-right-session]:not([hidden]) [data-sidebar-right-open] [data-dockkit-strip]:has([data-sidebar-right-toggle]) {
   padding-right: 48px;
 }
-html[data-platform='linux'] :has(> [data-shell-overlay] [data-desktop-topbar-restart]) [data-plugin-bar] {
+html[data-platform='linux']:not([data-windows-titlebar]) :has(> [data-shell-overlay] [data-desktop-topbar-restart]) [data-plugin-bar] {
   padding-right: max(var(--plugin-page-inset, 48px), 48px);
 }
 .dshDesktopSettingsIconChoices { display: flex; flex: 0 0 auto; gap: 8px; }

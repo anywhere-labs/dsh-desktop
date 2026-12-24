@@ -16,10 +16,10 @@ export { registerDesktopSettingsIcon, registerServiceSettingsIcon } from '../ups
 // Desktop native pages do not run; those pages mount the sprite themselves. The module lives below src/upstream-family/.
 export { installPrimitivesIconSprite } from '../upstream-family/primitives-icons.ts'
 
-// dsh 0.2.3 pluginManager.listBundles takes 0 arguments.
+// dsh 0.3.0 added an optional options parameter to pluginManager.listBundles and the client gateway enforces 1-arg arity.
 export function listPluginBundles<T>(
-  pluginManager: { listBundles(): Promise<T> },
-  _options?: { readonly names?: readonly string[] },
+  pluginManager: { listBundles(options?: { readonly names?: readonly string[] }): Promise<T> },
+  options: { readonly names?: readonly string[] } = {},
 ): Promise<T> {
-  return pluginManager.listBundles()
+  return pluginManager.listBundles(options)
 }

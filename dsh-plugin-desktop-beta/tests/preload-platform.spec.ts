@@ -18,7 +18,7 @@ function syncOn(value: NodeJS.Platform): void {
   syncWindowFullscreen()
 }
 
-it.each(['darwin', 'win32'] as const)('mirrors the %s fullscreen state onto the document root', (value) => {
+it.each(['darwin', 'win32', 'linux'] as const)('mirrors the %s fullscreen state onto the document root', (value) => {
   const dataset: Record<string, string> = {}
   vi.stubGlobal('document', { documentElement: { dataset } })
   syncOn(value)
@@ -31,7 +31,7 @@ it.each(['darwin', 'win32'] as const)('mirrors the %s fullscreen state onto the 
   expect(dataset).not.toHaveProperty('fullscreen')
 })
 
-it('listens for nothing on Linux', () => {
-  syncOn('linux')
+it('listens for nothing on unsupported platforms', () => {
+  syncOn('freebsd')
   expect(electron.ipcRenderer.on).not.toHaveBeenCalled()
 })

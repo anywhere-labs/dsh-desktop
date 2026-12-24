@@ -197,7 +197,7 @@ describe('Desktop topbar restart action', () => {
     expect(css).toContain('--dsh-frame-leading-clearance: 120px')
     expect(css).toContain('html[data-windows-titlebar] .dshDesktopTopbarRestart')
     expect(css).toContain('env(titlebar-area-width')
-    expect(css).toContain("html[data-platform='linux'] :has(> [data-shell-overlay] [data-desktop-topbar-restart])")
+    expect(css).toContain("html[data-platform='linux']:not([data-windows-titlebar]) :has(> [data-shell-overlay] [data-desktop-topbar-restart])")
     expect(css).not.toContain('html:not([data-windows-titlebar])')
   })
 })

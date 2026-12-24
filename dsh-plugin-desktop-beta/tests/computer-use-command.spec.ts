@@ -121,7 +121,8 @@ async function createAgentInTest(
       { inject: ['tools', 'systemPrompt', 'commands', 'sessions', 'agents'] },
     ),
   )
-  await ctx.agents.register(agent)
+  ctx.agents.enter(agent)
+  await ctx.agents.announce(agent, 'startup')
   return { agent, scope, steer }
 }
 
@@ -318,7 +319,8 @@ describe('installComputerUseCommand', () => {
         { inject: ['tools', 'systemPrompt', 'commands', 'sessions', 'agents'] },
       ),
     )
-    await ctx.agents.register(resumedAgent)
+    ctx.agents.enter(resumedAgent)
+    await ctx.agents.announce(resumedAgent, 'resume')
 
     const assemblyResumed = await ctx.systemPrompt.assemble(assembleContextFor(resumedAgent))
     expect(assemblyResumed.tools.map(tool => tool.name)).toContain(

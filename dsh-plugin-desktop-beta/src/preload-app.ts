@@ -5,7 +5,7 @@ import { IPC } from './ipc.ts'
 import { PLATFORM_IPC } from './platform-ipc.ts'
 import { markDocumentPlatform, syncWindowFullscreen } from './preload-platform.ts'
 import { syncNativeTheme } from './preload-theme.ts'
-import { syncWindowsAppearance } from './preload-windows.ts'
+import { installWorkspaceCaption } from './preload-caption.ts'
 import { syncWindowMaterial } from './preload-material.ts'
 import { syncNativeLocale } from './preload-locale.ts'
 import { permissionBridge } from './preload-permissions.ts'
@@ -43,7 +43,7 @@ if (location.protocol === 'dsh-app:' && location.hostname === 'app') {
   syncWindowFullscreen()
   syncNativeTheme()
   syncNativeLocale()
-  syncWindowsAppearance()
+  installWorkspaceCaption()
   syncWindowMaterial()
   contextBridge.exposeInMainWorld('dshOnboarding', {
     setActive: (active: boolean) => { void ipcRenderer.invoke('dsh-desktop:setup-onboarding', { action: 'active', active }).catch(() => {}) },

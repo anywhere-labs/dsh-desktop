@@ -205,6 +205,8 @@ it('keeps native ARM64 ConPTY helpers and removes x64 prebuilds from Windows ARM
   expect(nextRuntimeFileExclusion('node-pty/prebuilds/win32-x64/conpty.node', arm64)).toBeDefined()
   expect(nextRuntimeFileExclusion('node-pty/third_party/conpty/1.25.260303002/win10-arm64/conpty.dll', arm64)).toBeUndefined()
   expect(nextRuntimeFileExclusion('node-pty/third_party/conpty/1.25.260303002/win10-x64/conpty.dll', arm64)).toBeDefined()
+  expect(nextRuntimeFileExclusion('@koromix/koffi-win32-arm64/win32_arm64/koffi.lib', arm64)).toBe('Koffi import library')
+  expect(nextRuntimeFileExclusion('@koromix/koffi-win32-arm64/win32_arm64/koffi.node', arm64)).toBeUndefined()
   expect(nextRuntimePackageExclusion({ os: ['win32'], cpu: ['arm64'] }, arm64)).toBeUndefined()
   expect(nextRuntimePackageExclusion({ os: ['win32'], cpu: ['x64'] }, arm64)).toBeDefined()
 })

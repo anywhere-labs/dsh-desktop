@@ -15,7 +15,7 @@ import { DESKTOP_RUNTIME_FILE } from '../src/runtime-tree.ts'
 import { assertMacPackagesRunnable, macPackageCpus, macReleaseArchs, macReleaseNotarization, prepareNextMacRuntime, stagePackagedRuntime, type MacPackageArch, type MacPackageCpu } from './mac-runtime.ts'
 import { linuxPackageTargets, macSmokeTarget } from './package-targets.ts'
 import { rosettaAvailable } from './primary-runtime.ts'
-import { runNextPackagingCommand } from './packaging-command.ts'
+import { nextBuilderEnvironment, runNextPackagingCommand } from './packaging-command.ts'
 import { expectedNextVersion, nextRuntimeBuildPaths, nextRuntimeTargets, prepareNextRuntime, primaryRuntimeDirectory, reusableNextRuntimeTree, smokeNextRuntime, verifyNextRuntimeTree, verifyPackagedNextRuntime } from './prepare-runtime.ts'
 import { signMacRuntime, withMacSigningIdentity } from './sign-runtime.ts'
 import { packagingStep, packagingStepSync } from './packaging-step.ts'
@@ -58,7 +58,7 @@ const run = (command: string, args: readonly string[], cwd: string, env: NodeJS.
   const measuredArgs = isBuilder && env.DSH_DESKTOP_PACKAGING_RUN_DIR !== undefined
     ? ['--import', new URL('./packaging-builder.mjs', import.meta.url).href, ...forwarded]
     : forwarded
-  const builderEnv = isBuilder ? { ...env, DSH_NEXT_WINDOWS_FAST_COMPRESSION: '1' } : env
+  const builderEnv = isBuilder ? nextBuilderEnvironment(forwarded, env) : env
   packagingStepSync(stage, () => runNextPackagingCommand(command, measuredArgs, cwd, builderEnv, workspaceRoot))
 }
 const listCodeSigningIdentities = (env: NodeJS.ProcessEnv): string => {

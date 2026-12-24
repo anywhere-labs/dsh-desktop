@@ -14,7 +14,7 @@ afterEach(() => {
   for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true })
 })
 
-const BUNDLE = '@deepseek-ai/dsh-cua-bundle'
+const BUNDLE = '@deepseek-ai/dsh-web-app'
 const PROVIDER = '@deepseek-ai/dsh-cua-windows'
 const HELPER_FILES = ['dsh-cua-windows.exe']
 
@@ -33,7 +33,7 @@ function write(path: string, content: string | Buffer): void {
 function desktop(options: { bundle?: boolean; provider?: boolean } = {}): string {
   const root = temporary('desktop-cua-windows-')
   const bundle = options.bundle ?? true
-  write(join(root, 'package.json'), JSON.stringify({ name: 'dsh-plugin-desktop-beta', dependencies: bundle ? { [BUNDLE]: '0.2.3-alpha.4' } : {} }))
+  write(join(root, 'package.json'), JSON.stringify({ name: 'dsh-desktop-next', dependencies: bundle ? { [BUNDLE]: '0.2.3-alpha.4' } : {} }))
   if (bundle) write(join(root, 'node_modules', BUNDLE, 'package.json'), JSON.stringify({ name: BUNDLE, version: '0.2.3-alpha.4' }))
   if (bundle && (options.provider ?? true)) {
     write(join(root, 'node_modules', PROVIDER, 'package.json'), JSON.stringify({ name: PROVIDER, version: '0.2.3-alpha.4' }))
