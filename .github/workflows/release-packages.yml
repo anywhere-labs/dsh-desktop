@@ -178,6 +178,20 @@ jobs:
         with:
           node-version: 24.22.3
           architecture: ${{ matrix.arch }}
+      - name: Align upstream submodule to channel commit
+        env:
+          MATRIX_CHANNEL: ${{ matrix.channel }}
+        run: |
+          $target = (node -p "require('./upstream.json').channels[process.env.MATRIX_CHANNEL]?.commit ?? ''").Trim()
+          if ([string]::IsNullOrEmpty($target)) { throw "Missing upstream.json commit for channel $env:MATRIX_CHANNEL" }
+          $current = (git -C deepseek-harness rev-parse HEAD).Trim()
+          if ($current -ne $target) {
+            Write-Host "Checking out deepseek-harness $target for channel $env:MATRIX_CHANNEL (gitlink was $current)"
+            git -C deepseek-harness fetch --depth 1 origin $target
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            git -C deepseek-harness checkout --detach $target
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
       - run: corepack enable
       - name: Resolve the upstream toolchain
         run: yarn upstream:version
@@ -355,6 +369,22 @@ jobs:
       - uses: actions/setup-node@v6
         with:
           node-version: 24.22.3
+      - name: Align upstream submodule to channel commit
+        env:
+          MATRIX_CHANNEL: ${{ matrix.channel }}
+        run: |
+          set -euo pipefail
+          target=$(node -p "require('./upstream.json').channels[process.env.MATRIX_CHANNEL]?.commit ?? ''")
+          if [[ -z "$target" ]]; then
+            echo "Missing upstream.json commit for channel $MATRIX_CHANNEL" >&2
+            exit 1
+          fi
+          current=$(git -C deepseek-harness rev-parse HEAD)
+          if [[ "$current" != "$target" ]]; then
+            echo "Checking out deepseek-harness $target for channel $MATRIX_CHANNEL (gitlink was $current)"
+            git -C deepseek-harness fetch --depth 1 origin "$target"
+            git -C deepseek-harness checkout --detach "$target"
+          fi
       - run: corepack enable
       - name: Resolve Yarn cache folder
         id: yarn-cache-dir
