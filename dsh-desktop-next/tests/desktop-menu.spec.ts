@@ -1,7 +1,7 @@
 import { expect, it, vi } from 'vitest'
 import { desktopMenu } from '../src/desktop-menu.ts'
 import { DEFAULT_PREFERENCES, type DesktopState } from '../src/desktop-contract.ts'
-import { APPIMAGE_RELAUNCH_SCRIPT, MAC_RELAUNCH_SCRIPT, appImageExtractingRuntimePid, appImageRelaunchEnvironment, relaunchApp, relaunchArguments, type RelaunchSpawn } from '../src/relaunch.ts'
+import { LINUX_RELAUNCH_SCRIPT, MAC_RELAUNCH_SCRIPT, appImageExtractingRuntimePid, appImageRelaunchEnvironment, relaunchApp, relaunchArguments, type RelaunchSpawn } from '../src/relaunch.ts'
 
 const state: DesktopState = {
   selected: 'desktop', profiles: ['desktop', 'work', 'broken'], unavailableProfiles: ['broken'],
@@ -76,15 +76,32 @@ it('hands an AppImage relaunch to a detached shell instead of Electron\'s relaun
   const app = { relaunch: (options: { args: string[] }) => { relaunches.push(options) } }
   const env = { APPIMAGE: appImage, APPDIR: '/tmp/.mount_NEXT', PATH: '/tmp/.mount_NEXT:/tmp/.mount_NEXT/usr/sbin:/usr/bin' }
   relaunchApp(app, ['--example=value'], { env, platform: 'linux', pid: 42, runtimePid: undefined, spawn })
-  expect(spawns).toEqual([['/usr/bin/env', ['bash', '-c', APPIMAGE_RELAUNCH_SCRIPT, '42', appImage, '--example=value'],
+  expect(spawns).toEqual([['/usr/bin/env', ['bash', '-c', LINUX_RELAUNCH_SCRIPT, '42', appImage, '--example=value'],
     { detached: true, stdio: 'ignore', env: { ...env, PATH: '/usr/bin' } }]])
   expect(child.on).toHaveBeenCalledWith('error', expect.any(Function))
   expect(child.unref).toHaveBeenCalledOnce()
-  relaunchApp(app, ['--example=value'], { env: { APPIMAGE: '' }, platform: 'linux', spawn })
-  relaunchApp(app, ['--example=value'], { env: {}, platform: 'linux', spawn })
   relaunchApp(app, ['--example=value'], { env: { APPIMAGE: appImage }, platform: 'win32', spawn })
-  expect(relaunches).toEqual(Array.from({ length: 3 }, () => ({ args: ['--example=value'] })))
+  expect(relaunches).toEqual([{ args: ['--example=value'] }])
   expect(spawns).toHaveLength(1)
+})
+
+it('restarts a non-AppImage Linux run through a detached shell (#1979)', () => {
+  const executable = '/opt/dsh-desktop-next/dsh-desktop-next'
+  const spawns: unknown[][] = []
+  const child = { on: vi.fn(), unref: vi.fn() }
+  const spawn = ((...call: unknown[]) => { spawns.push(call); return child }) as unknown as RelaunchSpawn
+  const app = { relaunch: vi.fn() }
+  const env = { PATH: '/usr/bin:/bin' }
+  relaunchApp(app, ['--example=value'], { env, platform: 'linux', pid: 42, executable, spawn })
+  expect(spawns).toEqual([['/usr/bin/env', ['bash', '-c', LINUX_RELAUNCH_SCRIPT, '42', executable, '--example=value'],
+    { detached: true, stdio: 'ignore', env }]])
+  expect(child.on).toHaveBeenCalledWith('error', expect.any(Function))
+  expect(child.unref).toHaveBeenCalledOnce()
+  expect(app.relaunch).not.toHaveBeenCalled()
+  relaunchApp(app, ['--example=value'], { env: { APPIMAGE: '' }, platform: 'linux', pid: 42, executable, spawn })
+  expect(spawns[1]).toEqual(['/usr/bin/env', ['bash', '-c', LINUX_RELAUNCH_SCRIPT, '42', executable, '--example=value'],
+    { detached: true, stdio: 'ignore', env: { APPIMAGE: '' } }])
+  expect(app.relaunch).not.toHaveBeenCalled()
 })
 
 it('waits for an extracting AppImage runtime and restarts extracted', () => {
@@ -93,7 +110,7 @@ it('waits for an extracting AppImage runtime and restarts extracted', () => {
   const spawn = ((...call: unknown[]) => { spawns.push(call); return { on: vi.fn(), unref: vi.fn() } }) as unknown as RelaunchSpawn
   const env = { APPIMAGE: appImage, APPDIR: '/tmp/appimage_extracted_0123abcd' }
   relaunchApp({ relaunch: vi.fn() }, ['--example=value'], { env, platform: 'linux', pid: 42, runtimePid: 41, spawn })
-  expect(spawns).toEqual([['/usr/bin/env', ['bash', '-c', APPIMAGE_RELAUNCH_SCRIPT, '42 41', appImage, '--example=value'],
+  expect(spawns).toEqual([['/usr/bin/env', ['bash', '-c', LINUX_RELAUNCH_SCRIPT, '42 41', appImage, '--example=value'],
     { detached: true, stdio: 'ignore', env: { ...env, APPIMAGE_EXTRACT_AND_RUN: '1' } }]])
   const exes: Record<string, string> = { '/proc/10/exe': appImage, '/proc/20/exe': '/usr/bin/bash', [appImage]: appImage }
   const resolve = (path: string) => { const target = exes[path]; if (target === undefined) throw new Error(`ENOENT: ${path}`); return target }

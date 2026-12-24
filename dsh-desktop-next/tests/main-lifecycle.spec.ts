@@ -11,6 +11,16 @@ import { NextRecovery } from '../src/recovery.ts'
 import { createSafeRuntimeHome, prepareSafeElectronData } from '../src/safe-mode.ts'
 import { installDesktopFileDrag, installFileActions } from '../src/upstream-family.ts'
 
+// These lifecycle tests observe relaunch requests through Electron's `app.relaunch`. Its replacement
+// (a detached shell on Linux, #1979) is covered by desktop-menu.spec.ts; keep these command-flow tests
+// independent of the platform's relaunch transport.
+vi.mock('../src/relaunch.ts', async importOriginal => ({
+  ...await importOriginal<typeof import('../src/relaunch.ts')>(),
+  relaunchApp: (app: { relaunch(options: { args: string[] }): void }, args: readonly string[]) => {
+    app.relaunch({ args: [...args] })
+  },
+}))
+
 const originalMonitors = new Set(process.listeners('uncaughtExceptionMonitor'))
 afterEach(() => { for (const listener of process.listeners('uncaughtExceptionMonitor')) if (!originalMonitors.has(listener)) process.off('uncaughtExceptionMonitor', listener) })
 const realExecve = process.execve
