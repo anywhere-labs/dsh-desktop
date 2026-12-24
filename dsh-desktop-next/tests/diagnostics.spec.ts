@@ -105,6 +105,21 @@ it('rotates complete UTF-8 JSONL records, caps owned files and retains unrelated
   if (process.platform !== 'win32') expect(lstatSync(files[0]!.file).mode & 0o777).toBe(0o600)
 })
 
+it('prunes the oldest history when another flush crosses the directory cap without rotating', () => {
+  vi.useFakeTimers()
+  const directory = join(temporary(), 'logs')
+  const sink = new LogHistory(directory, { maxFileBytes: 1024, maxDirectoryBytes: 1536, retentionDays: 7 })
+  sink.append([JSON.stringify('汉'.repeat(255)), JSON.stringify('汉'.repeat(253))])
+  expect(historyFiles(directory).map(file => file.bytes)).toEqual([768, 762])
+
+  sink.append(['"汉"'])
+  const full = historyFiles(directory)
+  expect(full.map(file => file.bytes)).toEqual([768, 768])
+
+  sink.append(['{}'])
+  expect(historyFiles(directory)).toMatchObject([{ name: full[1]!.name, bytes: 771 }])
+})
+
 it('cleans old owned history and prevents a torn record from corrupting the next line', () => {
   const directory = join(temporary(), 'logs'); const sink = new LogHistory(directory)
   const old = join(directory, 'desktop-next-2020-01-01.0.jsonl')

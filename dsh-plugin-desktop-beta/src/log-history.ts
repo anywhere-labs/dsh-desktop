@@ -19,6 +19,7 @@ interface Segment { readonly date: string; readonly index: number; readonly file
 
 export class LogHistory {
   private segment: Segment | undefined
+  private directoryBytes = 0
   constructor(readonly directory: string, readonly options: LogHistoryOptions = DEFAULT_LOG_HISTORY) {
     if (options.maxFileBytes < 1024 || options.maxDirectoryBytes < options.maxFileBytes || options.retentionDays < 1) throw new Error('Invalid log history limits')
     privateDirectory(directory)
@@ -27,12 +28,14 @@ export class LogHistory {
   /**
    * Append complete records with one write per segment. The segment stays open between calls while it is
    * still today's, still an owned regular file and still the size this writer left; otherwise it is found
-   * again. The directory is listed and pruned only when a segment opens.
+   * again. List and prune the directory when a segment opens or a write crosses the directory cap.
    * @param lines - JSON records without their newline; a record larger than a segment is dropped.
    */
   append(lines: readonly string[]): void {
     privateDirectory(this.directory)
     const date = new Date().toISOString().slice(0, 10)
+    const limit = this.options.maxDirectoryBytes
+    const before = this.directoryBytes
     let opened = false
     let segment = this.reusable(date)
     if (segment === undefined) { segment = this.open(date); opened = true }
@@ -49,12 +52,16 @@ export class LogHistory {
       batch.push(line); bytes += size
     }
     this.write(segment, batch, bytes)
-    if (opened) this.prune()
+    if (opened || (before <= limit && this.directoryBytes > limit)) {
+      // The batch is on disk. Retry a failed directory scan on reopen without replaying the batch.
+      try { this.prune() } catch { this.segment = undefined }
+    }
   }
   private write(segment: Segment, batch: readonly string[], bytes: number): void {
     if (batch.length === 0) return
     if (!segment.created) { writeFileSync(segment.file, '', { flag: 'wx', mode: 0o600 }); segment.created = true }
     appendFileSync(segment.file, `${batch.join('\n')}\n`)
+    this.directoryBytes += bytes - segment.bytes
     segment.bytes = bytes
   }
   private reusable(date: string): Segment | undefined {
@@ -93,5 +100,6 @@ export class LogHistory {
       if (file.modified >= cutoff && total <= this.options.maxDirectoryBytes) continue
       try { unlinkSync(file.file); total -= file.bytes } catch { /* Locked files are retried when the next segment opens. */ }
     }
+    this.directoryBytes = total
   }
 }
