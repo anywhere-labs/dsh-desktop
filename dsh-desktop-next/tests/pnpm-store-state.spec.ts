@@ -166,6 +166,25 @@ describe('pnpm store drift detection and non-destructive recovery (#1797)', () =
     expect(existsSync(join(dir, staleBackup))).toBe(false)
   })
 
+  it('restores the newest migration backup by timestamp even when its PID prefix sorts first lexicographically', () => {
+    const root = tempRoot('dsh-store-newest-backup-')
+    const profileDir = join(root, 'profile')
+    mkdirSync(profileDir, { recursive: true })
+    writeFileSync(join(profileDir, 'package.json'), JSON.stringify({ name: 'desktop', private: true }))
+    const olderBackup = `${STORE_MIGRATION_BACKUP_PREFIX}999-1766000000000`
+    const newerBackup = `${STORE_MIGRATION_BACKUP_PREFIX}1000-1766000000001`
+    mkdirSync(join(profileDir, olderBackup, 'plugin'), { recursive: true })
+    mkdirSync(join(profileDir, newerBackup, 'plugin'), { recursive: true })
+    writeFileSync(join(profileDir, olderBackup, 'plugin', 'marker.txt'), 'older')
+    writeFileSync(join(profileDir, newerBackup, 'plugin', 'marker.txt'), 'newer')
+
+    const recovered = recoverInterruptedStoreMigration(profileDir)
+    expect(recovered.restoredBackup).toBe(newerBackup)
+    expect(readFileSync(join(profileDir, 'node_modules', 'plugin', 'marker.txt'), 'utf8')).toBe('newer')
+    expect(recovered.prunedBackups).toEqual([olderBackup])
+    expect(existsSync(join(profileDir, olderBackup))).toBe(false)
+  })
+
   it('migrates a populated Profile atomically when reinstall succeeds and restores original node_modules when reinstall fails', () => {
     const root = tempRoot('dsh-store-migrate-')
     const profileDir = join(root, 'profile')
