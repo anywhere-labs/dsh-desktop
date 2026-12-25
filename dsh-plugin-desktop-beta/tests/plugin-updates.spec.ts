@@ -86,7 +86,7 @@ function makePluginTgz(overrides: {
       './package.json': './package.json',
     },
     engines: {
-      dsh: overrides.enginesDsh ?? '>=0.2.2-rc.3 <0.3.0-0 || >=0.3.0-alpha.1 <0.4.0-0',
+      dsh: overrides.enginesDsh ?? '>=0.2.2-rc.3 <0.3.0-0 || >=0.3.0-alpha.1 <0.5.0-0',
     },
     dsh: {
       bundle: {
@@ -125,6 +125,11 @@ describe('plugin-updates security & validation helpers', () => {
     expect(compareSemver('1.0.8', '1.0.7')).toBe(1)
     expect(compareSemver('1.0.8', '1.0.8')).toBe(0)
     expect(compareSemver('1.0.9-rc.1', '1.0.9-rc.2')).toBe(-1)
+    expect(compareSemver('1.88.1-alpha.10', '1.88.1-alpha.2')).toBe(1)
+    expect(compareSemver('1.88.1-1', '1.88.1-alpha')).toBe(-1)
+    expect(compareSemver('1.88.1+build.1', '1.88.1+build.2')).toBe(0)
+    expect(compareSemver('1.0.0-01', '1.0.0')).toBeUndefined()
+    expect(compareSemver('01.0.0', '1.0.0')).toBeUndefined()
     expect(compareSemver('not-a-semver', '1.0.0')).toBeUndefined()
   })
 

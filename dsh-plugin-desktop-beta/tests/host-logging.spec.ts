@@ -111,11 +111,11 @@ it('records cancelled tools and model requests as completions, not failures', as
     .toEqual([true, true, 'cancelled'])
 })
 
-it('records the retry decision while delegating the official request-error waterfall exactly once', async () => {
+it('records the retry decision while delegating the official request-finish waterfall exactly once', async () => {
   const { ctx, records, dispatch } = await environment()
   const next = vi.fn(async () => ({ kind: 'retry' }))
   const failure = { code: 'RATE_LIMIT', message: 'private provider text', status: 429, providerRetryAfterMs: 2000, requestId: 'req-1' }
-  const action = await dispatch('agent/request-error', { agent: { id: 'session-a' }, turn: 1, step: 2, provider: 'test', failure }, next)
+  const action = await dispatch('agent/request-finish', { agent: { id: 'session-a' }, turn: 1, step: 2, config: { provider: 'test' }, reason: { kind: 'error', failure } }, next)
   expect(action).toEqual({ kind: 'retry' }); expect(next).toHaveBeenCalledOnce()
   expect(records().at(-2)).toMatchObject({ event: 'request.attempt-failed', fields: { sessionId: 'session-a', failureCode: 'RATE_LIMIT',
     failureStatus: 429, retryAfterMs: 2000, requestId: 'req-1' } })
@@ -157,7 +157,7 @@ it('summarizes a running turn\'s failed requests once and keeps the error that e
   await new Promise(resolve => setTimeout(resolve, 0))
   const session = { header: { id: 'a' } } as never
   ctx.emit('session/event', session, { type: 'turn/start', seq: 1, time: 1, data: { turn: 1 } } as never)
-  for (let i = 0; i < 5; i++) await dispatch('agent/request-error', { agent: { id: 'a' }, turn: 1, step: 1, provider: 'test', failure: { code: 'NETWORK', message: 'socket hang up' } }, async () => ({ kind: 'retry' }))
+  for (let i = 0; i < 5; i++) await dispatch('agent/request-finish', { agent: { id: 'a' }, turn: 1, step: 1, config: { provider: 'test' }, reason: { kind: 'error', failure: { code: 'NETWORK', message: 'socket hang up' } } }, async () => ({ kind: 'retry' }))
   const request = { provider: 'test', model: 'example', sessionId: 'a', messages: [{ role: 'user', content: 'private prompt' }] }
   const failed = dispatch('llm/stream', request, async function* () { throw new Error('socket hang up') })
   await expect(failed.next()).rejects.toThrow('socket hang up')

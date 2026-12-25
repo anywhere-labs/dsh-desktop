@@ -146,8 +146,11 @@ function NativePages({ adapter }: { adapter: NextSettingsAdapter }) {
         `Restore the manifest, Profile patch and feature switches backed up before the repair on ${repaired}. The current configuration is backed up first; a plugin that caused the failure may return with them.`) }],
     ...report === undefined ? [] : [report.status === 'failed'
       ? { action: 'export-diagnostics', title: t('诊断报告', 'Diagnostic report'), label: copy.saveDiagnostics,
-        body: t('本次故障的诊断报告未能保存。反馈问题时，请导出诊断信息或提供此窗口的截图。',
-          'The diagnostic report for this failure could not be saved. When asking for support, export diagnostics or provide a screenshot of this window.') }
+        body: report.permissionDenied
+          ? t(`数据目录中的 logs 不可写${report.code ? `（${report.code}）` : ''}，未能自动保存故障报告。请检查数据目录写入权限，或点击下方按钮将诊断信息导出到其他可写目录。`,
+            `The logs folder in the data directory is not writable${report.code ? ` (${report.code})` : ''}, so the failure report could not be saved automatically. Check data directory write permissions, or use the button below to export diagnostics to another writable folder.`)
+          : t('本次故障的诊断报告未能保存。反馈问题时，请导出诊断信息或提供此窗口的截图。',
+            'The diagnostic report for this failure could not be saved. When asking for support, export diagnostics or provide a screenshot of this window.') }
       : { action: 'show-failure-report', title: t('诊断报告', 'Diagnostic report'), label: copy.showDiagnostics,
         body: reportName === undefined ? t('正在保存本次故障的诊断报告…', 'Saving the diagnostic report for this failure…')
           : t(`本次故障已保存为 ${reportName}，反馈问题时可作为附件。分享前请检查其中的本机路径和插件输出。`,

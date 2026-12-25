@@ -42,13 +42,13 @@ describe('package integration contract', () => {
       '@deepseek-ai/dsh-client-ui-settings',
       '@deepseek-ai/dsh-client-ui-sidebar',
     ])
-    expect(manifest.peerDependencies).toHaveProperty('@deepseek-ai/dsh-client-file-upload', '0.2.1-rc.3 || 0.2.3-alpha.4 || 0.3.0-rc.2')
-    expect(manifest.peerDependencies).toHaveProperty('@deepseek-ai/dsh-client-ui-layout', '0.2.1-rc.3 || 0.2.3-alpha.4 || 0.3.0-rc.2')
-    expect(manifest.peerDependencies).toHaveProperty('@deepseek-ai/dsh-client-ui-renderer', '0.2.1-rc.3 || 0.2.3-alpha.4 || 0.3.0-rc.2')
-    expect(manifest.peerDependencies).toHaveProperty('@deepseek-ai/dsh-client-ui-session', '0.2.1-rc.3 || 0.2.3-alpha.4 || 0.3.0-rc.2')
-    expect(manifest.peerDependencies).toHaveProperty('@deepseek-ai/dsh-client-ui-settings', '0.2.1-rc.3 || 0.2.3-alpha.4 || 0.3.0-rc.2')
-    expect(manifest.peerDependencies).toHaveProperty('@deepseek-ai/dsh-client-ui-sidebar', '0.2.1-rc.3 || 0.2.3-alpha.4 || 0.3.0-rc.2')
-    expect(manifest.peerDependencies).toHaveProperty('@deepseek-ai/dsh-client-ui-workspace', '0.2.1-rc.3 || 0.2.3-alpha.4 || 0.3.0-rc.2')
+    expect(manifest.peerDependencies).toHaveProperty('@deepseek-ai/dsh-client-file-upload', '0.2.1-rc.3 || 0.4.0-alpha.1 || 0.3.0-rc.5')
+    expect(manifest.peerDependencies).toHaveProperty('@deepseek-ai/dsh-client-ui-layout', '0.2.1-rc.3 || 0.4.0-alpha.1 || 0.3.0-rc.5')
+    expect(manifest.peerDependencies).toHaveProperty('@deepseek-ai/dsh-client-ui-renderer', '0.2.1-rc.3 || 0.4.0-alpha.1 || 0.3.0-rc.5')
+    expect(manifest.peerDependencies).toHaveProperty('@deepseek-ai/dsh-client-ui-session', '0.2.1-rc.3 || 0.4.0-alpha.1 || 0.3.0-rc.5')
+    expect(manifest.peerDependencies).toHaveProperty('@deepseek-ai/dsh-client-ui-settings', '0.2.1-rc.3 || 0.4.0-alpha.1 || 0.3.0-rc.5')
+    expect(manifest.peerDependencies).toHaveProperty('@deepseek-ai/dsh-client-ui-sidebar', '0.2.1-rc.3 || 0.4.0-alpha.1 || 0.3.0-rc.5')
+    expect(manifest.peerDependencies).toHaveProperty('@deepseek-ai/dsh-client-ui-workspace', '0.2.1-rc.3 || 0.4.0-alpha.1 || 0.3.0-rc.5')
   })
 
   it('keeps durable storage an optional peer so market still starts without it', () => {
@@ -57,7 +57,7 @@ describe('package integration contract', () => {
       peerDependenciesMeta?: Record<string, { optional?: boolean }>
     }
 
-    expect(manifest.peerDependencies).toHaveProperty('@deepseek-ai/dsh-storage-domain', '0.2.1-rc.3 || 0.2.3-alpha.4 || 0.3.0-rc.2')
+    expect(manifest.peerDependencies).toHaveProperty('@deepseek-ai/dsh-storage-domain', '0.2.1-rc.3 || 0.4.0-alpha.1 || 0.3.0-rc.5')
     expect(manifest.peerDependenciesMeta?.['@deepseek-ai/dsh-storage-domain']).toEqual({ optional: true })
     expect(manifest.peerDependenciesMeta?.['@deepseek-ai/dsh-storage']).toEqual({ optional: true })
   })
@@ -233,11 +233,15 @@ describe('catalog identity and local source records', () => {
     expect(catalogIdentityChoices(item).map(choice => choice.kind)).toEqual(['package', 'repository'])
   })
 
-  it('rejects ambiguous repository paths', () => {
+  it('rejects ambiguous or shell-unsafe repository paths', () => {
     expect(() => normalizeRepositoryIdentity({
       url: 'https://github.com/example/plugin',
       subdirectory: 'packages//market',
     })).toThrow(CatalogContractError)
+    expect(() => normalizeRepositoryIdentity({
+      url: 'https://github.com/example/plugin',
+      subdirectory: 'packages/market;$(id)',
+    })).toThrow(/unsupported path characters/u)
     expect(() => normalizeRepositoryIdentity({ url: 'https://github.com/example/plugin/issues' }))
       .toThrow(/exactly owner and repository/u)
   })

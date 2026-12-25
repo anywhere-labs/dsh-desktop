@@ -108,25 +108,25 @@ it('reports stray root entries, policy leftovers, packed native code and packed 
     writeFileSync(join(app, 'README.md'), '# leak\n')
     writeFileSync(join(app, 'node_modules', '@deepseek-ai', 'dsh', 'index.js.map'), '{}')
     writeFileSync(join(app, 'node_modules', 'native-pkg', 'helper'), machO('helper'))
-    mkdirSync(join(app, 'node_modules', '@agents-anywhere', 'dsh-bridge-next', 'lib', 'bundled-connector'), { recursive: true })
-    writeFileSync(join(app, 'node_modules', '@agents-anywhere', 'dsh-bridge-next', 'lib', 'bundled-connector', 'main.py'), 'print()\n')
     mkdirSync(join(app, 'node_modules', '@deepseek-ai', 'dsh-agent-preset', 'skills', 'agent-experience'), { recursive: true })
     writeFileSync(join(app, 'node_modules', '@deepseek-ai', 'dsh-agent-preset', 'skills', 'agent-experience', 'SKILL.md'), '---\nname: agent-experience\n---\n')
     mkdirSync(join(app, 'node_modules', '@deepseek-ai', 'dsh-skill-badge', 'assets'), { recursive: true })
     writeFileSync(join(app, 'node_modules', '@deepseek-ai', 'dsh-skill-badge', 'assets', 'dsh-badge.png'), 'png\n')
     mkdirSync(join(app, 'node_modules', '@trycua', 'cua-driver-darwin-arm64'), { recursive: true })
     writeFileSync(join(app, 'node_modules', '@trycua', 'cua-driver-darwin-arm64', 'package.json'), '{"name":"@trycua/cua-driver-darwin-arm64"}\n')
+    mkdirSync(join(app, 'node_modules', 'meshcall-router-win32-x64'), { recursive: true })
+    writeFileSync(join(app, 'node_modules', 'meshcall-router-win32-x64', 'package.json'), '{"name":"meshcall-router-win32-x64"}\n')
   })
   const source = archivedPayload(resources)
   try {
     expect(auditNextPayload(source, target)).toEqual([
       '.desktop-next: outside the declared application files',
       'README.md: outside the declared application files',
-      'node_modules/@agents-anywhere/dsh-bridge-next/lib/bundled-connector/main.py: must be unpacked beside app.asar',
       'node_modules/@deepseek-ai/dsh-agent-preset/skills/agent-experience/SKILL.md: must be unpacked beside app.asar',
       'node_modules/@deepseek-ai/dsh-skill-badge/assets/dsh-badge.png: must be unpacked beside app.asar',
       'node_modules/@deepseek-ai/dsh/index.js.map: source map must not be packaged',
       'node_modules/@trycua/cua-driver-darwin-arm64/package.json: must be unpacked beside app.asar',
+      'node_modules/meshcall-router-win32-x64/package.json: must be unpacked beside app.asar',
       'node_modules/native-pkg/helper: native code is packed inside app.asar',
     ])
   } finally { source.close() }

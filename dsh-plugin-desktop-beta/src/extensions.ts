@@ -19,6 +19,7 @@ import { OFFICIAL_OAR_SUBAGENTS } from './upstream-family-labels.ts'
 
 // scripts/verify-host.mjs reads the entry through the built extensions module.
 export { bundledPnpmEntry } from './bundled-pnpm.ts'
+import { mergeSpawnEnv } from './bundled-pnpm.ts'
 
 /** OAR subagents' launch choices, when the followed release ships the provider. */
 const OAR_LAUNCH_PRESETS: LaunchPresetBundle | undefined = OFFICIAL_OAR_SUBAGENTS
@@ -81,7 +82,7 @@ export function createPackageRunner(invocation: ProfilePnpmInvocation, directory
     if (!args.length || args.some(arg => typeof arg !== 'string' || arg.includes('\0'))) throw new Error('Invalid package arguments')
     if (!isAbsolute(cwd) || cwd.includes('\0')) throw new Error('Package invoking directory must be absolute')
     const child = spawn(invocation.command, [...args], {
-      cwd, env: { ...process.env, ...invocation.env, ...env },
+      cwd, env: mergeSpawnEnv(mergeSpawnEnv(process.env, invocation.env), env),
       windowsHide: true, detached: process.platform !== 'win32', stdio: ['ignore', 'pipe', 'pipe'],
     })
     let settled = false

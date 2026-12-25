@@ -26,13 +26,13 @@ function fixture(t, desktopVersion = version) {
     change(data)
     write(path, data)
   }
-  const runtimePeers = Object.fromEntries(AA_PEERS.map(name => [name, '0.1.5-rc.2 || 0.1.6-alpha.2']))
+  const runtimePeers = Object.fromEntries(AA_PEERS.map(name => [name, '0.1.5-rc.2']))
   write('package.json', { resolutions: { [AA_PACKAGE]: aaArtifactResolution(artifact) } })
-  for (const [index, workspace] of AA_WORKSPACES.entries()) {
+  for (const workspace of AA_WORKSPACES) {
     write(`${workspace}/package.json`, {
       dependencies: {
         [AA_PACKAGE]: `file:../vendor/agents-anywhere/${artifact}`,
-        ...Object.fromEntries(AA_PEERS.map(name => [name, index === 0 ? '0.1.5-rc.2' : '0.1.6-alpha.2'])),
+        ...Object.fromEntries(AA_PEERS.map(name => [name, '0.1.5-rc.2'])),
       },
     })
     write(`${workspace}/node_modules/${AA_PACKAGE}/package.json`, { version: desktopVersion, peerDependencies: runtimePeers })
@@ -45,7 +45,7 @@ function fixture(t, desktopVersion = version) {
   return { root, patch }
 }
 
-test('accepts the latest AA across Stable, Beta and Next runtime peers', t => {
+test('accepts the latest legacy v2 AA for Stable runtime peers', t => {
   const { root } = fixture(t)
   assert.equal(assertPreparedAaRelease(root, commit).commit, commit)
 })
@@ -108,16 +108,10 @@ for (const [schemaVersion, cosmokitVersion] of [['3.18.2', '1.8.3'], ['3.18.4', 
   })
 }
 
-test('rejects the former stable-old/beta-new split even if the tarball is valid', t => {
+test('rejects a Stable install left on an old AA artifact', t => {
   const { root, patch } = fixture(t)
   patch('dsh-plugin-desktop/package.json', data => { data.dependencies[AA_PACKAGE] = 'file:../vendor/agents-anywhere/old.tgz' })
   assert.throws(() => assertPreparedAaRelease(root, commit), /dsh-plugin-desktop references a different AA artifact/)
-})
-
-test('rejects a Next install left on the old AA artifact', t => {
-  const { root, patch } = fixture(t)
-  patch('dsh-desktop-next/package.json', data => { data.dependencies[AA_PACKAGE] = 'file:../vendor/agents-anywhere/old.tgz' })
-  assert.throws(() => assertPreparedAaRelease(root, commit), /dsh-desktop-next references a different AA artifact/)
 })
 
 test('rejects a prepared artifact after AA main advances', t => {
@@ -180,6 +174,17 @@ test('sourceTreesMatch ignores unrelated monorepo commits and flags bridge/conne
   const c4 = writeAndCommit('connector/main.py', 'print("v2")\n', 'connector change')
   assert.equal(sourceTreesMatch(repo, c3, c4, AA_SOURCE_PATHS), false)
 
+  // Archiving unchanged bridge/connector directories under _deprecated/v2 preserves tree identity.
+  mkdirSync(join(repo, '_deprecated', 'v2'), { recursive: true })
+  git('mv', 'dsh-bridge-next', '_deprecated/v2/dsh-bridge-next')
+  git('mv', 'connector', '_deprecated/v2/connector')
+  git('commit', '-m', 'archive v2 bridge and connector')
+  const c5 = git('rev-parse', 'HEAD')
+  assert.equal(sourceTreesMatch(repo, c4, c5, AA_SOURCE_PATHS), true)
+
+  const c6 = writeAndCommit('_deprecated/v2/dsh-bridge-next/index.ts', 'export const bridge = 3\n', 'archived bridge change')
+  assert.equal(sourceTreesMatch(repo, c5, c6, AA_SOURCE_PATHS), false)
+
   // Fails closed on unreachable commit SHAs
   assert.equal(sourceTreesMatch(repo, c1, 'f'.repeat(40), AA_SOURCE_PATHS), false)
 })
@@ -192,7 +197,7 @@ test('rejects stale installed code despite updated manifests and provenance', t 
 
 test('requires rebuilding the AA peer patch after a Desktop runtime update', t => {
   const { root, patch } = fixture(t)
-  patch('dsh-plugin-desktop-beta/package.json', data => { data.dependencies[AA_PEERS[0]] = '0.1.6-alpha.3' })
+  patch('dsh-plugin-desktop/package.json', data => { data.dependencies[AA_PEERS[0]] = '0.1.6-alpha.3' })
   assert.throws(() => assertPreparedAaRelease(root, commit), /runtime peers have changed/)
 })
 

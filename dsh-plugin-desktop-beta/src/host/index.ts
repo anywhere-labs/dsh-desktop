@@ -10,7 +10,7 @@ import type {} from '@deepseek-ai/dsh-client-connection'
 import type {} from '@deepseek-ai/dsh-hmr'
 import type {} from '@deepseek-ai/dsh-host-webserver'
 import { installOfficeSkillResolution, installOfficialCuaResolution, hostLaunchUrl, hostOperationDiagnostics, installHostFileDragResources, webIndexInjections } from '../upstream-family.ts'
-import { loadNextProfile, NEXT_PACKAGE, readNextProfilePatches, TOKENS_ANYWHERE_PACKAGE } from '../profiles.ts'
+import { DSH_MARKET_PACKAGE, loadNextProfile, NEXT_PACKAGE, readActiveSelfUpdatedBundleVersion, readNextProfilePatches, TOKENS_ANYWHERE_PACKAGE } from '../profiles.ts'
 import { confirmTokensAnywhereBoot, readActiveTokensAnywhereVersion } from '../plugin-updates.ts'
 import { bundledPnpmInvocation } from '../bundled-pnpm.ts'
 import { configureNextBrowserAccess } from '../desktop-browser-access.ts'
@@ -26,7 +26,7 @@ import { installPlatformSessionPublisher } from './platform-session.ts'
 import { installAgentPresetResolution } from './agent-preset.ts'
 import { installCuaDriverResolution } from './cua-driver.ts'
 import { installOfficeEngineResolution } from './office-engine.ts'
-import { configureArchivedMeshcallRouter } from './meshcall-router.ts'
+import { installMeshcallRouterResolution } from './meshcall-router.ts'
 import { installSharpWasmResolution } from './sharp-wasm.ts'
 import { installSkillBadgeResolution } from './skill-badge.ts'
 import { formatFatalDiagnostic } from './fatal-diagnostic.ts'
@@ -34,6 +34,7 @@ import { resolveOfficeConfig } from './office.ts'
 import { PluginSummary, recordSkippedBundles } from './plugin-summary.ts'
 import { readLoaderInventory } from './official-diagnostics.ts'
 import { installDesktopQuitInspection } from './quit-inspection.ts'
+import { installPluginManagerLockGuard, installProfileNativeAddonTracker } from './plugin-manager-lock-guard.ts'
 import { readStartupEntries } from './startup-entries.ts'
 
 export async function main(): Promise<void> {
@@ -58,9 +59,9 @@ export async function main(): Promise<void> {
   installSkillBadgeResolution(runtimeDir)
   // Linux sharp must not load its native backends beside the GLib Electron links; it runs its WebAssembly build instead.
   installSharpWasmResolution(runtimeDir)
-  // MeshCall spawns meshcall-router in both the Host (@agents-anywhere/dsh-agent-bridge) and its embedded Connector child process,
-  // so MESHCALL_ROUTER_BINARY must point to the unpacked copy beside app.asar.
-  configureArchivedMeshcallRouter(runtimeDir)
+  // Resolve packaged meshcall-router packages from app.asar.unpacked via module hooks rather than
+  // mutating global MESHCALL_ROUTER_BINARY, so detached child apps never lock DSH's installation folder.
+  installMeshcallRouterResolution(runtimeDir)
   const preferences = parsePreferences(JSON.parse(process.env.DSH_NEXT_PREFERENCES ?? '{}'))
   configureHostLogging(preferences)
   hostLog({ source: 'host', event: 'process.start', fields: { profile: basename(projectDir), node: process.version } })
@@ -95,6 +96,7 @@ export async function main(): Promise<void> {
   })
   // Announced before the profile starts, so a startup failure and this run's plugin operations share one run identity.
   const operations = hostOperationDiagnostics?.(send, (key, active) => { hostHealth.activity(key, active) })
+  const nativeAddons = safeMode ? undefined : installProfileNativeAddonTracker(projectDir)
   const application = runProfile({
     environment, profile: basename(projectDir),
     resolvedProfile: { profile, installAnchor: NEXT_PACKAGE,
@@ -120,6 +122,7 @@ export async function main(): Promise<void> {
     clearInterval(memory)
     hostHealth.stop()
     accountWatch.abort()
+    nativeAddons?.dispose()
     await dragResources?.stop()
     const running = await application.catch(() => undefined)
     try { await running?.shutdown.shutdown(0); end() } catch (error) { end(error); throw error }
@@ -267,11 +270,30 @@ export async function main(): Promise<void> {
     if (pluginManager && typeof pluginManager.listing === 'function') {
       const originalListing = pluginManager.listing.bind(pluginManager)
       pluginManager.listing = (only?: Set<string>) => originalListing(only).map((bundle) => {
-        if (bundle.name !== TOKENS_ANYWHERE_PACKAGE) return bundle
-        const activeVersion = readActiveTokensAnywhereVersion(projectDir, NEXT_PACKAGE)
-        return activeVersion ? { ...bundle, version: activeVersion } : bundle
+        if (bundle.name === TOKENS_ANYWHERE_PACKAGE) {
+          const activeVersion = readActiveTokensAnywhereVersion(projectDir, NEXT_PACKAGE)
+          return activeVersion ? { ...bundle, version: activeVersion } : bundle
+        }
+        if (bundle.name === DSH_MARKET_PACKAGE) {
+          const activeVersion = readActiveSelfUpdatedBundleVersion(projectDir, DSH_MARKET_PACKAGE, NEXT_PACKAGE)
+          return activeVersion ? { ...bundle, version: activeVersion } : bundle
+        }
+        return bundle
       })
     }
+    const installLockGuard = (manager: unknown): void => {
+      if (!manager || typeof manager !== 'object' || nativeAddons === undefined) return
+      installPluginManagerLockGuard({
+        pluginManager: manager as Parameters<typeof installPluginManagerLockGuard>[0]['pluginManager'],
+        profileDir: projectDir,
+        nativeAddons,
+        log: hostLog,
+      })
+    }
+    installLockGuard(ctx.get('pluginManager'))
+    ctx.inject(['pluginManager'], (scope) => {
+      installLockGuard(scope.get('pluginManager'))
+    })
   }
   hostLog({ source: 'host', event: 'process.ready' })
   await send({ type: 'ready', url: hostLaunchUrl(ctx, `http://127.0.0.1:${ctx.webServer.port}`),

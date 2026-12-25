@@ -32,8 +32,8 @@ function nodes(file, predicate) {
 // Each workspace follows its own upstream.json channel runtime.
 const workspaceVersions = {
   'dsh-plugin-desktop': '0.2.1-rc.3',
-  'dsh-plugin-desktop-beta': '0.2.3-alpha.4',
-  'dsh-desktop-next': '0.3.0-rc.2',
+  'dsh-plugin-desktop-beta': '0.4.0-alpha.1',
+  'dsh-desktop-next': '0.3.0-rc.5',
 }
 
 for (const [workspace, version] of Object.entries(workspaceVersions)) {

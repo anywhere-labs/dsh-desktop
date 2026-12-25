@@ -4,7 +4,7 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, 
 import { tmpdir } from 'node:os'
 import { basename, dirname, join, relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { AA_PACKAGE, AA_REPOSITORY, AA_SOURCE_PATHS, AA_WORKSPACES, aaArtifactResolution, assertPreparedAaRelease, runtimePeerRanges as readRuntimePeerRanges } from './agents-anywhere-release-policy.mjs'
+import { AA_PACKAGE, AA_REPOSITORY, AA_SOURCE_PATHS, AA_SOURCE_PREFIXES, AA_WORKSPACES, aaArtifactResolution, assertPreparedAaRelease, runtimePeerRanges as readRuntimePeerRanges } from './agents-anywhere-release-policy.mjs'
 import { prepareInstalledAaRuntime } from './prepare-agents-anywhere-runtime.mjs'
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
@@ -89,7 +89,7 @@ function patchManifest(packagePath, peerRanges, releaseVersion = desktopVersion)
   const buildVersion = dev['@deepseek-ai/dsh-session']
   if (!/^\d+\.\d+\.\d+-[\w.-]+$/u.test(buildVersion ?? '')) throw new Error('AA source must declare an exact DSH build version')
   const schemaVersion = dev['@deepseek-ai/schemastery']
-  const cosmokitForSchema = { '3.18.2': '1.8.3', '3.18.4': '1.8.5', '3.18.5': '1.8.6', '3.19.0': '1.9.0', '3.20.0-alpha.1': '1.10.0-alpha.1', '3.20.0-alpha.2': '1.10.0-alpha.2', '3.20.0-alpha.3': '1.10.0-alpha.3', '3.20.0-alpha.4': '1.10.0-alpha.4', '3.20.0': '1.10.0' }
+  const cosmokitForSchema = { '3.18.2': '1.8.3', '3.18.4': '1.8.5', '3.18.5': '1.8.6', '3.19.0': '1.9.0', '3.20.0-alpha.1': '1.10.0-alpha.1', '3.20.0-alpha.2': '1.10.0-alpha.2', '3.20.0-alpha.3': '1.10.0-alpha.3', '3.20.0-alpha.4': '1.10.0-alpha.4', '3.20.0': '1.10.0', '3.20.1': '1.10.1' }
   const cosmokitVersion = cosmokitForSchema[schemaVersion]
   if (!cosmokitVersion) throw new Error(`Unsupported AA build schemastery version: ${String(schemaVersion)}`)
   const buildPackages = new Set([
@@ -136,6 +136,25 @@ function parseSourceTreeIds(output, paths) {
   return entries
 }
 
+function resolveCommitSourceTrees(probeRoot, commit, paths, quiet) {
+  for (const prefix of AA_SOURCE_PREFIXES) {
+    const prefixed = prefix ? paths.map(path => `${prefix}/${path}`) : paths
+    const trees = parseSourceTreeIds(capture('git', ['ls-tree', commit, '--', ...prefixed], probeRoot, quiet), prefixed)
+    if (trees) {
+      return new Map(paths.map((path, index) => [path, trees.get(prefixed[index])]))
+    }
+  }
+  return undefined
+}
+
+function resolveCheckoutSourcePrefix(checkout, paths = AA_SOURCE_PATHS) {
+  for (const prefix of AA_SOURCE_PREFIXES) {
+    const base = prefix ? join(checkout, ...prefix.split('/')) : checkout
+    if (paths.every(path => existsSync(join(base, path)))) return prefix
+  }
+  throw new Error(`AA checkout is missing required source directories (${paths.join(', ')})`)
+}
+
 /**
  * Checks whether two commits in the AA repository have identical git trees for
  * every directory packaged into the Desktop bridge artifact. Fails closed on
@@ -155,8 +174,8 @@ export function sourceTreesMatch(repository, baseCommit, headCommit, paths = AA_
       // Local file remotes may not enable partial-clone filters; fall back to shallow fetch.
       capture('git', ['fetch', '--quiet', '--no-tags', '--depth=1', 'origin', baseCommit, headCommit], probeRoot, quiet)
     }
-    const baseTrees = parseSourceTreeIds(capture('git', ['ls-tree', baseCommit, '--', ...paths], probeRoot, quiet), paths)
-    const headTrees = parseSourceTreeIds(capture('git', ['ls-tree', headCommit, '--', ...paths], probeRoot, quiet), paths)
+    const baseTrees = resolveCommitSourceTrees(probeRoot, baseCommit, paths, quiet)
+    const headTrees = resolveCommitSourceTrees(probeRoot, headCommit, paths, quiet)
     if (!baseTrees || !headTrees) return false
     return paths.every(path => baseTrees.get(path) === headTrees.get(path))
   } catch {
@@ -243,13 +262,15 @@ function prepare() {
   if (leakingTypeRoots.length > 0) console.warn(typeRootAdvice)
   try {
     const checkout = cloneSource(stagingRoot, commit)
+    const sourcePrefix = resolveCheckoutSourcePrefix(checkout)
+    const sourceBase = sourcePrefix ? join(checkout, ...sourcePrefix.split('/')) : checkout
     const buildRoot = join(stagingRoot, 'build')
     const packageRoot = join(buildRoot, 'dsh-bridge-next')
     const packRoot = join(stagingRoot, 'pack')
     mkdirSync(buildRoot)
     mkdirSync(packRoot)
-    copySourceTree(join(checkout, 'dsh-bridge-next'), packageRoot)
-    copySourceTree(join(checkout, 'connector'), join(buildRoot, 'connector'))
+    copySourceTree(join(sourceBase, 'dsh-bridge-next'), packageRoot)
+    copySourceTree(join(sourceBase, 'connector'), join(buildRoot, 'connector'))
 
     desktopVersion = versionForCommit(readJson(join(packageRoot, 'package.json')).version, commit, peerRanges)
     artifactName = `agents-anywhere-dsh-bridge-next-${desktopVersion}.tgz`
@@ -279,7 +300,7 @@ function prepare() {
       repository: sourceRepository,
       branch: /^[0-9a-f]{40}$/iu.test(sourceRef) ? (process.env.DSH_AA_SOURCE_BRANCH ?? 'main') : sourceRef,
       commit,
-      packageDirectory: 'dsh-bridge-next',
+      packageDirectory: sourcePrefix ? `${sourcePrefix}/dsh-bridge-next` : 'dsh-bridge-next',
       sourceVersion,
       desktopVersion,
       artifact: artifactName,

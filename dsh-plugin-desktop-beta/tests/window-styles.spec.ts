@@ -6,7 +6,7 @@ import { installWindowStyles } from '../src/client/styles.ts'
 const require = createRequire(import.meta.url)
 afterEach(() => { vi.unstubAllGlobals() })
 
-it('clips the collapsed Plugins drag row using the official header hooks', () => {
+it('keeps window drag and Settings navigation CSS hooks aligned with upstream 0.4.0-alpha.1', () => {
   let text = ''
   vi.stubGlobal('document', {
     createElement: () => ({ dataset: {}, textContent: '', remove: () => {} }),
@@ -14,9 +14,8 @@ it('clips the collapsed Plugins drag row using the official header hooks', () =>
   })
   installWindowStyles()()
   const client = readFileSync(require.resolve('@deepseek-ai/dsh-client-ui-plugin-manager/client'), 'utf8')
-  for (const hook of ['data-plugin-bar', 'data-natural', '--plugin-header-paint-height']) {
-    expect(client).toContain(hook)
-    expect(text).toContain(hook)
-  }
-  expect(text).toContain('-webkit-app-region: no-drag')
+  expect(client).toContain('data-plugin-bar')
+  expect(text).toContain('data-shell-overlay')
+  expect(text).toContain("data-shortcut-modal='settings'")
+  expect(text).toContain('-webkit-app-region:no-drag')
 })

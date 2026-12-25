@@ -1,4 +1,4 @@
-/** Reproduce the rc.2 Desktop UI seams from the untouched, vendored official packages.
+/** Reproduce the rc.4 Desktop UI seams from the untouched, vendored official packages.
  * Run with Node from any directory. Every edit must match once; changed upstream bytes fail closed.
  * Existing official views and their controllers remain the owners of onboarding and plugin management.
  */
@@ -16,7 +16,7 @@ const require = createRequire(join(root, 'dsh-plugin-desktop-beta/package.json')
 const MagicString = require('magic-string')
 const remapping = require('@jridgewell/remapping')
 const ts = require('typescript')
-const version = '0.2.3-alpha.4'
+const version = '0.4.0-alpha.1'
 
 function onboarding() {
   function DesktopOnboardingNavigation({ busy, t, onBack, onSkip }) {
@@ -255,79 +255,142 @@ function readVendoredMeta(packageName) {
 }
 
 // Sidechat installs into the Profile on demand. IM and Office use bundled optional bundles.
+// Beta plugins bundled by Desktop (OAR subagents and IM bots) keep the Experimental tag the official cards draw.
 patchPackage('dsh-official-bundles', ({ once }) => {
   const entries = [
     { packageName: BETA_ON_DEMAND.sidechat, meta: readVendoredMeta(BETA_ON_DEMAND.sidechat) },
   ]
   const anchor = 'const OFFICIAL_CONNECTOR_CATALOG ='
   once(anchor, `OFFICIAL_ON_DEMAND_CATALOG.push(...${JSON.stringify(entries, null, '\t')});\nON_DEMAND_BUNDLES.push(...${JSON.stringify(Object.values(BETA_ON_DEMAND))});\n${anchor}`)
-}, () => 'lib/index.js')
-
-patchPackage('dsh-plugin-manager', ({ once }) => {
-  once('const optional = OPTIONAL_BUNDLES.includes(name);',
-    'const optional = OPTIONAL_BUNDLES.includes(name) || (Array.isArray(installation.dsh?.optionalBundles) && installation.dsh.optionalBundles.includes(name) && Object.hasOwn(installation.dependencies ?? {}, name));')
-  once('const bundles = enabled ? [...previous, ...previous.includes(name) ? [] : [name]] : previous.filter((item) => item !== name);',
-    'const installation = JSON.parse(readFileSync(this.profile.installAnchor, "utf8"));\n\t\t\tconst exclusive = enabled && Array.isArray(installation.dsh?.exclusiveBundles) ? installation.dsh.exclusiveBundles.find((group) => Array.isArray(group) && group.includes(name)) ?? [] : [];\n\t\t\tconst displaced = previous.filter((item) => item !== name && exclusive.includes(item));\n\t\t\tif (displaced.some((item) => this.protectsManager(item))) throw new ManagementFailure("management-required");\n\t\t\tconst bundles = enabled ? [...previous.filter((item) => !displaced.includes(item)), ...previous.includes(name) ? [] : [name]] : previous.filter((item) => item !== name);')
-}, () => 'lib/index.js')
-
-patchPackage('dsh-client-ui-plugin-manager', ({ once, append }) => {
-  once('const SLOTS=[', 'const SLOTS=[`plugins.group`,`plugins.bundle.hidden`,`plugins.item.hidden`,')
-  once('let ledger={items:[],', 'let ledger={items:[],groups:[],hiddenBundles:new Set,hiddenItems:new Set,')
-  // A Desktop group names its member bundles, in page order, through the face its registration injects.
-  once('bundles:keysOf(`plugins.bundle.config`)', 'groups:ctx.slots.entries(`plugins.group`).map(entry=>({id:entry.options.id??``,label:(0,_deepseek_ai_dsh_client_ui_slots_client.resolveSlotLabel)(entry.options.label)??``,bundles:[...entry.inject?.().bundles??[]]})),hiddenBundles:keysOf(`plugins.bundle.hidden`),hiddenItems:keysOf(`plugins.item.hidden`),bundles:keysOf(`plugins.bundle.config`)')
-  once('const listed=state.packages.filter(pkg=>!HIDDEN_BUNDLES.has(pkg.name)', 'const desktopGroupBundles=new Set(ledger.groups.flatMap(group=>group.bundles));const available=state.packages.filter(pkg=>(!HIDDEN_BUNDLES.has(pkg.name)||desktopGroupBundles.has(pkg.name))')
-  once('const mine=listed.filter', 'const listed=available.filter(pkg=>!ledger.hiddenBundles.has(pkg.name));const mine=listed.filter')
-  // Group members leave the official groups and More list; a group's own section and More page draw the official cards.
-  once('const official=listed.filter(pkg=>pkg.official)', 'const official=listed.filter(pkg=>pkg.official&&!desktopGroupBundles.has(pkg.name))')
-  once('?listed.find(pkg=>pkg.name===view.name)', '?available.find(pkg=>pkg.name===view.name)')
-  once('const more=ordered;', 'const more=ordered;const desktopGroups=ledger.groups.map(group=>({...group,packages:group.bundles.flatMap(name=>listed.filter(pkg=>pkg.name===name))})).filter(group=>group.packages.length>0);const openGroup=view.group===void 0?void 0:desktopGroups.find(group=>group.id===view.group);')
-  // The main list shows up to 4 members of a Desktop group directly (enabled members first when overflowing),
-  // and only shows More when the group has more than 4 members.
-  once('return(0,react_jsx_runtime.jsxs)(`section`,{className:PluginManagerPage_module_css_default.page,', 'const renderDesktopGroup=group=>{const hasMore=group.packages.length>4;const visible=hasMore?[...group.packages.filter(pkg=>pkg.enabled),...group.packages.filter(pkg=>!pkg.enabled)].slice(0,4):group.packages;const cards=visible.map(packageCard);return(0,react_jsx_runtime.jsxs)(`section`,{className:PluginManagerPage_module_css_default.group,"data-plugin-scope":`global`,"data-plugin-group":`desktop-${group.id}`,children:[(0,react_jsx_runtime.jsxs)(`div`,{className:PluginManagerPage_module_css_default.groupHead,children:[(0,react_jsx_runtime.jsx)(`h3`,{className:PluginManagerPage_module_css_default.groupTitle,children:group.label}),hasMore?(0,react_jsx_runtime.jsxs)(_deepseek_ai_dsh_client_ui_primitives_client.Button,{size:`sm`,className:PluginManagerPage_module_css_default.groupMore,onClick:()=>{setView({kind:`more`,group:group.id})},children:[t(`moreAction`),(0,react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.IconChevronRightOutlineRegular,{size:14,"aria-hidden":`true`})]}):null]}),cards.length>0?(0,react_jsx_runtime.jsx)(`ul`,{className:PluginManagerPage_module_css_default.cards,children:cards}):null]},`desktop-group:${group.id}`)};return(0,react_jsx_runtime.jsxs)(`section`,{className:PluginManagerPage_module_css_default.page,')
-  once('renderGroup(`basic`,t(`basicTitle`),basicCards)', 'desktopGroups.map(renderDesktopGroup),renderGroup(`basic`,t(`basicTitle`),basicCards)')
-  // A group's More page is the official one with the group's title, its notice and its members.
-  once('children:t(`moreTitle`)', 'children:openGroup!==void 0?openGroup.label:t(`moreTitle`)')
-  once('children:(0,react_jsx_runtime.jsx)(`ul`,{className:PluginManagerPage_module_css_default.cards,children:more.map(packageCard)})', 'children:(0,react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment,{children:[openGroup===void 0?null:renderSlot(`plugins.group`,{group:openGroup.id},{only:openGroup.id}),(0,react_jsx_runtime.jsx)(`ul`,{className:PluginManagerPage_module_css_default.cards,children:(openGroup===void 0?more:openGroup.packages).map(packageCard)})]})')
-  // A member's page and its rows return to the group's More page, which the breadcrumb names.
-  once('name:pkg.name,...showsMoreList?{from:`more`}:{}})},[setView,showsMoreList])', 'name:pkg.name,...showsMoreList?{from:`more`,...openGroup===void 0?{}:{group:openGroup.id}}:{}})},[setView,showsMoreList,openGroup])')
-  once('name:activated.name,...showsMoreList?{from:`more`}:{}', 'name:activated.name,...showsMoreList?{from:`more`,...openGroup===void 0?{}:{group:openGroup.id}}:{}')
-  once('backToMore?{from:`more`}:{}', 'backToMore?{from:`more`,...openGroup===void 0?{}:{group:openGroup.id}}:{}')
-  once('setView({kind:backToMore?`more`:`list`})},[backToMore,returnTab,setTab,setView])', 'setView({kind:backToMore?`more`:`list`,...backToMore&&openGroup!==void 0?{group:openGroup.id}:{}})},[backToMore,returnTab,setTab,setView,openGroup])')
-  once('inMore:backToMore,', 'inMore:backToMore,moreLabel:backToMore&&openGroup!==void 0?openGroup.label:void 0,')
-  once('renderFactory,inMore,versions,detail,onBack', 'renderFactory,inMore,moreLabel,versions,detail,onBack')
-  once('{name:t(`moreTitle`)}', '{name:moreLabel??t(`moreTitle`)}')
-  once('crumbText:t(inMore?`moreTitle`:`crumbRoot`)', 'crumbText:inMore&&moreLabel!==void 0?moreLabel:t(inMore?`moreTitle`:`crumbRoot`)')
-  // Beta plugins bundled by Desktop (OAR subagents and IM bots) keep the Experimental tag the official cards draw.
   const extraExperimental = [
     ...OFFICIAL_OAR_SUBAGENTS === undefined ? [] : [OFFICIAL_OAR_SUBAGENTS.bundle],
     ...OFFICIAL_IM_BUNDLE === undefined ? [] : [OFFICIAL_IM_BUNDLE],
   ]
   if (extraExperimental.length > 0) {
-    once('const EXPERIMENTAL_BUNDLES=new Set([', `const EXPERIMENTAL_BUNDLES=new Set([${extraExperimental.map(name => `\`${name}\``).join(',')},`)
+    once('const EXPERIMENTAL_BUNDLES = new Set([', `const EXPERIMENTAL_BUNDLES = new Set([\n${extraExperimental.map(name => `\t${JSON.stringify(name)},`).join('\n')}`)
   }
-  once('const basicCards=ledger.items.map(', 'const basicCards=ledger.items.filter(item=>!ledger.hiddenItems.has(item.id)).map(')
-  once('children:{"plugins.add.actions":', 'children:{"plugins.overview":{kind:"list",scope:"root"},"plugins.group":{kind:"list",scope:"root"},"plugins.bundle.hidden":{kind:"keyed",scope:"root"},"plugins.item.hidden":{kind:"keyed",scope:"root"},"plugins.add.actions":')
-  once('installedCards&&!loaded?', `onInstalled&&showsMainList&&loaded?renderSlot('plugins.overview', {
-    onOpenBundle: name => {
-      if (!available.some(pkg => pkg.name === name)) return;
-      setActivation(null); setView({kind:'package',name});
-    },
-    onOpenItem: id => {
-      if (!ledger.items.some(item => item.id === id)) return;
-      setActivation(null); setView({kind:'item',id});
-    }
-  }):null,installedCards&&!loaded?`)
+}, () => 'lib/index.js')
+
+patchPackage('dsh-plugin-manager', ({ once }) => {
+  once(
+    'import { existsSync, globSync, readFileSync, realpathSync, statSync } from "node:fs";',
+    'import { existsSync, globSync, lstatSync, readdirSync, readFileSync, readlinkSync, realpathSync, rmdirSync, statSync, unlinkSync } from "node:fs";\nimport { createRequire } from "node:module";',
+  )
+  once('const optional = OPTIONAL_BUNDLES.some((bundle) => bundle === name);',
+    'const optional = OPTIONAL_BUNDLES.some((bundle) => bundle === name) || (Array.isArray(installation.dsh?.optionalBundles) && installation.dsh.optionalBundles.includes(name) && Object.hasOwn(installation.dependencies ?? {}, name));')
+  once(
+    '\t\t\t\tthis.installedFrom.delete(name);',
+    '\t\t\t\tthis.pruneRemovedPackageLink(name);\n\t\t\t\tthis.installedFrom.delete(name);',
+  )
+  once(
+    '\t\t/** The rows a bundle\'s patch inserts and the existing rows it changes; an unreadable patch throws. */',
+    `\t\t/** Remove hoisted node_modules symlinks that pnpm remove leaves behind for removed link: dependencies. */
+\t\tpruneRemovedPackageLink(name) {
+\t\t\ttry {
+\t\t\t\tconst manifest = JSON.parse(readFileSync(join(this.profile.dir, "package.json"), "utf8"));
+\t\t\t\tif (Object.hasOwn(manifest?.dependencies ?? {}, name) || Object.hasOwn(manifest?.optionalDependencies ?? {}, name) || Object.hasOwn(manifest?.devDependencies ?? {}, name)) return;
+\t\t\t} catch {
+\t\t\t\treturn;
+\t\t\t}
+\t\t\tconst entryPath = join(this.profile.dir, "node_modules", ...name.split("/"));
+\t\t\tif (!lstatSync(entryPath, { throwIfNoEntry: false })?.isSymbolicLink()) return;
+\t\t\tunlinkSync(entryPath);
+\t\t\tif (name.includes("/")) {
+\t\t\t\ttry {
+\t\t\t\t\trmdirSync(dirname(entryPath));
+\t\t\t\t} catch {}
+\t\t\t}
+\t\t\tconst binDir = join(this.profile.dir, "node_modules", ".bin");
+\t\t\ttry {
+\t\t\t\tfor (const binName of readdirSync(binDir)) {
+\t\t\t\t\tconst binPath = join(binDir, binName);
+\t\t\t\t\tif (!lstatSync(binPath, { throwIfNoEntry: false })?.isSymbolicLink()) continue;
+\t\t\t\t\tconst target = readlinkSync(binPath).replaceAll("\\\\", "/");
+\t\t\t\t\tif (target.startsWith(\`../\${name}/\`)) unlinkSync(binPath);
+\t\t\t\t}
+\t\t\t} catch {}
+\t\t}
+\t\t/** The rows a bundle's patch inserts and the existing rows it changes; an unreadable patch throws. */`,
+  )
+  once(
+    'const compatibility = evaluatePluginCompatibility(info, exemptions);',
+    'const compatibility = availability === "installation" && optional && (() => { try { return JSON.parse(readFileSync(createRequire(this.profile.installAnchor).resolve(`${name}/package.json`), "utf8")).version === info.version; } catch { return false; } })() ? void 0 : evaluatePluginCompatibility(info, exemptions);',
+  )
+  once(
+    'const compatibility = evaluatePluginCompatibility(metadata, readProfileVersionExemptions(this.profile.dir));',
+    'const compatibility = (() => { try { const installManifest = JSON.parse(readFileSync(this.profile.installAnchor, "utf8")); if (!Array.isArray(installManifest.dsh?.optionalBundles) || !installManifest.dsh.optionalBundles.includes(name) || !Object.hasOwn(installManifest.dependencies ?? {}, name)) return false; return JSON.parse(readFileSync(createRequire(this.profile.installAnchor).resolve(`${name}/package.json`), "utf8")).version === metadata.version; } catch { return false; } })() ? void 0 : evaluatePluginCompatibility(metadata, readProfileVersionExemptions(this.profile.dir));',
+  )
+  once('const bundles = enabled ? [...previous, ...previous.includes(name) ? [] : [name]] : previous.filter((item) => item !== name);',
+    'const installation = JSON.parse(readFileSync(this.profile.installAnchor, "utf8"));\n\t\t\tconst exclusive = enabled && Array.isArray(installation.dsh?.exclusiveBundles) ? installation.dsh.exclusiveBundles.find((group) => Array.isArray(group) && group.includes(name)) ?? [] : [];\n\t\t\tconst displaced = previous.filter((item) => item !== name && exclusive.includes(item));\n\t\t\tif (displaced.some((item) => this.protectsManager(item))) throw new ManagementFailure("management-required");\n\t\t\tconst bundles = enabled ? [...previous.filter((item) => !displaced.includes(item)), ...previous.includes(name) ? [] : [name]] : previous.filter((item) => item !== name);')
+}, () => 'lib/index.js')
+
+patchPackage('dsh-client-ui-plugin-manager', ({ once, append }) => {
+  once('const SLOTS=[', 'const SLOTS=[`plugins.overview`,`plugins.group`,`plugins.bundle.hidden`,`plugins.item.hidden`,')
+  once('let ledger={items:[],', 'let ledger={items:[],groups:[],hiddenBundles:new Set,hiddenItems:new Set,hasOverview:false,')
+  // A Desktop group names its member bundles, in page order, through the face its registration injects.
+  once('bundles:keysOf(`plugins.bundle.config`)', 'groups:ctx.slots.entries(`plugins.group`).map(entry=>({id:entry.options.id??``,label:(0,_deepseek_ai_dsh_client_ui_slots_client.resolveSlotLabel)(entry.options.label)??``,bundles:[...entry.inject?.().bundles??[]]})),hiddenBundles:keysOf(`plugins.bundle.hidden`),hiddenItems:keysOf(`plugins.item.hidden`),hasOverview:ctx.slots.entries(`plugins.overview`).length>0,bundles:keysOf(`plugins.bundle.config`)')
+  // Desktop-claimed bundles (such as Execution Host) appear even when upstream HIDDEN_BUNDLES excludes them;
+  // Desktop-hidden bundles stay addressable via availableByName so plugins.overview can open their detail pages.
+  once(
+    'const listed=(0,react.useMemo)(()=>state.packages.filter(pkg=>listedInPlugins({...pkg,enabled:pkg.enabled||rowsRunning(pkg)},desktop)),[state.packages,desktop]);const listedByName=(0,react.useMemo)(()=>new Map(listed.map(pkg=>[pkg.name,pkg])),[listed]);',
+    'const desktopGroupBundles=(0,react.useMemo)(()=>new Set(ledger.groups.flatMap(group=>group.bundles)),[ledger.groups]);const available=(0,react.useMemo)(()=>state.packages.filter(pkg=>listedInPlugins({...pkg,enabled:pkg.enabled||rowsRunning(pkg)},desktop)||desktopGroupBundles.has(pkg.name)),[state.packages,desktop,desktopGroupBundles]);const availableByName=(0,react.useMemo)(()=>new Map(available.map(pkg=>[pkg.name,pkg])),[available]);const listed=(0,react.useMemo)(()=>available.filter(pkg=>!ledger.hiddenBundles.has(pkg.name)),[available,ledger.hiddenBundles]);const listedByName=(0,react.useMemo)(()=>new Map(listed.map(pkg=>[pkg.name,pkg])),[listed]);',
+  )
+  // Group members leave the official Installed and Experimental lists; the Desktop group renders them directly.
+  once(
+    'const mine=(0,react.useMemo)(()=>listed.filter(pkg=>!pkg.official),[listed]);',
+    'const mine=(0,react.useMemo)(()=>listed.filter(pkg=>!pkg.official&&!desktopGroupBundles.has(pkg.name)),[listed,desktopGroupBundles]);',
+  )
+  once(
+    'const official=(0,react.useMemo)(()=>listed.filter(pkg=>pkg.official),[listed]);',
+    'const official=(0,react.useMemo)(()=>listed.filter(pkg=>pkg.official&&!desktopGroupBundles.has(pkg.name)),[listed,desktopGroupBundles]);',
+  )
+  once(
+    'const activeSectionPkg=activeSectionEntry?.packageName===void 0?void 0:listedByName.get(activeSectionEntry.packageName);const openPkg=view.kind===`package`||view.kind===`row`?listedByName.get(view.name):activeSectionPkg;',
+    'const activeSectionPkg=activeSectionEntry?.packageName===void 0?void 0:availableByName.get(activeSectionEntry.packageName);const openPkg=view.kind===`package`||view.kind===`row`?availableByName.get(view.name):activeSectionPkg;',
+  )
+  // Insert an optional Desktop overview entry and each Desktop group (showing up to 4 collapsed rows, enabled first).
+  once(
+    'const mineGroups=[{id:`installed`,label:t(`bundlesTitle`),initiallyVisibleCount:10,entries:installedMine.map(pkg=>packageEntry(pkg,`package`))},{id:`builtin`,label:t(`basicTitle`),entries:ledger.items.map(item=>({id:`item:${item.id}`,label:item.label,itemId:item.id,iconSrc:rowIcons.get(item.id),iconKind:item.id}))},',
+    'const desktopGroups=ledger.groups.map(group=>({...group,packages:group.bundles.flatMap(name=>listed.filter(pkg=>pkg.name===name))})).filter(group=>group.packages.length>0);const mineGroups=[...ledger.hasOverview?[{id:`desktop-overview`,label:t(`installedTab`),entries:[{id:`desktop-overview`,label:t(`installedTab`)}]}]:[],{id:`installed`,label:t(`bundlesTitle`),initiallyVisibleCount:10,entries:installedMine.map(pkg=>packageEntry(pkg,`package`))},...desktopGroups.map(group=>({id:`desktop-${group.id}`,label:group.label,initiallyVisibleCount:4,pinEnabled:true,entries:group.packages.map(pkg=>packageEntry(pkg,`experimental`))})),{id:`builtin`,label:t(`basicTitle`),entries:ledger.items.filter(item=>!ledger.hiddenItems.has(item.id)).map(item=>({id:`item:${item.id}`,label:item.label,itemId:item.id,iconSrc:rowIcons.get(item.id),iconKind:item.id}))},',
+  )
+  once(
+    'else if(openSection!==void 0)mineSelected=`section:${openSection.sectionId}:${openSection.entryId}`;',
+    'else if(openSection!==void 0)mineSelected=`section:${openSection.sectionId}:${openSection.entryId}`;else if(ledger.hasOverview)mineSelected=`desktop-overview`;',
+  )
+  once(
+    'const selectMine=(0,react.useCallback)((id,section=`settings`)=>{if(id.startsWith(`section:`)){',
+    'const selectMine=(0,react.useCallback)((id,section=`settings`)=>{if(id===`desktop-overview`){if(mineCompact){mineListScroll.current=pageBody.current.scrollTop;mineFocus.current=`detail`}setMineMobileDetail(true);setActivation(null);setTab(INSTALLED_TAB);setView({kind:`list`});return}if(id.startsWith(`section:`)){',
+  )
+  once(
+    'else if(openPkg!==void 0)workspaceDetail=(0,react_jsx_runtime.jsx)(PackageDetail,{',
+    'else if(openPkg!==void 0){const desktopPkgGroup=desktopGroups.find(group=>group.packages.some(pkg=>pkg.name===openPkg.name));const pkgDetail=(0,react_jsx_runtime.jsx)(PackageDetail,{',
+  )
+  once(
+    'onUpdateVersion:onOpenPkgUpdateVersion},openPkg.name);else if(openItem!==void 0)',
+    'onUpdateVersion:onOpenPkgUpdateVersion},openPkg.name);workspaceDetail=desktopPkgGroup===void 0?pkgDetail:(0,react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment,{children:[renderSlot(`plugins.group`,{group:desktopPkgGroup.id},{only:desktopPkgGroup.id}),pkgDetail]})}else if(openItem!==void 0)',
+  )
+  once(
+    'else workspaceDetail=(0,react_jsx_runtime.jsx)(WorkspaceEmptyState,{title:t(hasAnyEntries?`mineSelectTitle`:`mineEmptyTitle`),hint:t(hasAnyEntries?`mineSelectHint`:`mineEmptyHint`),colorScheme});',
+    'else workspaceDetail=renderSlot(`plugins.overview`,{onOpenBundle:name=>{if(!availableByName.has(name))return;setActivation(null);setView({kind:`package`,name})},onOpenItem:id=>{if(!ledger.items.some(item=>item.id===id))return;setActivation(null);setView({kind:`item`,id})}},{fallback:(0,react_jsx_runtime.jsx)(WorkspaceEmptyState,{title:t(hasAnyEntries?`mineSelectTitle`:`mineEmptyTitle`),hint:t(hasAnyEntries?`mineSelectHint`:`mineEmptyHint`),colorScheme})});',
+  )
+  once(
+    'const hasAnyEntries=installedMine.length>0||ledger.items.length>0||ordered.length>0||',
+    'const hasAnyEntries=ledger.hasOverview||desktopGroups.length>0||installedMine.length>0||ledger.items.length>0||ordered.length>0||',
+  )
+  once(
+    '"data-empty":showPendingLanding||loaded&&openPkg===void 0&&openItem===void 0&&openSection===void 0&&!showEmptyNotice||void 0',
+    '"data-empty":showPendingLanding||loaded&&!ledger.hasOverview&&openPkg===void 0&&openItem===void 0&&openSection===void 0&&!showEmptyNotice||void 0',
+  )
+  once(
+    'children:{"plugins.add.actions":',
+    'children:{"plugins.overview":{kind:`list`,scope:`root`},"plugins.group":{kind:`list`,scope:`root`},"plugins.bundle.hidden":{kind:`keyed`,scope:`root`},"plugins.item.hidden":{kind:`keyed`,scope:`root`},"plugins.add.actions":',
+  )
   // Stable markers keep native titlebar styling independent of upstream's CSS hash.
   once('className:PluginManagerPage_module_css_default.detailTop,', 'className:PluginManagerPage_module_css_default.detailTop,"data-plugin-page-header":"detail",')
   once('className:PluginManagerPage_module_css_default.pageHead,', 'className:PluginManagerPage_module_css_default.pageHead,"data-plugin-page-header":"list",')
-  // Returning from a deeper view restores the scroll position of the list, More page or tab it was opened from.
-  once('function PluginManagerPage(props){', `${desktopScrollMemory}\nfunction PluginManagerPage(props){`)
-  once('const[headerRef]=(0,react.useState)(props.createHeaderRef);', 'const[headerRef]=(0,react.useState)(props.createHeaderRef);const[desktopScroll]=(0,react.useState)(desktopScrollMemory);')
-  once('const installedPanel=', 'const desktopScrollView=showsMoreList?[`more:${view.group??``}`,1]:showsMainList?[`list:${tab}`,0]:openRow!==void 0?[`row:${view.name}:${view.rowId}`,3]:openPkg!==void 0?[`package:${view.name}`,2]:[`item:${view.id}`,2];(0,react.useLayoutEffect)(()=>{desktopScroll.view(...desktopScrollView)},desktopScrollView);const installedPanel=')
-  once('"data-plugin-body":true,', '"data-plugin-body":true,ref:desktopScroll.ref,')
   // Installation-shipped optional bundles cannot be uninstalled even if an existing Profile still declares them.
-  once('pkg.installed||pkg.removable?', '(pkg.installed&&pkg.availability!==`installation`)||pkg.removable?')
-  append('lib/types/client/slot-contract.d.ts', `declare module '@deepseek-ai/dsh-client-ui-slots' {
+  once('const canUninstall=pkg.removable&&pkg.readOnlyReason===void 0;', 'const canUninstall=pkg.removable&&pkg.availability!==`installation`&&pkg.readOnlyReason===void 0;')
+  append('lib/types/client/slot-contract.d.ts', `declare module '@deepseek-ai/dsh-client-ui-slots/client' {
   interface SlotMap {
     'plugins.overview': { kind: 'list'; scope: 'root'; owner: {
       onOpenBundle(name: string): void;
@@ -335,7 +398,7 @@ patchPackage('dsh-client-ui-plugin-manager', ({ once, append }) => {
     } };
     'plugins.bundle.hidden': { kind: 'keyed'; scope: 'root' };
     'plugins.item.hidden': { kind: 'keyed'; scope: 'root' };
-    /** A group of bundles with its own section and More page; the entry renders the notice above its cards and injects \`{ bundles }\`, its members in order. */
+    /** A group of bundles with its own section; the entry renders the notice above its details and injects \`{ bundles }\`, its members in order. */
     'plugins.group': { kind: 'list'; scope: 'root'; owner: { group: string } };
   }
 }`)
@@ -710,25 +773,25 @@ patchPackage('dsh-client-ui-open-in-app', ({ once }) => {
   once('"app.gnometerminal":`GNOME Terminal`,', '"app.gnometerminal":`GNOME Terminal`,"app.ptyxis":`Ptyxis`,"app.gnomeconsole":`GNOME Console`,')
 })
 
-// When opening a remote SSH environment whose filesystem does not contain the local Session directory
-// (e.g. macOS local path on a Linux SSH host), fall back to the remote environment's default cwd instead
-// of opening a blank error dialog. Explicit navigation keeps reporting missing directories.
-patchPackage('dsh-client-ui-environment', ({ once, editFile }) => {
+// Electron 44 ships V8 15.2 (wire format version 16) while standalone Node 24/26
+// only deserialize up to version 15. V8 v16 only widens ArrayBuffer/TypedArray
+// lengths and offsets from uint32 to size_t LEB128 varints, which are byte-identical
+// to v15 for payloads below 4 GiB (enforced by maxMessageBytes). Downgrade the
+// version header from 16 to 15 so Electron hosts interoperate with Node 24/26
+// remote daemons without modifying lib/daemon.js.
+// (Note: dsh-client-ui-environment was renamed to dsh-client-ui-exec-host and its
+// remote directory-browse fallback was absorbed upstream by PR #10101.)
+patchPackage('dsh-exec-host', ({ once }) => {
   once(
-    'const answer=await listDirectories(browsing.handle,path??startDirectory,call);if(!answer.ok)throw Object.assign(new Error(answer.error.message),{rpcError:{message:answer.error.message}});return browserListing(answer.value)},[browsing,listDirectories,startDirectory]);',
-    'const preferred=selection!==null&&selection.host===browsing.handle?selection.cwd:startDirectory;let answer=await listDirectories(browsing.handle,path??preferred,call);if(!answer.ok&&path===void 0&&answer.error.code===`environmentOption/not-a-directory`)answer=await listDirectories(browsing.handle,``,call);if(!answer.ok)throw Object.assign(new Error(answer.error.message),{rpcError:{message:answer.error.message}});return browserListing(answer.value)},[browsing,listDirectories,selection,startDirectory]);',
+    'import { deserialize, serialize } from "node:v8";',
+    `import { deserialize, serialize as v8Serialize } from "node:v8";
+const serialize = (value) => {
+\tconst bytes = v8Serialize(value);
+\tif (bytes.length >= 2 && bytes[0] === 255 && bytes[1] === 16) bytes[1] = 15;
+\treturn bytes;
+};`,
   )
-  editFile('lib/index.js', ({ once: onceHost }) => {
-    onceHost(
-      '\t\t\tconst files = this.filesOf(environments).files(environments.handle(handle));\n\t\t\ttry {\n\t\t\t\tconst target = await files.resolve(path, { signal });',
-      '\t\t\tconst envHandle = environments.handle(handle);\n\t\t\tconst files = this.filesOf(environments).files(envHandle);\n\t\t\tlet requested = path;\n\t\t\ttry {\n\t\t\t\tif (requested === "") requested = (await environments.capabilities(envHandle, { signal })).cwd;\n\t\t\t\tconst target = await files.resolve(requested, { signal });',
-    )
-    onceHost(
-      '\t\t\t\tthrow readFailure(handle, path, error);',
-      '\t\t\t\tthrow readFailure(handle, requested, error);',
-    )
-  })
-})
+}, () => 'lib/index.js')
 
 // Make the directory-browser path input auto-search smoothly: follow drafts even from an empty view,
 // rank prefix matches ahead of substring matches, support bare relative filtering and Tab completion,
@@ -1275,7 +1338,7 @@ patchPackage('dsh-client-ui-settings-models', ({ once }) => {
     ['const es={nav:`Modelos`,deepSeekAccount:`Cuenta DeepSeek`,', 'Qiniu Cloud'],
     ['const fr={nav:`Modèles`,deepSeekAccount:`Compte DeepSeek`,', 'Qiniu Cloud'],
     ['const de={nav:`Modelle`,deepSeekAccount:`DeepSeek-Konto`,', 'Qiniu Cloud'],
-    ['const ru={nav:`Модели`,deepSeekAccount:`DeepSeek Аккаунт`,', 'Qiniu Cloud'],
+    ['const ru={nav:`Модели`,deepSeekAccount:`Аккаунт DeepSeek`,', 'Qiniu Cloud'],
     ['const pt={nav:`Modelos`,deepSeekAccount:`DeepSeek Conta`,', 'Qiniu Cloud'],
   ]) {
     once(anchor, `${anchor}qiniuProvider:\`${label}\`,`)
@@ -1291,22 +1354,30 @@ patchPackage('dsh-client-ui-model-selection', ({ once }) => {
     ['const es={"provider.account":`Cuenta DeepSeek`,', 'Qiniu Cloud'],
     ['const fr={"provider.account":`Compte DeepSeek`,', 'Qiniu Cloud'],
     ['const de={"provider.account":`DeepSeek-Konto`,', 'Qiniu Cloud'],
-    ['const ru={"provider.account":`DeepSeek Аккаунт`,', 'Qiniu Cloud'],
+    ['const ru={"provider.account":`Аккаунт DeepSeek`,', 'Qiniu Cloud'],
     ['const pt={"provider.account":`DeepSeek Conta`,', 'Qiniu Cloud'],
   ]) {
     once(anchor, `${anchor}"provider.qiniu":\`${label}\`,`)
   }
   once(
-    'const accountProviderName=t(`provider.account`);const groups=(0,react.useMemo)(()=>orderModelProviders(state.groups).map(group=>({...group,provider:{id:group.id,name:group.id===`deepseek-account`?accountProviderName:group.name}})),[state.groups,accountProviderName]);',
-    'const accountProviderName=t(`provider.account`);const qiniuProviderName=t(`provider.qiniu`);const groups=(0,react.useMemo)(()=>orderModelProviders(state.groups).map(group=>({...group,provider:{id:group.id,name:group.id===`deepseek-account`?accountProviderName:group.id===`qiniu`&&group.name===`Qiniu Cloud`?qiniuProviderName:group.name}})),[state.groups,accountProviderName,qiniuProviderName]);',
+    'function pickerGroups(groups,accountName){return groups.toSorted((a,b)=>priority(a.id)-priority(b.id)).map(group=>group.id===`deepseek-account`?{...group,name:accountName}:group)}',
+    'function pickerGroups(groups,accountName,qiniuName){return groups.toSorted((a,b)=>priority(a.id)-priority(b.id)).map(group=>group.id===`deepseek-account`?{...group,name:accountName}:group.id===`qiniu`&&group.name===`Qiniu Cloud`&&qiniuName!==void 0?{...group,name:qiniuName}:group)}',
+  )
+  once(
+    'pickerGroups(groups,this.ctx.locale.bind(`model`)(`provider.account`))',
+    'pickerGroups(groups,this.ctx.locale.bind(`model`)(`provider.account`),this.ctx.locale.bind(`model`)(`provider.qiniu`))',
+  )
+  once(
+    'const accountProviderName=t(`provider.account`);const groups=(0,react.useMemo)(()=>pickerGroups(state.groups,accountProviderName).map(group=>({...group,provider:{id:group.id,name:group.name}})),[state.groups,accountProviderName]);',
+    'const accountProviderName=t(`provider.account`);const qiniuProviderName=t(`provider.qiniu`);const groups=(0,react.useMemo)(()=>pickerGroups(state.groups,accountProviderName,qiniuProviderName).map(group=>({...group,provider:{id:group.id,name:group.name}})),[state.groups,accountProviderName,qiniuProviderName]);',
+  )
+  once(
+    'pickerGroups(directory.groups,t(`provider.account`))',
+    'pickerGroups(directory.groups,t(`provider.account`),t(`provider.qiniu`))',
   )
   once(
     'name:failure.id===`deepseek-account`?t(`provider.account`):failure.name,message:failure.message',
     'name:failure.id===`deepseek-account`?t(`provider.account`):failure.id===`qiniu`&&failure.name===`Qiniu Cloud`?t(`provider.qiniu`):failure.name,message:failure.message',
-  )
-  once(
-    'const name=group.id===`deepseek-account`?t(`provider.account`):group.name;',
-    'const name=group.id===`deepseek-account`?t(`provider.account`):group.id===`qiniu`&&group.name===`Qiniu Cloud`?t(`provider.qiniu`):group.name;',
   )
   once(
     'label:failure.id===`deepseek-account`?t(`provider.account`):failure.name,detail:t(`option.loadError`,{message:failure.message})',

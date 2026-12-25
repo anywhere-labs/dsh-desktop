@@ -23,6 +23,7 @@ import { createDesktopSharedTextures } from '#desktop-textures/main'
 import { unpackedPath } from './asar-archive-policy.ts'
 import { NextDesktopRuntime } from './desktop-runtime.ts'
 import type { DesktopHotReloadResult } from './host-process.ts'
+import { DesktopHostControlTimeoutError, DesktopHostUnresponsiveError } from './host-unresponsive.ts'
 import { probeSystemProxy, type DesktopSystemProxyProbe } from './system-proxy.ts'
 import { readSystemProxyConfiguration } from './system-proxy-configuration.ts'
 import { resolveDesktopShellEnvironment, type DesktopShellEnvironmentResolution } from './shell-environment.ts'
@@ -53,7 +54,6 @@ import { auxiliaryWindowChromeOptions, auxiliaryWindowHasCustomFrame } from '../
 import { cleanupDisposableTree } from '../../dsh-plugin-desktop/src/disposable-tree.ts'
 import { installEditingContextMenu } from '../../dsh-plugin-desktop/src/context-menu.ts'
 import { atomicJson, privateDirectory } from './private-files.ts'
-import { electronDataError } from './startup-permissions.ts'
 import { windowMaterial } from './window-material.ts'
 import { syncWindowFullscreenState, WindowHideController } from './window-fullscreen.ts'
 import { captureMainWindowState, FileMainWindowStateStore, fitMainWindowBounds, sameMainWindowState, type MainWindowState } from './main-window-state.ts'
@@ -78,15 +78,20 @@ import { updateDownloadDirectory } from './update-downloads.ts'
 import { isWindowsPortableCopy } from './update-portable.ts'
 import { createArtifactRequest } from './update-transport.ts'
 import { NextUpdateInstaller } from './update-installer.ts'
+import { detectLegacyAaV2DesktopInstalled } from './legacy-aa-v2-desktop.ts'
 import { macUpdateArch } from './update-arch.ts'
 import { manualUpdate, manualUpdateHint, releaseNotesUrl, updateLabel } from './update-state.ts'
 import { DESKTOP_SHUTDOWN_TIMEOUT_MS } from '../../dsh-plugin-desktop/src/shutdown.ts'
 import { DesktopQuitConfirmation } from './quit-confirmation.ts'
+import { hasLinuxTrayHost, hasLinuxTrayItem } from './linux-tray.ts'
+import { adoptMovedAppImage, appImageDataHome, installLinuxAppImageEntry } from './linux-appimage-entry.ts'
+import { DesktopCommandManager } from './command-management.ts'
 import { isDesktopRendererStatus, NextRendererRecovery, type DesktopNavigationCause } from './renderer-recovery.ts'
 import { collectRendererDiagnostics, rendererDiagnosticsFields } from './renderer-diagnostics.ts'
 import { RollingRendererEvidence } from './renderer-evidence.ts'
 import { deElevateAtStartup, lowIntegrityAtStartup, windowsElevation } from './windows-elevation.ts'
 import { createSandboxLaunchReporter, gpuLaunchFailure, lowIntegrityLaunchDialog, rendererLaunchFailure } from './sandbox-launch.ts'
+import { electronUserDataDialog } from './startup-storage-error.ts'
 import { pickOutsideProgramDirectory, programDirectory, programDirectoryRefusal, refusedProgramDirectoryOverlap, type ProgramDirectoryOverlap, type ProgramDirectoryPurpose } from './program-directory.ts'
 import { startCrashReporting } from './crash-reporting.ts'
 
@@ -143,19 +148,27 @@ const safeModeRequested = process.argv.includes(SAFE_ARGUMENT)
 const normalElectronData = join(home, 'electron-user-data')
 const safeStartupWarnings: string[] = []
 let normalElectronDataReady = false
+let electronDataStartupFailed = false
 if (nonGuiRequest === undefined) {
   try {
     privateDirectory(normalElectronData)
     normalElectronDataReady = true
   } catch (error) {
     if (!safeModeRequested) {
-      if (process.platform !== 'win32') throw error
-      const text = electronDataError(error, normalElectronData, preferredDesktopLocale(app.getPreferredSystemLanguages()))
-      if (!text) throw error
-      dialog.showErrorBox(text.title, text.message)
+      electronDataStartupFailed = true
+      const text = electronUserDataDialog({
+        home,
+        directory: normalElectronData,
+        dataSource,
+        error,
+        language: preferredDesktopLocale(app.getPreferredSystemLanguages()),
+      })
+      if (displayless) process.stderr.write(`${text.title}: ${text.message}\n\n${text.detail}\n`)
+      else dialog.showErrorBox(text.title, `${text.message}\n\n${text.detail}`)
       app.exit(1)
+    } else {
+      safeStartupWarnings.push(`Safe Mode normal state directory unavailable (${normalElectronData}): ${error instanceof Error ? error.message : String(error)}`)
     }
-    safeStartupWarnings.push(`Safe Mode normal state directory unavailable (${normalElectronData}): ${error instanceof Error ? error.message : String(error)}`)
   }
 }
 let safeElectronData = join(normalElectronData, 'safe-mode')
@@ -172,15 +185,29 @@ app.setName('DSH Desktop Beta')
 app.setPath('userData', lockUserData)
 // app.exit() before the message loop exits at once; never let the replaced launch own the instance regardless.
 // Without a display, another launch can only ask for the browser link again.
+let appImageWork: Promise<void> = Promise.resolve()
+const pendingLinuxCloses = new WeakMap<BrowserWindow, symbol>()
 const ownsInstance = nonGuiRequest === undefined
+  && !electronDataStartupFailed
   && !startupElevation.relaunched
-  && claimDesktopSingleInstance(app, (argv) => {
+  && claimDesktopSingleInstance(app, (argv, additionalData) => {
     if (displayless) announceWithoutDisplay(true)
     else {
-      openMain()
+      if (process.platform === 'linux' && app.isPackaged && process.env.APPIMAGE && !quitting && !installingUpdate) {
+        appImageWork = appImageWork
+          .then(() => adoptMovedAppImage(appImageDataHome(app.getPath('home'), process.env), version, additionalData, process.env))
+          .then(() => undefined, error => { runtime.diagnostics.append(`AppImage adoption: ${String(error)}`, 'warn') })
+      }
+      openMain(true)
       if (argv.some(isAnywhereLoginLink)) openAnywhereLink()
     }
-  }, { platform: process.platform, argv: process.argv, packaged: app.isPackaged === true, defaultApp: process.defaultApp === true })
+  }, {
+    platform: process.platform,
+    argv: process.argv,
+    packaged: app.isPackaged === true,
+    defaultApp: process.defaultApp === true,
+    ...(process.platform === 'linux' && process.env.APPIMAGE ? { launch: { appVersion: version, appImagePath: process.env.APPIMAGE } } : {}),
+  })
 if (ownsInstance) {
   if (safeModeRequested) {
     if (normalElectronDataReady) {
@@ -284,7 +311,7 @@ if (ownsInstance) {
 const shellEnvironment = ownsInstance && !safeModeRequested ? readShellEnvironment() : undefined
 const language = (): 'zh' | 'en' => windowsLanguage.toLowerCase().startsWith('zh') ? 'zh' : 'en'
 const t = (zh: string, en: string): string => language() === 'zh' ? zh : en
-if (!ownsInstance && nonGuiRequest === undefined && displayless) {
+if (!ownsInstance && !electronDataStartupFailed && nonGuiRequest === undefined && displayless) {
   windowsLanguage = preferredDesktopLocale(app.getPreferredSystemLanguages())
   // This launch cannot tell how the running one started; each kind shows the link in its own place.
   process.stderr.write(`${t(
@@ -450,37 +477,102 @@ function openAnywhereLink(): void {
   anywhereLinkPending = true
   deliverAnywhereLink()
 }
+function registerLinuxAppImageEntry(iconSource: string): Promise<void> {
+  if (process.platform !== 'linux' || !app.isPackaged || displayless || !process.env.APPIMAGE || !manifest.desktopName) {
+    return Promise.resolve()
+  }
+  const desktopId = manifest.desktopName
+  const templatePath = join(process.resourcesPath, '..', desktopId)
+  appImageWork = appImageWork.then(async () => {
+    const image = process.env.APPIMAGE
+    if (!image) return
+    await installLinuxAppImageEntry({
+      dataHome: appImageDataHome(app.getPath('home'), process.env),
+      image,
+      desktopId,
+      iconSource,
+      templatePath,
+    })
+  }).catch((error: unknown) => {
+    runtime.diagnostics.append(`Could not register the Linux AppImage desktop entry: ${String(error)}`, 'warn')
+  })
+  return appImageWork
+}
 if (ownsInstance) {
   // macOS declares the scheme in the bundle (build.protocols) and delivers links here, also the one it launched for.
   app.on('open-url', (event, url) => {
     event.preventDefault()
     if (isAnywhereLoginLink(url)) openAnywhereLink()
   })
-  // A development Electron must not claim the scheme for itself.
-  if (app.isPackaged && process.platform !== 'darwin') app.setAsDefaultProtocolClient(DSH_URL_SCHEME)
+  // A development Electron must not claim the scheme for itself; Linux AppImage registers via the persistent symlink in whenReady.
+  if (app.isPackaged && process.platform !== 'darwin' && !(process.platform === 'linux' && process.env.APPIMAGE)) {
+    app.setAsDefaultProtocolClient(DSH_URL_SCHEME)
+  }
+}
+function applicationMenuTemplate(): MenuItemConstructorOptions[] | null {
+  if (process.platform === 'win32') return null
+  if (process.platform === 'linux') {
+    return [
+      { role: 'toggleDevTools', visible: false },
+      { role: 'toggleDevTools', visible: false, accelerator: 'F12' },
+      { label: t('退出', 'Quit'), accelerator: 'Ctrl+Q', visible: false, click: () => run({ type: 'quit' }) },
+    ]
+  }
+  return roleApplicationMenuTemplate(native.items(), windowsLanguage)
 }
 const native = new NativeDesktop({ root, language: () => windowsLanguage, state, window: () => mainWindow,
-  show: openMain, run, warn: error => runtime.diagnostics.append(String(error), 'warn'),
+  show: () => openMain(), run, warn: error => runtime.diagnostics.append(String(error), 'warn'),
   appIcon: (): DesktopAppIcon => runtime.preferences.appIcon, dark: systemDark, packaged: app.isPackaged,
-  windows: () => BrowserWindow.getAllWindows(), dock: () => app.dock, installed: applyInstalledAppIcon })
+  windows: () => BrowserWindow.getAllWindows(), dock: () => app.dock, installed: applyInstalledAppIcon,
+  applicationMenu: applicationMenuTemplate })
+function linuxDialogIcon(): Electron.NativeImage | undefined {
+  const icon = appWindowIcon(root, process.platform, runtime.preferences.appIcon, systemDark())
+  if (icon === undefined) return undefined
+  const image = nativeImage.createFromPath(icon)
+  if (image.isEmpty()) return undefined
+  if (process.platform === 'linux' && typeof image.resize === 'function') {
+    return image.resize({ width: 48, height: 48 })
+  }
+  return image
+}
+function visibleLinuxDialogOwner(): BrowserWindow | undefined {
+  if (process.platform !== 'linux') return undefined
+  return [shellWindow, mainWindow].find(window => window !== undefined && !window.isDestroyed() && window.isVisible() && !window.isMinimized())
+}
 /** Upstream Desktop's quit confirmation: it asks only when the running Host reports work that quitting would interrupt. */
 const quitConfirmation = new DesktopQuitConfirmation({
   locale: () => resolveDesktopLocale(windowsLanguage),
   inspect: () => runtime.inspectQuit(),
-  // No owner window: a hidden window stays hidden and the native box is its own top-level window. A quit
-  // from the menu bar or the Dock leaves macOS inactive, where the alert would open behind other applications.
+  // No owner on macOS/Windows: a hidden window stays hidden and the native box is its own top-level window.
+  // On Linux, attach to the visible unminimized window when one exists so the prompt stays above it.
   show: (options) => {
     if (process.platform === 'darwin') app.focus({ steal: true })
-    return dialog.showMessageBox(options)
+    const owner = visibleLinuxDialogOwner()
+    return owner === undefined ? dialog.showMessageBox(options) : dialog.showMessageBox(owner, options)
   },
   // macOS raises the open alert with the application; Electron exposes no handle to the Windows task
   // dialog, so a repeated request there only joins the open decision.
   focus: () => { if (process.platform === 'darwin') app.focus({ steal: true }) },
-  // The task dialog draws its main icon at the system icon size from the multi-size ICO of the chosen app icon.
-  icon: () => {
-    const icon = appWindowIcon(root, process.platform, runtime.preferences.appIcon, systemDark())
-    return icon === undefined ? undefined : nativeImage.createFromPath(icon)
+  // Windows draws its task dialog icon from the multi-size ICO; Linux resizes the PNG to GTK's 48 px size.
+  icon: linuxDialogIcon,
+})
+const commandManager = new DesktopCommandManager({
+  home: () => app.getPath('home'),
+  execPath: () => process.execPath,
+  appImage: () => process.env.APPIMAGE || undefined,
+  dataHome: () => process.env.XDG_DATA_HOME || undefined,
+  waitForRegistration: () => appImageWork,
+  isPackaged: app.isPackaged,
+  isInstalling: () => installingUpdate,
+  isQuitting: () => quitting,
+  messages: () => resolveDesktopLocale(windowsLanguage).messages,
+  show: (options) => {
+    const owner = visibleLinuxDialogOwner()
+    const icon = linuxDialogIcon()
+    const box = icon === undefined ? options : { ...options, icon }
+    return owner === undefined ? dialog.showMessageBox(box) : dialog.showMessageBox(owner, box)
   },
+  warn: message => runtime.diagnostics.append(message, 'warn'),
 })
 /** Quit without the task confirmation: the caller's own dialog asked, or the official confirmation approved the quit. */
 function quitWithoutConfirmation(): void {
@@ -628,12 +720,17 @@ function currentThemeDark(): boolean {
  * @param dark - Whether the system theme is dark.
  */
 function applyInstalledAppIcon(icon: DesktopAppIcon, dark: boolean): void {
-  if (!app.isPackaged || runtime.safeMode || (process.platform !== 'win32' && process.platform !== 'linux')) return
+  if (!app.isPackaged || runtime.safeMode || displayless || (process.platform !== 'win32' && process.platform !== 'linux')) return
   const platform = process.platform
   const packaged = icon === 'default' && !dark
   const label = icon === 'classic' ? 'classic' : dark ? 'dark' : 'default'
   setImmediate(() => {
     if (quitting) return
+    if (platform === 'linux' && process.env.APPIMAGE) {
+      const image = appWindowIcon(root, platform, icon, dark)
+      if (image !== undefined) void registerLinuxAppImageEntry(image)
+      return
+    }
     try {
       const result = platform === 'win32'
         ? syncWindowsShortcuts({ icon: packaged ? process.execPath : appWindowIcon(root, platform, icon, dark)!,
@@ -680,9 +777,13 @@ function state(withLogs = false): DesktopState {
     recovery = { bundles: [], checkpoints: [], profileDirectory: join(home, 'profiles', runtime.selected),
       usingDefaultDirectory, error: String(error), diagnosticsFile, notice: recoveryNotice }
   }
+  const remoteV3MigrationPending = !onboarding && !runtime.safeMode && !runtime.recoveryMode
+    && runtime.profiles.remoteV3MigrationPending(runtime.selected)
+  const remoteV3MigrationLegacyDesktop = remoteV3MigrationPending && detectLegacyAaV2DesktopInstalled()
   return { ...runtime.state(), logs: withLogs ? runtime.diagnostics.snapshot() : '', recovery, dataDirectory: { source: dataSource, environmentHome: environmentHome === undefined ? null : resolve(environmentHome) },
-    onboarding, ...(onboarding ? { onboardingComputerUse } : {}), ...(experienceProgramLocked ? { experienceProgramLocked: true } : {}), platform: process.platform, version,
+    onboarding, ...(onboarding ? { onboardingComputerUse } : {}), ...(remoteV3MigrationPending ? { remoteV3MigrationPending: true } : {}), ...(remoteV3MigrationLegacyDesktop ? { remoteV3MigrationLegacyDesktop: true } : {}), ...(experienceProgramLocked ? { experienceProgramLocked: true } : {}), platform: process.platform, version,
     ...(['darwin', 'win32', 'linux'].includes(process.platform) ? { updates: updates.snapshot() } : {}),
+    ...(process.platform === 'linux' && app.isPackaged && !displayless && process.getuid?.() !== 0 ? { cliCommandAvailable: true } : {}),
     trayAvailable: native.available, notificationsAvailable: Notification.isSupported() }
 }
 let showingActionError = false
@@ -769,11 +870,38 @@ function platformLoginUrl(authorizeUrl: string): string {
   return url.href
 }
 const windowHide = new WindowHideController()
-function show(window: BrowserWindow): void {
+function show(window: BrowserWindow, secondLaunch = false): void {
   if (quitting || window.isDestroyed()) return
   windowHide.cancel(window)
+  pendingLinuxCloses.delete(window)
   if (window.isMinimized()) window.restore()
+  else if (secondLaunch && process.platform === 'linux'
+    && app.commandLine?.getSwitchValue?.('ozone-platform') === 'wayland'
+    && window.isVisible() && !window.isFocused()) {
+    // On Ubuntu Wayland a compositor-minimized surface can still report isMinimized() === false.
+    window.hide()
+  }
   window.show(); window.focus()
+}
+function dismissLinuxWindow(window: BrowserWindow): void {
+  if (quitting || displayless || window.isDestroyed()) return
+  persistMainWindowState(window)
+  if (!runtime.preferences.closeToTray) { window.minimize(); return }
+  if (pendingLinuxCloses.has(window)) return
+  const request = Symbol()
+  pendingLinuxCloses.set(window, request)
+  void (async () => {
+    if (!native.available && await hasLinuxTrayHost()) {
+      if (pendingLinuxCloses.get(window) !== request) return
+      if (!quitting && !window.isDestroyed() && runtime.preferences.closeToTray) native.createTray()
+    }
+    const registered = native.available && await hasLinuxTrayItem()
+    if (pendingLinuxCloses.get(window) !== request) return
+    pendingLinuxCloses.delete(window)
+    if (quitting || window.isDestroyed()) return
+    if (registered) windowHide.hide(window)
+    else window.minimize()
+  })()
 }
 
 function updateWindowMaterials(preferences: DesktopPreferences): void {
@@ -847,6 +975,11 @@ function createWindow(preload: string, primary = false): BrowserWindow {
     show: false, title: 'DSH Desktop Beta',
     ...(process.platform !== 'darwin' ? { icon: appWindowIcon(root, process.platform, runtime.preferences.appIcon, systemDark()) } : {}),
     ...(!primary ? auxiliaryWindowChromeOptions() : {}),
+    ...(process.platform === 'linux' && primary ? {
+      backgroundColor: dark ? '#1b1b1c' : '#f9fafb',
+      frame: false,
+      autoHideMenuBar: true,
+    } : {}),
     ...(process.platform === 'win32' && primary ? {
       // Match the official initial canvas before the renderer paints its theme.
       backgroundColor: dark ? '#1b1b1c' : '#f9fafb',
@@ -917,11 +1050,38 @@ function createWindow(preload: string, primary = false): BrowserWindow {
     window.webContents.on('before-input-event', (event, input) => {
       if (input.type === 'keyDown' && input.key === ',' && (input.control || input.meta) && !input.alt) { event.preventDefault(); openControls() }
     })
-    window.on('close', event => {
-      persistMainWindowState(window)
-      if (!quitting && runtime.preferences.closeToTray && native.available) { event.preventDefault(); windowHide.hide(window) }
-      else if (!quitting) { event.preventDefault(); app.quit() }
-    })
+    if (process.platform === 'linux') {
+      window.on('close', event => {
+        persistMainWindowState(window)
+        if (!quitting) { event.preventDefault(); app.quit() }
+      })
+      const sendMaximized = (): void => {
+        if (!window.isDestroyed()) window.webContents.send(IPC.linuxMaximized, window.isMaximized())
+      }
+      window.on('maximize', sendMaximized)
+      window.on('unmaximize', sendMaximized)
+      window.webContents.on('did-finish-load', sendMaximized)
+      const onLinuxCaption = (event: Electron.IpcMainEvent, action: unknown): void => {
+        if (quitting || displayless || window.isDestroyed() || event.sender !== window.webContents
+          || event.senderFrame !== window.webContents.mainFrame) return
+        if (action === 'maximize') {
+          if (window.isMaximized()) window.unmaximize()
+          else window.maximize()
+        } else if (action === 'minimize') {
+          window.minimize()
+        } else if (action === 'dismiss') {
+          dismissLinuxWindow(window)
+        }
+      }
+      ipcMain.on(IPC.linuxCaption, onLinuxCaption)
+      window.once('closed', () => { ipcMain.removeListener?.(IPC.linuxCaption, onLinuxCaption) })
+    } else {
+      window.on('close', event => {
+        persistMainWindowState(window)
+        if (!quitting && runtime.preferences.closeToTray && native.available) { event.preventDefault(); windowHide.hide(window) }
+        else if (!quitting) { event.preventDefault(); app.quit() }
+      })
+    }
     const schedule = (): void => scheduleMainWindowState(window)
     window.on('move', schedule).on('resize', schedule).on('maximize', schedule).on('unmaximize', schedule)
     window.on('focus', () => { cloudExperiments.onWindowFocus() })
@@ -1026,11 +1186,11 @@ function openControls(page: 'general' | 'profiles' | 'create-profile' | 'tools' 
   })
   if (existing) show(owner)
 }
-function openMain(): void {
+function openMain(secondLaunch = false): void {
   if (quitting || confirmingDataDirectory || displayless) return
   if (runtime.recoveryMode || runtime.state().phase === 'error') { openControls('recovery'); return }
   if (onboarding) { openControls('onboarding'); return }
-  if (mainWindow && !mainWindow.isDestroyed()) { show(mainWindow); return }
+  if (mainWindow && !mainWindow.isDestroyed()) { show(mainWindow, secondLaunch); return }
   mainWindow = createWindow('preload-app.cjs', true)
   const owner = mainWindow
   const resetTextures = () => { void textures?.reset().catch(error => runtime.diagnostics.append(`Shared texture reset failed: ${String(error)}`, 'warn')) }
@@ -1095,7 +1255,11 @@ function resetRendererRecovery(owner: BrowserWindow): void {
   rendererRecovery = new NextRendererRecovery({
     available: () => !quitting && !runtime.recoveryMode && mainWindow === owner && !owner.isDestroyed() && runtime.backend.state.phase !== 'error',
     reload: () => loadMainDocument(owner, 'recovery'),
-    exhausted: detail => runtime.report(new Error(`Renderer recovery exhausted: ${detail}`), rendererHealthy ? 'renderer-runtime' : 'renderer-startup'),
+    exhausted: detail => {
+      const unresponsive = runtime.hostUnresponsiveError?.({ requireConfirmed: false, downstreamSymptom: detail })
+      if (unresponsive !== undefined) runtime.report(unresponsive, 'host-runtime')
+      else runtime.report(new Error(`Renderer recovery exhausted: ${detail}`), rendererHealthy ? 'renderer-runtime' : 'renderer-startup')
+    },
     healthy: () => { rendererHealthy = true },
     record: (event, fields) => {
       // A scheduled or exhausted recovery means the page failed; the report it leads to records the failure itself.
@@ -1284,6 +1448,12 @@ async function performCommand(input: Record<string, unknown>, type: string, sour
     openControls(input.page as Parameters<typeof openControls>[0]); return
   }
   if (type === 'close-controls') { shellWindow?.close(); return }
+  if (type === 'manage-dsh-command') {
+    if (web || displayless || process.platform !== 'linux') return
+    await appImageWork
+    await commandManager.show()
+    return
+  }
   if (type === 'quit') { app.quit(); return }
   if (['check-updates', 'download-update', 'install-update'].includes(type)) {
     if (!['darwin', 'win32', 'linux'].includes(process.platform) || quitting || runtime.busy) return
@@ -1317,6 +1487,12 @@ async function performCommand(input: Record<string, unknown>, type: string, sour
   if (runtime.busy || deferredServiceRestart !== undefined || quitting) throw new Error(t('另一项操作正在进行，请稍候。', 'Another operation is in progress.'))
   runtime.busy = true; native.refresh()
   try {
+    if (type === 'dismiss-remote-v3-migration') {
+      if (!runtime.safeMode && !runtime.recoveryMode) {
+        runtime.profiles.dismissRemoteV3Migration(runtime.selected)
+      }
+      return
+    }
     if (type === 'onboarding-complete' || type === 'onboarding-skip') {
       if (!onboarding || runtime.safeMode || runtime.recoveryMode || input.profile !== runtime.selected) throw new Error('Onboarding is unavailable for this Profile')
       if (type === 'onboarding-complete' && ((input.browserAccess !== undefined && typeof input.browserAccess !== 'boolean')
@@ -1396,6 +1572,13 @@ async function performCommand(input: Record<string, unknown>, type: string, sour
         runtime.diagnostics.record({ source: 'desktop', event: 'hot-reload.failed', level: 'warn', error })
       }
       if (quitting) return
+      if (hotReloadError instanceof DesktopHostControlTimeoutError) {
+        const unresponsive = runtime.hostUnresponsiveError?.({ requireConfirmed: true, cause: hotReloadError })
+        if (unresponsive !== undefined) {
+          runtime.report(unresponsive, 'host-runtime')
+          return
+        }
+      }
       if (hotReload !== undefined) {
         runtime.diagnostics.record({
           source: 'desktop',
@@ -1410,7 +1593,7 @@ async function performCommand(input: Record<string, unknown>, type: string, sour
         })
       }
       await reloadMain()
-      if (quitting || displayless) return
+      if (quitting || displayless || runtime.recoveryMode || runtime.failure !== '') return
       if (hotReloadError !== undefined) {
         const message = maskSecrets(hotReloadError instanceof Error ? hotReloadError.message : String(hotReloadError))
         const owner = raiseDialogOwner()
@@ -1559,6 +1742,11 @@ async function performCommand(input: Record<string, unknown>, type: string, sour
       }
       updateWindowMaterials(preferences)
       syncExperienceProgram(preferences)
+      if (process.platform === 'linux' && !displayless && preferences.closeToTray && !native.available) {
+        void hasLinuxTrayHost().then(hasHost => {
+          if (hasHost && !quitting && !displayless && runtime.preferences.closeToTray && !native.available) native.createTray()
+        })
+      }
       return
     }
     if (!['switch', 'features', 'restart', 'recover', 'safe-mode', 'normal-mode', 'rollback', 'repair-global'].includes(String(type))) throw new Error('Invalid Next command')
@@ -2092,7 +2280,7 @@ async function main(): Promise<void> {
       const blocked = runtime.recoveryMode || onboarding || onboardingSurfaceActive
       if (blocked !== inputBlocked) { inputBlocked = blocked; inputRevision++ }
       return { revision: inputRevision, blocked }
-    })
+    }, process.platform === 'linux' ? (window) => { dismissLinuxWindow(window) } : undefined)
   app.once('will-quit', () => { desktopShortcuts?.dispose() })
   if (process.platform === 'darwin' && !app.isPackaged) app.dock?.setIcon(join(root, 'build', 'app-icon-mac.png'))
   // The sign-in window and page popups take the chosen frame icon too.
@@ -2127,7 +2315,15 @@ async function main(): Promise<void> {
     const documentId = rendererDocumentId
     await runtime.startup
     if (!runtime.backend.host || !runtime.auth) throw new Error('Next Host is unavailable')
-    const injections = await runtime.injections()
+    let injections: readonly unknown[]
+    try {
+      injections = await runtime.injections()
+    } catch (error) {
+      if (error instanceof DesktopHostUnresponsiveError && !quitting && !runtime.recoveryMode) {
+        runtime.report(error, 'host-runtime')
+      }
+      throw error
+    }
     assertSender(event, mainWindow, APP_URL)
     if (documentId !== rendererDocumentId || quitting || runtime.recoveryMode) throw new Error('Next document was superseded')
     rendererRecovery?.booted()
@@ -2379,7 +2575,16 @@ async function main(): Promise<void> {
   }
   // Without a display the tray's GTK fallback ends the process, and nothing could show an update either.
   if (!displayless) {
-    native.createTray()
+    if (process.platform === 'linux') {
+      if (runtime.preferences.closeToTray && await hasLinuxTrayHost()) native.createTray()
+      else native.appearanceChanged()
+    } else {
+      native.createTray()
+    }
+    if (process.platform === 'linux' && app.isPackaged && process.env.APPIMAGE) {
+      const icon = appWindowIcon(root, 'linux', runtime.preferences.appIcon, systemDark())
+      if (icon !== undefined) await registerLinuxAppImageEntry(icon)
+    }
     updates.start()
     syncExperienceProgram(runtime.preferences)
     pluginUpdates.start()
@@ -2393,13 +2598,13 @@ async function main(): Promise<void> {
       cloudExperiments.start()
     }
   }
-  Menu.setApplicationMenu(process.platform === 'win32' ? null : Menu.buildFromTemplate(
-    roleApplicationMenuTemplate(native.items(), windowsLanguage),
-  ))
-  if (process.platform === 'win32') {
+  const initialMenu = applicationMenuTemplate()
+  Menu.setApplicationMenu(initialMenu === null ? null : Menu.buildFromTemplate(initialMenu))
+  if (process.platform === 'win32' || process.platform === 'linux') {
     ipcMain.handle(IPC.windowsMenu, (event, name: unknown, x: unknown, y: unknown) => {
       assertSender(event, mainWindow, APP_URL)
-      if ((name !== 'application' && name !== 'edit') || typeof x !== 'number' || typeof y !== 'number'
+      if ((name !== 'application' && name !== 'edit' && !(name === 'terminal' && process.platform === 'linux'))
+        || typeof x !== 'number' || typeof y !== 'number'
         || !Number.isFinite(x) || !Number.isFinite(y) || x < 0 || y < 0 || x > 100_000 || y > 100_000) throw new Error('Invalid native menu request')
       const window = mainWindow!
       const messages = resolveDesktopLocale(windowsLanguage).messages
@@ -2409,15 +2614,28 @@ async function main(): Promise<void> {
           desktopShortcuts!.sendEditingKey(keyCode, modifiers)
         },
       })
-      const items: MenuItemConstructorOptions[] = name === 'application' ? native.items() : [
-        editItem(messages.undo, 'Z', ['control'], 'Ctrl+Z'), editItem(messages.redo, 'Y', ['control'], 'Ctrl+Y'),
-        { type: 'separator' }, editItem(messages.cut, 'X', ['control'], 'Ctrl+X'), editItem(messages.copy, 'C', ['control'], 'Ctrl+C'),
-        editItem(messages.paste, 'V', ['control'], 'Ctrl+V'), editItem(messages.delete, 'Delete', []),
-        { type: 'separator' }, editItem(messages.selectAll, 'A', ['control'], 'Ctrl+A'),
-      ]
+      const items: MenuItemConstructorOptions[] = name === 'application'
+        ? native.items()
+        : name === 'terminal'
+          ? [
+            { role: 'copy', label: messages.copy },
+            { role: 'paste', label: messages.paste },
+            { label: messages.selectAll, click: () => { window.webContents.send(IPC.terminalSelectAll) } },
+          ]
+          : [
+            editItem(messages.undo, 'Z', ['control'], 'Ctrl+Z'), editItem(messages.redo, 'Y', ['control'], 'Ctrl+Y'),
+            { type: 'separator' }, editItem(messages.cut, 'X', ['control'], 'Ctrl+X'),
+            process.platform === 'linux'
+              ? { role: 'copy', label: messages.copy, accelerator: 'Ctrl+C' }
+              : editItem(messages.copy, 'C', ['control'], 'Ctrl+C'),
+            editItem(messages.paste, 'V', ['control'], 'Ctrl+V'), editItem(messages.delete, 'Delete', []),
+            { type: 'separator' }, editItem(messages.selectAll, 'A', ['control'], 'Ctrl+A'),
+          ]
       const zoom = window.webContents.getZoomFactor()
       return new Promise<void>(resolvePopup => { Menu.buildFromTemplate(items).popup({ window, x: Math.round(x * zoom), y: Math.round(y * zoom), callback: resolvePopup }) })
     })
+  }
+  if (process.platform === 'win32') {
     ipcMain.on(IPC.windowsAppearance, (event, language: unknown, sidebarFill: unknown, symbolColor: unknown) => {
       try { assertSender(event, mainWindow, APP_URL) } catch { return }
       // Caption paint can run before the official locale service initializes;
@@ -2435,7 +2653,7 @@ async function main(): Promise<void> {
     // A background start keeps to the tray; without one, the window is the only way to reach the app.
     if (!process.argv.includes(BACKGROUND_ARGUMENT) || !native.available) openMain()
   }
-  app.on('activate', openMain)
+  app.on('activate', () => openMain())
   app.on('window-all-closed', () => { if (process.platform !== 'darwin' && !native.available && !replacingWindow && !displayless) app.quit() })
 }
 

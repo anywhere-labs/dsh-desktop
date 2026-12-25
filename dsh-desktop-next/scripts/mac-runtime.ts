@@ -17,9 +17,11 @@ export function macPackageCpus(arch: MacPackageArch): MacPackageCpu[] {
   return arch === 'universal' ? ['arm64', 'x64'] : [arch]
 }
 
-// Next uses the official Host, which has no dependency on the old desktop lock binding.
+// Next uses the official Host (no old desktop lock binding) and v3 Agent Bridge (no legacy v2 @dataiku/uv).
 export const NEXT_MAC_NATIVE_ENTRIES = [
-  ...MACOS_UNIVERSAL_NATIVE_ENTRIES.filter(entry => !entry.path.startsWith('node_modules/fs-ext/')),
+  ...MACOS_UNIVERSAL_NATIVE_ENTRIES.filter(
+    entry => !entry.path.startsWith('node_modules/fs-ext/') && !entry.path.startsWith('node_modules/@dataiku/uv-'),
+  ),
   { arch: 'arm64' as const, path: 'node_modules/@trycua/cua-driver-darwin-arm64/cua_driver_node_runtime.node' },
   { arch: 'x86_64' as const, path: 'node_modules/@trycua/cua-driver-darwin-x64/cua_driver_node_runtime.node' },
   { arch: 'arm64' as const, path: 'node_modules/@ubjs/node-darwin-arm64/uniffi-runtime-napi.darwin-arm64.node' },

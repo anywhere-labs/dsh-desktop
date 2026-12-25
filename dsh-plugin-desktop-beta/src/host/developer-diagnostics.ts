@@ -23,7 +23,7 @@ import type {} from '@deepseek-ai/cordis-plugin-loader'
 import type {} from '@deepseek-ai/dsh-hmr'
 import type {} from '@deepseek-ai/dsh-subagent'
 import type {} from '@deepseek-ai/dsh-tools'
-import type {} from '@deepseek-ai/dsh-workflow'
+import type {} from '../upstream-family.ts'
 import type { LogFields, LogInput } from '../log-record.ts'
 
 type RecordDiagnostic = (input: LogInput) => void

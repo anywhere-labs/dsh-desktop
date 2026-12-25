@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { runInNewContext } from 'node:vm'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
-import { APP_BOOT_SCRIPT, authenticateWebHost, forwardWebRequest, loadingStyle, serveWebDocument } from '../src/web-document.ts'
+import { APP_BOOT_SCRIPT, authenticateWebHost, DesktopHostAuthError, forwardWebRequest, loadingStyle, serveWebDocument } from '../src/web-document.ts'
 import { NATIVE_ACCESS_HEADER } from '../src/desktop-contract.ts'
 
 const roots: string[] = []
@@ -62,9 +62,35 @@ it('styles the startup loading screen white for light, black for dark, and syste
 it('requires the Host authentication exchange and retains only its cookie value', async () => {
   const fetch = vi.fn().mockResolvedValueOnce(new Response(null, { status: 303, headers: { 'set-cookie': 'session=owned; HttpOnly; SameSite=Strict' } }))
     .mockResolvedValueOnce(new Response('unauthorized', { status: 401 }))
+    .mockResolvedValueOnce(new Response('Browser login temporarily unavailable. Retry the request.\n', { status: 503 }))
+    .mockResolvedValueOnce(new Response(null, { status: 303 }))
   vi.stubGlobal('fetch', fetch)
   expect(await authenticateWebHost('http://127.0.0.1:1234/?token=owned')).toBe('session=owned')
-  await expect(authenticateWebHost('http://127.0.0.1:1234/')).rejects.toThrow('authentication failed')
+
+  await expect(authenticateWebHost('http://127.0.0.1:1234/')).rejects.toMatchObject({
+    name: 'DesktopHostAuthError',
+    status: 401,
+    reason: 'authentication-failed',
+    message: expect.stringContaining('Desktop Host authentication failed (HTTP 401)'),
+  })
+
+  await expect(authenticateWebHost('http://127.0.0.1:1234/?token=owned')).rejects.toSatisfy((error: unknown) => {
+    expect(error).toBeInstanceOf(DesktopHostAuthError)
+    const authError = error as DesktopHostAuthError
+    expect(authError.status).toBe(503)
+    expect(authError.reason).toBe('storage-unavailable')
+    expect(authError.detail).toBe('Browser login temporarily unavailable. Retry the request.')
+    expect(authError.message).toContain('login storage unavailable')
+    expect(authError.message).not.toContain('authentication failed')
+    return true
+  })
+
+  await expect(authenticateWebHost('http://127.0.0.1:1234/?token=owned')).rejects.toMatchObject({
+    name: 'DesktopHostAuthError',
+    status: 303,
+    reason: 'authentication-failed',
+    message: expect.stringContaining('HTTP 303'),
+  })
 })
 
 it.each(['', '&ws=app%2Finspector%2Fdevtools%2Fcdp', '&wss=foreign.example%2Fcdp', '&ws=old&ws=duplicate'])(

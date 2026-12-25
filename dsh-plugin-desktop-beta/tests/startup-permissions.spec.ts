@@ -1,26 +1,16 @@
 import { expect, it } from 'vitest'
-import { electronDataError, loginStorageHint } from '../src/startup-permissions.ts'
+import { loginStorageHint } from '../src/startup-permissions.ts'
 
-const directory = 'C:\\Example\\.dsh\\electron-user-data'
 const start = '[info] [desktop] host.start.start (example)'
 const provider = 'No Host authentication provider offers a sign-in address for the Desktop window'
 const auth = 'Desktop Host authentication failed'
 const lock = "EPERM: operation not permitted, open 'private-path/.credentials.yaml.lock'"
 const write = 'Browser login storage unavailable TOKEN_LOGIN_WRITE_UNAVAILABLE'
 
-it.each(['EPERM', 'EACCES'])('explains %s before the renderer starts without copying the raw error', code => {
-  const error = Object.assign(new Error('private detail'), { code })
-  for (const language of ['zh', 'en'] as const) {
-    const message = electronDataError(error, directory, language)?.message
-    expect(message).toContain(directory)
-    expect(message).toContain(code)
-    expect(message).not.toContain('private detail')
-  }
-})
-
-it('does not relabel non-permission errors or rejected directory links', () => {
-  expect(electronDataError(Object.assign(new Error(), { code: 'ENOSPC' }), directory, 'en')).toBeUndefined()
-  expect(electronDataError(new Error('Expected a real directory'), directory, 'zh')).toBeUndefined()
+it('requires current write evidence even for the Host storage error', () => {
+  const failure = 'Desktop Host login storage unavailable (HTTP 503)'
+  expect(loginStorageHint(failure, `${start}\n${write}`, 'zh')).toContain('无法保存登录状态')
+  expect(loginStorageHint(failure, `${start}\n${write}\n${start}`, 'en')).toBeUndefined()
 })
 
 it('distinguishes lock access from login storage writes and keeps raw diagnostics out of hints', () => {

@@ -1,5 +1,15 @@
 import { spawnSync } from 'node:child_process'
 
+/** Environment overrides applied to Electron Builder invocations for Beta packaging. */
+export function nextBuilderEnvironment(args: readonly string[], env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+  return {
+    ...env,
+    DSH_NEXT_WINDOWS_FAST_COMPRESSION: '1',
+    // Match upstream package-target.ts: keep NSIS 7z payloads on BCJ rather than 7za's auto ARM64 filter.
+    ...(args.includes('--win') ? { ELECTRON_BUILDER_7Z_FILTER: 'BCJ' } : {}),
+  }
+}
+
 /** Reuse shared commands while routing the root build gate directly to Next's package preflight. */
 export function runNextPackagingCommand(command: string, args: readonly string[], cwd: string, env: NodeJS.ProcessEnv, workspaceRoot: string): void {
   // Root `yarn run check` builds Stable/Beta. Route it directly to Next's macOS package preflight.

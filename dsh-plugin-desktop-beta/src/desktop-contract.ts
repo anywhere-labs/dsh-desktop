@@ -66,7 +66,10 @@ export const SAFE_MODE_PREFERENCES: Readonly<DesktopPreferences> = Object.freeze
 })
 
 /** A failure report being written, saved to `file`, or not written. */
-export type DesktopFailureReport = { status: 'pending' } | { status: 'saved'; file: string } | { status: 'failed' }
+export type DesktopFailureReport =
+  | { status: 'pending' }
+  | { status: 'saved'; file: string }
+  | { status: 'failed'; permissionDenied?: boolean; code?: string }
 
 export interface DesktopState {
   selected: string
@@ -100,6 +103,10 @@ export interface DesktopState {
   onboarding?: boolean
   /** Initial saved choice for setup; live state belongs to pluginManager. */
   onboardingComputerUse?: boolean
+  /** True once after upgrading from a Profile that previously enabled legacy v2 remote control. */
+  remoteV3MigrationPending?: boolean
+  /** True when a legacy Agents Anywhere v2 Desktop client is detected locally while v3 Desktop is not installed. */
+  remoteV3MigrationLegacyDesktop?: boolean
   home: string
   /** How `home` was chosen: in the app (wins), by `DSH_DESKTOP_NEXT_HOME`, or by default. */
   dataDirectory?: { source: 'desktop' | 'environment' | 'default'; environmentHome: string | null }
@@ -108,6 +115,8 @@ export interface DesktopState {
   updates?: import('./update-state.ts').NextUpdateState
   trayAvailable: boolean
   notificationsAvailable: boolean
+  /** True on packaged non-root Linux desktop sessions that offer `~/.local/bin/dsh` command management. */
+  cliCommandAvailable?: boolean
   browserUrl: string | null
   lan: DesktopLanHttpsRuntimeSnapshot | null
   recovery?: {
@@ -136,6 +145,7 @@ export type DesktopCommand =
   | { type: 'recovery-action'; action: string; id?: string; path?: string }
   | ({ type: 'onboarding-complete'; profile: string; browserAccess?: boolean; networkExposure?: 'loopback' | 'lan'; experienceProgram?: boolean } & OnboardingChoices)
   | { type: 'onboarding-skip'; profile: string }
+  | { type: 'dismiss-remote-v3-migration' }
   | { type: 'confirm-lan' }
   /** Save and show an app icon at once; Safe Mode keeps the default. */
   | { type: 'app-icon'; appIcon: DesktopAppIcon }
@@ -148,7 +158,7 @@ export type DesktopCommand =
   | { type: 'change-data-directory'; path?: string }
   | { type: 'pick-data-directory' | 'backup-data-directory' }
   | { type: 'restart' | 'recover' | 'safe-mode' | 'normal-mode' | 'rollback' | 'repair-global'
-    | 'reload' | 'devtools' | 'terminal' | 'open-home' | 'open-profile' | 'open-logs' | 'open-backups'
+    | 'reload' | 'devtools' | 'terminal' | 'manage-dsh-command' | 'open-home' | 'open-profile' | 'open-logs' | 'open-backups'
     | 'diagnostics' | 'open-browser' | 'open-lan' | 'copy-browser' | 'copy-lan' | 'export-ca' | 'quit' }
 
 /** Localized copy pair delivered by cloud experiment payloads. */

@@ -557,7 +557,9 @@ for (const workspace of WORKSPACES) {
       'deepSeekAccount:`Cuenta DeepSeek`,qiniuProvider:`Qiniu Cloud`',
       'deepSeekAccount:`Compte DeepSeek`,qiniuProvider:`Qiniu Cloud`',
       'deepSeekAccount:`DeepSeek-Konto`,qiniuProvider:`Qiniu Cloud`',
-      'deepSeekAccount:`DeepSeek Аккаунт`,qiniuProvider:`Qiniu Cloud`',
+      workspace === 'dsh-plugin-desktop-beta'
+        ? 'deepSeekAccount:`Аккаунт DeepSeek`,qiniuProvider:`Qiniu Cloud`'
+        : 'deepSeekAccount:`DeepSeek Аккаунт`,qiniuProvider:`Qiniu Cloud`',
       'deepSeekAccount:`DeepSeek Conta`,qiniuProvider:`Qiniu Cloud`',
     ]) {
       assert.ok(settingsSource.includes(anchor), `ui-settings-models missing locale anchor: ${anchor}`)
@@ -565,16 +567,26 @@ for (const workspace of WORKSPACES) {
 
     const selectionPkg = JSON.parse(readFileSync(modelSelectionManifest, 'utf8'))
     const selectionSource = readFileSync(join(dirname(modelSelectionManifest), selectionPkg.exports['./client'].default), 'utf8')
-    assert.ok(
-      selectionSource.includes('group.id===`qiniu`&&group.name===`Qiniu Cloud`?qiniuProviderName:group.name'),
-      'ModelSelect must localize default Qiniu Cloud group headers',
-    )
+    if (workspace === 'dsh-plugin-desktop-beta') {
+      assert.ok(
+        selectionSource.includes('group.id===`qiniu`&&group.name===`Qiniu Cloud`&&qiniuName!==void 0?{...group,name:qiniuName}:group')
+          && selectionSource.includes('pickerGroups(state.groups,accountProviderName,qiniuProviderName)'),
+        'ModelSelect must localize default Qiniu Cloud group headers',
+      )
+    } else {
+      assert.ok(
+        selectionSource.includes('group.id===`qiniu`&&group.name===`Qiniu Cloud`?qiniuProviderName:group.name'),
+        'ModelSelect must localize default Qiniu Cloud group headers',
+      )
+    }
     assert.ok(
       selectionSource.includes('failure.id===`qiniu`&&failure.name===`Qiniu Cloud`?t(`provider.qiniu`):failure.name'),
       'ModelSelect and /model commands must localize default Qiniu Cloud failure headers',
     )
     assert.ok(
-      selectionSource.includes('group.id===`qiniu`&&group.name===`Qiniu Cloud`?t(`provider.qiniu`):group.name'),
+      workspace === 'dsh-plugin-desktop-beta'
+        ? selectionSource.includes('pickerGroups(directory.groups,t(`provider.account`),t(`provider.qiniu`))')
+        : selectionSource.includes('group.id===`qiniu`&&group.name===`Qiniu Cloud`?t(`provider.qiniu`):group.name'),
       '/model command rows must localize default Qiniu Cloud provider group labels',
     )
     assert.ok(selectionSource.includes('"provider.account":`DeepSeek 账号`,"provider.qiniu":`七牛云`'), 'zh model-selection locale must label qiniu as 七牛云')
@@ -584,7 +596,9 @@ for (const workspace of WORKSPACES) {
       '"provider.account":`Cuenta DeepSeek`,"provider.qiniu":`Qiniu Cloud`',
       '"provider.account":`Compte DeepSeek`,"provider.qiniu":`Qiniu Cloud`',
       '"provider.account":`DeepSeek-Konto`,"provider.qiniu":`Qiniu Cloud`',
-      '"provider.account":`DeepSeek Аккаунт`,"provider.qiniu":`Qiniu Cloud`',
+      workspace === 'dsh-plugin-desktop-beta'
+        ? '"provider.account":`Аккаунт DeepSeek`,"provider.qiniu":`Qiniu Cloud`'
+        : '"provider.account":`DeepSeek Аккаунт`,"provider.qiniu":`Qiniu Cloud`',
       '"provider.account":`DeepSeek Conta`,"provider.qiniu":`Qiniu Cloud`',
     ]) {
       assert.ok(selectionSource.includes(anchor), `ui-model-selection missing locale anchor: ${anchor}`)

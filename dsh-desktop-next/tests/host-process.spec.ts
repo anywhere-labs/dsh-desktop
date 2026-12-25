@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { installFailLoud } from '@deepseek-ai/dsh-app-boot'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { DesktopHostExitError, DesktopHostFatalError, DesktopHostProcess, DesktopHostUncleanExitError, exitFatalLine, QUIT_INSPECTION_DEADLINE_MS } from '../src/host-process.ts'
+import { DesktopHostControlTimeoutError, DesktopHostExitError, DesktopHostFatalError, DesktopHostProcess, DesktopHostUncleanExitError, exitFatalLine, QUIT_INSPECTION_DEADLINE_MS } from '../src/host-process.ts'
 
 const roots: string[] = []
 const hosts: DesktopHostProcess[] = []
@@ -567,5 +567,36 @@ describe('Host fatal line', () => {
     const long = exitFatalLine(`dsh: fatal load failure: Error: ${'x'.repeat(2000)}\n`)
     expect(long).toHaveLength(1024)
     expect(long?.endsWith('…')).toBe(true)
+  })
+})
+
+describe('Host control IPC timeouts', () => {
+  it('records consecutive control timeouts and clears them once any IPC message arrives', async () => {
+    const runtime = projectWithHost(`
+      let count = 0
+      process.send({ type: 'ready', url: 'http://127.0.0.1:3080/' })
+      process.on('message', message => {
+        if (message.type === 'hot-reload') {
+          count++
+          if (count === 1) {
+            setTimeout(() => {
+              process.send({ type: 'memory', rss: 1024, heapTotal: 1024, heapUsed: 512, external: 0, arrayBuffers: 0 })
+            }, 100)
+          }
+          return
+        }
+        if (message.type === 'shutdown') process.send({ type: 'shutdown-complete' }, () => process.disconnect())
+      })
+    `)
+    const host = hostProcess(runtime)
+    await host.start()
+    expect(host.controlTimeoutState()).toBeUndefined()
+    await expect(host.hotReload(30)).rejects.toBeInstanceOf(DesktopHostControlTimeoutError)
+    expect(host.controlTimeoutState()).toMatchObject({ operation: 'hot-reload', timeoutMs: 30, consecutiveCount: 1 })
+    await expect.poll(() => host.controlTimeoutState()).toBeUndefined()
+    await expect(host.hotReload(30)).rejects.toBeInstanceOf(DesktopHostControlTimeoutError)
+    expect(host.controlTimeoutState()).toMatchObject({ operation: 'hot-reload', timeoutMs: 30, consecutiveCount: 1 })
+    await expect(host.hotReload(30)).rejects.toBeInstanceOf(DesktopHostControlTimeoutError)
+    expect(host.controlTimeoutState()).toMatchObject({ operation: 'hot-reload', timeoutMs: 30, consecutiveCount: 2 })
   })
 })

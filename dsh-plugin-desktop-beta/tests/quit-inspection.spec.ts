@@ -37,6 +37,7 @@ class RosterOnlyJobRegistry extends JobRegistry {
   kill(): never { throw new Error('unsupported') }
   wait(): never { throw new Error('unsupported') }
   remove(): never { throw new Error('unsupported') }
+  detach(): void { throw new Error('unsupported') }
   attachController(): () => void { return () => {} }
 }
 

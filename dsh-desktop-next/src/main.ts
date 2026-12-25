@@ -23,6 +23,7 @@ import { createDesktopSharedTextures } from '#desktop-textures/main'
 import { unpackedPath } from './asar-archive-policy.ts'
 import { NextDesktopRuntime } from './desktop-runtime.ts'
 import type { DesktopHotReloadResult } from './host-process.ts'
+import { DesktopHostControlTimeoutError, DesktopHostUnresponsiveError } from './host-unresponsive.ts'
 import { probeSystemProxy, type DesktopSystemProxyProbe } from './system-proxy.ts'
 import { readSystemProxyConfiguration } from './system-proxy-configuration.ts'
 import { resolveDesktopShellEnvironment, type DesktopShellEnvironmentResolution } from './shell-environment.ts'
@@ -53,7 +54,6 @@ import { auxiliaryWindowChromeOptions, auxiliaryWindowHasCustomFrame } from '../
 import { cleanupDisposableTree } from '../../dsh-plugin-desktop/src/disposable-tree.ts'
 import { installEditingContextMenu } from '../../dsh-plugin-desktop/src/context-menu.ts'
 import { atomicJson, privateDirectory } from './private-files.ts'
-import { electronDataError } from './startup-permissions.ts'
 import { windowMaterial } from './window-material.ts'
 import { syncWindowFullscreenState, WindowHideController } from './window-fullscreen.ts'
 import { captureMainWindowState, FileMainWindowStateStore, fitMainWindowBounds, sameMainWindowState, type MainWindowState } from './main-window-state.ts'
@@ -78,6 +78,7 @@ import { updateDownloadDirectory } from './update-downloads.ts'
 import { isWindowsPortableCopy } from './update-portable.ts'
 import { createArtifactRequest } from './update-transport.ts'
 import { NextUpdateInstaller } from './update-installer.ts'
+import { detectLegacyAaV2DesktopInstalled } from './legacy-aa-v2-desktop.ts'
 import { macUpdateArch } from './update-arch.ts'
 import { manualUpdate, manualUpdateHint, releaseNotesUrl, updateLabel } from './update-state.ts'
 import { DESKTOP_SHUTDOWN_TIMEOUT_MS } from '../../dsh-plugin-desktop/src/shutdown.ts'
@@ -87,6 +88,7 @@ import { collectRendererDiagnostics, rendererDiagnosticsFields } from './rendere
 import { RollingRendererEvidence } from './renderer-evidence.ts'
 import { deElevateAtStartup, lowIntegrityAtStartup, windowsElevation } from './windows-elevation.ts'
 import { createSandboxLaunchReporter, gpuLaunchFailure, lowIntegrityLaunchDialog, rendererLaunchFailure } from './sandbox-launch.ts'
+import { electronUserDataDialog } from './startup-storage-error.ts'
 import { pickOutsideProgramDirectory, programDirectory, programDirectoryRefusal, refusedProgramDirectoryOverlap, type ProgramDirectoryOverlap, type ProgramDirectoryPurpose } from './program-directory.ts'
 import { startCrashReporting } from './crash-reporting.ts'
 
@@ -143,19 +145,27 @@ const safeModeRequested = process.argv.includes(SAFE_ARGUMENT)
 const normalElectronData = join(home, 'electron-user-data')
 const safeStartupWarnings: string[] = []
 let normalElectronDataReady = false
+let electronDataStartupFailed = false
 if (nonGuiRequest === undefined) {
   try {
     privateDirectory(normalElectronData)
     normalElectronDataReady = true
   } catch (error) {
     if (!safeModeRequested) {
-      if (process.platform !== 'win32') throw error
-      const text = electronDataError(error, normalElectronData, preferredDesktopLocale(app.getPreferredSystemLanguages()))
-      if (!text) throw error
-      dialog.showErrorBox(text.title, text.message)
+      electronDataStartupFailed = true
+      const text = electronUserDataDialog({
+        home,
+        directory: normalElectronData,
+        dataSource,
+        error,
+        language: preferredDesktopLocale(app.getPreferredSystemLanguages()),
+      })
+      if (displayless) process.stderr.write(`${text.title}: ${text.message}\n\n${text.detail}\n`)
+      else dialog.showErrorBox(text.title, `${text.message}\n\n${text.detail}`)
       app.exit(1)
+    } else {
+      safeStartupWarnings.push(`Safe Mode normal state directory unavailable (${normalElectronData}): ${error instanceof Error ? error.message : String(error)}`)
     }
-    safeStartupWarnings.push(`Safe Mode normal state directory unavailable (${normalElectronData}): ${error instanceof Error ? error.message : String(error)}`)
   }
 }
 let safeElectronData = join(normalElectronData, 'safe-mode')
@@ -173,6 +183,7 @@ app.setPath('userData', lockUserData)
 // app.exit() before the message loop exits at once; never let the replaced launch own the instance regardless.
 // Without a display, another launch can only ask for the browser link again.
 const ownsInstance = nonGuiRequest === undefined
+  && !electronDataStartupFailed
   && !startupElevation.relaunched
   && claimDesktopSingleInstance(app, (argv) => {
     if (displayless) announceWithoutDisplay(true)
@@ -284,7 +295,7 @@ if (ownsInstance) {
 const shellEnvironment = ownsInstance && !safeModeRequested ? readShellEnvironment() : undefined
 const language = (): 'zh' | 'en' => windowsLanguage.toLowerCase().startsWith('zh') ? 'zh' : 'en'
 const t = (zh: string, en: string): string => language() === 'zh' ? zh : en
-if (!ownsInstance && nonGuiRequest === undefined && displayless) {
+if (!ownsInstance && !electronDataStartupFailed && nonGuiRequest === undefined && displayless) {
   windowsLanguage = preferredDesktopLocale(app.getPreferredSystemLanguages())
   // This launch cannot tell how the running one started; each kind shows the link in its own place.
   process.stderr.write(`${t(
@@ -680,8 +691,11 @@ function state(withLogs = false): DesktopState {
     recovery = { bundles: [], checkpoints: [], profileDirectory: join(home, 'profiles', runtime.selected),
       usingDefaultDirectory, error: String(error), diagnosticsFile, notice: recoveryNotice }
   }
+  const remoteV3MigrationPending = !onboarding && !runtime.safeMode && !runtime.recoveryMode
+    && runtime.profiles.remoteV3MigrationPending(runtime.selected)
+  const remoteV3MigrationLegacyDesktop = remoteV3MigrationPending && detectLegacyAaV2DesktopInstalled()
   return { ...runtime.state(), logs: withLogs ? runtime.diagnostics.snapshot() : '', recovery, dataDirectory: { source: dataSource, environmentHome: environmentHome === undefined ? null : resolve(environmentHome) },
-    onboarding, ...(onboarding ? { onboardingComputerUse } : {}), ...(experienceProgramLocked ? { experienceProgramLocked: true } : {}), platform: process.platform, version,
+    onboarding, ...(onboarding ? { onboardingComputerUse } : {}), ...(remoteV3MigrationPending ? { remoteV3MigrationPending: true } : {}), ...(remoteV3MigrationLegacyDesktop ? { remoteV3MigrationLegacyDesktop: true } : {}), ...(experienceProgramLocked ? { experienceProgramLocked: true } : {}), platform: process.platform, version,
     ...(['darwin', 'win32', 'linux'].includes(process.platform) ? { updates: updates.snapshot() } : {}),
     trayAvailable: native.available, notificationsAvailable: Notification.isSupported() }
 }
@@ -1095,7 +1109,11 @@ function resetRendererRecovery(owner: BrowserWindow): void {
   rendererRecovery = new NextRendererRecovery({
     available: () => !quitting && !runtime.recoveryMode && mainWindow === owner && !owner.isDestroyed() && runtime.backend.state.phase !== 'error',
     reload: () => loadMainDocument(owner, 'recovery'),
-    exhausted: detail => runtime.report(new Error(`Renderer recovery exhausted: ${detail}`), rendererHealthy ? 'renderer-runtime' : 'renderer-startup'),
+    exhausted: detail => {
+      const unresponsive = runtime.hostUnresponsiveError?.({ requireConfirmed: false, downstreamSymptom: detail })
+      if (unresponsive !== undefined) runtime.report(unresponsive, 'host-runtime')
+      else runtime.report(new Error(`Renderer recovery exhausted: ${detail}`), rendererHealthy ? 'renderer-runtime' : 'renderer-startup')
+    },
     healthy: () => { rendererHealthy = true },
     record: (event, fields) => {
       // A scheduled or exhausted recovery means the page failed; the report it leads to records the failure itself.
@@ -1317,6 +1335,12 @@ async function performCommand(input: Record<string, unknown>, type: string, sour
   if (runtime.busy || deferredServiceRestart !== undefined || quitting) throw new Error(t('另一项操作正在进行，请稍候。', 'Another operation is in progress.'))
   runtime.busy = true; native.refresh()
   try {
+    if (type === 'dismiss-remote-v3-migration') {
+      if (!runtime.safeMode && !runtime.recoveryMode) {
+        runtime.profiles.dismissRemoteV3Migration(runtime.selected)
+      }
+      return
+    }
     if (type === 'onboarding-complete' || type === 'onboarding-skip') {
       if (!onboarding || runtime.safeMode || runtime.recoveryMode || input.profile !== runtime.selected) throw new Error('Onboarding is unavailable for this Profile')
       if (type === 'onboarding-complete' && ((input.browserAccess !== undefined && typeof input.browserAccess !== 'boolean')
@@ -1396,6 +1420,13 @@ async function performCommand(input: Record<string, unknown>, type: string, sour
         runtime.diagnostics.record({ source: 'desktop', event: 'hot-reload.failed', level: 'warn', error })
       }
       if (quitting) return
+      if (hotReloadError instanceof DesktopHostControlTimeoutError) {
+        const unresponsive = runtime.hostUnresponsiveError?.({ requireConfirmed: true, cause: hotReloadError })
+        if (unresponsive !== undefined) {
+          runtime.report(unresponsive, 'host-runtime')
+          return
+        }
+      }
       if (hotReload !== undefined) {
         runtime.diagnostics.record({
           source: 'desktop',
@@ -1410,7 +1441,7 @@ async function performCommand(input: Record<string, unknown>, type: string, sour
         })
       }
       await reloadMain()
-      if (quitting || displayless) return
+      if (quitting || displayless || runtime.recoveryMode || runtime.failure !== '') return
       if (hotReloadError !== undefined) {
         const message = maskSecrets(hotReloadError instanceof Error ? hotReloadError.message : String(hotReloadError))
         const owner = raiseDialogOwner()
@@ -2127,7 +2158,15 @@ async function main(): Promise<void> {
     const documentId = rendererDocumentId
     await runtime.startup
     if (!runtime.backend.host || !runtime.auth) throw new Error('Next Host is unavailable')
-    const injections = await runtime.injections()
+    let injections: readonly unknown[]
+    try {
+      injections = await runtime.injections()
+    } catch (error) {
+      if (error instanceof DesktopHostUnresponsiveError && !quitting && !runtime.recoveryMode) {
+        runtime.report(error, 'host-runtime')
+      }
+      throw error
+    }
     assertSender(event, mainWindow, APP_URL)
     if (documentId !== rendererDocumentId || quitting || runtime.recoveryMode) throw new Error('Next document was superseded')
     rendererRecovery?.booted()

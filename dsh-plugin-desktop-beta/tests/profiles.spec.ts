@@ -1,12 +1,13 @@
 import { existsSync, lstatSync, mkdtempSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, expect, it, vi } from 'vitest'
-import { composeEntries, createRuntimeResolution, getDshRuntimeVersion, loadOverlayPatches, loadProfileDirectory, resolveBundleDir, type ProfilePnpmInvocation } from '@deepseek-ai/dsh-app-boot'
+import { composeEntries, createRuntimeResolution, getDshRuntimeVersion, loadOverlayPatches, loadProfileDirectory, resolveBundleDir, setProfileVersionExemption, type ProfilePnpmInvocation } from '@deepseek-ai/dsh-app-boot'
 import { OFFICIAL_ON_DEMAND_CATALOG, ON_DEMAND_BUNDLES } from '@deepseek-ai/dsh-official-bundles'
 import { OPTIONAL_BUNDLES } from '../src/upstream-family.ts'
-import { AA_PACKAGE, AGENT_BRIDGE_PACKAGE, COMMUNITY_MARKET_PACKAGE, DSH_MARKET_PACKAGE, loadNextProfile, NEXT_PACKAGE, NextProfiles, OFFICIAL_MARKET_PACKAGE, profileName, readNextProfilePatches, TOKENS_ANYWHERE_PACKAGE, WEB_BUNDLES } from '../src/profiles.ts'
+import { AA_PACKAGE, AGENT_BRIDGE_PACKAGE, COMMUNITY_MARKET_PACKAGE, DSH_MARKET_PACKAGE, LEGACY_AA_V2_PACKAGE, loadNextProfile, NEXT_PACKAGE, NextProfiles, OFFICIAL_MARKET_PACKAGE, OFFLINE_CLEANUP_PNPM_ARGS, ON_DEMAND_REMOVAL_BACKOFF_MS, profileName, readActiveSelfUpdatedBundleVersion, readNextProfilePatches, TOKENS_ANYWHERE_PACKAGE, WEB_BUNDLES } from '../src/profiles.ts'
 import { DEFAULT_OFFICIAL_MARKET_INDEX_URL } from '../src/profile-plugin-market.ts'
 import * as privateFiles from '../src/private-files.ts'
 import * as linkProjections from '../../dsh-plugin-desktop/src/link-projections.ts'
@@ -402,10 +403,11 @@ it('composes optional AA and Market while retaining the official Web layout', ()
   expect(loadOverlayPatches('next', overlayPath)).toEqual([])
   manager.setFeatures('desktop', { remoteControl: true, market: false })
   const reenabled = composeEntries([readNextProfilePatches(dir, manager.home, overlays)])
-  expect(reenabled.find(row => row.name === AA_PACKAGE)?.config).toEqual({ dshHome: manager.home })
+  expect(reenabled.some(row => row.name === AGENT_BRIDGE_PACKAGE && !row.disabled)).toBe(true)
+  expect(loadOverlayPatches('next', overlayPath)).toEqual([])
 })
 
-it('shares AA defaults across Profiles and replaces legacy generated state overrides', () => {
+it('clears legacy v2 generated overlay overrides across Profiles without touching legacy files on disk', () => {
   const manager = profiles()
   for (const name of ['desktop', 'work']) {
     const dir = manager.ensure(name)
@@ -420,10 +422,9 @@ it('shares AA defaults across Profiles and replaces legacy generated state overr
     } }]))
     loadNextProfile(dir, manager.home)
     const rows = composeEntries([readNextProfilePatches(dir, manager.home, [overlayPath])])
-    const aa = rows.find(row => row.id === 'agents-anywhere-bridge-next')
-    expect(aa?.disabled).not.toBe(true)
-    expect(aa?.config).toEqual({ dshHome: manager.home })
-    expect(JSON.parse(readFileSync(overlayPath, 'utf8'))[0].config).toEqual({ dshHome: manager.home })
+    const bridgeRow = rows.find(row => row.name === AGENT_BRIDGE_PACKAGE)
+    expect(bridgeRow?.disabled).not.toBe(true)
+    expect(JSON.parse(readFileSync(overlayPath, 'utf8'))).toEqual([])
     expect(readFileSync(legacyState, 'utf8')).toBe('{"fixture":"preserve"}')
   }
 })
@@ -694,7 +695,7 @@ it('removes official on-demand bundles installed for another DSH release before 
   const stderr = vi.spyOn(process.stderr, 'write').mockImplementation(() => true)
   try {
     const profile = loadNextProfile(dir, manager.home, NEXT_PACKAGE, pnpm.invocation)
-    expect(pnpm.calls()).toEqual([{ args: ['--config.offline=true', 'remove', codex, connector], cwd: realpathSync(dir) }])
+    expect(pnpm.calls()).toEqual([{ args: [...OFFLINE_CLEANUP_PNPM_ARGS, 'remove', codex, connector], cwd: realpathSync(dir) }])
     const manifest = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8'))
     expect(manifest.dependencies).toEqual({ [claude]: release })
     expect(manifest.dsh.profile.bundles).toContain(claude)
@@ -730,7 +731,7 @@ it('migrates a Profile-installed IM bundle to Desktop’s bundled copy while pre
   const stderr = vi.spyOn(process.stderr, 'write').mockImplementation(() => true)
   try {
     const profile = loadNextProfile(dir, manager.home, NEXT_PACKAGE, pnpm.invocation)
-    expect(pnpm.calls()).toEqual([{ args: ['--config.offline=true', 'remove', im], cwd: realpathSync(dir) }])
+    expect(pnpm.calls()).toEqual([{ args: [...OFFLINE_CLEANUP_PNPM_ARGS, 'remove', im], cwd: realpathSync(dir) }])
     const manifest = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8'))
     expect(manifest.dependencies).toEqual({})
     expect(manifest.dsh.profile.bundles).toContain(im)
@@ -750,7 +751,7 @@ it('migrates Profile-installed bundled optional plugins like Agent Bridge and Pl
   const stderr = vi.spyOn(process.stderr, 'write').mockImplementation(() => true)
   try {
     const profile = loadNextProfile(dir, manager.home, NEXT_PACKAGE, pnpm.invocation)
-    expect(pnpm.calls()).toEqual([{ args: ['--config.offline=true', 'remove', organize, agentBridge], cwd: realpathSync(dir) }])
+    expect(pnpm.calls()).toEqual([{ args: [...OFFLINE_CLEANUP_PNPM_ARGS, 'remove', organize, agentBridge], cwd: realpathSync(dir) }])
     const manifest = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8'))
     expect(manifest.dependencies).toEqual({})
     expect(manifest.dsh.profile.bundles).toContain(agentBridge)
@@ -845,47 +846,198 @@ it('still loads the Profile when pnpm cannot remove on-demand bundles of another
     expect(pnpm.calls()).toHaveLength(1)
     expect(readFileSync(join(dir, 'package.json'), 'utf8')).toBe(before)
     expect(stderr).toHaveBeenCalledWith(expect.stringMatching(/could not remove on-demand bundles of another DSH release from Profile desktop: .*ERR_PNPM_FAKE/u))
+    // Non-timeout failures do not create a timeout backoff file, so the next launch retries.
+    expect(existsSync(join(manager.home, 'dsh-plugin-desktop-beta-cleanup-backoff.json'))).toBe(false)
+    loadNextProfile(dir, manager.home, NEXT_PACKAGE, pnpm.invocation)
+    expect(pnpm.calls()).toHaveLength(2)
   } finally { stderr.mockRestore() }
 })
 
-it('leaves no Profile link into an archived installation and points the AA bridge at its unpacked files', () => {
+it('backs off repeated ETIMEDOUT bundle cleanups without storing paths, retries on input change or TTL, and clears on recover (#1901)', async () => {
+  const manager = profiles()
+  const dir = manager.ensure('desktop')
+  const [, codex] = ON_DEMAND_BUNDLES as [string, string]
+  saveOnDemand(dir, { [codex]: '0.2.1-rc.5' })
+  const before = readFileSync(join(dir, 'package.json'), 'utf8')
+
+  const script = join(manager.home, 'slow-pnpm.mjs')
+  const record = join(manager.home, 'slow-pnpm.jsonl')
+  writeFileSync(script, [
+    "import { appendFileSync, readFileSync, rmSync, writeFileSync } from 'node:fs'",
+    'const args = process.argv.slice(2)',
+    "appendFileSync(process.env.FAKE_PNPM_RECORD, JSON.stringify({ args, cwd: process.cwd() }) + '\\n')",
+    'const delay = Number(process.env.FAKE_PNPM_DELAY_MS ?? 0)',
+    'if (delay > 0) { setTimeout(() => process.exit(0), delay) } else {',
+    "  const manifest = JSON.parse(readFileSync('package.json', 'utf8'))",
+    "  for (const name of args.slice(args.indexOf('remove') + 1)) { delete manifest.dependencies[name]; rmSync('node_modules/' + name, { recursive: true, force: true }) }",
+    "  writeFileSync('package.json', JSON.stringify(manifest, null, 2) + '\\n')",
+    '}',
+  ].join('\n'))
+  const calls = () => existsSync(record) ? readFileSync(record, 'utf8').trim().split('\n').map(line => JSON.parse(line) as { args: string[]; cwd: string }) : []
+  const slowPnpm: ProfilePnpmInvocation = { command: process.execPath, args: [script], env: { FAKE_PNPM_RECORD: record, FAKE_PNPM_DELAY_MS: '3000' } }
+  const workingPnpm: ProfilePnpmInvocation = { command: process.execPath, args: [script], env: { FAKE_PNPM_RECORD: record } }
+  const backoffFile = join(manager.home, 'dsh-plugin-desktop-beta-cleanup-backoff.json')
+  const t0 = 1_700_000_000_000
+
+  const stderr = vi.spyOn(process.stderr, 'write').mockImplementation(() => true)
+  try {
+    // 1. First timeout records channel-scoped backoff without mutating package.json or writing paths.
+    const firstProfile = loadNextProfile(dir, manager.home, NEXT_PACKAGE, slowPnpm, { timeoutMs: 400, now: t0 })
+    expect(firstProfile.layers.map(layer => layer.packageName)).toContain('dsh-plugin-desktop-beta')
+    expect(calls()).toHaveLength(1)
+    expect(readFileSync(join(dir, 'package.json'), 'utf8')).toBe(before)
+    expect(stderr).toHaveBeenCalledWith(expect.stringMatching(/could not remove on-demand bundles of another DSH release from Profile desktop: .*ETIMEDOUT/u))
+    const backoffText = readFileSync(backoffFile, 'utf8')
+    expect(backoffText).not.toContain(manager.home)
+    expect(backoffText).not.toContain(dir)
+
+    // 2. Subsequent launch within backoff window skips spawnSync immediately and logs deferral.
+    loadNextProfile(dir, manager.home, NEXT_PACKAGE, slowPnpm, { timeoutMs: 400, now: t0 + 60_000 })
+    expect(calls()).toHaveLength(1)
+    expect(stderr).toHaveBeenCalledWith(expect.stringContaining(`deferred removal of ${codex} from Profile desktop`))
+
+    // 3. Changing dependency version invalidates fingerprint and retries immediately.
+    saveOnDemand(dir, { [codex]: '0.2.1-rc.6' })
+    loadNextProfile(dir, manager.home, NEXT_PACKAGE, slowPnpm, { timeoutMs: 400, now: t0 + 120_000 })
+    expect(calls()).toHaveLength(2)
+    expect(existsSync(backoffFile)).toBe(true)
+
+    // 4. Profile recovery clears backoff state.
+    await manager.recover('desktop')
+    expect(existsSync(backoffFile)).toBe(false)
+
+    // 5. Re-recording timeout and then retrying after TTL expires succeeds and clears backoff.
+    loadNextProfile(dir, manager.home, NEXT_PACKAGE, slowPnpm, { timeoutMs: 400, now: t0 + 180_000 })
+    expect(calls()).toHaveLength(3)
+    expect(existsSync(backoffFile)).toBe(true)
+    loadNextProfile(dir, manager.home, NEXT_PACKAGE, workingPnpm, { timeoutMs: 5_000, now: t0 + 180_000 + ON_DEMAND_REMOVAL_BACKOFF_MS + 1 })
+    expect(calls()).toHaveLength(4)
+    expect(existsSync(backoffFile)).toBe(false)
+    expect(JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8')).dependencies).toEqual({})
+  } finally { stderr.mockRestore() }
+})
+
+it('preserves a verified self-updated Profile copy of dshmarket and redirects its bundle layer and active version (#1902)', async () => {
+  const manager = profiles()
+  const dir = manager.ensure('desktop')
+  saveOnDemand(dir, { [DSH_MARKET_PACKAGE]: '9999.0.0' })
+  const overrideDir = join(dir, 'node_modules', DSH_MARKET_PACKAGE)
+  writeFileSync(join(overrideDir, 'cordis.patch.yml'), '- insert:\n    - id: dsh-market\n      name: dshmarket\n      config:\n        fromSelfUpdate: true\n')
+  const pnpm = fakePnpm(manager.home)
+  const stderr = vi.spyOn(process.stderr, 'write').mockImplementation(() => true)
+  try {
+    const profile = loadNextProfile(dir, manager.home, NEXT_PACKAGE, pnpm.invocation)
+    expect(pnpm.calls()).toEqual([])
+    const manifest = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8'))
+    expect(manifest.dependencies).toEqual({ [DSH_MARKET_PACKAGE]: '9999.0.0' })
+    expect(manifest.dsh.profile.bundles).toContain(DSH_MARKET_PACKAGE)
+    expect(existsSync(overrideDir)).toBe(true)
+    const layer = profile.layers.find(entry => entry.packageName === DSH_MARKET_PACKAGE)
+    expect(layer?.packageDir).toBe(overrideDir)
+    const rows = composeEntries([...profile.layers.map(entry => entry.patches), profile.patches])
+    expect(rows.find(row => row.id === 'dsh-market')?.config).toEqual({ fromSelfUpdate: true })
+    const rereadRows = composeEntries([readNextProfilePatches(dir, manager.home, [])])
+    expect(rereadRows.find(row => row.id === 'dsh-market')?.config).toEqual({ fromSelfUpdate: true })
+    expect(readActiveSelfUpdatedBundleVersion(dir, DSH_MARKET_PACKAGE, NEXT_PACKAGE)).toBe('9999.0.0')
+    const runtime = await createRuntimeResolution({ installAnchor: NEXT_PACKAGE, profile, home: manager.home })
+    expect(runtime.localPackageNames).toContain(DSH_MARKET_PACKAGE)
+    expect(stderr).not.toHaveBeenCalled()
+  } finally { stderr.mockRestore() }
+})
+
+it('retires older, equal, missing, broken, or incompatible Profile copies of dshmarket back to Desktop’s bundled copy (#1902)', async () => {
+  const bundledVersion = (JSON.parse(readFileSync(createRequire(NEXT_PACKAGE).resolve(`${DSH_MARKET_PACKAGE}/package.json`), 'utf8')) as { version: string }).version
+  const bundledDir = dirname(createRequire(NEXT_PACKAGE).resolve(`${DSH_MARKET_PACKAGE}/package.json`))
+  for (const [label, setup] of [
+    ['older', (dir: string) => saveOnDemand(dir, { [DSH_MARKET_PACKAGE]: '1.0.0' })],
+    ['equal', (dir: string) => saveOnDemand(dir, { [DSH_MARKET_PACKAGE]: bundledVersion })],
+    ['missing', (dir: string) => saveOnDemand(dir, { [DSH_MARKET_PACKAGE]: '9999.0.0' }, { [DSH_MARKET_PACKAGE]: undefined })],
+    ['broken-patch', (dir: string) => {
+      saveOnDemand(dir, { [DSH_MARKET_PACKAGE]: '9999.0.0' })
+      writeFileSync(join(dir, 'node_modules', DSH_MARKET_PACKAGE, 'cordis.patch.yml'), ': invalid: [yaml\n')
+    }],
+    ['wrong-name', (dir: string) => {
+      saveOnDemand(dir, { [DSH_MARKET_PACKAGE]: '9999.0.0' })
+      writeFileSync(join(dir, 'node_modules', DSH_MARKET_PACKAGE, 'package.json'), JSON.stringify({
+        name: 'spoofed-market', version: '9999.0.0', dsh: { bundle: { patch: './cordis.patch.yml' } },
+      }))
+    }],
+    ['incompatible-dsh', (dir: string) => {
+      saveOnDemand(dir, { [DSH_MARKET_PACKAGE]: '9999.0.0' })
+      writeFileSync(join(dir, 'node_modules', DSH_MARKET_PACKAGE, 'package.json'), JSON.stringify({
+        name: DSH_MARKET_PACKAGE, version: '9999.0.0',
+        peerDependencies: { '@deepseek-ai/dsh-settings': '^0.0.1' },
+        dsh: { bundle: { patch: './cordis.patch.yml' } },
+      }))
+    }],
+  ] as const) {
+    const manager = profiles()
+    const dir = manager.create(label)
+    setup(dir)
+    const pnpm = fakePnpm(manager.home)
+    const stderr = vi.spyOn(process.stderr, 'write').mockImplementation(() => true)
+    try {
+      const profile = loadNextProfile(dir, manager.home, NEXT_PACKAGE, pnpm.invocation)
+      expect(pnpm.calls()).toEqual([{ args: [...OFFLINE_CLEANUP_PNPM_ARGS, 'remove', DSH_MARKET_PACKAGE], cwd: realpathSync(dir) }])
+      const manifest = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8'))
+      expect(manifest.dependencies).toEqual({})
+      expect(manifest.dsh.profile.bundles).toContain(DSH_MARKET_PACKAGE)
+      const layer = profile.layers.find(entry => entry.packageName === DSH_MARKET_PACKAGE)
+      expect(layer?.packageDir).toBe(bundledDir)
+      expect(readActiveSelfUpdatedBundleVersion(dir, DSH_MARKET_PACKAGE, NEXT_PACKAGE)).toBeUndefined()
+      expect(stderr).toHaveBeenCalledWith(expect.stringContaining(`removed ${DSH_MARKET_PACKAGE} from Profile ${label}: superseded by Desktop's bundled copy`))
+      expect(stderr).not.toHaveBeenCalledWith(expect.stringContaining('installed for another DSH release'))
+    } finally { stderr.mockRestore() }
+  }
+
+  // Respect an explicit saved version exemption for a newer self-updated copy.
+  const manager = profiles()
+  const exemptedDir = manager.create('exempted')
+  saveOnDemand(exemptedDir, { [DSH_MARKET_PACKAGE]: '9999.0.0' })
+  writeFileSync(join(exemptedDir, 'node_modules', DSH_MARKET_PACKAGE, 'package.json'), JSON.stringify({
+    name: DSH_MARKET_PACKAGE, version: '9999.0.0',
+    peerDependencies: { '@deepseek-ai/dsh-settings': '^0.0.1' },
+    dsh: { bundle: { patch: './cordis.patch.yml' } },
+  }))
+  await setProfileVersionExemption(exemptedDir, `${DSH_MARKET_PACKAGE}@9999.0.0`, getDshRuntimeVersion(), true, true)
+  const pnpm = fakePnpm(manager.home)
+  const exemptedProfile = loadNextProfile(exemptedDir, manager.home, NEXT_PACKAGE, pnpm.invocation)
+  expect(pnpm.calls()).toEqual([])
+  expect(exemptedProfile.layers.find(entry => entry.packageName === DSH_MARKET_PACKAGE)?.packageDir)
+    .toBe(join(exemptedDir, 'node_modules', DSH_MARKET_PACKAGE))
+  expect(readActiveSelfUpdatedBundleVersion(exemptedDir, DSH_MARKET_PACKAGE, NEXT_PACKAGE)).toBe('9999.0.0')
+})
+
+it('leaves no Profile link into an archived installation while keeping v3 Agent Bridge resolvable', () => {
   const manager = profiles()
   const dir = manager.ensure('desktop')
   manager.setFeatures('desktop', { remoteControl: true, market: false })
   const resources = realpathSync(mkdtempSync(join(tmpdir(), 'dsh-next-resources-')))
   roots.push(resources)
   const archive = join(resources, 'app.asar')
-  const bridge = join(archive, 'node_modules', '@agents-anywhere', 'dsh-bridge-next')
-  const uv = join(archive, 'node_modules', '@dataiku', `uv-${process.platform}-${process.arch}`)
-  for (const path of [bridge, uv]) mkdirSync(path, { recursive: true })
+  const bridge = join(archive, 'node_modules', '@agents-anywhere', 'dsh-agent-bridge')
+  mkdirSync(bridge, { recursive: true })
   writeFileSync(join(archive, 'package.json'), readFileSync(NEXT_PACKAGE))
   writeFileSync(join(bridge, 'package.json'), JSON.stringify({
-    name: AA_PACKAGE, version: '0.0.0', exports: { '.': './index.js', './package.json': './package.json' },
+    name: AGENT_BRIDGE_PACKAGE, version: '0.0.0', exports: { '.': './index.js', './package.json': './package.json' },
     dsh: { bundle: { patch: './cordis.patch.yml' } },
   }))
-  writeFileSync(join(bridge, 'cordis.patch.yml'), `- insert:\n    - id: agents-anywhere-bridge-next\n      name: "${AA_PACKAGE}"\n`)
+  writeFileSync(join(bridge, 'cordis.patch.yml'), `- insert:\n    - id: agents-anywhere-agent-bridge\n      name: "${AGENT_BRIDGE_PACKAGE}"\n`)
   writeFileSync(join(bridge, 'index.js'), 'export {}\n')
-  writeFileSync(join(uv, 'package.json'), JSON.stringify({ name: `@dataiku/uv-${process.platform}-${process.arch}`, version: '0.0.0' }))
   // A development launch left its link behind; the archived application removes it.
   const modules = join(manager.home, 'profiles', 'node_modules')
   mkdirSync(modules, { recursive: true })
   const link = join(modules, 'dsh-plugin-desktop-beta')
   symlinkSync(dirname(NEXT_PACKAGE), link, 'junction')
   const profile = loadNextProfile(dir, manager.home, join(archive, 'package.json'))
-  expect(profile.layers.map(layer => layer.packageName), JSON.stringify(profile.skippedBundles)).toContain(AA_PACKAGE)
+  expect(profile.layers.map(layer => layer.packageName), JSON.stringify(profile.skippedBundles)).toContain(AGENT_BRIDGE_PACKAGE)
   expect(lstatSync(link, { throwIfNoEntry: false })).toBeUndefined()
   expect(profile.layers.map(layer => layer.packageName)).toContain('dsh-plugin-desktop-beta')
-  const overlay = JSON.parse(readFileSync(join(dir, 'desktop-next.cordis.patch.json'), 'utf8')) as { id: string; config: Record<string, string> }[]
-  const unpacked = join(resources, 'app.asar.unpacked', 'node_modules')
-  expect(overlay).toEqual([{ id: 'agents-anywhere-bridge-next', config: {
-    dshHome: manager.home,
-    connectorSourceDir: join(unpacked, '@agents-anywhere', 'dsh-bridge-next', 'lib', 'bundled-connector'),
-    uvPath: join(unpacked, '@dataiku', `uv-${process.platform}-${process.arch}`, 'bin', process.platform === 'win32' ? 'uv.exe' : 'uv'),
-  } }])
-  // A physical installation keeps the managed link and the bridge's own defaults.
+  expect(JSON.parse(readFileSync(join(dir, 'desktop-next.cordis.patch.json'), 'utf8'))).toEqual([])
+  // A physical installation keeps the managed link.
   loadNextProfile(dir, manager.home)
   expect(lstatSync(link).isSymbolicLink()).toBe(true)
-  expect(JSON.parse(readFileSync(join(dir, 'desktop-next.cordis.patch.json'), 'utf8'))).toEqual([{ id: 'agents-anywhere-bridge-next', config: { dshHome: manager.home } }])
+  expect(JSON.parse(readFileSync(join(dir, 'desktop-next.cordis.patch.json'), 'utf8'))).toEqual([])
 })
 
 it('bundles Tokens Anywhere as an opt-in built-in plugin, preserves selections across feature changes, and migrates Profile-installed copies to Desktop’s copy', () => {
@@ -917,7 +1069,7 @@ it('bundles Tokens Anywhere as an opt-in built-in plugin, preserves selections a
   const stderr = vi.spyOn(process.stderr, 'write').mockImplementation(() => true)
   try {
     const migrated = loadNextProfile(installedDir, manager.home, NEXT_PACKAGE, pnpm.invocation)
-    expect(pnpm.calls()).toEqual([{ args: ['--config.offline=true', 'remove', TOKENS_ANYWHERE_PACKAGE], cwd: realpathSync(installedDir) }])
+    expect(pnpm.calls()).toEqual([{ args: [...OFFLINE_CLEANUP_PNPM_ARGS, 'remove', TOKENS_ANYWHERE_PACKAGE], cwd: realpathSync(installedDir) }])
     const migratedManifest = JSON.parse(readFileSync(join(installedDir, 'package.json'), 'utf8'))
     expect(migratedManifest.dependencies).toEqual({})
     expect(migratedManifest.dsh.profile.bundles).toContain(TOKENS_ANYWHERE_PACKAGE)
@@ -1028,4 +1180,56 @@ it('enables Agent Bridge once by default on desktop startup while respecting man
   expect(JSON.parse(readFileSync(manifestPath, 'utf8')).dsh.desktopNextAgentBridgeDefault).toBeUndefined()
   expect(manager.ensureAgentBridgeDefault('desktop')).toBe(true)
   expect(JSON.parse(readFileSync(manifestPath, 'utf8')).dsh.profile.bundles).toContain(AGENT_BRIDGE_PACKAGE)
+})
+
+it('retires legacy v2 remote control on upgrade, enables v3 Agent Bridge, and flags a one-time re-login notice', () => {
+  const manager = profiles()
+  const dir = manager.ensure('desktop')
+  const manifestPath = join(dir, 'package.json')
+  // Simulate a pre-upgrade Profile that had v2 remote control enabled and no migration marker yet.
+  const preUpgrade = JSON.parse(readFileSync(manifestPath, 'utf8'))
+  delete preUpgrade.dsh.desktopNextRemoteV3Migration
+  delete preUpgrade.dsh.desktopNextAgentBridgeDefault
+  preUpgrade.dsh.profile.bundles = [
+    ...preUpgrade.dsh.profile.bundles.filter((name: string) => name !== AGENT_BRIDGE_PACKAGE),
+    LEGACY_AA_V2_PACKAGE,
+  ]
+  writeFileSync(manifestPath, JSON.stringify(preUpgrade))
+
+  manager.ensure('desktop')
+  const migrated = JSON.parse(readFileSync(manifestPath, 'utf8'))
+  expect(migrated.dsh.profile.bundles).not.toContain(LEGACY_AA_V2_PACKAGE)
+  expect(migrated.dsh.profile.bundles).toContain(AGENT_BRIDGE_PACKAGE)
+  expect(manager.features('desktop').remoteControl).toBe(true)
+  expect(manager.remoteV3MigrationPending('desktop')).toBe(true)
+
+  // Dismissing clears the pending prompt and does not re-trigger on subsequent starts.
+  manager.dismissRemoteV3Migration('desktop')
+  expect(manager.remoteV3MigrationPending('desktop')).toBe(false)
+  manager.ensure('desktop')
+  expect(manager.remoteV3MigrationPending('desktop')).toBe(false)
+})
+
+it('detects legacy v2 remote credentials on disk for an existing Profile and flags a one-time v3 re-login notice', () => {
+  const home = mkdtempSync(join(tmpdir(), 'dsh-next-profiles-v2state-'))
+  const v2StateDir = mkdtempSync(join(tmpdir(), 'dsh-v2-state-'))
+  roots.push(home, v2StateDir)
+  writeFileSync(join(v2StateDir, 'account.json'), JSON.stringify({ userId: 'u_legacy' }))
+
+  // First create an existing profile without the migration marker (pre-upgrade shape).
+  const initial = new NextProfiles(home, { legacyV2StateRoots: [] })
+  const dir = initial.ensure('desktop')
+  const manifestPath = join(dir, 'package.json')
+  const preUpgrade = JSON.parse(readFileSync(manifestPath, 'utf8'))
+  delete preUpgrade.dsh.desktopNextRemoteV3Migration
+  writeFileSync(manifestPath, JSON.stringify(preUpgrade))
+
+  // Upgrading with legacy v2 state present on disk enables v3 and triggers the one-time notice.
+  const upgraded = new NextProfiles(home, { legacyV2StateRoots: [v2StateDir] })
+  upgraded.ensure('desktop')
+  expect(upgraded.remoteV3MigrationPending('desktop')).toBe(true)
+  expect(upgraded.features('desktop').remoteControl).toBe(true)
+
+  upgraded.dismissRemoteV3Migration('desktop')
+  expect(upgraded.remoteV3MigrationPending('desktop')).toBe(false)
 })

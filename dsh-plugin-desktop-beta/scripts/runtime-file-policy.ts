@@ -140,7 +140,7 @@ export function nextRuntimeFileExclusion(path: string, target: NextPackagingTarg
     if (platform !== undefined && !targets.includes(platform)) return 'node-pty other platform'
     if (file.endsWith('.pdb')) return 'node-pty debug symbols'
   }
-  if (name === '@koromix/koffi-win32-x64' && entry === 'win32_x64/koffi.lib') return 'Koffi import library'
+  if (file === 'koffi.lib' && name.startsWith('@koromix/koffi-')) return 'Koffi import library'
   if (target.platform === 'darwin') {
     const helper = cuaNativeExclusion?.(name, entry, target.archs)
     if (helper !== undefined) return helper

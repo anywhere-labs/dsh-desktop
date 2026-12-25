@@ -1,0 +1,3117 @@
+{
+  "formatVersion": 1,
+  "repository": "https://github.com/deepseek-ai/deepseek-harness.git",
+  "commit": "42235f1263a2e7bd2e07617d27f498dcbb77a261",
+  "version": "0.3.0-rc.5",
+  "buildProfile": "official",
+  "packages": [
+    {
+      "name": "@deepseek-ai/dsh-brand",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-brand-0.3.0-rc.5.tgz",
+      "size": 6857,
+      "sha256": "77fbf58a6b223b1f8afa7218acac072df6999d9c8e7881df8401325ef3d94614"
+    },
+    {
+      "name": "@deepseek-ai/dsh-timeout",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-timeout-0.3.0-rc.5.tgz",
+      "size": 14577,
+      "sha256": "904e2bfd65b970bc29faf473eeb31941e8a867a9febe5d13fa5357709f437701"
+    },
+    {
+      "name": "@deepseek-ai/dsh-util-values",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-util-values-0.3.0-rc.5.tgz",
+      "size": 38379,
+      "sha256": "0f91261fbaf42fe816c2ab3e407ca80799332aa5a067e479817bb27cefd21df2"
+    },
+    {
+      "name": "@deepseek-ai/dsh-error",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-error-0.3.0-rc.5.tgz",
+      "size": 7058,
+      "sha256": "52c2147e63335700a501900738e7e6f20af65a429390d1c6e71530239e005fdd"
+    },
+    {
+      "name": "@deepseek-ai/dsh-typert-protocol",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-typert-protocol-0.3.0-rc.5.tgz",
+      "size": 68311,
+      "sha256": "19490729dddfda035b836f980fa1a7a48777450f100d2d074997cbdf6317d113"
+    },
+    {
+      "name": "@deepseek-ai/dsh-util-crypto",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-util-crypto-0.3.0-rc.5.tgz",
+      "size": 6591,
+      "sha256": "edf212b63c12560e0a5bb1648f3d65ebe296332281c1cceea03b262e73363d26"
+    },
+    {
+      "name": "@deepseek-ai/dsh-llm",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-llm-0.3.0-rc.5.tgz",
+      "size": 174816,
+      "sha256": "32127f86f53db9a4ceb6e585bdebbc805302a84387aa28797f380146989c9eae"
+    },
+    {
+      "name": "@deepseek-ai/dsh-scope",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-scope-0.3.0-rc.5.tgz",
+      "size": 19689,
+      "sha256": "eb340b48afd2218aefbf7beefd855012bf7da275bceffa3cd0f02c9fa01beeed"
+    },
+    {
+      "name": "@deepseek-ai/dsh-session",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-session-0.3.0-rc.5.tgz",
+      "size": 93309,
+      "sha256": "b2e4c09e950c1718c7005b7c1b6326ee79c994fe466486d9572285a33768afc2"
+    },
+    {
+      "name": "@deepseek-ai/dsh-session-data",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-session-data-0.3.0-rc.5.tgz",
+      "size": 44724,
+      "sha256": "d1a161a459d0c238857fd7625ad554017c2c215b5aa5fdd4cfc35b04ebce6f1f"
+    },
+    {
+      "name": "@deepseek-ai/dsh-session-projection",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-session-projection-0.3.0-rc.5.tgz",
+      "size": 45844,
+      "sha256": "380b23d6698db38ca517af8617f6311488bfbc8ef152b60c761cdcd169936bd8"
+    },
+    {
+      "name": "@deepseek-ai/dsh-system-prompt",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-system-prompt-0.3.0-rc.5.tgz",
+      "size": 50066,
+      "sha256": "16ffa67d3cc90e7cc81506e3032c3f17dec975f018677a75b78664686a12d117"
+    },
+    {
+      "name": "@deepseek-ai/dsh-session-persistence",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-session-persistence-0.3.0-rc.5.tgz",
+      "size": 32809,
+      "sha256": "fbef94821775cfc330b1a69dcea28dbcb6b08ae4987a32aff3db2ed9c0e708b7"
+    },
+    {
+      "name": "@deepseek-ai/dsh-storage",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-storage-0.3.0-rc.5.tgz",
+      "size": 19530,
+      "sha256": "00873f4a6d21f3421e1e168745cedeef95ad61e105c0c400a41cd2427e121510"
+    },
+    {
+      "name": "@deepseek-ai/dsh-storage-domain",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-storage-domain-0.3.0-rc.5.tgz",
+      "size": 35886,
+      "sha256": "661d7485bc1c08d70bbd8a72c5c1afd353020c9f43327657f4d3929dee8558c6"
+    },
+    {
+      "name": "@deepseek-ai/dsh-workspace",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-workspace-0.3.0-rc.5.tgz",
+      "size": 70536,
+      "sha256": "05fc372a65f893af0086e68cc26ad64b381e52564af1e42f441d976386bcad98"
+    },
+    {
+      "name": "@deepseek-ai/dsh-agent",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-agent-0.3.0-rc.5.tgz",
+      "size": 75654,
+      "sha256": "fd48275930944e840cf18e32a182150ec943bf55a942a179a727e5c8b4834374"
+    },
+    {
+      "name": "@deepseek-ai/dsh-attachment",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-attachment-0.3.0-rc.5.tgz",
+      "size": 32117,
+      "sha256": "b4b64ac5f7c9132ec77c92934341acb37101038444a8af5d8ade5f24d142a3e1"
+    },
+    {
+      "name": "@deepseek-ai/dsh-launch-environment",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-launch-environment-0.3.0-rc.5.tgz",
+      "size": 11078,
+      "sha256": "d71c211d6d53507b2e4c9137aec83995d2229433b94bff8cb3c93ef7774496ce"
+    },
+    {
+      "name": "@deepseek-ai/dsh-credentials",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-credentials-0.3.0-rc.5.tgz",
+      "size": 27086,
+      "sha256": "cc2eb786e23c55d920579e9f879754c11e52285821dc8f2a74798d84728d7caf"
+    },
+    {
+      "name": "@deepseek-ai/dsh-authorization",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-authorization-0.3.0-rc.5.tgz",
+      "size": 29778,
+      "sha256": "120e2e17494dc14874415fa1db7abd4f399d1c2544c71910902380ce79c0ea51"
+    },
+    {
+      "name": "@deepseek-ai/dsh-host-webserver",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-host-webserver-0.3.0-rc.5.tgz",
+      "size": 47024,
+      "sha256": "05acaa0000cf5e42fae3bfaf3beea8ae87e9dcea7acd68f301a66387a2108330"
+    },
+    {
+      "name": "@deepseek-ai/dsh-user-approval",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-user-approval-0.3.0-rc.5.tgz",
+      "size": 26132,
+      "sha256": "ee93c23a6819e6577e75d688ed9d0498cb478f9cf6fcc9ae51520e49cbdea9b1"
+    },
+    {
+      "name": "@deepseek-ai/dsh-tools",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-tools-0.3.0-rc.5.tgz",
+      "size": 141148,
+      "sha256": "9739f9ddd919e3d3baa11ab28aea922e3baa790ef2595cdd8ef84761618d9e81"
+    },
+    {
+      "name": "@deepseek-ai/dsh-mcp-resources",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-mcp-resources-0.3.0-rc.5.tgz",
+      "size": 16989,
+      "sha256": "ca74f2fa8525a012b00c35e927a520328357a3d1ae3b230301d5be8791ff7289"
+    },
+    {
+      "name": "@deepseek-ai/dsh-output-retention",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-output-retention-0.3.0-rc.5.tgz",
+      "size": 22197,
+      "sha256": "5cb01aa9b0035d47aa2d28dd12927abb1d5723e5613c9c09aafcc66ee775a4c7"
+    },
+    {
+      "name": "@deepseek-ai/dsh-http-proxy",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-http-proxy-0.3.0-rc.5.tgz",
+      "size": 35480,
+      "sha256": "f37230156986f02d64079656c05017145bf05fa0591f4100d71c6adcca3b4089"
+    },
+    {
+      "name": "@deepseek-ai/dsh-subprocess",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-subprocess-0.3.0-rc.5.tgz",
+      "size": 29411,
+      "sha256": "18a08ddf1819435ef97e755b24e5a5be5c606b3ce4a01ed4d79b9c5b0784a418"
+    },
+    {
+      "name": "@deepseek-ai/dsh-mcp-client",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-mcp-client-0.3.0-rc.5.tgz",
+      "size": 181116,
+      "sha256": "6578eda89372628f11c0ab2a74822f2f52e4777fb50c69965a6213fa1a220417"
+    },
+    {
+      "name": "@deepseek-ai/dsh-commands",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-commands-0.3.0-rc.5.tgz",
+      "size": 52360,
+      "sha256": "60e742398955b0cd8331183bfe72e919ac3470e0ce8fc487012de786cce0991d"
+    },
+    {
+      "name": "@deepseek-ai/dsh-compaction",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-compaction-0.3.0-rc.5.tgz",
+      "size": 28158,
+      "sha256": "361bb0c441ae5c9c1037f66f49c03d35ab01a779e9c413aec9759ac5f5b30f49"
+    },
+    {
+      "name": "@deepseek-ai/dsh-compaction-image-offload",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-compaction-image-offload-0.3.0-rc.5.tgz",
+      "size": 18075,
+      "sha256": "2fe0cdfe2b2ff70ea3432be4610c7939c1833f6ba28589ca9eaebcede12be3e3"
+    },
+    {
+      "name": "@deepseek-ai/dsh-llm-retry",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-llm-retry-0.3.0-rc.5.tgz",
+      "size": 21349,
+      "sha256": "cc0f0711b3987db4ccab5cc64eb1adb32564d5d71bbe0b97e7c20455c1c3e7f1"
+    },
+    {
+      "name": "@deepseek-ai/dsh-session-store",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-session-store-0.3.0-rc.5.tgz",
+      "size": 70645,
+      "sha256": "c8fbd2890df9240cf926e8adf2afdd7a35ab67f3833d6704c98c65b4e44830ad"
+    },
+    {
+      "name": "@deepseek-ai/dsh-token-meter",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-token-meter-0.3.0-rc.5.tgz",
+      "size": 69501,
+      "sha256": "6ef04cb2533fa4d92a393a93def7e7a927582dad32466f86db93b81a25d89c61"
+    },
+    {
+      "name": "@deepseek-ai/dsh-acp",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-acp-0.3.0-rc.5.tgz",
+      "size": 61719,
+      "sha256": "137ce87f76133f4be5cc7fe671abd414b528faea26531631bc5abd9fc03d920f"
+    },
+    {
+      "name": "@deepseek-ai/dsh-cmdline",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-cmdline-0.3.0-rc.5.tgz",
+      "size": 16962,
+      "sha256": "ce3f4e8789e55782abfc59a4645fc6a264c95521754adda10356a1ffc570cad2"
+    },
+    {
+      "name": "@deepseek-ai/dsh-acp-app",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-acp-app-0.3.0-rc.5.tgz",
+      "size": 9136,
+      "sha256": "8a3d319e38a4f9c4a341b8b59b2fab9013c9b7effc5c2d6fcde4d9b99266b374"
+    },
+    {
+      "name": "@deepseek-ai/dsh-fs-patch",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-fs-patch-0.3.0-rc.5.tgz",
+      "size": 23304,
+      "sha256": "f7c37eee87b48c1346b407208e462f3c7c1604bfe5def2c6e3cb7dd32b0882d0"
+    },
+    {
+      "name": "@deepseek-ai/dsh-sandbox",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-sandbox-0.3.0-rc.5.tgz",
+      "size": 42451,
+      "sha256": "c16abf062c603b436a5501fe0a9e27e0f74c669a298ae8ebf3ae2920dda45b1a"
+    },
+    {
+      "name": "@deepseek-ai/dsh-fs",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-fs-0.3.0-rc.5.tgz",
+      "size": 25787,
+      "sha256": "94ca66c4c99675c71658ef1c8703389cf9dd1acfa63ff2d0e72346c2e33df555"
+    },
+    {
+      "name": "@deepseek-ai/dsh-home-paths",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-home-paths-0.3.0-rc.5.tgz",
+      "size": 15449,
+      "sha256": "2c967318d800e600d46285ca857dc82b473ab4add99097a86675e14ca645b77f"
+    },
+    {
+      "name": "@deepseek-ai/dsh-working-directory",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-working-directory-0.3.0-rc.5.tgz",
+      "size": 21058,
+      "sha256": "dc562436fc0f22eabc1d2f20bad70c8468a63f485921f91e4f68b27737f50395"
+    },
+    {
+      "name": "@deepseek-ai/dsh-agent-instructions",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-agent-instructions-0.3.0-rc.5.tgz",
+      "size": 89280,
+      "sha256": "7d4afe00f8cd2f05116f39b469d836e00c3aea2224a2ca9ab001462d2dadcace"
+    },
+    {
+      "name": "@deepseek-ai/dsh-atomic-write",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-atomic-write-0.3.0-rc.5.tgz",
+      "size": 19655,
+      "sha256": "06f748f9f29cdda7529c8927af677aedab47803f00d4b0966ef90631e9ddeb88"
+    },
+    {
+      "name": "@deepseek-ai/dsh-native-command",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-native-command-0.3.0-rc.5.tgz",
+      "size": 57036,
+      "sha256": "16a492e4488b841bada5c501ab1dff7353bcdb371597c9eae65749898a7ecafe"
+    },
+    {
+      "name": "@deepseek-ai/dsh-package-manifest",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-package-manifest-0.3.0-rc.5.tgz",
+      "size": 11037,
+      "sha256": "3e612a3de989bffd65533b07f69022c15746a975dc08d1d6ff8d9180cdc8c8a5"
+    },
+    {
+      "name": "@deepseek-ai/dsh-official-bundles",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-official-bundles-0.3.0-rc.5.tgz",
+      "size": 43659,
+      "sha256": "30fbb8d09c0c7b014644ed2eecf01ca694911e54f535872f3b2081717147d3dd"
+    },
+    {
+      "name": "@deepseek-ai/dsh-app-boot",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-app-boot-0.3.0-rc.5.tgz",
+      "size": 245220,
+      "sha256": "38bf3c9c13db6336ea187d334a8520647c42783d15e887cc8963465f2091e24b"
+    },
+    {
+      "name": "@deepseek-ai/dsh-hmr",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-hmr-0.3.0-rc.5.tgz",
+      "size": 72467,
+      "sha256": "8fb75afa955c439bff73b4809eb232e42daed83b4e1327955643804cdec13de5"
+    },
+    {
+      "name": "@deepseek-ai/dsh-config-editor",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-config-editor-0.3.0-rc.5.tgz",
+      "size": 22322,
+      "sha256": "b5cc5e1ece79c87bd59e2bfe0ffda9bbefcb1f8b770491475591ff0a845984f8"
+    },
+    {
+      "name": "@deepseek-ai/dsh-settings",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-settings-0.3.0-rc.5.tgz",
+      "size": 34463,
+      "sha256": "9eb62bedd552908852f0bc02c020afea4ae934a69164911568640b926482dca9"
+    },
+    {
+      "name": "@deepseek-ai/dsh-agent-preset-registry",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-agent-preset-registry-0.3.0-rc.5.tgz",
+      "size": 67184,
+      "sha256": "821eb4cb3d5f6dd7b35e01f33f7bd9b2ce1f801ba6b003c119ae6230024e155d"
+    },
+    {
+      "name": "@deepseek-ai/dsh-agent-preset",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-agent-preset-0.3.0-rc.5.tgz",
+      "size": 50780,
+      "sha256": "497543a2a4c1b66d2e52e9aef24cf0305b7834e377c1221630d0b269457d8fc6"
+    },
+    {
+      "name": "@deepseek-ai/dsh-tool-registry-native",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-tool-registry-native-0.3.0-rc.5.tgz",
+      "size": 8438,
+      "sha256": "e079d0e5480d01913b78e6bea699d51b876d5ab99437ae9c09fa1c01f316efce"
+    },
+    {
+      "name": "@deepseek-ai/dsh-ptc-runtime",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-ptc-runtime-0.3.0-rc.5.tgz",
+      "size": 25023,
+      "sha256": "bde0b0f60d53a304a977d7fb6ff82718090102a543876743184f8e25ff164758"
+    },
+    {
+      "name": "@deepseek-ai/dsh-sandbox-policy",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-sandbox-policy-0.3.0-rc.5.tgz",
+      "size": 25682,
+      "sha256": "271e21d12b857d6827ff304e5835e63f4e294bbc13e53525211486bcaae01ba9"
+    },
+    {
+      "name": "@deepseek-ai/dsh-tool-registry-ptc",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-tool-registry-ptc-0.3.0-rc.5.tgz",
+      "size": 104060,
+      "sha256": "1b08ea6c98bdb6ba022fdcd80b5b7ec8655c38aedac5834afb92905d4d24f90f"
+    },
+    {
+      "name": "@deepseek-ai/dsh-agent-tool-presentation",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-agent-tool-presentation-0.3.0-rc.5.tgz",
+      "size": 9972,
+      "sha256": "4600bb8d0a1a5da90241a7c54cdeacf37b20233b10651633b65bb3ef6c88321e"
+    },
+    {
+      "name": "@deepseek-ai/dsh-agent-default-model",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-agent-default-model-0.3.0-rc.5.tgz",
+      "size": 10114,
+      "sha256": "1ec18aaac7d68dcbe029f887c01fa8ac1c6a62b6a5c130795365eba73fac3560"
+    },
+    {
+      "name": "@deepseek-ai/dsh-agent-loop",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-agent-loop-0.3.0-rc.5.tgz",
+      "size": 76569,
+      "sha256": "693e6dfca4f842e64f5c1127a7c29b3a7d5fd51a6e94a5a3a824f9fda9ecb80a"
+    },
+    {
+      "name": "@deepseek-ai/dsh-chunked-list",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-chunked-list-0.3.0-rc.5.tgz",
+      "size": 6779,
+      "sha256": "781aaba96d759defaae743d90b751d2032df4faa4862ee8ab0a4eb5d722d3781"
+    },
+    {
+      "name": "@deepseek-ai/dsh-shell",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-shell-0.3.0-rc.5.tgz",
+      "size": 21443,
+      "sha256": "4c28100e456c267ebce30de1789a3c23cea5661298716a9dbbe6361cb8bb398c"
+    },
+    {
+      "name": "@deepseek-ai/dsh-permission-presets",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-permission-presets-0.3.0-rc.5.tgz",
+      "size": 48235,
+      "sha256": "02b8ef5933d5c05ffabaf17422a5880e86229fa390b2c0981ada1ab871a4ad44"
+    },
+    {
+      "name": "@deepseek-ai/dsh-session-format",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-session-format-0.3.0-rc.5.tgz",
+      "size": 27150,
+      "sha256": "799047a434879fc0f462ac8fd00696af2b98292aef4d59cda5f320ef64459a36"
+    },
+    {
+      "name": "@deepseek-ai/dsh-util-time",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-util-time-0.3.0-rc.5.tgz",
+      "size": 60635,
+      "sha256": "71411f9f99d6de68c920d741a8ec1a6781bd67e73b752cb68c54fc0b4dbaf21a"
+    },
+    {
+      "name": "@deepseek-ai/dsh-session-format-v0-to-v1",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-session-format-v0-to-v1-0.3.0-rc.5.tgz",
+      "size": 77858,
+      "sha256": "5918084e705b2e989d573b25c328de8cba1a46bdfb982adbfb84567a1c812d7f"
+    },
+    {
+      "name": "@deepseek-ai/dsh-session-format-v1-to-v2",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-session-format-v1-to-v2-0.3.0-rc.5.tgz",
+      "size": 35336,
+      "sha256": "dfe1940f0ce7c8b700c05fb321d43efb6c0e474814632890b631a2b034cdc474"
+    },
+    {
+      "name": "@deepseek-ai/dsh-session-format-v2-to-v3",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-session-format-v2-to-v3-0.3.0-rc.5.tgz",
+      "size": 45059,
+      "sha256": "585a5409e0132176aaa96fc7073aa14066713023e71d7ef6b1658474638810b1"
+    },
+    {
+      "name": "@deepseek-ai/dsh-session-format-v3-to-v4",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-session-format-v3-to-v4-0.3.0-rc.5.tgz",
+      "size": 85111,
+      "sha256": "c67a43a27e49501219baa335f95176e3f895f632519f5afcbb694443e26fde88"
+    },
+    {
+      "name": "@deepseek-ai/dsh-session-format-catalog",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-session-format-catalog-0.3.0-rc.5.tgz",
+      "size": 13062,
+      "sha256": "b2d08323562db45136e61d31933e10d44c3c77a86a3a2bb2d87c271212290a12"
+    },
+    {
+      "name": "@deepseek-ai/dsh-session-title",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-session-title-0.3.0-rc.5.tgz",
+      "size": 45414,
+      "sha256": "5d4276f15379d3e1967527debf3b3231ac42381a1c21e67183221d4892e5ce40"
+    },
+    {
+      "name": "@deepseek-ai/dsh-tool-todo",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-tool-todo-0.3.0-rc.5.tgz",
+      "size": 33317,
+      "sha256": "c7de44a9c0030bc9263be74ef8fb781cceae6ee160109a73432b8c0189076eb6"
+    },
+    {
+      "name": "@deepseek-ai/dsh-session-query",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-session-query-0.3.0-rc.5.tgz",
+      "size": 77156,
+      "sha256": "b05edd1bbc6f13574eb079b21e38883a781d04caa7a37efb18f43767c27dbc26"
+    },
+    {
+      "name": "@deepseek-ai/dsh-subagent",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-subagent-0.3.0-rc.5.tgz",
+      "size": 247403,
+      "sha256": "0cbd4c1bb806c1bdcf7ddace9cdce5766a363c23bed9d88f9ba696580213ff4f"
+    },
+    {
+      "name": "@deepseek-ai/dsh-agent-team",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-agent-team-0.3.0-rc.5.tgz",
+      "size": 68174,
+      "sha256": "4c181723b41c608a1dad3b9d0c691712b8f39ea6386084d868d5487710c36b78"
+    },
+    {
+      "name": "@deepseek-ai/dsh-deque",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-deque-0.3.0-rc.5.tgz",
+      "size": 7527,
+      "sha256": "17578ca6815e51a06e22244fe8fc7b71fe6038853b5a619dd14e277961c49a3a"
+    },
+    {
+      "name": "@deepseek-ai/dsh-api-gateway",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-api-gateway-0.3.0-rc.5.tgz",
+      "size": 301707,
+      "sha256": "abc576589a6bf1299f2d8d2db312e8362dffa897855a3c2a12ae6157fb708308"
+    },
+    {
+      "name": "@deepseek-ai/dsh-api-remote-access",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-api-remote-access-0.3.0-rc.5.tgz",
+      "size": 62171,
+      "sha256": "0f9c554b862f856ae1dce633a3dd923e804fd8f41e245f43a309e424c3f09cac"
+    },
+    {
+      "name": "@deepseek-ai/dsh-lazy-require",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-lazy-require-0.3.0-rc.5.tgz",
+      "size": 5213,
+      "sha256": "4359a29b43c191466df08cc6b044a8373910152388a8d1b1d6cfe74b0227109a"
+    },
+    {
+      "name": "@deepseek-ai/dsh-attachment-local",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-attachment-local-0.3.0-rc.5.tgz",
+      "size": 58658,
+      "sha256": "c91fab82378c447828685b20401444e6e50583afd9e3b17de1ecbe4e33253edd"
+    },
+    {
+      "name": "@deepseek-ai/dsh-bash-local",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-bash-local-0.3.0-rc.5.tgz",
+      "size": 25432,
+      "sha256": "b84c6e157b2d6dfd2db25296020f50e7e6cdca775854cd4d5cbbdd9c1a98bdfd"
+    },
+    {
+      "name": "@deepseek-ai/dsh-bash-sandbox",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-bash-sandbox-0.3.0-rc.5.tgz",
+      "size": 19178,
+      "sha256": "41c73d3d00761e2ae17bb8218098cd91a3f1ea48854f3267a8536bcea2a77675"
+    },
+    {
+      "name": "@deepseek-ai/dsh-cli-account",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-cli-account-0.3.0-rc.5.tgz",
+      "size": 43745,
+      "sha256": "a1c8924bc115774d30e490ddd3f49d39868af28dd754be5385350880110d932e"
+    },
+    {
+      "name": "@deepseek-ai/dsh-command-compact",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-command-compact-0.3.0-rc.5.tgz",
+      "size": 14018,
+      "sha256": "a3c58b8e1db041c9728aef3b903a9e2d873ee88c6040624dd02bce7f89f15ff0"
+    },
+    {
+      "name": "@deepseek-ai/dsh-anonymous-user-id",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-anonymous-user-id-0.3.0-rc.5.tgz",
+      "size": 12208,
+      "sha256": "812f02850c3f6c44a4af4c500be09aa9a3416aa8bea09ad9a6d891b901d77e3b"
+    },
+    {
+      "name": "@deepseek-ai/dsh-command-feedback",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-command-feedback-0.3.0-rc.5.tgz",
+      "size": 21127,
+      "sha256": "b4b7e92d1eeb59cd94f8a6ba4d295b1e69aaee87c3da72467a83345b0939b1c3"
+    },
+    {
+      "name": "@deepseek-ai/dsh-goal",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-goal-0.3.0-rc.5.tgz",
+      "size": 66548,
+      "sha256": "9a8da3a02741a67693a7c451d38f82a6e1f451853097ddd002bfa9b8dd78da21"
+    },
+    {
+      "name": "@deepseek-ai/dsh-command-goal",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-command-goal-0.3.0-rc.5.tgz",
+      "size": 16848,
+      "sha256": "3750354b360b9623073a5438c8931375e0801acbf82ad614abbe38894139d8e1"
+    },
+    {
+      "name": "@deepseek-ai/dsh-compaction-tool-result-pruner",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-compaction-tool-result-pruner-0.3.0-rc.5.tgz",
+      "size": 19763,
+      "sha256": "d11015f46e7232fc93a26409ad0e73d39c31cb40a88a5b85f1b6074734dd22bb"
+    },
+    {
+      "name": "@deepseek-ai/dsh-compaction-basic",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-compaction-basic-0.3.0-rc.5.tgz",
+      "size": 67658,
+      "sha256": "8ad147632929cbd77c5f9fa83ed34dd0bff35279a4ac6dd265c3af7cfd404e50"
+    },
+    {
+      "name": "@deepseek-ai/dsh-credentials-local",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-credentials-local-0.3.0-rc.5.tgz",
+      "size": 46066,
+      "sha256": "602b194d019bd9d787ed268304ef0b2bb7639d443c0b86d10f19726eff3e1615"
+    },
+    {
+      "name": "@deepseek-ai/dsh-deepseek-account",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-deepseek-account-0.3.0-rc.5.tgz",
+      "size": 107487,
+      "sha256": "5b74b708e50c01e35007d5f978ed3a54860ccf84189af0b99b5d631ce3222049"
+    },
+    {
+      "name": "@deepseek-ai/dsh-deepseek-auth",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-deepseek-auth-0.3.0-rc.5.tgz",
+      "size": 24982,
+      "sha256": "ed3393a7bebef2a7cf2df4da4a2a1440b5ac75ce8ffb71cd36bb77e1d6998409"
+    },
+    {
+      "name": "@deepseek-ai/dsh-deepseek-llm-api-extensions",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-deepseek-llm-api-extensions-0.3.0-rc.5.tgz",
+      "size": 16652,
+      "sha256": "51ddddbeb95440d48fc05500032eb51f6a27a5a2ac9824edd68cfcc79b14b3af"
+    },
+    {
+      "name": "@deepseek-ai/dsh-util-file-operations",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-util-file-operations-0.3.0-rc.5.tgz",
+      "size": 41486,
+      "sha256": "f7103cbba6cd60ff9dc57b5ebbd275a01dc0432dfe7956204800f2e1314c466d"
+    },
+    {
+      "name": "@deepseek-ai/dsh-fs-local",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-fs-local-0.3.0-rc.5.tgz",
+      "size": 29906,
+      "sha256": "b04012a1486557799cc71b72dbfefd31b776a3024675ff3096eaac63d374f5fc"
+    },
+    {
+      "name": "@deepseek-ai/dsh-fs-observation-policy",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-fs-observation-policy-0.3.0-rc.5.tgz",
+      "size": 15994,
+      "sha256": "e8fee831eb0b42a3c134c6f7d6e0bd94d9a0ff378329210382c0baf1dcfbddc1"
+    },
+    {
+      "name": "@deepseek-ai/dsh-fs-sandbox",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-fs-sandbox-0.3.0-rc.5.tgz",
+      "size": 18694,
+      "sha256": "02449cc7bfb14281c441ae47cc69aca6a5110119b2974ce7338fff59f20ab8ec"
+    },
+    {
+      "name": "@deepseek-ai/dsh-goal-round-driver",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-goal-round-driver-0.3.0-rc.5.tgz",
+      "size": 24219,
+      "sha256": "844c6853f840102bdd2bb6fb3b282e1968d7b2193904f71298094319e9143321"
+    },
+    {
+      "name": "@deepseek-ai/dsh-jobs",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-jobs-0.3.0-rc.5.tgz",
+      "size": 30190,
+      "sha256": "f8de15b32dea3d96a174156efbf1a03f3633c4623fb92ea94f819cb1967a1da3"
+    },
+    {
+      "name": "@deepseek-ai/dsh-jobs-local",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-jobs-local-0.3.0-rc.5.tgz",
+      "size": 45084,
+      "sha256": "537be11c05bf0450185544723ea0cc7c2330ad984bcea39f9499ccc3b6c0fa94"
+    },
+    {
+      "name": "@deepseek-ai/dsh-llm-deepseek",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-llm-deepseek-0.3.0-rc.5.tgz",
+      "size": 156483,
+      "sha256": "cd3f688d5e8999b7b4149b1c75ea0a0f4cfca05c240f91a729350277e8610b2c"
+    },
+    {
+      "name": "@deepseek-ai/dsh-llm-deepseek-account",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-llm-deepseek-account-0.3.0-rc.5.tgz",
+      "size": 24618,
+      "sha256": "1a8c674cc91e199906a475d9606fa01e88a8e217e36049dc03a4e8cbe81b0e34"
+    },
+    {
+      "name": "@deepseek-ai/dsh-llm-deepseek-api-key",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-llm-deepseek-api-key-0.3.0-rc.5.tgz",
+      "size": 18296,
+      "sha256": "4398959b918019e23ced6b43326bfed59f8e41aa459aa06915636e0bb358ce0c"
+    },
+    {
+      "name": "@deepseek-ai/dsh-llm-pi-ai",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-llm-pi-ai-0.3.0-rc.5.tgz",
+      "size": 213006,
+      "sha256": "8803cb54dc686e9262efe1dba03bb0a0b0535e1ebdfafb36f6f8d1cf84f2a462"
+    },
+    {
+      "name": "@deepseek-ai/dsh-otel",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-otel-0.3.0-rc.5.tgz",
+      "size": 42201,
+      "sha256": "7ac20c0a7fe7b877e0e88024f4e1c00765f7a142aee82bdf3c2b7c895fb1617d"
+    },
+    {
+      "name": "@deepseek-ai/dsh-user-questions",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-user-questions-0.3.0-rc.5.tgz",
+      "size": 67055,
+      "sha256": "c7dbf9bbf6e4682a1dba0d606d18b3bb45be7f3c63a80d76e8bd068f18b3dba9"
+    },
+    {
+      "name": "@deepseek-ai/dsh-plan-mode",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-plan-mode-0.3.0-rc.5.tgz",
+      "size": 39376,
+      "sha256": "3ec18ad74a6a7d3865aba1ae7334ee54603e74badc208bcbc7230db3b031f18e"
+    },
+    {
+      "name": "@deepseek-ai/dsh-plugin-detail",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-plugin-detail-0.3.0-rc.5.tgz",
+      "size": 27460,
+      "sha256": "7ca3b0aaffefcb6a13c52475212fedcda2f5ebe9cb27dc66eb3254b39e6f25ed"
+    },
+    {
+      "name": "@deepseek-ai/dsh-host-plugin-inventory",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-host-plugin-inventory-0.3.0-rc.5.tgz",
+      "size": 19650,
+      "sha256": "02aaba1dda1fcbb980ba9a4501001dbd7274430b71f3679ec2e3bf997e853c7c"
+    },
+    {
+      "name": "@deepseek-ai/dsh-plugin-manager",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-plugin-manager-0.3.0-rc.5.tgz",
+      "size": 281012,
+      "sha256": "c27cf0d708bb4e7bc6bb244e93a7ef4f5f60d641a237dab120ebb846c0f3bb65"
+    },
+    {
+      "name": "@deepseek-ai/dsh-plugin-package-inventory-deepseek",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-plugin-package-inventory-deepseek-0.3.0-rc.5.tgz",
+      "size": 16583,
+      "sha256": "01b7e431c405c2e923b636b231052209767a4aee7dfe6862ef5eafdd3a6e093c"
+    },
+    {
+      "name": "@deepseek-ai/dsh-ptc-runtime-node",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-ptc-runtime-node-0.3.0-rc.5.tgz",
+      "size": 301610,
+      "sha256": "0e14ff181b089dc43f20a20533ee80422faa94583d208b53d8e54e657feb4e0d"
+    },
+    {
+      "name": "@deepseek-ai/dsh-pwsh-local",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-pwsh-local-0.3.0-rc.5.tgz",
+      "size": 30908,
+      "sha256": "b3cd90e2988d94ff0029321ece21968a5b4820e1139ee6b1300eb506dd9902ce"
+    },
+    {
+      "name": "@deepseek-ai/dsh-pwsh-sandbox",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-pwsh-sandbox-0.3.0-rc.5.tgz",
+      "size": 21138,
+      "sha256": "5317caa56c3180cedd172052157f84f5cdc638dc1a07363d656b3af33e8046ba"
+    },
+    {
+      "name": "@deepseek-ai/dsh-repeat-tool-reminder",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-repeat-tool-reminder-0.3.0-rc.5.tgz",
+      "size": 46825,
+      "sha256": "a922edf97b2b05809b5998bc81649635b77d0e4a8585f6028a124e9589e27016"
+    },
+    {
+      "name": "@deepseek-ai/dsh-win32-process",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-win32-process-0.3.0-rc.5.tgz",
+      "size": 37565,
+      "sha256": "70dd99fda16cf3bc06927f093e21c0d18dc62bdb09780f9520f7ab412de6ab82"
+    },
+    {
+      "name": "@deepseek-ai/dsh-skill",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-skill-0.3.0-rc.5.tgz",
+      "size": 37358,
+      "sha256": "d8f3930d988816b943989fbeb8fa452a00f7f3d9ddab6665ed8743d80e3766f5"
+    },
+    {
+      "name": "@deepseek-ai/dsh-sandbox-windows-acl",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-sandbox-windows-acl-0.3.0-rc.5.tgz",
+      "size": 105043,
+      "sha256": "4c371e6bf66b9d24af90fdf3e2c1e35d371d46550f4085399771e5ca578e1367"
+    },
+    {
+      "name": "@deepseek-ai/dsh-util-bwrap",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-util-bwrap-0.3.0-rc.5.tgz",
+      "size": 9780,
+      "sha256": "40416d7339e6d540e44dc220b8e5055873978f5ea8cebab05d9d563cbc8bef7f"
+    },
+    {
+      "name": "@deepseek-ai/dsh-sandbox-local",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-sandbox-local-0.3.0-rc.5.tgz",
+      "size": 37268,
+      "sha256": "27d23e1d0e0cfd5ee43ef62b2683468fbbf8238fc23f2cf60b31064f570cd72b"
+    },
+    {
+      "name": "@deepseek-ai/dsh-session-checkpoint-policy",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-session-checkpoint-policy-0.3.0-rc.5.tgz",
+      "size": 12018,
+      "sha256": "265451dc710087985dbcba9c3515326264ca772703e32fa7579cd06bbb67298a"
+    },
+    {
+      "name": "@deepseek-ai/dsh-session-projection-cache",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-session-projection-cache-0.3.0-rc.5.tgz",
+      "size": 31133,
+      "sha256": "4f73a20c706bdb2afa5a83a9418c0f6a4e195b42971898df133f16cb8fc038f6"
+    },
+    {
+      "name": "@deepseek-ai/dsh-session-data-persisted",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-session-data-persisted-0.3.0-rc.5.tgz",
+      "size": 20555,
+      "sha256": "b87daa15345de7b7fe4d30366bb415d40eb7157df526d924a59eff803fe35971"
+    },
+    {
+      "name": "@deepseek-ai/dsh-host-environment",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-host-environment-0.3.0-rc.5.tgz",
+      "size": 14457,
+      "sha256": "78cedf1ee2a58e4a1908af4c6cf43087077b251edef0ee6f8f5a6321527c83b1"
+    },
+    {
+      "name": "@deepseek-ai/dsh-session-log-deepseek",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-session-log-deepseek-0.3.0-rc.5.tgz",
+      "size": 34069,
+      "sha256": "cb2041ab9c764a514de2a1f38a1b9748fdf6d95ed0a86f74a2d354e49855e601"
+    },
+    {
+      "name": "@deepseek-ai/dsh-session-persistence-jsonl",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-session-persistence-jsonl-0.3.0-rc.5.tgz",
+      "size": 288198,
+      "sha256": "682b97f2e1678dc7b8ea45909b2f482caed7e325dddc6676c42cbc6bd7e507fd"
+    },
+    {
+      "name": "@deepseek-ai/dsh-session-query-sqlite",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-session-query-sqlite-0.3.0-rc.5.tgz",
+      "size": 52394,
+      "sha256": "090227ecd91aa0621b5f24b97a605a58ac54fbdcf55bde8dd85a80ef1921527c"
+    },
+    {
+      "name": "@deepseek-ai/dsh-message-feedback",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-message-feedback-0.3.0-rc.5.tgz",
+      "size": 34398,
+      "sha256": "8085285706f0eb2f61d6c8edaa964c06c958a13d94cc7b2cc631595226408f96"
+    },
+    {
+      "name": "@deepseek-ai/dsh-session-telemetry",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-session-telemetry-0.3.0-rc.5.tgz",
+      "size": 25061,
+      "sha256": "8f797ecf8f84884e687e105dd829c45baa501be52a439cd465a98af37f51a847"
+    },
+    {
+      "name": "@deepseek-ai/dsh-session-telemetry-otel",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-session-telemetry-otel-0.3.0-rc.5.tgz",
+      "size": 37960,
+      "sha256": "714b12e229c16f1438ae57f315d03abc32804ae03191ad236f23d815f7bdd091"
+    },
+    {
+      "name": "@deepseek-ai/dsh-session-title-llm",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-session-title-llm-0.3.0-rc.5.tgz",
+      "size": 18088,
+      "sha256": "ab25ad686ec22040a812d39b6cee9983bc53266254bdb3aaf695b161e259a3b4"
+    },
+    {
+      "name": "@deepseek-ai/dsh-session-title-first-prompt-llm",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-session-title-first-prompt-llm-0.3.0-rc.5.tgz",
+      "size": 14692,
+      "sha256": "f994e1b26f9a6624b9bf73a147eecdd2858b5c088f3ce4bd6f3cb476fd37ea8b"
+    },
+    {
+      "name": "@deepseek-ai/dsh-shell-env",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-shell-env-0.3.0-rc.5.tgz",
+      "size": 17458,
+      "sha256": "a3386954479ff47829209ab2d95e14d61fb84ea9f79022ab97dad85ca69abc2c"
+    },
+    {
+      "name": "@deepseek-ai/dsh-fs-exec-host",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-fs-exec-host-0.3.0-rc.5.tgz",
+      "size": 16083,
+      "sha256": "07c842b5e501ffa3f9276a39863b2357d3730ed2de26db33e81b92abec20e300"
+    },
+    {
+      "name": "@deepseek-ai/dsh-skill-filesystem",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-skill-filesystem-0.3.0-rc.5.tgz",
+      "size": 51004,
+      "sha256": "c3f5c33d42ac2add4995a33929e5d6ea5b92c18d1bf12cdabe536069114def2a"
+    },
+    {
+      "name": "@deepseek-ai/dsh-spill",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-spill-0.3.0-rc.5.tgz",
+      "size": 12727,
+      "sha256": "a07d42acdc7cc8f331a99ab34f9721eccb25c0724c8e6ceddba155c0a8fa25da"
+    },
+    {
+      "name": "@deepseek-ai/dsh-spill-local",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-spill-local-0.3.0-rc.5.tgz",
+      "size": 32739,
+      "sha256": "4c557e2605242ed54927743940e8dbd9b0c2e44ff596cdc1e6ac95582e12f974"
+    },
+    {
+      "name": "@deepseek-ai/dsh-spill-policy",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-spill-policy-0.3.0-rc.5.tgz",
+      "size": 25980,
+      "sha256": "0fd899b6bc71ff93a724132edf0ba3925f919b29510c4df22577eef7867bbfd8"
+    },
+    {
+      "name": "@deepseek-ai/dsh-storage-json",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-storage-json-0.3.0-rc.5.tgz",
+      "size": 35021,
+      "sha256": "d4dc36c745284eab9a4c5977ef279b347e61a92448d6ef051a7510f66120f50f"
+    },
+    {
+      "name": "@deepseek-ai/dsh-subagent-fork-in-process",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-subagent-fork-in-process-0.3.0-rc.5.tgz",
+      "size": 11763,
+      "sha256": "8ee4efbbb05619d81a8fa0e17145846a72a60ee2dbde368a0e5330467d88d8e0"
+    },
+    {
+      "name": "@deepseek-ai/dsh-subagent-spawn-in-process",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-subagent-spawn-in-process-0.3.0-rc.5.tgz",
+      "size": 11395,
+      "sha256": "4e65b81b9d2a304289a0b2dcf6de7dc0252a8863ecf9d29ba660900ac106663a"
+    },
+    {
+      "name": "@deepseek-ai/dsh-subprocess-local",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-subprocess-local-0.3.0-rc.5.tgz",
+      "size": 156819,
+      "sha256": "b1af2304a31488634e9438405545be05d7af12ce81a83380c04c973e92a05535"
+    },
+    {
+      "name": "@deepseek-ai/dsh-tool-agent-team",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-tool-agent-team-0.3.0-rc.5.tgz",
+      "size": 22491,
+      "sha256": "3d1a8588c8c6f6321d2c1f311609899b6200753063f58d383dcf0782b7fd77f8"
+    },
+    {
+      "name": "@deepseek-ai/dsh-tool-bash",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-tool-bash-0.3.0-rc.5.tgz",
+      "size": 67631,
+      "sha256": "27bd4cc4005f27065128fecf1289eddbd0c3537d28b5e1719e3748d791046695"
+    },
+    {
+      "name": "@deepseek-ai/dsh-tool-call-timeout-policy",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-tool-call-timeout-policy-0.3.0-rc.5.tgz",
+      "size": 14319,
+      "sha256": "59061e322f7c684c52d6736d52b17f757d3e92fa66e99931a65c4ae868cae9cc"
+    },
+    {
+      "name": "@deepseek-ai/dsh-util-code-language",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-util-code-language-0.3.0-rc.5.tgz",
+      "size": 10942,
+      "sha256": "c6f90adce6d633c394bc2617178217ebbbd1afd24a47b80a66c440f296bf855c"
+    },
+    {
+      "name": "@deepseek-ai/dsh-tool-fs",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-tool-fs-0.3.0-rc.5.tgz",
+      "size": 110268,
+      "sha256": "3bc77c803d5f1f2b1f292b02fd76b1eaaee21b4e8d0349dd9dfaf419f669e6d3"
+    },
+    {
+      "name": "@deepseek-ai/dsh-util-ripgrep",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-util-ripgrep-0.3.0-rc.5.tgz",
+      "size": 8771,
+      "sha256": "bebbbb887096cc7c4331331f54bce3de3feed6157db929af09b9a7d38efda7fd"
+    },
+    {
+      "name": "@deepseek-ai/dsh-tool-fs-search",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-tool-fs-search-0.3.0-rc.5.tgz",
+      "size": 73423,
+      "sha256": "ff752b6b70f7acb3aa730169ee2026e70942bff47c99abf55cd48ce45b06a8de"
+    },
+    {
+      "name": "@deepseek-ai/dsh-tool-goal",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-tool-goal-0.3.0-rc.5.tgz",
+      "size": 29470,
+      "sha256": "1fe2da9fee7406f1f27ef6e529219bf51a49f42b7ac2d63f26c17c2cba7e9ad3"
+    },
+    {
+      "name": "@deepseek-ai/dsh-tool-jobs",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-tool-jobs-0.3.0-rc.5.tgz",
+      "size": 39948,
+      "sha256": "1b907f9a635219820cddc97ee456d864948eda08b9c153121a819c13c674fb0a"
+    },
+    {
+      "name": "@deepseek-ai/dsh-tool-present",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-tool-present-0.3.0-rc.5.tgz",
+      "size": 13632,
+      "sha256": "d969c2eedc1006b1c8d193afcadf8cda6b0eda6fbe537abce8d110ad03675e81"
+    },
+    {
+      "name": "@deepseek-ai/dsh-tool-pwsh",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-tool-pwsh-0.3.0-rc.5.tgz",
+      "size": 46873,
+      "sha256": "f960f9fa8b934a43525cd8a73f70b8bac0dfcaf9ee926c6899dc34d60d04feab"
+    },
+    {
+      "name": "@deepseek-ai/dsh-tool-skill",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-tool-skill-0.3.0-rc.5.tgz",
+      "size": 36608,
+      "sha256": "a2a5977933c8df8d2039d10c72acb3fa68a09d999126a256600df38b69d45ac2"
+    },
+    {
+      "name": "@deepseek-ai/dsh-tool-subagent",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-tool-subagent-0.3.0-rc.5.tgz",
+      "size": 49746,
+      "sha256": "1157c8ab434137f7463cce3e44a88e84e7861bc4b92801a86f40865a143d7393"
+    },
+    {
+      "name": "@deepseek-ai/dsh-tool-subagent-control",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-tool-subagent-control-0.3.0-rc.5.tgz",
+      "size": 27395,
+      "sha256": "10f22bd75b40bf911d0abe33a89868e2c8987bb8bfba94bb4f2374d97d0090ce"
+    },
+    {
+      "name": "@deepseek-ai/dsh-web",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-web-0.3.0-rc.5.tgz",
+      "size": 35682,
+      "sha256": "378b1a7164bf22eaa215ff5e205a09bce1f1da51fb2929d50c8f780a586cc3ef"
+    },
+    {
+      "name": "@deepseek-ai/dsh-tool-web",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-tool-web-0.3.0-rc.5.tgz",
+      "size": 58021,
+      "sha256": "8450bf2c5404f24e258609cf0196865f6da3d025f3202fd85dc1dbb3beef0abc"
+    },
+    {
+      "name": "@deepseek-ai/dsh-workflow",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-workflow-0.3.0-rc.5.tgz",
+      "size": 20338,
+      "sha256": "6e079aa521ad7afa3bad8d398a9e0612e0dd0c52c2c26f3afe99a74087057518"
+    },
+    {
+      "name": "@deepseek-ai/dsh-tool-workflow",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-tool-workflow-0.3.0-rc.5.tgz",
+      "size": 36729,
+      "sha256": "3e855843c4b32b940f68984d3dfc4e98621163f83f1ce6388334ed28b947ce04"
+    },
+    {
+      "name": "@deepseek-ai/dsh-typert-registry",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-typert-registry-0.3.0-rc.5.tgz",
+      "size": 55347,
+      "sha256": "bb83cd89eaf93798ee7ef5b0c728c1e8a7bf6028a695ee9af298aa6304f38cfb"
+    },
+    {
+      "name": "@deepseek-ai/dsh-typert-loader",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-typert-loader-0.3.0-rc.5.tgz",
+      "size": 25095,
+      "sha256": "7b4e84e4e051263dd4c45c2f3d61b74856e0b634d93f6d1c5cc10cb57653852b"
+    },
+    {
+      "name": "@deepseek-ai/dsh-upstream-skills",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-upstream-skills-0.3.0-rc.5.tgz",
+      "size": 31402,
+      "sha256": "768de5ec4c3dcca28e3e88130ebe2807546f8abd7ef73c644de9d0bd43b7e302"
+    },
+    {
+      "name": "@deepseek-ai/dsh-web-deepseek-api",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-web-deepseek-api-0.3.0-rc.5.tgz",
+      "size": 46917,
+      "sha256": "706d9903d0d43678ab043cb705e5706d552936bc7594a129b732a38d06937ff6"
+    },
+    {
+      "name": "@deepseek-ai/dsh-web-fetch-http",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-web-fetch-http-0.3.0-rc.5.tgz",
+      "size": 34336,
+      "sha256": "516428f7426ecff89758f89332fd3da33810aa3e2537a8dc61ca4d5bfc50a359"
+    },
+    {
+      "name": "@deepseek-ai/dsh-web-search-deepseek",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-web-search-deepseek-0.3.0-rc.5.tgz",
+      "size": 40646,
+      "sha256": "673eda415058334cce247ef1f7b55fcfa8f1417cbc9a05689817af33133c3346"
+    },
+    {
+      "name": "@deepseek-ai/dsh-workflow-ptc",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-workflow-ptc-0.3.0-rc.5.tgz",
+      "size": 81081,
+      "sha256": "6309bcbf4ec5bd01a59a08e87518029249e2c52c86e07a176730d6f5554ea869"
+    },
+    {
+      "name": "@deepseek-ai/dsh-working-directory-context",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-working-directory-context-0.3.0-rc.5.tgz",
+      "size": 11168,
+      "sha256": "8a6b0837998238b538f038868abbcf9d804a84bc6dd4d99e6676d03a39b42822"
+    },
+    {
+      "name": "@deepseek-ai/dsh-base",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-base-0.3.0-rc.5.tgz",
+      "size": 19008,
+      "sha256": "7c4969f9454b45865ba311d0198101893f18b83c288b43b6ea0c7595d7810a53"
+    },
+    {
+      "name": "@deepseek-ai/dsh-client-ui-agent-preset",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-client-ui-agent-preset-0.3.0-rc.5.tgz",
+      "size": 242202,
+      "sha256": "4c5cfeea3bc5def267b0a1f668df523c2e11e9e9fe0f3672b46c51b6435135eb"
+    },
+    {
+      "name": "@deepseek-ai/dsh-mcp-manager",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-mcp-manager-0.3.0-rc.5.tgz",
+      "size": 62916,
+      "sha256": "2f554e093272a916954e7c0e8aceec0f4b7fb581c0da711c326208320f68170f"
+    },
+    {
+      "name": "@deepseek-ai/dsh-client-ui-connectors",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-client-ui-connectors-0.3.0-rc.5.tgz",
+      "size": 1583364,
+      "sha256": "430ab50446cf0f40176d6a5687d5e8115c529bb4c7ab5df17c783c962fe49ef7"
+    },
+    {
+      "name": "@deepseek-ai/dsh-client-ui-cordis",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-client-ui-cordis-0.3.0-rc.5.tgz",
+      "size": 93266,
+      "sha256": "160657a039f64e1cc51b3f2c0d06f5e5658aecd355e1515f887bda9e02a53a8b"
+    },
+    {
+      "name": "@deepseek-ai/dsh-exec-host",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-exec-host-0.3.0-rc.5.tgz",
+      "size": 263870,
+      "sha256": "fbdc44d85d2c8c7fd0c1cb83cddc5bf2f15b531c4e534eda60fba9d1a067e2e2"
+    },
+    {
+      "name": "@deepseek-ai/dsh-exec-host-ssh",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-exec-host-ssh-0.3.0-rc.5.tgz",
+      "size": 97444,
+      "sha256": "b3e5b9040e75e97aa8f4ae920d0ecde8a2dadeb4c5f54a87a2ad2308cfddcfd5"
+    },
+    {
+      "name": "@deepseek-ai/dsh-exec-host-ssh-config",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-exec-host-ssh-config-0.3.0-rc.5.tgz",
+      "size": 24980,
+      "sha256": "ac8e4f9e14e8b1a2c426b86864f0b21c7192be536729b4c9854af6cae8ad97fb"
+    },
+    {
+      "name": "@deepseek-ai/dsh-tool-exec-host",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-tool-exec-host-0.3.0-rc.5.tgz",
+      "size": 51185,
+      "sha256": "ebfa3e164197c1c4e2238dc647049f45f0f4e206ad77de647e361bb628c44f36"
+    },
+    {
+      "name": "@deepseek-ai/dsh-client-ui-exec-host",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-client-ui-exec-host-0.3.0-rc.5.tgz",
+      "size": 102480,
+      "sha256": "164b1c49ac67abb0575c75223bd116e67fcd1f7ba0d260ca390d3c20ea3b1b5b"
+    },
+    {
+      "name": "@deepseek-ai/dsh-cordis-client-runner",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-cordis-client-runner-0.3.0-rc.5.tgz",
+      "size": 301412,
+      "sha256": "2481db1a8804616eb8f90d8808630aa46dcae1e721b9958cab454005828b414b"
+    },
+    {
+      "name": "@deepseek-ai/dsh-computer-use",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-computer-use-0.3.0-rc.5.tgz",
+      "size": 7966,
+      "sha256": "e962e2d703e4115244d2a8a1b20a4681d07bf9f76720ef6660e9cba29d4d8acf"
+    },
+    {
+      "name": "@deepseek-ai/dsh-cua",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-cua-0.3.0-rc.5.tgz",
+      "size": 622395,
+      "sha256": "8a025d8dd420aa7b135f67bf8800dbba3e5d82fedf8ab606ec1a2610dd20d24b"
+    },
+    {
+      "name": "@deepseek-ai/dsh-cua-macos",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-cua-macos-0.3.0-rc.5.tgz",
+      "size": 491290,
+      "sha256": "6d2fbfd49795aa4447248b17897ad08a49ce56ceae2e50a4c637f5398309aa0e"
+    },
+    {
+      "name": "@deepseek-ai/dsh-cua-windows",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-cua-windows-0.3.0-rc.5.tgz",
+      "size": 65618,
+      "sha256": "00f6b05b255451c7b7ade7b9033434cbaf4e56b0a0cd8bd88bd2eadc7c14eee1"
+    },
+    {
+      "name": "@deepseek-ai/dsh-cua-mcp",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-cua-mcp-0.3.0-rc.5.tgz",
+      "size": 45536,
+      "sha256": "739241646f166c4097d17128aa615a65bcd0e5517e1ba1d3ab5e94bb5f4be53f"
+    },
+    {
+      "name": "@deepseek-ai/dsh-experimental-auto-review",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-experimental-auto-review-0.3.0-rc.5.tgz",
+      "size": 96052,
+      "sha256": "b1e53c4ea04ab73c09aab1e71e84187d445104cb4b675cc21d285a54e354e82b"
+    },
+    {
+      "name": "@deepseek-ai/dsh-skill-badge",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-skill-badge-0.3.0-rc.5.tgz",
+      "size": 23203,
+      "sha256": "e8c4d195bd18183ab7a4f1ca3d17fa484967b95b7dc5dcab6542ff3f69b3805e"
+    },
+    {
+      "name": "@deepseek-ai/dsh-experimental-badge-skill-bundle",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-experimental-badge-skill-bundle-0.3.0-rc.5.tgz",
+      "size": 81720,
+      "sha256": "aa09ea24e602441065ad2ecd8409a72ffddf575a627932c72e89ee583a26f837"
+    },
+    {
+      "name": "@deepseek-ai/dsh-experimental-translator",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-experimental-translator-0.3.0-rc.5.tgz",
+      "size": 49004,
+      "sha256": "79e41d8e56ded1da8b1c1864fc3cfdcf9781df8527639a4eccd7fe9e030c4a04"
+    },
+    {
+      "name": "@deepseek-ai/dsh-experimental-client-ui-cot-translation",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-experimental-client-ui-cot-translation-0.3.0-rc.5.tgz",
+      "size": 71559,
+      "sha256": "6a7bd298fcd593df4214815c3087ad70f4db7ffa461385fe3aa9473b0c46f14c"
+    },
+    {
+      "name": "@deepseek-ai/dsh-experimental-cot-translation-bundle",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-experimental-cot-translation-bundle-0.3.0-rc.5.tgz",
+      "size": 76198,
+      "sha256": "2f489190b110a13c4d7f0c9fa47afae8911622dc1769749b4d4e361d24c1857b"
+    },
+    {
+      "name": "@deepseek-ai/dsh-experimental-forge",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-experimental-forge-0.3.0-rc.5.tgz",
+      "size": 83482,
+      "sha256": "26da16358ff42982d8c390a10806e47f417d796959f0c36d150754bc189ed074"
+    },
+    {
+      "name": "@deepseek-ai/dsh-sandbox-policy-git",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-sandbox-policy-git-0.3.0-rc.5.tgz",
+      "size": 18803,
+      "sha256": "17301fda293d0c7509dac624d1c41fc0f296178835c1a1a41fbf14be79aad258"
+    },
+    {
+      "name": "@deepseek-ai/dsh-experimental-worktree",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-experimental-worktree-0.3.0-rc.5.tgz",
+      "size": 74633,
+      "sha256": "4608a34dcf8c81e434419feb9fdedf3942aabf62a02cf38f96721ea7977b38e3"
+    },
+    {
+      "name": "@deepseek-ai/dsh-experimental-client-ui-forge",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-experimental-client-ui-forge-0.3.0-rc.5.tgz",
+      "size": 1722581,
+      "sha256": "16b688f2642ba60fd6002c439cadc348f6d06cfca317ccd30c22d3cbb4f73c79"
+    },
+    {
+      "name": "@deepseek-ai/dsh-experimental-forge-session",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-experimental-forge-session-0.3.0-rc.5.tgz",
+      "size": 58667,
+      "sha256": "419bc4112edb6d12741ae6f5d8ab0df7601d1e0f9f44d8259343a7ba7ebec1dd"
+    },
+    {
+      "name": "@deepseek-ai/dsh-experimental-forge-github",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-experimental-forge-github-0.3.0-rc.5.tgz",
+      "size": 147622,
+      "sha256": "ed4a74442573f3d446ced8b0bb926543e26e118bc0572a5c810c40ec1c8c871d"
+    },
+    {
+      "name": "@deepseek-ai/dsh-experimental-tool-worktree",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-experimental-tool-worktree-0.3.0-rc.5.tgz",
+      "size": 75996,
+      "sha256": "170ec831cba771ea8d10ccdc0e16b3c80be5e4775efc07cc6c3e1fa4719ef1ca"
+    },
+    {
+      "name": "@deepseek-ai/dsh-forge-gitlab",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-forge-gitlab-0.3.0-rc.5.tgz",
+      "size": 168126,
+      "sha256": "34deda4be323a9f3169068d339d6ce653b57369c551d6d437b5dd70610c15a54"
+    },
+    {
+      "name": "@deepseek-ai/dsh-experimental-forge-bundle",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-experimental-forge-bundle-0.3.0-rc.5.tgz",
+      "size": 98284,
+      "sha256": "4fa21cb27c677304dc1420c927a1320f7709f0d6dd2888158905e2df91395852"
+    },
+    {
+      "name": "@deepseek-ai/dsh-client-ui-slot-inspector",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-client-ui-slot-inspector-0.3.0-rc.5.tgz",
+      "size": 99862,
+      "sha256": "40d149091cbfca36246594a1aee9e26447e1d5b0762c81af2f5d14929d172bb8"
+    },
+    {
+      "name": "@deepseek-ai/dsh-experimental-client-ui-stats",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-experimental-client-ui-stats-0.3.0-rc.5.tgz",
+      "size": 291510,
+      "sha256": "2379fa49364e3a79adf9c30a44396edcc904a0594b5b7b848d79c84c9459ba7b"
+    },
+    {
+      "name": "@deepseek-ai/dsh-experimental-inspector",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-experimental-inspector-0.3.0-rc.5.tgz",
+      "size": 5375756,
+      "sha256": "668311c956fcbb6324c4b239712f72fada6a0a3d735b18c16fffc38d797db86d"
+    },
+    {
+      "name": "@deepseek-ai/dsh-experimental-session-inspector",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-experimental-session-inspector-0.3.0-rc.5.tgz",
+      "size": 199501,
+      "sha256": "eaf43c4651ebf33983d6cdb4a6698dc02b05a3307f9075df4c284ca88141af33"
+    },
+    {
+      "name": "@deepseek-ai/dsh-experimental-inspector-profile",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-experimental-inspector-profile-0.3.0-rc.5.tgz",
+      "size": 99848,
+      "sha256": "f156c277df3776271aa885670a39314395ee582e75926bed3bea0fb5f996230f"
+    },
+    {
+      "name": "@deepseek-ai/dsh-experimental-liveshare-protocol",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-experimental-liveshare-protocol-0.3.0-rc.5.tgz",
+      "size": 40612,
+      "sha256": "55f6c0107f55c8c4f009ad1e8d9db37d6eabef83a899e2a7d138aaf53b662daa"
+    },
+    {
+      "name": "@deepseek-ai/dsh-experimental-liveshare",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-experimental-liveshare-0.3.0-rc.5.tgz",
+      "size": 852691,
+      "sha256": "2802b2c26883d6b915017ce4dfc14d7f2cdf92c1714a34120dabca4da4924f4a"
+    },
+    {
+      "name": "@deepseek-ai/dsh-client-ui-plugin-market",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-client-ui-plugin-market-0.3.0-rc.5.tgz",
+      "size": 123866,
+      "sha256": "298e385864e255d911662af08a794a46705fee1bb4c56608226fd02dc19d28e3"
+    },
+    {
+      "name": "@deepseek-ai/dsh-plugin-market-index",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-plugin-market-index-0.3.0-rc.5.tgz",
+      "size": 26551,
+      "sha256": "efae9fb8af4a88096a93d517871a2e2df728110e0a6eff8144eecd8459e437e5"
+    },
+    {
+      "name": "@deepseek-ai/dsh-plugin-market",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-plugin-market-0.3.0-rc.5.tgz",
+      "size": 142223,
+      "sha256": "f3224da4387de1afbc9d5d86b7f440fa7d052595ba3f01cdd6c9344f1599afa5"
+    },
+    {
+      "name": "@deepseek-ai/dsh-experimental-plugin-market-bundle",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-experimental-plugin-market-bundle-0.3.0-rc.5.tgz",
+      "size": 112566,
+      "sha256": "8690aac5ec7d3fcabef5682fc640ae811fa1f7429660aef2aa544d65ffc57f6b"
+    },
+    {
+      "name": "@deepseek-ai/dsh-tool-ralph",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-tool-ralph-0.3.0-rc.5.tgz",
+      "size": 28277,
+      "sha256": "33aae52b36ae2d6a434f24454c1305cfe53ae9ec2142c53e7bf8db06c46d5499"
+    },
+    {
+      "name": "@deepseek-ai/dsh-experimental-ralph-bundle",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-experimental-ralph-bundle-0.3.0-rc.5.tgz",
+      "size": 72104,
+      "sha256": "21e8dd55bfdb9cdf16c12e9b1fe04676f680eac03548ca34d5ac6dd3ed738c92"
+    },
+    {
+      "name": "@deepseek-ai/dsh-tool-session-query",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-tool-session-query-0.3.0-rc.5.tgz",
+      "size": 44843,
+      "sha256": "c65b094953e25e80a302137b5028838d6896f9eaca119885650b4db75796137b"
+    },
+    {
+      "name": "@deepseek-ai/dsh-experimental-session-search",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-experimental-session-search-0.3.0-rc.5.tgz",
+      "size": 73354,
+      "sha256": "0258fe73f156a0ccd514d0509b0a0ed613b47c549555828dc24f2c1c86c5f33e"
+    },
+    {
+      "name": "@deepseek-ai/dsh-session-title-all-prompts-llm",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-session-title-all-prompts-llm-0.3.0-rc.5.tgz",
+      "size": 16184,
+      "sha256": "e64f422c96dbfe1bc2df580d39f9210d36dfaae341869e6daf9877085a61e3a1"
+    },
+    {
+      "name": "@deepseek-ai/dsh-experimental-session-titles-bundle",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-experimental-session-titles-bundle-0.3.0-rc.5.tgz",
+      "size": 48036,
+      "sha256": "26d2f9c38a67fb6d6dffaf0af6c7658594b91e61756d6e006e40ea688dd1a86e"
+    },
+    {
+      "name": "@deepseek-ai/dsh-terminal",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-terminal-0.3.0-rc.5.tgz",
+      "size": 28693,
+      "sha256": "ad538534aff47f060c79e937f1e8566e3f87fdd904b55d3c7234a0b8188c371d"
+    },
+    {
+      "name": "@deepseek-ai/dsh-api-terminal-controller",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-api-terminal-controller-0.3.0-rc.5.tgz",
+      "size": 186567,
+      "sha256": "c56bf4ce3b513f40d0b9e1375a55e5a580174f51d9bba79107084acb4401063a"
+    },
+    {
+      "name": "@deepseek-ai/dsh-terminal-panel",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-terminal-panel-0.3.0-rc.5.tgz",
+      "size": 37964,
+      "sha256": "e6d88a94771d35819c4286e6f5095eb6d8c07e13e59967e21e83378412b17493"
+    },
+    {
+      "name": "@deepseek-ai/dsh-tool-terminal",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-tool-terminal-0.3.0-rc.5.tgz",
+      "size": 28929,
+      "sha256": "e55c8c381a35043b763645d2b232a6e26db683927c30cbc1eb85c0751e898b6a"
+    },
+    {
+      "name": "@deepseek-ai/dsh-experimental-terminal-bundle",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-experimental-terminal-bundle-0.3.0-rc.5.tgz",
+      "size": 70300,
+      "sha256": "8733ede2f66b42939934da0a71a0ff3939ed7a556200af105bd857d464504428"
+    },
+    {
+      "name": "@deepseek-ai/dsh-experimental-speech-to-text",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-experimental-speech-to-text-0.3.0-rc.5.tgz",
+      "size": 23983,
+      "sha256": "d99432c5287da5c68b3d2b1a4fdc974ede5efbfe8d1a8620ff877802bf416d70"
+    },
+    {
+      "name": "@deepseek-ai/dsh-experimental-api-speech-to-text",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-experimental-api-speech-to-text-0.3.0-rc.5.tgz",
+      "size": 19985,
+      "sha256": "0c73bb8a280af359e791fc9e3387a57958b042c0162c61c7fdc39864670c26e3"
+    },
+    {
+      "name": "@deepseek-ai/dsh-experimental-client-ui-voice-input",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-experimental-client-ui-voice-input-0.3.0-rc.5.tgz",
+      "size": 167718,
+      "sha256": "b6120ae9351f2c87dfaa577495c156005727da834fdcd691085dee2c2300f97a"
+    },
+    {
+      "name": "@deepseek-ai/dsh-experimental-speech-to-text-sensevoice",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-experimental-speech-to-text-sensevoice-0.3.0-rc.5.tgz",
+      "size": 46416,
+      "sha256": "fc7a2a8804814f6ba71799db82e09c864c41e53ff351a44df53d846fb929dc08"
+    },
+    {
+      "name": "@deepseek-ai/dsh-speech-to-text-deepseek",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-speech-to-text-deepseek-0.3.0-rc.5.tgz",
+      "size": 23053,
+      "sha256": "bc864745b2e46d008743db1c395eeeb9f60c279dcc55de7af55f3e376e92b0e1"
+    },
+    {
+      "name": "@deepseek-ai/dsh-experimental-voice-input-bundle",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-experimental-voice-input-bundle-0.3.0-rc.5.tgz",
+      "size": 60227,
+      "sha256": "93770b514de29c69d4a4aca71ccff0e7f0b9baa223bed6e8e65d404af5ad6b5f"
+    },
+    {
+      "name": "@deepseek-ai/dsh-headless",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-headless-0.3.0-rc.5.tgz",
+      "size": 52573,
+      "sha256": "b5bb97b865df5890468a0da533b2ca4e9f4cd982dd2c3e1addef594338a08ffc"
+    },
+    {
+      "name": "@deepseek-ai/dsh-latest-reminder",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-latest-reminder-0.3.0-rc.5.tgz",
+      "size": 16156,
+      "sha256": "746e0342f314e6d42de42553284ffa60f5f9c1ad2558e27b4625ecacef2d19aa"
+    },
+    {
+      "name": "@deepseek-ai/dsh-client-ui-office-frame-forwarding",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-client-ui-office-frame-forwarding-0.3.0-rc.5.tgz",
+      "size": 296798,
+      "sha256": "6ed3350f4588c20cb4120e48e54b5bb080c63ecfc31da4a45d680db80a29d1b7"
+    },
+    {
+      "name": "@deepseek-ai/dsh-frame-forwarding",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-frame-forwarding-0.3.0-rc.5.tgz",
+      "size": 132265,
+      "sha256": "09886a3de766bb7f3e1e4d59e3f931aa9443af45f6dc70a260bd94057b3164dd"
+    },
+    {
+      "name": "@deepseek-ai/dsh-office-frame-forwarding-bundle",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-office-frame-forwarding-bundle-0.3.0-rc.5.tgz",
+      "size": 5776,
+      "sha256": "cb1c83b00940f1d1ab5f6f4b971298ac8967e067ec848b81a77f535da1018f13"
+    },
+    {
+      "name": "@deepseek-ai/dsh-persona",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-persona-0.3.0-rc.5.tgz",
+      "size": 10518,
+      "sha256": "5b75a401afa8125e66bd9a234aabf1db270fa0dc04f88c168214ee3f63783b0d"
+    },
+    {
+      "name": "@deepseek-ai/dsh-client-ui-read-aloud",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-client-ui-read-aloud-0.3.0-rc.5.tgz",
+      "size": 94585,
+      "sha256": "1f3f53b50baa52ed897b8af366766c74cbc0c03eb8d8e74901350503c1bd94ce"
+    },
+    {
+      "name": "@deepseek-ai/dsh-text-to-speech",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-text-to-speech-0.3.0-rc.5.tgz",
+      "size": 18927,
+      "sha256": "cb818bd422de6bb74d78b22ed0e9a6d957c828397d361c96bc1962cba75e6ed7"
+    },
+    {
+      "name": "@deepseek-ai/dsh-read-aloud",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-read-aloud-0.3.0-rc.5.tgz",
+      "size": 112790,
+      "sha256": "d86018d213f1cf2d01a718803c5070faf14ddd3a79390501d3b2010c60767761"
+    },
+    {
+      "name": "@deepseek-ai/dsh-text-to-speech-deepseek",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-text-to-speech-deepseek-0.3.0-rc.5.tgz",
+      "size": 22302,
+      "sha256": "24220b0e0100c9ba60a0c71c14c00a99e3319522c1c3fe10407a6ab64cafa90c"
+    },
+    {
+      "name": "@deepseek-ai/dsh-read-aloud-bundle",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-read-aloud-bundle-0.3.0-rc.5.tgz",
+      "size": 38711,
+      "sha256": "714721df2da5d1bb1e906422fbbd551170e0b49989efda13c575c2efc84861f9"
+    },
+    {
+      "name": "@deepseek-ai/dsh-client-connection",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-client-connection-0.3.0-rc.5.tgz",
+      "size": 134551,
+      "sha256": "94df2111cd2bdd43a6d0174d798943f4ac7d2dc6cac30bc47400e5ddf6215d23"
+    },
+    {
+      "name": "@deepseek-ai/dsh-client-file-upload",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-client-file-upload-0.3.0-rc.5.tgz",
+      "size": 78030,
+      "sha256": "fc117c13d9699204faf0cb4da5171a6b0e94dc3185d4a51090b477f37f996815"
+    },
+    {
+      "name": "@deepseek-ai/dsh-util-workspace-path",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-util-workspace-path-0.3.0-rc.5.tgz",
+      "size": 14752,
+      "sha256": "f2badb5210a77abee89426b4566d3c20c9a7b06dddfe273496f99a0844fba1ea"
+    },
+    {
+      "name": "@deepseek-ai/dsh-api-session-controller",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-api-session-controller-0.3.0-rc.5.tgz",
+      "size": 509797,
+      "sha256": "aa3d7589d14f54e2fb0536a48c018b669082e126826b9c6aa14a06189f011234"
+    },
+    {
+      "name": "@deepseek-ai/dsh-schedule",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-schedule-0.3.0-rc.5.tgz",
+      "size": 190250,
+      "sha256": "959d73b70a2bb40c9ef14980e28ee7fdf261272f265bb66076df1a297981cba4"
+    },
+    {
+      "name": "@deepseek-ai/dsh-action-cards",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-action-cards-0.3.0-rc.5.tgz",
+      "size": 52752,
+      "sha256": "becc3661a84e36a3d263b97da69d3974d1f9a71fc6ff8a749c248fa374bbf855"
+    },
+    {
+      "name": "@deepseek-ai/dsh-cordis-host-runner",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-cordis-host-runner-0.3.0-rc.5.tgz",
+      "size": 883707,
+      "sha256": "db11e597898f44742a6cb930f83b09aad7a27c9b9af9f7cb46a8f70b60fbdb9c"
+    },
+    {
+      "name": "@deepseek-ai/dsh-client-ui-action-cards",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-client-ui-action-cards-0.3.0-rc.5.tgz",
+      "size": 42482,
+      "sha256": "94dafc30071861007fa9998adc11d13fb5f900bc3ad51703c1326ab0381ab4e7"
+    },
+    {
+      "name": "@deepseek-ai/dsh-client-ui-creation-recommendations",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-client-ui-creation-recommendations-0.3.0-rc.5.tgz",
+      "size": 55584,
+      "sha256": "2be5c9152501dab662d71cf08346be8ee8d2f20a8b22edc9a4e7492db94b0f21"
+    },
+    {
+      "name": "@deepseek-ai/dsh-creation-recommendations",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-creation-recommendations-0.3.0-rc.5.tgz",
+      "size": 52864,
+      "sha256": "75f1937d17ff95b36464e1ddf1a6a99c4135a6f191aa89c9fb70979c218b7352"
+    },
+    {
+      "name": "@deepseek-ai/dsh-deliverable-file-references",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-deliverable-file-references-0.3.0-rc.5.tgz",
+      "size": 7417,
+      "sha256": "8fbd88436a74104709b08bc657e7814d89bef8fd2dc31898b2187f08dfc49fc7"
+    },
+    {
+      "name": "@deepseek-ai/dsh-file-reference",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-file-reference-0.3.0-rc.5.tgz",
+      "size": 25635,
+      "sha256": "b38d5f85bd695944526a412305cdc3960bbb562df8a59163833cb17e519180b6"
+    },
+    {
+      "name": "@deepseek-ai/dsh-file-reference-local",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-file-reference-local-0.3.0-rc.5.tgz",
+      "size": 25262,
+      "sha256": "13be6fb7a08fba42d820d993cf76aae46317802a0c573938249c0a07cf0ba796"
+    },
+    {
+      "name": "@deepseek-ai/dsh-office-kit",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-office-kit-0.3.0-rc.5.tgz",
+      "size": 107261,
+      "sha256": "6fa3913eaf8c82391164894221fa6371668bb6dcc08f15b82de72532eb39d9db"
+    },
+    {
+      "name": "@deepseek-ai/dsh-client-ui-plugin-recommendations",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-client-ui-plugin-recommendations-0.3.0-rc.5.tgz",
+      "size": 47566,
+      "sha256": "e3cd1576b51dd86ec1872397dab9f37fc5eeb397e037d29c100c995ee34e0a5e"
+    },
+    {
+      "name": "@deepseek-ai/dsh-plugin-recommendations",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-plugin-recommendations-0.3.0-rc.5.tgz",
+      "size": 55755,
+      "sha256": "7d64be3f487d5a4b144233048f3fbedad425423cfca1ccd456b36d85bef86c40"
+    },
+    {
+      "name": "@deepseek-ai/dsh-sdk-protocol",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-sdk-protocol-0.3.0-rc.5.tgz",
+      "size": 27028,
+      "sha256": "491d45ea05f7161e96bab45e4ce9d6f627d8a16277adb6952a1054d1e59bf02c"
+    },
+    {
+      "name": "@deepseek-ai/dsh-sdk-jsonrpc-server",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-sdk-jsonrpc-server-0.3.0-rc.5.tgz",
+      "size": 69101,
+      "sha256": "c804b3a2e2e5fc71b67a1c95cc96c61481b74a61766df728a44e19d3e029a5df"
+    },
+    {
+      "name": "@deepseek-ai/dsh-skill-office",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-skill-office-0.3.0-rc.5.tgz",
+      "size": 16901,
+      "sha256": "631f23106236c286e9d0250f5dfa7e9238c5b3c382c62d25da757955dd6bc75d"
+    },
+    {
+      "name": "@deepseek-ai/dsh-time-context",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-time-context-0.3.0-rc.5.tgz",
+      "size": 23415,
+      "sha256": "1fc200ce5554ad99deda7a541bb88a3cd68d3ecffe798e2f956d698c586efac6"
+    },
+    {
+      "name": "@deepseek-ai/dsh-tool-ask-user",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-tool-ask-user-0.3.0-rc.5.tgz",
+      "size": 20080,
+      "sha256": "80252b9b31faddb876870e241ef85a80dc8eff868dd92557ba9e026d40d5cd88"
+    },
+    {
+      "name": "@deepseek-ai/dsh-tool-cordis",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-tool-cordis-0.3.0-rc.5.tgz",
+      "size": 9354,
+      "sha256": "b6f933a8eed26ff110892d1748dd7fd30c86f91c8d2f08efdf4e4aaeb74c60f0"
+    },
+    {
+      "name": "@deepseek-ai/dsh-tool-document",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-tool-document-0.3.0-rc.5.tgz",
+      "size": 43112,
+      "sha256": "56f1e6a7a208e6dfcd9e404f0e17aaf8134a49002cd7565a0e1bd79fe81108e6"
+    },
+    {
+      "name": "@deepseek-ai/dsh-tool-schedule",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-tool-schedule-0.3.0-rc.5.tgz",
+      "size": 27192,
+      "sha256": "bcb26c27af024632e99ab783c5ee59c1df7435a5fc7d4309896c4256227a5382"
+    },
+    {
+      "name": "@deepseek-ai/dsh-tool-workspace-dependencies",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-tool-workspace-dependencies-0.3.0-rc.5.tgz",
+      "size": 23436,
+      "sha256": "590f96d034c9ee48b82a5fbc77c2b5429b5085f3a029f4a8b267dd4c89711c9a"
+    },
+    {
+      "name": "@deepseek-ai/dsh-sdk-app",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-sdk-app-0.3.0-rc.5.tgz",
+      "size": 18229,
+      "sha256": "0835f7bcf15fec0e9d28cf25e9d904f378d8bb3b12327c0d953b998ca437123b"
+    },
+    {
+      "name": "@deepseek-ai/dsh-terminal-bash",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-terminal-bash-0.3.0-rc.5.tgz",
+      "size": 49318,
+      "sha256": "f0aab53938e574433bf8421733922bf1eff0da107e07f1a1c1e5d66ee4b4405c"
+    },
+    {
+      "name": "@deepseek-ai/dsh-tool-bash-persistent",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-tool-bash-persistent-0.3.0-rc.5.tgz",
+      "size": 26524,
+      "sha256": "0cc902b89ce52bf611042e6789c8f413cfe4cfa7ec18fdab87b82019dd584dbf"
+    },
+    {
+      "name": "@deepseek-ai/dsh-tool-pwsh-persistent",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-tool-pwsh-persistent-0.3.0-rc.5.tgz",
+      "size": 28178,
+      "sha256": "ae7e17cefcfb6af30c4b408f7221568d0c5c2dfed946d38a9afbbdf2b809d5ef"
+    },
+    {
+      "name": "@deepseek-ai/dsh-sdk-minimal",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-sdk-minimal-0.3.0-rc.5.tgz",
+      "size": 10430,
+      "sha256": "22afdc38ca756ea2762993fb7c299cdb16a1c788b769d4545239172170ff77fc"
+    },
+    {
+      "name": "@deepseek-ai/dsh-sdk-preset",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-sdk-preset-0.3.0-rc.5.tgz",
+      "size": 15300,
+      "sha256": "f3f3524f64881163e45ba60ed678bd612ee6b04b43ff824b22b7ffb7dcc984aa"
+    },
+    {
+      "name": "@deepseek-ai/dsh-session-auto-resume",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-session-auto-resume-0.3.0-rc.5.tgz",
+      "size": 159997,
+      "sha256": "94e277df9a1c22ebaf6a4154edbfe742a96f443d75511158e6eae99bba08916b"
+    },
+    {
+      "name": "@deepseek-ai/dsh-session-persistence-sqlite",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-session-persistence-sqlite-0.3.0-rc.5.tgz",
+      "size": 208052,
+      "sha256": "e8d8197382d7bb905c8affcc3d40cc262eadeb3bf792bfa281dacfb73c9a22ab"
+    },
+    {
+      "name": "@deepseek-ai/dsh-util-text-search",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-util-text-search-0.3.0-rc.5.tgz",
+      "size": 16407,
+      "sha256": "82f7ff39e1ed5bd9498fe3b6cb0ec5a4911feadcde1906794528756766ab73f5"
+    },
+    {
+      "name": "@deepseek-ai/dsh-session-reference",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-session-reference-0.3.0-rc.5.tgz",
+      "size": 66610,
+      "sha256": "4ef0dfc75b47acc3bb1bdad99da8dff39b55b46c40e7a342248de99d77e98386"
+    },
+    {
+      "name": "@deepseek-ai/dsh-subagent-claude-code",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-subagent-claude-code-0.3.0-rc.5.tgz",
+      "size": 36129,
+      "sha256": "bccad52718e987d561c21b1fd302947334994f4d7234f9a18ddbbe8c66c813fb"
+    },
+    {
+      "name": "@deepseek-ai/dsh-subagent-codex",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-subagent-codex-0.3.0-rc.5.tgz",
+      "size": 44685,
+      "sha256": "cdfb820a532247e12d34593b2872bb0d2c4b6364b79be18575565c6baa15490a"
+    },
+    {
+      "name": "@deepseek-ai/dsh-timeline",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-timeline-0.3.0-rc.5.tgz",
+      "size": 502217,
+      "sha256": "0051f92b748ab7b6e457e2b7795a06aaec1c157f5bef7751432d63dc57718420"
+    },
+    {
+      "name": "@deepseek-ai/dsh-tmux-context",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-tmux-context-0.3.0-rc.5.tgz",
+      "size": 42894,
+      "sha256": "7a32b93405df10eed43ee93d3518dc92e809549c2f2f19c965df33980e6f9404"
+    },
+    {
+      "name": "@deepseek-ai/dsh-tool-str-replace-editor",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-tool-str-replace-editor-0.3.0-rc.5.tgz",
+      "size": 24772,
+      "sha256": "0a7c1c24e60ee9370bddad9d250dfc27b9121ff123438d421151dfb5fae30bf2"
+    },
+    {
+      "name": "@deepseek-ai/dsh-api-job-controller",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-api-job-controller-0.3.0-rc.5.tgz",
+      "size": 52536,
+      "sha256": "562244ef5a9b2ee1d9235173c38ad1c45badf8a56fc8195939f5de1dcf405733"
+    },
+    {
+      "name": "@deepseek-ai/dsh-api-remotes",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-api-remotes-0.3.0-rc.5.tgz",
+      "size": 257146,
+      "sha256": "93ebff55c4262e3f1e5c1026a9caa943e3e0cb3b0240e9e76914af524f63b9b6"
+    },
+    {
+      "name": "@deepseek-ai/dsh-api-settings-controller",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-api-settings-controller-0.3.0-rc.5.tgz",
+      "size": 41159,
+      "sha256": "0c5495539e377ce13d8873325f2cc3dffe6ff631c8ca728d8221dd5e254811f5"
+    },
+    {
+      "name": "@deepseek-ai/dsh-host-directory-picker",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-host-directory-picker-0.3.0-rc.5.tgz",
+      "size": 11582,
+      "sha256": "17c665d9017aef02a278767b425d5e9278706be0cd185d976939b3eb7c88c02b"
+    },
+    {
+      "name": "@deepseek-ai/dsh-api-workspace-controller",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-api-workspace-controller-0.3.0-rc.5.tgz",
+      "size": 89471,
+      "sha256": "106be7f8e25321e9a853ce33491ddff1ed2fccb73c4b0430765056af2585488f"
+    },
+    {
+      "name": "@deepseek-ai/dsh-api-workspace-files",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-api-workspace-files-0.3.0-rc.5.tgz",
+      "size": 130003,
+      "sha256": "f4ef843fe5627365c3caac9b40301cbdb2282770791c19c84d3962c0a8431de4"
+    },
+    {
+      "name": "@deepseek-ai/dsh-app-cast",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-app-cast-0.3.0-rc.5.tgz",
+      "size": 152093,
+      "sha256": "3ccf939a1183425031268d96f80828a39150d701def3e44c6c6ac25eee1693fc"
+    },
+    {
+      "name": "@deepseek-ai/dsh-client-hmr",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-client-hmr-0.3.0-rc.5.tgz",
+      "size": 32754,
+      "sha256": "866e9bdd7d46889235b813d31b969de079cf428d4b0523e18f8ae6323bddfc19"
+    },
+    {
+      "name": "@deepseek-ai/dsh-client-locale",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-client-locale-0.3.0-rc.5.tgz",
+      "size": 81489,
+      "sha256": "e9c15a143b1e47e1c7838fcdf33f1317c1ac53e4598c3e11f1aa1d6e693cd5cf"
+    },
+    {
+      "name": "@deepseek-ai/dsh-client-modules",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-client-modules-0.3.0-rc.5.tgz",
+      "size": 169476,
+      "sha256": "044580cb9b91e5c26bb0c9e9250b69a4a4feced558c1c9af78aa9dedd6ba7dd3"
+    },
+    {
+      "name": "@deepseek-ai/dsh-client-product-analytics",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-client-product-analytics-0.3.0-rc.5.tgz",
+      "size": 27540,
+      "sha256": "98cf5b762db97bde62772160889d924983db752e27f293e75202c03744625056"
+    },
+    {
+      "name": "@deepseek-ai/dsh-device-hub",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-device-hub-0.3.0-rc.5.tgz",
+      "size": 131626,
+      "sha256": "74f96cf2a3f6147bd5c42174861c162a0cef28c28737cee4db422ebc2fe5f57f"
+    },
+    {
+      "name": "@deepseek-ai/dsh-client-remote-connection",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-client-remote-connection-0.3.0-rc.5.tgz",
+      "size": 286464,
+      "sha256": "b1c01e607561bdfb414adbdae197b0291afb38e45fc951465c7a5fc2dc0d3377"
+    },
+    {
+      "name": "@deepseek-ai/dsh-client-resources",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-client-resources-0.3.0-rc.5.tgz",
+      "size": 19465,
+      "sha256": "291811302038ed45b2e5f5df5bbdbf8b282301b970898f16a12b9d33fd52f092"
+    },
+    {
+      "name": "@deepseek-ai/dsh-client-script-realm",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-client-script-realm-0.3.0-rc.5.tgz",
+      "size": 9836,
+      "sha256": "7568c67a7745de0e586c65112fd103e9ea8d06a692731b12ac2c4de37332e8b2"
+    },
+    {
+      "name": "@deepseek-ai/dsh-client-script-realm-iframe",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-client-script-realm-iframe-0.3.0-rc.5.tgz",
+      "size": 11977,
+      "sha256": "2d51a9d7ce87fa8a805cf882469c3b7c3278511bf564f134166740f2027f7911"
+    },
+    {
+      "name": "@deepseek-ai/dsh-client-shortcuts",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-client-shortcuts-0.3.0-rc.5.tgz",
+      "size": 86792,
+      "sha256": "8f9acd6bbc366a66be939e487fa04eff88e42f88fb33ff6d4e41c23a126d70ff"
+    },
+    {
+      "name": "@deepseek-ai/dsh-client-ui-account-notifications",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-client-ui-account-notifications-0.3.0-rc.5.tgz",
+      "size": 37300,
+      "sha256": "15901f1f15ecd61ca2dcdaf6f647995e253a994e0c167ca4591d2b22643c2568"
+    },
+    {
+      "name": "@deepseek-ai/dsh-client-ui-agent-team",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-client-ui-agent-team-0.3.0-rc.5.tgz",
+      "size": 63829,
+      "sha256": "faa815a519219842d53bbea119f5f088119310c5c84c9a2d928c63c02032a2e3"
+    },
+    {
+      "name": "@deepseek-ai/dsh-client-ui-approval",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-client-ui-approval-0.3.0-rc.5.tgz",
+      "size": 40579,
+      "sha256": "1d286523e82e104de2fc11444cc7244a66bc65cb6b52f6767b68307babb139c0"
+    },
+    {
+      "name": "@deepseek-ai/dsh-client-ui-attachment",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-client-ui-attachment-0.3.0-rc.5.tgz",
+      "size": 87682,
+      "sha256": "4fbca8db65eeecf6c329fcfbdfefd317d5c756e4def08e40fd92975d48695b61"
+    },
+    {
+      "name": "@deepseek-ai/dsh-client-ui-brand-official",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-client-ui-brand-official-0.3.0-rc.5.tgz",
+      "size": 410646,
+      "sha256": "f3a385d1c284eb5f54eeb66563dec17ef72858948a201ce7f81d40185f604891"
+    },
+    {
+      "name": "@deepseek-ai/dsh-client-ui-chat",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-client-ui-chat-0.3.0-rc.5.tgz",
+      "size": 815621,
+      "sha256": "831d3d55659e61bb2d6187a94555e9c0d6629cd5ac8e6c70473ca844abafe84b"
+    },
+    {
+      "name": "@deepseek-ai/dsh-client-ui-commands",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-client-ui-commands-0.3.0-rc.5.tgz",
+      "size": 129204,
+      "sha256": "458d723c9cc88db75dc9c6a1150d49557e1302b56db61389b68447e73b30cf75"
+    },
+    {
+      "name": "@deepseek-ai/dsh-client-ui-connector-account",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-client-ui-connector-account-0.3.0-rc.5.tgz",
+      "size": 67126,
+      "sha256": "22babb3f5f2852c235b0bcd8d70551ade6efe6e1bc1ca4af3ae6b6ebe5f15518"
+    },
+    {
+      "name": "@deepseek-ai/dsh-client-ui-context-menu",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-client-ui-context-menu-0.3.0-rc.5.tgz",
+      "size": 49594,
+      "sha256": "2f8152365a671308405c750d0adeeac8df62c8353ca63997b56b3924bf081366"
+    },
+    {
+      "name": "@deepseek-ai/dsh-client-ui-conversation",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-client-ui-conversation-0.3.0-rc.5.tgz",
+      "size": 985568,
+      "sha256": "613d5c87979453afb2d0aa0c5100ae175776bccbd2345677eb92253b2dd5fc80"
+    },
+    {
+      "name": "@deepseek-ai/dsh-client-ui-deliverables",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-client-ui-deliverables-0.3.0-rc.5.tgz",
+      "size": 151481,
+      "sha256": "b4fce383d50e261e3c877f2fcd8b0e41f35cee044c1d58535ebc709397cd22f9"
+    },
+    {
+      "name": "@deepseek-ai/dsh-client-ui-device-info",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-client-ui-device-info-0.3.0-rc.5.tgz",
+      "size": 24367,
+      "sha256": "d2bf176faeebd534a0bccf353e9e1f0975f3aa7e550c7137c251ef7ddf616573"
+    },
+    {
+      "name": "@deepseek-ai/dsh-client-ui-directory-picker-browse",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-client-ui-directory-picker-browse-0.3.0-rc.5.tgz",
+      "size": 74010,
+      "sha256": "a5ccd191c2db5230f03fbf5e6900ed94ca4a3318979503b409c23f83fbd5c17c"
+    },
+    {
+      "name": "@deepseek-ai/dsh-client-ui-directory-picker-native",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-client-ui-directory-picker-native-0.3.0-rc.5.tgz",
+      "size": 12872,
+      "sha256": "f1507ad84a1fe2bde831ed887ae48c5026df93f60b281edda725118ada6216d9"
+    },
+    {
+      "name": "@deepseek-ai/dsh-client-ui-dockkit",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-client-ui-dockkit-0.3.0-rc.5.tgz",
+      "size": 198161,
+      "sha256": "dd5feda1f20277f3f4b8bc2e34e19def4bf219f8a215dfe8409757801149de6e"
+    },
+    {
+      "name": "@deepseek-ai/dsh-client-ui-entry-customization",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-client-ui-entry-customization-0.3.0-rc.5.tgz",
+      "size": 21702,
+      "sha256": "b94db1827c939af26db36c45b8efe8ea0a1e543ccfbc29a486e43005dfc4182d"
+    },
+    {
+      "name": "@deepseek-ai/dsh-client-ui-file-actions",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-client-ui-file-actions-0.3.0-rc.5.tgz",
+      "size": 58381,
+      "sha256": "cfb2cbf201e0581fd2c1f672f1cfbcb983dcd33141fd89615011d558deed8f80"
+    },
+    {
+      "name": "@deepseek-ai/dsh-client-ui-file-drag",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-client-ui-file-drag-0.3.0-rc.5.tgz",
+      "size": 49181,
+      "sha256": "9efccbc14ebcebfce5451e53924819cbabac8a35a61c876cef231777f5decf36"
+    },
+    {
+      "name": "@deepseek-ai/dsh-client-ui-goal",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-client-ui-goal-0.3.0-rc.5.tgz",
+      "size": 44640,
+      "sha256": "c465e7dc8ab9495dcd5771527d9ce32d45dd8c5f9f3290e8b8a6426b5e6c1559"
+    },
+    {
+      "name": "@deepseek-ai/dsh-client-ui-input-trigger",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-client-ui-input-trigger-0.3.0-rc.5.tgz",
+      "size": 94645,
+      "sha256": "34f8d47a1887fbe561d53aa8b60bd2ddf3e8cd43a57020eef317d620c7e132a5"
+    },
+    {
+      "name": "@deepseek-ai/dsh-client-ui-jobs",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-client-ui-jobs-0.3.0-rc.5.tgz",
+      "size": 35501,
+      "sha256": "a0b0c98002ff0580aa3969c413173c301ed079953a6a3c7d08e41ad7315b81fa"
+    },
+    {
+      "name": "@deepseek-ai/dsh-client-ui-layout",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-client-ui-layout-0.3.0-rc.5.tgz",
+      "size": 72383,
+      "sha256": "3939efa2312f0443caf6adc52a334b394e2e7a5f6b818ef4bdf65bdb88c598d4"
+    },
+    {
+      "name": "@deepseek-ai/dsh-client-ui-message-feedback",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-client-ui-message-feedback-0.3.0-rc.5.tgz",
+      "size": 61073,
+      "sha256": "f1944da1684d4d96cbb7677b72ce4d8452374fdfeb15cbd400f5259f7f289a1f"
+    },
+    {
+      "name": "@deepseek-ai/dsh-client-ui-model-selection",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-client-ui-model-selection-0.3.0-rc.5.tgz",
+      "size": 131742,
+      "sha256": "81e541d245d4db4a8121dabe8f118e3eb9d377d84a423dfea14a8476f781d4c5"
+    },
+    {
+      "name": "@deepseek-ai/dsh-client-ui-open-in-app",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-client-ui-open-in-app-0.3.0-rc.5.tgz",
+      "size": 96993,
+      "sha256": "bc46921bc56837453c798cec96b4915effb4705b5993357783796a4b2ed2d044"
+    },
+    {
+      "name": "@deepseek-ai/dsh-client-ui-permission-presets",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-client-ui-permission-presets-0.3.0-rc.5.tgz",
+      "size": 67313,
+      "sha256": "97fbdef42be06ba98c37917e59ed046fb542f692f27060e2f874cee733c96a8c"
+    },
+    {
+      "name": "@deepseek-ai/dsh-client-ui-plan",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-client-ui-plan-0.3.0-rc.5.tgz",
+      "size": 71954,
+      "sha256": "d9a23ee89c0c0f0e64598b5081553e1f9ded1a41276abd2e8659f0edafacf9ed"
+    },
+    {
+      "name": "@deepseek-ai/dsh-client-ui-plugin-manager",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-client-ui-plugin-manager-0.3.0-rc.5.tgz",
+      "size": 491379,
+      "sha256": "518a5633bf8e0aff040e3749df74561b79bcb8dff0a5a99b5bc5d2b01649a6ad"
+    },
+    {
+      "name": "@deepseek-ai/dsh-client-ui-primitives",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-client-ui-primitives-0.3.0-rc.5.tgz",
+      "size": 4715447,
+      "sha256": "e65673ad7245d1c80d007e3b202c1735ff799d4fdd8d7bb9a0ebb26f8326f317"
+    },
+    {
+      "name": "@deepseek-ai/dsh-client-ui-react",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-client-ui-react-0.3.0-rc.5.tgz",
+      "size": 254842,
+      "sha256": "4c8edce4c605e358e5330d58c453abc53b643a310b2242248001dc01266c29fd"
+    },
+    {
+      "name": "@deepseek-ai/dsh-client-ui-reference",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-client-ui-reference-0.3.0-rc.5.tgz",
+      "size": 71635,
+      "sha256": "b467e9bbe4adea35025604fb6ee0ee667cec959765c3179294f39d21889a6dcd"
+    },
+    {
+      "name": "@deepseek-ai/dsh-client-ui-renderer",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-client-ui-renderer-0.3.0-rc.5.tgz",
+      "size": 126867,
+      "sha256": "d0ad088d245eae5a9bbd22e3c66c1d50ef84930e41cd528d0a4d7a1eeade4e2d"
+    },
+    {
+      "name": "@deepseek-ai/dsh-client-ui-responsive",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-client-ui-responsive-0.3.0-rc.5.tgz",
+      "size": 10333,
+      "sha256": "e78ff3b48e4ce369363bca7749e6637e25a7e492fe5cca675125d48cea3f49c4"
+    },
+    {
+      "name": "@deepseek-ai/dsh-client-ui-schedule",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-client-ui-schedule-0.3.0-rc.5.tgz",
+      "size": 657207,
+      "sha256": "3865ab4cf39691c9474e9e08f3d89f88ff62134cefd508443a63c3b7b7f536ef"
+    },
+    {
+      "name": "@deepseek-ai/dsh-client-ui-secret-mask",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-client-ui-secret-mask-0.3.0-rc.5.tgz",
+      "size": 48181,
+      "sha256": "d0ef0fcc38cf0ad24f47aa38ab8de712812b89fb04b4018470ca9679195bdb65"
+    },
+    {
+      "name": "@deepseek-ai/dsh-client-ui-session",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-client-ui-session-0.3.0-rc.5.tgz",
+      "size": 40559,
+      "sha256": "b812d7774b37e278faa6964c2e16081b329b7a9b3815baf2ff1f17103d107a70"
+    },
+    {
+      "name": "@deepseek-ai/dsh-client-ui-session-panel",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-client-ui-session-panel-0.3.0-rc.5.tgz",
+      "size": 183580,
+      "sha256": "2a3009d06da94be6d21072e150c38a342c8cb8a2f53da707c0aea21504150013"
+    },
+    {
+      "name": "@deepseek-ai/dsh-client-ui-session-status",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-client-ui-session-status-0.3.0-rc.5.tgz",
+      "size": 42796,
+      "sha256": "9b33b058e4690a2b6bcac63bd069b743f2e799810b60f25458357bc1394bba0f"
+    },
+    {
+      "name": "@deepseek-ai/dsh-client-ui-settings",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-client-ui-settings-0.3.0-rc.5.tgz",
+      "size": 66156,
+      "sha256": "34912c95b6680633664634234204e9082454d8b66f5da12608bbbc35340632d9"
+    },
+    {
+      "name": "@deepseek-ai/dsh-client-ui-settings-account",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-client-ui-settings-account-0.3.0-rc.5.tgz",
+      "size": 5048724,
+      "sha256": "5c522d4bab7bcb214485170fefed42e8d6cb9e76b2dc690eb17ed70eda04861f"
+    },
+    {
+      "name": "@deepseek-ai/dsh-client-ui-settings-agent-loop",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-client-ui-settings-agent-loop-0.3.0-rc.5.tgz",
+      "size": 21360,
+      "sha256": "2b101790da219edc2f23e4b44acf92a4b9a443e45609318baa55a96c70d2bac8"
+    },
+    {
+      "name": "@deepseek-ai/dsh-client-ui-settings-general",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-client-ui-settings-general-0.3.0-rc.5.tgz",
+      "size": 141325,
+      "sha256": "02565ab7eb66b2d9bb38c0033692f28c5ad6faf4db27d4a3af4a7dcc3a025e22"
+    },
+    {
+      "name": "@deepseek-ai/dsh-client-ui-settings-models",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-client-ui-settings-models-0.3.0-rc.5.tgz",
+      "size": 392560,
+      "sha256": "abaa54f41b9c779b50efd5d3ad91a086dc29962dedbda2de2f0821badbaa344d"
+    },
+    {
+      "name": "@deepseek-ai/dsh-client-ui-settings-session-log",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-client-ui-settings-session-log-0.3.0-rc.5.tgz",
+      "size": 15620,
+      "sha256": "19fd52d5b52ea34f49ef4f10111c7c0364e4b055f4a037fdc8950661c517dedd"
+    },
+    {
+      "name": "@deepseek-ai/dsh-client-ui-settings-shell",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-client-ui-settings-shell-0.3.0-rc.5.tgz",
+      "size": 24324,
+      "sha256": "f81db4a80f92914205c417922436259986ca55097e7dc0dd043dac94e567e5f5"
+    },
+    {
+      "name": "@deepseek-ai/dsh-client-ui-settings-subagent",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-client-ui-settings-subagent-0.3.0-rc.5.tgz",
+      "size": 75678,
+      "sha256": "f1b426ab1578d287245976eb3d933f73cf37528d2072df7484637c772e9a411a"
+    },
+    {
+      "name": "@deepseek-ai/dsh-client-ui-settings-web-search",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-client-ui-settings-web-search-0.3.0-rc.5.tgz",
+      "size": 83144,
+      "sha256": "4fa77fcb49d4ba48d587519a6624f6fdf77c384ec6429feff4757a110084cbc7"
+    },
+    {
+      "name": "@deepseek-ai/dsh-client-ui-shortcuts",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-client-ui-shortcuts-0.3.0-rc.5.tgz",
+      "size": 116761,
+      "sha256": "cf4aa11eb215d17be633dd92d0bf6bdb4da068c33157840c113db5797a9c7af6"
+    },
+    {
+      "name": "@deepseek-ai/dsh-client-ui-sidebar",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-client-ui-sidebar-0.3.0-rc.5.tgz",
+      "size": 79373,
+      "sha256": "9fc8029678d963166d66fe94b235d774272fdc04b0e278e3deac5ea1a54abced"
+    },
+    {
+      "name": "@deepseek-ai/dsh-client-ui-sidebar-browser",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-client-ui-sidebar-browser-0.3.0-rc.5.tgz",
+      "size": 93800,
+      "sha256": "f8f2f5674d64eeb7d01eaaf80b3db537583eb9dfa02de41405a56b9b2202d12d"
+    },
+    {
+      "name": "@deepseek-ai/dsh-client-ui-sidebar-documentpreview",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-client-ui-sidebar-documentpreview-0.3.0-rc.5.tgz",
+      "size": 7003155,
+      "sha256": "e491260f9a681cfbe573babb6012b2d20e8d8e6ac80b6cbd84277e0229e95908"
+    },
+    {
+      "name": "@deepseek-ai/dsh-client-ui-sidebar-files",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-client-ui-sidebar-files-0.3.0-rc.5.tgz",
+      "size": 236667,
+      "sha256": "eb6693b9f80ae4fbdc5db979b4f59625f259778313c3abf8f311709280a07198"
+    },
+    {
+      "name": "@deepseek-ai/dsh-client-ui-sidebar-right",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-client-ui-sidebar-right-0.3.0-rc.5.tgz",
+      "size": 260464,
+      "sha256": "47c3672fbbd6055c4f8465e849886f262d0a8526794bdc325d1feffe49ecb2a7"
+    },
+    {
+      "name": "@deepseek-ai/dsh-client-ui-sidebar-terminal",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-client-ui-sidebar-terminal-0.3.0-rc.5.tgz",
+      "size": 332034,
+      "sha256": "aaaa6c9df79f73653f6e2591609b44fe0487b87ab37e69eba998fe6909eb2ffa"
+    },
+    {
+      "name": "@deepseek-ai/dsh-client-ui-skill",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-client-ui-skill-0.3.0-rc.5.tgz",
+      "size": 71889,
+      "sha256": "cbdd28996b000ad8b66cf8414fbaebead30ce6055f3620547722691f0c1c4a58"
+    },
+    {
+      "name": "@deepseek-ai/dsh-client-ui-slots",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-client-ui-slots-0.3.0-rc.5.tgz",
+      "size": 85576,
+      "sha256": "9ab16378b7138f96431c5d7d289a3e5cce55017776fb073ea77f5e6627ce9344"
+    },
+    {
+      "name": "@deepseek-ai/dsh-client-ui-subagent",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-client-ui-subagent-0.3.0-rc.5.tgz",
+      "size": 101219,
+      "sha256": "51897106e11401b441e9276b950ec769955767cdf8d7a28a63dc80e68c14c86a"
+    },
+    {
+      "name": "@deepseek-ai/dsh-client-ui-theme",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-client-ui-theme-0.3.0-rc.5.tgz",
+      "size": 511023,
+      "sha256": "2d6e6f4b6af065099ce4e38a1915867b3edcceb63469fc73139a0b32cd691170"
+    },
+    {
+      "name": "@deepseek-ai/dsh-client-ui-tool",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-client-ui-tool-0.3.0-rc.5.tgz",
+      "size": 291397,
+      "sha256": "a5b37384bf6ac586b5fb7cb02efaa88f6ef2dfcb75339b227a6b95d6c85a0510"
+    },
+    {
+      "name": "@deepseek-ai/dsh-client-ui-trajectory",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-client-ui-trajectory-0.3.0-rc.5.tgz",
+      "size": 426541,
+      "sha256": "343636e4fb563eda1e98bbc0bb9fb413a0fcab4aa7d9c37c5574f6ebd9e28ae0"
+    },
+    {
+      "name": "@deepseek-ai/dsh-client-ui-user-questions",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-client-ui-user-questions-0.3.0-rc.5.tgz",
+      "size": 139847,
+      "sha256": "6f9d97ff72715fd7a415b0c9081aa83324566a55467680167444260798a8e9e5"
+    },
+    {
+      "name": "@deepseek-ai/dsh-client-ui-workflow-run",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-client-ui-workflow-run-0.3.0-rc.5.tgz",
+      "size": 42134,
+      "sha256": "99a6c07e38f3ff9a670e5f9c0d0719b0cbf274cf0fcb148116b8080493a1719d"
+    },
+    {
+      "name": "@deepseek-ai/dsh-client-ui-workspace",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-client-ui-workspace-0.3.0-rc.5.tgz",
+      "size": 381060,
+      "sha256": "e511ecfc0deaef65292a7479169277aa76a598892e9309e5445687842e90578d"
+    },
+    {
+      "name": "@deepseek-ai/dsh-cua-animations",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-cua-animations-0.3.0-rc.5.tgz",
+      "size": 126576,
+      "sha256": "a0d0f45547b5bd14fda8b63f3ee645ae144921aff15e86671be1c2920b21a8f8"
+    },
+    {
+      "name": "@deepseek-ai/dsh-deepseek-chat-import",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-deepseek-chat-import-0.3.0-rc.5.tgz",
+      "size": 188629,
+      "sha256": "b88d1644e7f8b68e96e994512637ea4f208b11f745b8aeabba35a4facbebf5a8"
+    },
+    {
+      "name": "@deepseek-ai/dsh-harness-dev-context",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-harness-dev-context-0.3.0-rc.5.tgz",
+      "size": 16140,
+      "sha256": "134eb8b81bfe284318c146025e9287dce272c51eae7ce6fdae8bf3e61b7b17a6"
+    },
+    {
+      "name": "@deepseek-ai/dsh-host-authentication-token",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-host-authentication-token-0.3.0-rc.5.tgz",
+      "size": 57157,
+      "sha256": "d42bed45cfdaf7e5bfb7eb35056cd3e97de7f81d0a707ff1f6fb5a5aa13b6511"
+    },
+    {
+      "name": "@deepseek-ai/dsh-host-directory-picker-auto",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-host-directory-picker-auto-0.3.0-rc.5.tgz",
+      "size": 28426,
+      "sha256": "898cfaac39624896dd35e4a6566e907b13d54223443baf9d23694424f310d917"
+    },
+    {
+      "name": "@deepseek-ai/dsh-host-directory-picker-browse",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-host-directory-picker-browse-0.3.0-rc.5.tgz",
+      "size": 20713,
+      "sha256": "878773ec1cecda9303a2fb3c278e6e1472e1bf246c128a0b1c9c49a0c3dad9f3"
+    },
+    {
+      "name": "@deepseek-ai/dsh-host-directory-picker-native",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-host-directory-picker-native-0.3.0-rc.5.tgz",
+      "size": 34875,
+      "sha256": "98142807ae09124f1db2a80e7d8202088992b76832cb5b584244f7294bc95bfc"
+    },
+    {
+      "name": "@deepseek-ai/dsh-host-frontend-static",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-host-frontend-static-0.3.0-rc.5.tgz",
+      "size": 15654,
+      "sha256": "30326215e59eb19812144c97ee0a0a0c63ddcfa5aa99ff70677720b284869423"
+    },
+    {
+      "name": "@deepseek-ai/dsh-host-open-in-app",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-host-open-in-app-0.3.0-rc.5.tgz",
+      "size": 70589,
+      "sha256": "38371e0a603f7fddbd6883f345aad9bf2feff26e8927c63eaa3d2b15a811b9cf"
+    },
+    {
+      "name": "@deepseek-ai/dsh-host-product-telemetry-otel",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-host-product-telemetry-otel-0.3.0-rc.5.tgz",
+      "size": 12603,
+      "sha256": "ee635b4339994f333dd56efee65420ab4d8a87d638fca22662097854e940b8c6"
+    },
+    {
+      "name": "@deepseek-ai/dsh-mcp-account",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-mcp-account-0.3.0-rc.5.tgz",
+      "size": 26699,
+      "sha256": "ea3d6d68d0dcb8e851c6d3112f0d5e681d81453b9789df1123d69fcdbcba1296"
+    },
+    {
+      "name": "@deepseek-ai/dsh-message-quotes",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-message-quotes-0.3.0-rc.5.tgz",
+      "size": 18142,
+      "sha256": "17ea760bd8d5a9bf955378891b9b9e4dabab673161ec975b27aab48211bf3057"
+    },
+    {
+      "name": "@deepseek-ai/dsh-session-log-export",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-session-log-export-0.3.0-rc.5.tgz",
+      "size": 84697,
+      "sha256": "05e181dfeffac93205d9c77dba9c574b82306cc26f961809c7e65d69d6e04d98"
+    },
+    {
+      "name": "@deepseek-ai/dsh-session-stats",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-session-stats-0.3.0-rc.5.tgz",
+      "size": 19920,
+      "sha256": "150a99d33bbe54597fc52e2b60f6dc3e9d4f8a5944c427e2e580446f323334c8"
+    },
+    {
+      "name": "@deepseek-ai/dsh-session-turn-outline",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-session-turn-outline-0.3.0-rc.5.tgz",
+      "size": 18513,
+      "sha256": "0c2b9ff10fb9b5d00003fbe7935643df2f1921439505d2da5eef3e2c9674f6b4"
+    },
+    {
+      "name": "@deepseek-ai/dsh-shared-texture",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-shared-texture-0.3.0-rc.5.tgz",
+      "size": 12309,
+      "sha256": "314d7a886d7a123550e627f86ca9ddc67eace1a3a5310cb519a302f025b9657a"
+    },
+    {
+      "name": "@deepseek-ai/dsh-tool-session-control",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-tool-session-control-0.3.0-rc.5.tgz",
+      "size": 14709,
+      "sha256": "fd641c4b6b74b1fa1e68fc122e815ddb0c4a0654636c77910745394585535b14"
+    },
+    {
+      "name": "@deepseek-ai/dsh-web-frontend",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-web-frontend-0.3.0-rc.5.tgz",
+      "size": 846981,
+      "sha256": "3a66840c1f181883a015f529d97e797b9571455c441b1fe33eac9812005ce9df"
+    },
+    {
+      "name": "@deepseek-ai/dsh-workspace-changes",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-workspace-changes-0.3.0-rc.5.tgz",
+      "size": 65260,
+      "sha256": "1e8980605a41d3bcffc4602ea451d640c4251a1fcde8ed09206316fa13bdab69"
+    },
+    {
+      "name": "@deepseek-ai/dsh-web-app",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-web-app-0.3.0-rc.5.tgz",
+      "size": 52085,
+      "sha256": "5d7b209c7786011e8de99a928d036603ca9671ba58fed7db04ec2e1a32dad956"
+    },
+    {
+      "name": "@deepseek-ai/dsh",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-0.3.0-rc.5.tgz",
+      "size": 5862840,
+      "sha256": "02551e8ea9db5cbd80b6e1367875427e2d6b21ee3cb04a06ebb6d61b36211f99"
+    },
+    {
+      "name": "@deepseek-ai/dsh-agent-loop-testkit",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-agent-loop-testkit-0.3.0-rc.5.tgz",
+      "size": 37032,
+      "sha256": "83d245eeb99136ff57429a6d82a47d3ae104650f9b23347748d1dbdf03046d99"
+    },
+    {
+      "name": "@deepseek-ai/dsh-browser-use",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-browser-use-0.3.0-rc.5.tgz",
+      "size": 7683,
+      "sha256": "ff6c0b82e3b2ae435294ed6c93fe2b501eeab10af4e8f485d56fea55b23b5dc4"
+    },
+    {
+      "name": "@deepseek-ai/dsh-client-config",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-client-config-0.3.0-rc.5.tgz",
+      "size": 7738,
+      "sha256": "ea97308ddf2a179bed5f6b9d8e179799dc83c41e5fea76e9b171c219d3e5bd88"
+    },
+    {
+      "name": "@deepseek-ai/dsh-client-store",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-client-store-0.3.0-rc.5.tgz",
+      "size": 18909,
+      "sha256": "4bf16a217c31c565559cbf1d170b756444b3edaf3c92c36ec3ed3ac7e33b4511"
+    },
+    {
+      "name": "@deepseek-ai/dsh-client-web",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-client-web-0.3.0-rc.5.tgz",
+      "size": 63390,
+      "sha256": "b398bdbc83a10ffd1561c2a1a5f94871dac8941efe9a854378b4d0dbfc4620bf"
+    },
+    {
+      "name": "@deepseek-ai/dsh-remote-mock",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-remote-mock-0.3.0-rc.5.tgz",
+      "size": 37576,
+      "sha256": "29bd13a0c55c28b512e5f0d70fc6bf835d463c1da72b8c987c7a6b7550ec4e57"
+    },
+    {
+      "name": "@deepseek-ai/dsh-client-test-runtime",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-client-test-runtime-0.3.0-rc.5.tgz",
+      "size": 110277,
+      "sha256": "c076218313d3286297a31babb1fb2d4449cc06b236d9643de7f4c3d6d6262c44"
+    },
+    {
+      "name": "@deepseek-ai/dsh-im",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-im-0.3.0-rc.5.tgz",
+      "size": 260328,
+      "sha256": "fa133c8a282adbfbadcec3ddfeb4dbdb36ba07a0ecb6d521c1cb920d80706cc3"
+    },
+    {
+      "name": "@deepseek-ai/dsh-im-connector",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-im-connector-0.3.0-rc.5.tgz",
+      "size": 34474,
+      "sha256": "09bbda6a100caae90121fe57d4c7fbef92816e23ab355ce051bb022e49456e78"
+    },
+    {
+      "name": "@deepseek-ai/dsh-client-ui-im-connector",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-client-ui-im-connector-0.3.0-rc.5.tgz",
+      "size": 239687,
+      "sha256": "9a38be506e5811c1a8f68ac2456ee438aed7bc7989a304ed0af4553907bbc13d"
+    },
+    {
+      "name": "@deepseek-ai/dsh-client-ui-sidechat",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-client-ui-sidechat-0.3.0-rc.5.tgz",
+      "size": 151252,
+      "sha256": "a0d7dda6940189e3749af50328db7ac80cb399126b06c2c9cede6222b1c3cf22"
+    },
+    {
+      "name": "@deepseek-ai/dsh-dingtalk",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-dingtalk-0.3.0-rc.5.tgz",
+      "size": 148066,
+      "sha256": "f08ac4cd144e5785f362ea6a36cbd5c04f1758c63ba2b5d509cc759092115547"
+    },
+    {
+      "name": "@deepseek-ai/dsh-exec-host-local",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-exec-host-local-0.3.0-rc.5.tgz",
+      "size": 13966,
+      "sha256": "cb056deda5b6807bf82a9f96e31586049692d4850736446bf048d5803c0feaeb"
+    },
+    {
+      "name": "@deepseek-ai/dsh-experimental-browser-use-runtime",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-experimental-browser-use-runtime-0.3.0-rc.5.tgz",
+      "size": 26222,
+      "sha256": "3622adbc8c5b994485b9dc6b9c83312f425fecc57a114cf05ba47821739d5c4a"
+    },
+    {
+      "name": "@deepseek-ai/dsh-experimental-browser-use-chrome-devtools-mcp",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-experimental-browser-use-chrome-devtools-mcp-0.3.0-rc.5.tgz",
+      "size": 10482,
+      "sha256": "74dca1d92e1091212148dffce069a54140ab2ffdfeee76edd5739295d7b0bb4e"
+    },
+    {
+      "name": "@deepseek-ai/dsh-experimental-browser-use-playwright-mcp",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-experimental-browser-use-playwright-mcp-0.3.0-rc.5.tgz",
+      "size": 10835,
+      "sha256": "f4be50f2cd4c4d827ebed45825e6eae12d60973730c66c160dde603ca1485860"
+    },
+    {
+      "name": "@deepseek-ai/dsh-experimental-browser-use-stagehand-native",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-experimental-browser-use-stagehand-native-0.3.0-rc.5.tgz",
+      "size": 38617,
+      "sha256": "f74f46e0168a3d55b69efd214c556cfe7b75b77a25715d6e07e16bf3e06ed54c"
+    },
+    {
+      "name": "@deepseek-ai/dsh-experimental-claude-code-mods",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-experimental-claude-code-mods-0.3.0-rc.5.tgz",
+      "size": 172528,
+      "sha256": "1df23b76315120b9811524360360eda196a9d52bab33b3532785f2c1dee3bbd1"
+    },
+    {
+      "name": "@deepseek-ai/dsh-experimental-client-ui-claude-code-mods",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-experimental-client-ui-claude-code-mods-0.3.0-rc.5.tgz",
+      "size": 31045,
+      "sha256": "21c1992f5b2c2d83b037b58649a4ac82b026a92203cd9d5ca075d04f81a3b6d8"
+    },
+    {
+      "name": "@deepseek-ai/dsh-experimental-computer-use-cua-driver-mcp",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-experimental-computer-use-cua-driver-mcp-0.3.0-rc.5.tgz",
+      "size": 11096,
+      "sha256": "797e491163e7750afdb99443b3751141de89178fd40329e6f92fe8ed97702071"
+    },
+    {
+      "name": "@deepseek-ai/dsh-experimental-computer-use-cua-driver-native",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-experimental-computer-use-cua-driver-native-0.3.0-rc.5.tgz",
+      "size": 16958,
+      "sha256": "de5e3b98f41b522c13758708cf3b9a19d384a6130dd559945a2eee89d18ee41f"
+    },
+    {
+      "name": "@deepseek-ai/dsh-experimental-subagent-oar",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-experimental-subagent-oar-0.3.0-rc.5.tgz",
+      "size": 174850,
+      "sha256": "7fffaa17d3e0696fc34dfbaebc83c90bd3256fe9b4be676844224e847230f6ac"
+    },
+    {
+      "name": "@deepseek-ai/dsh-experimental-tool-subagent-oar",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-experimental-tool-subagent-oar-0.3.0-rc.5.tgz",
+      "size": 11808,
+      "sha256": "8ffda0d3a70406d669285491412795edef255a5f64a2d6aba422ac152cdfbb89"
+    },
+    {
+      "name": "@deepseek-ai/dsh-experimental-webworker-runtime",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-experimental-webworker-runtime-0.3.0-rc.5.tgz",
+      "size": 876791,
+      "sha256": "c62a0f60d382ada5832c5be3b0e61a429caf78597f3ee13c3f31f20bfc574c5c"
+    },
+    {
+      "name": "@deepseek-ai/dsh-experimental-webworker-packer",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-experimental-webworker-packer-0.3.0-rc.5.tgz",
+      "size": 60193,
+      "sha256": "c31f354ab27bcf2cc2b246e7308f3f1cb5b6b0c16968c3bcb607ef0c9340f98b"
+    },
+    {
+      "name": "@deepseek-ai/dsh-feishu",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-feishu-0.3.0-rc.5.tgz",
+      "size": 156644,
+      "sha256": "f1d2b7bb3ba82687be06e43a13f9b1fe4d7989df393059ec5c3898b7fe151701"
+    },
+    {
+      "name": "@deepseek-ai/dsh-ssh",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-ssh-0.3.0-rc.5.tgz",
+      "size": 65809,
+      "sha256": "d24206163702b8cf0e6379dd04d04910727c07eb2ecde770c3ebade80a300693"
+    },
+    {
+      "name": "@deepseek-ai/dsh-fs-ssh",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-fs-ssh-0.3.0-rc.5.tgz",
+      "size": 11930,
+      "sha256": "df0c5bcb9279f2631832bd662f46b682f46daec843d751937347cacb2cef4b05"
+    },
+    {
+      "name": "@deepseek-ai/dsh-hook-protocol",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-hook-protocol-0.3.0-rc.5.tgz",
+      "size": 34470,
+      "sha256": "4ac4d7f130ed1568d7707e1783f4102f4072e0852714c1b1ee10660fc687b84b"
+    },
+    {
+      "name": "@deepseek-ai/dsh-hooks-claude-code",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-hooks-claude-code-0.3.0-rc.5.tgz",
+      "size": 32566,
+      "sha256": "61a406b482f4f6ea1ffc6ae6a036726dfd3b0c5617f22a437fb87bb7aa15becc"
+    },
+    {
+      "name": "@deepseek-ai/dsh-hooks-codex",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-hooks-codex-0.3.0-rc.5.tgz",
+      "size": 28532,
+      "sha256": "0766aeb368a520418f02b0c1bf9659fe678ee88f824b264bacd51f392a657463"
+    },
+    {
+      "name": "@deepseek-ai/dsh-host-authentication-desktop",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-host-authentication-desktop-0.3.0-rc.5.tgz",
+      "size": 7852,
+      "sha256": "c8b9b4aec0e8db3bd4eeb2f24db27cb55b5ed6899a21038d5c285e0cde928794"
+    },
+    {
+      "name": "@deepseek-ai/dsh-im-connector-lark",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-im-connector-lark-0.3.0-rc.5.tgz",
+      "size": 30004,
+      "sha256": "eb1b9d22621a6340176be1eb6c6cdc650c81e4a77dabf604527ea0dcef18d099"
+    },
+    {
+      "name": "@deepseek-ai/dsh-im-connector-qq",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-im-connector-qq-0.3.0-rc.5.tgz",
+      "size": 19883,
+      "sha256": "d0c3827f19060140b4dee6a6126535031d6748183fc6cb4f205df04387f347ab"
+    },
+    {
+      "name": "@deepseek-ai/dsh-im-session-commands",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-im-session-commands-0.3.0-rc.5.tgz",
+      "size": 30483,
+      "sha256": "81a7526e2ad17adb44141351e0d60283069c0add93d95d1bbea20b0afd569ccc"
+    },
+    {
+      "name": "@deepseek-ai/dsh-im-bundle",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-im-bundle-0.3.0-rc.5.tgz",
+      "size": 11096,
+      "sha256": "954405a04ffc015b289d4a3e64b987702b622e63c56645318ea32e633758c8ec"
+    },
+    {
+      "name": "@deepseek-ai/dsh-im-telegram-store",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-im-telegram-store-0.3.0-rc.5.tgz",
+      "size": 14317,
+      "sha256": "81d193e6389d5b852b5e89156d35f60c481cf52cd5ec7f20950ffdd0280e7a06"
+    },
+    {
+      "name": "@deepseek-ai/dsh-linear",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-linear-0.3.0-rc.5.tgz",
+      "size": 115831,
+      "sha256": "ff30ca7b551fc434f4a2c803268b509f654c8c1da2da975a12299a89e6eae18e"
+    },
+    {
+      "name": "@deepseek-ai/dsh-llm-mock",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-llm-mock-0.3.0-rc.5.tgz",
+      "size": 7532,
+      "sha256": "683ead13af7c412aed29c2676bf1fd3410b5d5c75cbd6f069cc9e9b5ce2289cf"
+    },
+    {
+      "name": "@deepseek-ai/dsh-llm-mock-server",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-llm-mock-server-0.3.0-rc.5.tgz",
+      "size": 32956,
+      "sha256": "b3f37789354844d07366af2e3034f04873e56aee46fbdb8d6f36f2dea0d78a29"
+    },
+    {
+      "name": "@deepseek-ai/dsh-llm-replay",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-llm-replay-0.3.0-rc.5.tgz",
+      "size": 49490,
+      "sha256": "11af602155ab402a64c1d371d2bc56b85d7f3d28c2e23771e92a0f9e57b23473"
+    },
+    {
+      "name": "@deepseek-ai/dsh-loader-smoke",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-loader-smoke-0.3.0-rc.5.tgz",
+      "size": 21408,
+      "sha256": "37f1872b5f96b183aefd3c0d69297d422dcc4894ecb852d5c2c4d298f9364a72"
+    },
+    {
+      "name": "@deepseek-ai/dsh-lsp",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-lsp-0.3.0-rc.5.tgz",
+      "size": 19690,
+      "sha256": "6efd7672f266203ca1647681b86d89c56b6d6ae769e52bbbbd84a2bdee2bbb7c"
+    },
+    {
+      "name": "@deepseek-ai/dsh-lsp-stdio",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-lsp-stdio-0.3.0-rc.5.tgz",
+      "size": 65136,
+      "sha256": "634b8412c01746c3712c63eb3db28ee03dcf6bbfb18862e36e3669a89d2de736"
+    },
+    {
+      "name": "@deepseek-ai/dsh-notion",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-notion-0.3.0-rc.5.tgz",
+      "size": 111786,
+      "sha256": "772a33d32242060a290af6b6cc85e2814d6dac78a1cbf812e0003e8cd43d5d4e"
+    },
+    {
+      "name": "@deepseek-ai/dsh-remote-config",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-remote-config-0.3.0-rc.5.tgz",
+      "size": 27976,
+      "sha256": "32dd8c672d47f09daed1c41f4abec2be62cdf68322dd4ad6e447807394bbc983"
+    },
+    {
+      "name": "@deepseek-ai/dsh-sandbox-ssh",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-sandbox-ssh-0.3.0-rc.5.tgz",
+      "size": 8104,
+      "sha256": "4b40fd52e70a2a3ada4981677c46b1e25638ee6b36955d6afe9090d5e314640b"
+    },
+    {
+      "name": "@deepseek-ai/dsh-sdk-client",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-sdk-client-0.3.0-rc.5.tgz",
+      "size": 58637,
+      "sha256": "30d4d7f3f27c6ed24da9d321633c89cbde61739c5711cd79762b7334268e1d3b"
+    },
+    {
+      "name": "@deepseek-ai/dsh-session-snapshot",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-session-snapshot-0.3.0-rc.5.tgz",
+      "size": 150139,
+      "sha256": "54a8ea4b4cc8c0ad2f6f49b51e96b455687f0e35d69c3e0b234da98eb1105bbd"
+    },
+    {
+      "name": "@deepseek-ai/dsh-storage-sqlite",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-storage-sqlite-0.3.0-rc.5.tgz",
+      "size": 26511,
+      "sha256": "735223120f0a3ad9a0afc81bcf576f49120457878e017acf12a23fcf20571b19"
+    },
+    {
+      "name": "@deepseek-ai/dsh-subagent-acp",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-subagent-acp-0.3.0-rc.5.tgz",
+      "size": 34358,
+      "sha256": "3a68c2a0b96cf100413980aad67f76a0346a5e09d88786119f165bf3bd848d4a"
+    },
+    {
+      "name": "@deepseek-ai/dsh-subagent-dsh-sdk",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-subagent-dsh-sdk-0.3.0-rc.5.tgz",
+      "size": 30857,
+      "sha256": "5877c6328c0c667359ccce1656f293125bfe178569d3f9b88dd680f8d170aee2"
+    },
+    {
+      "name": "@deepseek-ai/dsh-subprocess-ssh",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-subprocess-ssh-0.3.0-rc.5.tgz",
+      "size": 20273,
+      "sha256": "1d1c205ab8ee9d515e782fdc34a030cdd3c127b21dc2cbe39c895121409096bd"
+    },
+    {
+      "name": "@deepseek-ai/dsh-tencent-docs",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-tencent-docs-0.3.0-rc.5.tgz",
+      "size": 119024,
+      "sha256": "84f4a8314683bcbf6e0570dd3831b5be852997fc3eec4c2df93cddecede3e12d"
+    },
+    {
+      "name": "@deepseek-ai/dsh-tencent-meeting",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-tencent-meeting-0.3.0-rc.5.tgz",
+      "size": 138481,
+      "sha256": "5fda5b77013d76d5bf83b1cc0c50a2d8e0e20e6d95f045d2a417de88ba943dc3"
+    },
+    {
+      "name": "@deepseek-ai/dsh-tool-lsp",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-tool-lsp-0.3.0-rc.5.tgz",
+      "size": 25084,
+      "sha256": "79837193bf5c5c59f4e1f70735d3043e24931c64938e2918ddb92ecec80ab02f"
+    },
+    {
+      "name": "@deepseek-ai/dsh-tool-session-list",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-tool-session-list-0.3.0-rc.5.tgz",
+      "size": 16867,
+      "sha256": "3c36fd37d425d80f93339d44892d2b0b846799216fa342ace34839b2bc7dd59c"
+    },
+    {
+      "name": "@deepseek-ai/dsh-tool-testkit",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-tool-testkit-0.3.0-rc.5.tgz",
+      "size": 9369,
+      "sha256": "85560cf020bbaed9fd853ef4e96a76dcfab2e8c5acbbd211386831c3432e9396"
+    },
+    {
+      "name": "@deepseek-ai/dsh-typert-generator",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-typert-generator-0.3.0-rc.5.tgz",
+      "size": 275902,
+      "sha256": "df11a54b28f75e0fd0a62321ef93e01d98e855c6270d971297962acd3a8b314b"
+    },
+    {
+      "name": "@deepseek-ai/dsh-util-file-drag",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-util-file-drag-0.3.0-rc.5.tgz",
+      "size": 7161,
+      "sha256": "978d8f150ee4547e2240007b200d0ca0536f3727b1c7722fc3d9e761752e055d"
+    },
+    {
+      "name": "@deepseek-ai/dsh-webhook",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-webhook-0.3.0-rc.5.tgz",
+      "size": 23843,
+      "sha256": "bbd7a17b832b0e8356e6079996f76ab2d37365eef72f5881169782ff7521abd0"
+    },
+    {
+      "name": "@deepseek-ai/dsh-webhook-github",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-webhook-github-0.3.0-rc.5.tgz",
+      "size": 18569,
+      "sha256": "61d70c02e2a8ef856d7419e7f29ec6a9b2337a538f6fe99c7cd455328a11f5c5"
+    },
+    {
+      "name": "@deepseek-ai/dsh-wecom",
+      "version": "0.3.0-rc.5",
+      "filename": "deepseek-ai-dsh-wecom-0.3.0-rc.5.tgz",
+      "size": 130016,
+      "sha256": "c443c36eaa5503d92eca66908a3f9c855d963b32f12681c2a68969c80ffe931a"
+    }
+  ]
+}
