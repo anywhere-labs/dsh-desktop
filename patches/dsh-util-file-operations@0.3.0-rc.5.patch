@@ -1,0 +1,17 @@
+diff --git a/lib/index.js b/lib/index.js
+index 60efd53..4abfa6e 100644
+--- a/lib/index.js
++++ b/lib/index.js
+@@ -249,7 +249,11 @@ async function fileOperation(request, env) {
+ 		try {
+ 			await fs.mkdir(directory, { recursive: true });
+ 		} catch (error) {
+-			throw writeFailure(display, error);
++			// DSH Desktop (#1990): Windows reports an existing drive root as EPERM from
++			// CreateDirectory, which recursive mkdir does not tolerate. Continue only
++			// when the target directory is confirmed to exist as a directory.
++			const exists = await fs.stat(directory).then((info) => info.isDirectory(), () => false);
++			if (!exists) throw writeFailure(display, error);
+ 		}
+ 		check();
+ 		const stagingDir = P.join(directory, hooks.tempDirName?.(path) ?? `.${P.basename(path)}.${Date.now().toString(36)}${Math.random().toString(36).slice(2)}.tmpdir`);
