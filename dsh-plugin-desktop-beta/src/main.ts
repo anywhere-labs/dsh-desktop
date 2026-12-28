@@ -522,10 +522,12 @@ function applicationMenuTemplate(): MenuItemConstructorOptions[] | null {
 }
 /**
  * Electron 44's Windows toast activator adds a per-user Start Menu shortcut when it initializes. An all-users
- * installation already has that shortcut in the common Start Menu, so notifications there use tray balloons
- * instead, which do not initialize the activator or create another shortcut.
+ * installation of this executable already has that shortcut in the common Start Menu, so notifications there use
+ * tray balloons instead, which do not initialize the activator or create another shortcut. A same-named shortcut
+ * that starts another executable (an old installation) does not count.
  */
-const trayBalloons = process.platform === 'win32' && windowsMachineStartMenuShortcut('DSH Desktop Beta', process.env) !== undefined
+const trayBalloons = process.platform === 'win32'
+  && windowsMachineStartMenuShortcut('DSH Desktop Beta', process.env, process.execPath, shell) !== undefined
 const native = new NativeDesktop({ root, language: () => windowsLanguage, state, window: () => mainWindow, trayBalloons,
   show: () => openMain(), run, warn: error => runtime.diagnostics.append(String(error), 'warn'),
   appIcon: (): DesktopAppIcon => runtime.preferences.appIcon, dark: systemDark, packaged: app.isPackaged,

@@ -113,12 +113,32 @@ it('looks on both desktops and Start menus and among the taskbar, Start and jump
 it('finds the all-users Start Menu shortcut that tells an installation not to add Electron\'s per-user one', () => {
   const programData = temporary()
   const shortcut = join(programData, 'Microsoft', 'Windows', 'Start Menu', 'Programs', 'DSH NEXT.lnk')
-  expect(windowsMachineStartMenuShortcut('DSH NEXT', { ProgramData: programData })).toBeUndefined()
+  const execPath = join(programData, 'DSH NEXT', 'DSH NEXT.exe')
+  const read = (target = execPath) => ({ readShortcutLink: () => ({ target }) })
+  expect(windowsMachineStartMenuShortcut('DSH NEXT', { ProgramData: programData }, execPath, read())).toBeUndefined()
   file(shortcut)
-  expect(windowsMachineStartMenuShortcut('DSH NEXT', { ProgramData: programData })).toBe(shortcut)
-  expect(windowsMachineStartMenuShortcut('Another App', { ProgramData: programData })).toBeUndefined()
-  expect(windowsMachineStartMenuShortcut('DSH NEXT', {})).toBeUndefined()
-  expect(windowsMachineStartMenuShortcut('DSH NEXT', { ProgramData: '' })).toBeUndefined()
+  expect(windowsMachineStartMenuShortcut('DSH NEXT', { ProgramData: programData }, execPath, read())).toBe(shortcut)
+  expect(windowsMachineStartMenuShortcut('Another App', { ProgramData: programData }, execPath, read())).toBeUndefined()
+  expect(windowsMachineStartMenuShortcut('DSH NEXT', {}, execPath, read())).toBeUndefined()
+  expect(windowsMachineStartMenuShortcut('DSH NEXT', { ProgramData: '' }, execPath, read())).toBeUndefined()
+  expect(windowsMachineStartMenuShortcut('DSH NEXT', { ProgramData: programData }, execPath,
+    { readShortcutLink: () => { throw new Error('Invalid shortcut') } })).toBeUndefined()
+})
+
+it('does not treat a machine-wide shortcut that starts another executable as this installation\'s', () => {
+  const programData = temporary()
+  file(join(programData, 'Microsoft', 'Windows', 'Start Menu', 'Programs', 'DSH NEXT.lnk'))
+  const userShortcut = join(programData, 'Users', 'me', 'AppData', 'Roaming', 'Microsoft', 'Windows', 'Start Menu', 'Programs', 'DSH NEXT.lnk')
+  file(userShortcut)
+  const execPath = join(programData, 'DSH NEXT', 'DSH NEXT.exe')
+  const stalePath = join(programData, 'Old DSH NEXT', 'DSH NEXT.exe')
+  const read = (target: string) => ({ readShortcutLink: () => ({ target }) })
+  const machineShortcut = windowsMachineStartMenuShortcut('DSH NEXT', { ProgramData: programData }, execPath, read(stalePath))
+  expect(machineShortcut).toBeUndefined()
+  // main.ts only removes the per-user shortcut while this gate is true; with a stale ProgramData target the
+  // installer's normal per-user shortcut must survive.
+  if (machineShortcut !== undefined) removeDuplicateWindowsStartMenuShortcut({ path: userShortcut, execPath, shell: read(execPath) })
+  expect(existsSync(userShortcut)).toBe(true)
 })
 
 it('removes only a per-user Start Menu shortcut that starts this installation', () => {

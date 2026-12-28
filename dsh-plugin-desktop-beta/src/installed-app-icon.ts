@@ -58,18 +58,25 @@ export function windowsShortcutDirectories(paths: { readonly desktop: string; re
 }
 
 /**
- * The Start Menu shortcut an all-users installation writes for every account. Electron 44's Windows toast
- * activator only looks at the current user's Start Menu and adds a second, per-user shortcut when it cannot find
- * this one there; callers use its existence to keep that duplicate from appearing.
+ * The Start Menu shortcut an all-users installation writes for every account, when it starts this installation.
+ * Electron 44's Windows toast activator only looks at the current user's Start Menu and adds a second, per-user
+ * shortcut when it cannot find this one there; callers use this to keep that duplicate from appearing. A same-named
+ * shortcut from an old installation that starts another executable is not this installation's and is ignored.
  * @param name - The shortcut name the installer uses.
  * @param env - The process environment, for `ProgramData`.
- * @returns The machine-wide shortcut, or undefined when this is not an all-users installation.
+ * @param execPath - This installation's program; the shortcut must start it.
+ * @param shell - Electron's shell, for reading the shortcut target.
+ * @returns The machine-wide shortcut, or undefined when this is not an all-users installation of this executable.
  */
-export function windowsMachineStartMenuShortcut(name: string, env: Environment): string | undefined {
+export function windowsMachineStartMenuShortcut(name: string, env: Environment, execPath: string,
+  shell: Pick<WindowsShortcutShell, 'readShortcutLink'>): string | undefined {
   const programData = env.ProgramData
   if (programData === undefined || programData === '') return undefined
   const path = join(programData, 'Microsoft', 'Windows', 'Start Menu', 'Programs', `${name}.lnk`)
-  return existsSync(path) ? path : undefined
+  if (!existsSync(path)) return undefined
+  try {
+    return sameWindowsPath(shell.readShortcutLink(path).target, execPath) ? path : undefined
+  } catch { return undefined }
 }
 
 /**
