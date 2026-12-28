@@ -2234,6 +2234,13 @@ async function main(): Promise<void> {
     if (typeof experimentKey !== 'string' || typeof batchId !== 'string') return cloudExperiments.snapshot()
     return cloudExperiments.dismiss(experimentKey.slice(0, 64), batchId.slice(0, 128))
   })
+  ipcMain.handle(IPC.cloudAcceptBonus, (event, ticket: unknown, site: unknown) => {
+    assertSender(event, mainWindow, APP_URL)
+    if (typeof ticket !== 'string' || (site !== 'global' && site !== 'cn')) {
+      return { redeemCode: null, status: 'invalid_request' }
+    }
+    return cloudExperiments.acceptBonus(ticket.slice(0, 512), site)
+  })
   ipcMain.handle(IPC.windowVisibilityRead, event => {
     assertSender(event, mainWindow, APP_URL)
     return isMainWindowForeground(mainWindow)

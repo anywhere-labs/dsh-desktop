@@ -38,6 +38,7 @@ import type {
   CloudModalFooter,
   CloudModalSurface,
   CloudPopupScheduleDecision,
+  CloudRewardDecision,
   CloudTokensGrowthPayload,
   DesktopCloudBridge,
 } from '../desktop-contract.ts'
@@ -210,6 +211,7 @@ function parseGrowthPayload(decision: CloudExperimentDecision | undefined): Clou
     : undefined
   const sidebarLabel = parseCopy(payload.sidebarLabel)
   const bonus = parseBonus(payload.bonus)
+  const reward = parseReward(payload.reward)
   const schedule = parseSchedule(payload.schedule)
   const modal = parseModalSurface(payload.modal)
   return {
@@ -218,8 +220,19 @@ function parseGrowthPayload(decision: CloudExperimentDecision | undefined): Clou
     ...(popupDelaySeconds !== undefined ? { popupDelaySeconds } : {}),
     sidebarLabel,
     bonus,
+    ...(reward ? { reward } : {}),
     schedule,
     ...(modal ? { modal } : {}),
+  }
+}
+
+function parseReward(raw: unknown): CloudRewardDecision | undefined {
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return undefined
+  const value = raw as Record<string, unknown>
+  return {
+    ...(typeof value.type === 'string' ? { type: value.type } : {}),
+    enabled: value.enabled === true,
+    ...(typeof value.ticket === 'string' && value.ticket.trim().length > 0 ? { ticket: value.ticket.trim() } : {}),
   }
 }
 
@@ -264,6 +277,60 @@ async function waitForTokensAnywhereReady(): Promise<boolean> {
     await new Promise<void>(resolve => { setTimeout(resolve, ENABLE_POLL_INTERVAL_MS) })
   }
   return false
+}
+
+async function ensureTokensAnywherePluginReady(ctx: Context): Promise<{
+  reachable: boolean
+  signedIn: boolean
+  autoEnabledPlugin: boolean
+}> {
+  const probe = await probeTokensAnywhereState()
+  if (probe.reachable) {
+    return { reachable: true, signedIn: probe.signedIn, autoEnabledPlugin: false }
+  }
+  const pluginManager = (ctx as unknown as {
+    remote?: { pluginManager?: { setBundleEnabled?: (name: string, enabled: boolean) => Promise<unknown> } }
+  }).remote?.pluginManager
+  if (typeof pluginManager?.setBundleEnabled !== 'function') {
+    return { reachable: false, signedIn: false, autoEnabledPlugin: false }
+  }
+  await pluginManager.setBundleEnabled(TOKENS_ANYWHERE_PACKAGE, true)
+  const ready = await waitForTokensAnywhereReady()
+  if (!ready) return { reachable: false, signedIn: false, autoEnabledPlugin: true }
+  const after = await probeTokensAnywhereState()
+  return { reachable: after.reachable, signedIn: after.signedIn, autoEnabledPlugin: true }
+}
+
+function createAttemptId(): string {
+  return typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+    ? crypto.randomUUID()
+    : `${Date.now()}-${Math.random().toString(16).slice(2)}`
+}
+
+/**
+ * Determine whether a modal site button carries a bonus accept ticket:
+ * - When `btn.href` points to `/experiments/accept`, extract its `ticket` query parameter.
+ * - When `btn.href` is a direct site URL (no `/experiments/accept`), treat it as a no-bonus button.
+ * - When `btn.href` is absent, fall back to the active payload reward ticket.
+ */
+function extractAcceptTicketFromButton(
+  btn: CloudModalButton,
+  payload: CloudTokensGrowthPayload,
+): string | undefined {
+  if (btn.href) {
+    try {
+      const parsed = new URL(btn.href)
+      if (parsed.pathname.replace(/\/+$/u, '').endsWith('/experiments/accept')) {
+        return parsed.searchParams.get('ticket')?.trim() || undefined
+      }
+      return undefined
+    } catch {
+      return undefined
+    }
+  }
+  if (payload.reward?.enabled && payload.reward.ticket) return payload.reward.ticket
+  if (payload.bonus?.enabled && !payload.bonus.exhausted && payload.bonus.bonusSig) return payload.bonus.bonusSig
+  return undefined
 }
 
 function openTokensAnywherePluginConfig(ctx: Context): void {
@@ -1019,30 +1086,29 @@ function TokensAnywhereGrowthPicker({
     setBusySite(edition)
     setError('')
     setPollTimedOut(false)
-    const attemptId = typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
-      ? crypto.randomUUID()
-      : `${Date.now()}-${Math.random().toString(16).slice(2)}`
+    const attemptId = createAttemptId()
 
-    let autoEnabledPlugin = false
     try {
-      const probe = await probeTokensAnywhereState()
-      if (!signedIn && probe.signedIn) {
+      const ready = await ensureTokensAnywherePluginReady(ctx)
+      if (!signedIn && ready.signedIn) {
         setConnected(true)
         onSignedIn()
         return
       }
-      if (!probe.reachable) {
-        const pluginManager = (ctx as unknown as {
-          remote?: { pluginManager?: { setBundleEnabled?: (name: string, enabled: boolean) => Promise<unknown> } }
-        }).remote?.pluginManager
-        if (typeof pluginManager?.setBundleEnabled !== 'function') {
-          throw new Error(t('请先在插件页启用 Tokens Anywhere 插件。', 'Please enable Tokens Anywhere in the Plugins page first.'))
-        }
-        await pluginManager.setBundleEnabled(TOKENS_ANYWHERE_PACKAGE, true)
-        autoEnabledPlugin = true
-        const ready = await waitForTokensAnywhereReady()
-        if (!ready) {
-          throw new Error(t('Tokens Anywhere 插件正在初始化，请稍后重试。', 'Tokens Anywhere is still initializing. Please try again in a moment.'))
+      if (!ready.reachable) {
+        throw new Error(
+          ready.autoEnabledPlugin
+            ? t('Tokens Anywhere 插件正在初始化，请稍后重试。', 'Tokens Anywhere is still initializing. Please try again in a moment.')
+            : t('请先在插件页启用 Tokens Anywhere 插件。', 'Please enable Tokens Anywhere in the Plugins page first.'),
+        )
+      }
+
+      let redeemCode: string | null = null
+      if (triggerSource === 'modal' && showBonus && cloud.acceptBonus) {
+        const ticket = payload.reward?.ticket ?? bonus?.bonusSig
+        if (ticket) {
+          const accepted = await cloud.acceptBonus(ticket, edition)
+          redeemCode = accepted.redeemCode
         }
       }
 
@@ -1056,18 +1122,20 @@ function TokensAnywhereGrowthPicker({
         props: {
           targetSite: edition,
           isCustomOrigin: false,
-          autoEnabledPlugin,
+          autoEnabledPlugin: ready.autoEnabledPlugin,
           triggerSource,
-          bonusEnabled: showBonus,
+          bonusEnabled: triggerSource === 'modal' ? Boolean(redeemCode) : showBonus,
         },
       })
 
-      const authorizeParams: Record<string, string> | undefined = snapshot.enabled
+      const authorizeParams: Record<string, string> | undefined = snapshot.enabled || triggerSource === 'modal'
         ? {
           ta_attempt_id: attemptId,
           utm_source: 'dsh_desktop',
+          ...(triggerSource === 'modal' ? { ta_trigger: 'modal' } : {}),
           ...(decision.batchId ? { ta_batch: decision.batchId } : {}),
           ...(decision.groupId ? { ta_group: decision.groupId } : {}),
+          ...(redeemCode ? { ta_redeem_code: redeemCode } : {}),
         }
         : undefined
 
@@ -1111,7 +1179,7 @@ function TokensAnywhereGrowthPicker({
     } finally {
       setBusySite(null)
     }
-  }, [cloud, ctx, decision.batchId, decision.groupId, onSignedIn, showBonus, signedIn, snapshot.enabled, t, triggerSource])
+  }, [bonus?.bonusSig, cloud, ctx, decision.batchId, decision.groupId, onSignedIn, payload.reward?.ticket, showBonus, signedIn, snapshot.enabled, t, triggerSource])
 
   if (connected) {
     return (
@@ -1654,17 +1722,19 @@ function isSafeRedirectHref(raw: string | undefined): raw is string {
 }
 
 function CloudModalSurfaceBody({
-  ctx, cloud, decision, modal, zh, scheduledTriggerId, onClose,
+  ctx, cloud, decision, payload, modal, zh, scheduledTriggerId, onClose,
 }: {
   ctx: Context
   cloud: DesktopCloudBridge
   decision: CloudExperimentDecision
+  payload: CloudTokensGrowthPayload
   modal: CloudModalSurface
   zh: boolean
   scheduledTriggerId?: string
   onClose: (reason?: string) => void
 }) {
   const [dark, setDark] = useState(isDarkThemeActive)
+  const [busyIdx, setBusyIdx] = useState<number | null>(null)
 
   useEffect(() => {
     if (typeof document === 'undefined' || typeof MutationObserver === 'undefined') return
@@ -1681,9 +1751,83 @@ function CloudModalSurfaceBody({
   const srcDoc = modal.html ? buildCloudModalSrcDoc(modal.html, dark) : undefined
   const useRowLayout = modal.buttonLayout === 'row' && modal.buttons.length === 2
 
-  const handleButtonClick = (btn: CloudModalButton): void => {
+  const handleButtonClick = async (btn: CloudModalButton, idx: number): Promise<void> => {
     if (btn.action === 'dismiss') {
       onClose('decline')
+      return
+    }
+    if (busyIdx !== null) return
+    const site = btn.site
+    if (site === 'global' || site === 'cn') {
+      setBusyIdx(idx)
+      const attemptId = createAttemptId()
+      try {
+        const ready = await ensureTokensAnywherePluginReady(ctx)
+        if (!ready.reachable) {
+          throw new Error('tokens-anywhere plugin unavailable')
+        }
+        const ticket = extractAcceptTicketFromButton(btn, payload)
+        let redeemCode: string | null = null
+        if (ticket && cloud.acceptBonus) {
+          const accepted = await cloud.acceptBonus(ticket, site)
+          redeemCode = accepted.redeemCode
+        }
+        cloud.track({
+          eventName: 'dsh_ta_site_click',
+          attemptId,
+          experimentKey: EXPERIMENT_KEY,
+          batchId: decision.batchId,
+          groupId: decision.groupId,
+          site,
+          props: {
+            targetSite: site,
+            triggerSource: 'modal',
+            autoEnabledPlugin: ready.autoEnabledPlugin,
+            bonusEnabled: Boolean(redeemCode),
+            ...(scheduledTriggerId ? { triggerId: scheduledTriggerId } : {}),
+          },
+        })
+        const response = await fetch(SIGN_IN_ROUTE, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            edition: site,
+            authorizeParams: {
+              ta_attempt_id: attemptId,
+              utm_source: 'dsh_desktop',
+              ta_trigger: 'modal',
+              ...(decision.batchId ? { ta_batch: decision.batchId } : {}),
+              ...(decision.groupId ? { ta_group: decision.groupId } : {}),
+              ...(redeemCode ? { ta_redeem_code: redeemCode } : {}),
+            },
+          }),
+        })
+        if (!response.ok) {
+          throw new Error(`sign-in request failed (${response.status})`)
+        }
+        onClose('redirect')
+        return
+      } catch {
+        if (isSafeRedirectHref(btn.href)) {
+          cloud.track({
+            eventName: 'dsh_ta_site_click',
+            attemptId,
+            experimentKey: EXPERIMENT_KEY,
+            batchId: decision.batchId,
+            groupId: decision.groupId,
+            site,
+            props: {
+              targetSite: site,
+              triggerSource: 'modal',
+              ...(scheduledTriggerId ? { triggerId: scheduledTriggerId } : {}),
+            },
+          })
+          window.open(btn.href, '_blank', 'noopener,noreferrer')
+          onClose('redirect')
+        }
+      } finally {
+        setBusyIdx(null)
+      }
       return
     }
     if (!isSafeRedirectHref(btn.href)) return
@@ -1692,9 +1836,8 @@ function CloudModalSurfaceBody({
       experimentKey: EXPERIMENT_KEY,
       batchId: decision.batchId,
       groupId: decision.groupId,
-      ...(btn.site ? { site: btn.site } : {}),
       props: {
-        targetSite: btn.site ?? 'external',
+        targetSite: 'external',
         triggerSource: 'modal',
         ...(scheduledTriggerId ? { triggerId: scheduledTriggerId } : {}),
       },
@@ -1733,12 +1876,15 @@ function CloudModalSurfaceBody({
                   data-slot="button"
                   data-variant={variant}
                   className={caption ? 'auCloudModalBtnSplit' : 'auCloudModalBtnSplit auCloudModalBtnSplitCenter'}
+                  disabled={busyIdx !== null}
                   data-cloud-modal-action={btn.action}
                   {...(btn.site ? { 'data-cloud-modal-site': btn.site } : {})}
-                  onClick={() => { handleButtonClick(btn) }}
+                  onClick={() => { void handleButtonClick(btn, idx) }}
                 >
                   <span className="auCloudModalBtnSplitLabel">{label}</span>
-                  {caption && <span className="auCloudModalBtnSplitCaption">{caption}</span>}
+                  {busyIdx === idx
+                    ? <Loader2Icon size={15} className="auSpin" aria-hidden="true" />
+                    : (caption && <span className="auCloudModalBtnSplitCaption">{caption}</span>)}
                 </BaseButton>
               )
             }
@@ -1748,10 +1894,12 @@ function CloudModalSurfaceBody({
                   data-slot="button"
                   data-variant={variant}
                   className="auCloudModalBtnPill"
+                  disabled={busyIdx !== null}
                   data-cloud-modal-action={btn.action}
                   {...(btn.site ? { 'data-cloud-modal-site': btn.site } : {})}
-                  onClick={() => { handleButtonClick(btn) }}
+                  onClick={() => { void handleButtonClick(btn, idx) }}
                 >
+                  {busyIdx === idx && <Loader2Icon size={15} className="auSpin" aria-hidden="true" />}
                   <span>{label}</span>
                 </BaseButton>
                 {caption && <p className="auCloudModalBtnCaption">{caption}</p>}
@@ -2164,6 +2312,7 @@ function GrowthModalOverlay({
               ctx={ctx}
               cloud={cloud}
               decision={decision}
+              payload={payload}
               modal={cloudModal}
               zh={zh}
               scheduledTriggerId={scheduledTriggerId}
