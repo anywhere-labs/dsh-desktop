@@ -62,6 +62,8 @@ export function appTrayIcon(root: string, platform: NodeJS.Platform, icon: Deskt
 export class NativeDesktop {
   private tray: Tray | undefined
   private readonly notifications = new Set<Notification>()
+  /** What a click on the current tray balloon runs, for an update offer; every new balloon replaces it. */
+  private balloonAction: (() => void) | undefined
   /** The artwork the Dock, window frames and tray show, and whether windows show its Dark rendition; set by the first refresh. */
   private appIcon: DesktopAppIcon | undefined
   private dark: boolean | undefined
@@ -83,6 +85,12 @@ export class NativeDesktop {
     dock(): Pick<Dock, 'setIcon'> | undefined
     /** Show the icon outside the running app as well: the shortcuts and desktop entry the installed package shows. */
     installed?(icon: DesktopAppIcon, dark: boolean): void
+    /**
+     * Notify through Windows tray balloons instead of Electron notifications. Electron 44's Windows toast activator
+     * adds a per-user Start Menu shortcut whenever it starts, which duplicates an all-users installation's shortcut;
+     * balloons need no shortcut. Only Windows callers set this, after finding the machine-wide shortcut.
+     */
+    trayBalloons?: boolean
     /** Optional application menu template builder; returning null clears the native menu bar. */
     applicationMenu?(): MenuItemConstructorOptions[] | null
   }) {}
@@ -94,6 +102,13 @@ export class NativeDesktop {
       this.tray = new Tray(this.trayImage(this.appIcon ?? 'default'))
       this.tray.on('click', this.options.show)
       this.tray.on('double-click', this.options.show)
+      // Windows reports a balloon click on the tray. The latest balloon's action runs after the window is shown.
+      this.tray.on('balloon-click', () => {
+        const action = this.balloonAction
+        this.balloonAction = undefined
+        this.options.show()
+        action?.()
+      })
       this.refresh()
     } catch (error) { this.options.warn(error) }
   }
@@ -166,8 +181,11 @@ export class NativeDesktop {
   notify(message: DesktopNotification): void {
     const state = this.options.state()
     const window = this.options.window()
-    if (!Notification.isSupported() || !notificationEnabled(state.preferences, message.outcome) || window?.isFocused()) return
-    const notification = new Notification(notificationCopy(message, this.options.language()))
+    if (!notificationEnabled(state.preferences, message.outcome) || window?.isFocused()) return
+    const copy = notificationCopy(message, this.options.language())
+    if (this.options.trayBalloons) { this.showBalloon(copy.title, copy.body); return }
+    if (!Notification.isSupported()) return
+    const notification = new Notification(copy)
     this.notifications.add(notification)
     notification.once('click', this.options.show)
     notification.once('close', () => this.notifications.delete(notification))
@@ -181,8 +199,14 @@ export class NativeDesktop {
    * @returns Withdraws the notification once the start settles.
    */
   notifyStartupSlow(notice: DesktopStartupNotice): () => void {
+    const copy = startupNoticeCopy(notice, this.options.language(), process.platform, this.available)
+    if (this.options.trayBalloons) {
+      this.showBalloon(copy.title, copy.body)
+      // A tray balloon cannot be withdrawn before Windows dismisses it.
+      return () => {}
+    }
     if (!Notification.isSupported()) return () => {}
-    const notification = new Notification(startupNoticeCopy(notice, this.options.language(), process.platform, this.available))
+    const notification = new Notification(copy)
     this.notifications.add(notification)
     notification.once('click', this.options.show)
     notification.once('close', () => this.notifications.delete(notification))
@@ -191,12 +215,15 @@ export class NativeDesktop {
     return () => { if (this.notifications.delete(notification)) notification.close() }
   }
   notifyUpdate(version: string, onSelect: () => void): void {
-    if (!Notification.isSupported()) { onSelect(); return }
     const zh = this.options.language().toLowerCase().startsWith('zh')
-    const notification = new Notification({
-      title: 'DSH Desktop Beta',
-      body: zh ? `发现新版本 v${version}，点击下载更新。` : `DSH Desktop Beta v${version} is available. Click to download the update.`,
-    })
+    const title = 'DSH Desktop Beta'
+    const body = zh ? `发现新版本 v${version}，点击下载更新。` : `DSH Desktop Beta v${version} is available. Click to download the update.`
+    if (this.options.trayBalloons) {
+      if (!this.showBalloon(title, body, onSelect)) onSelect()
+      return
+    }
+    if (!Notification.isSupported()) { onSelect(); return }
+    const notification = new Notification({ title, body })
     this.notifications.add(notification)
     notification.once('click', () => { this.options.show(); onSelect() })
     notification.once('close', () => this.notifications.delete(notification))
@@ -204,8 +231,20 @@ export class NativeDesktop {
     notification.show()
     if (this.notifications.size > 10) { const oldest = this.notifications.values().next().value!; oldest.close(); this.notifications.delete(oldest) }
   }
+  /**
+   * Show a Windows tray balloon. It replaces the previous balloon and its click action; Windows displays it even
+   * when Electron's notification presenter has not been initialized, so no per-user Start Menu shortcut is added.
+   * @returns Whether a tray balloon could be shown.
+   */
+  private showBalloon(title: string, content: string, action?: () => void): boolean {
+    if (!this.available) return false
+    this.balloonAction = action
+    this.tray!.displayBalloon({ title, content })
+    return true
+  }
   close(): void {
     this.tray?.destroy(); this.tray = undefined
+    this.balloonAction = undefined
     for (const item of this.notifications) item.close()
     this.notifications.clear()
   }

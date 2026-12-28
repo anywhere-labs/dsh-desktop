@@ -58,6 +58,37 @@ export function windowsShortcutDirectories(paths: { readonly desktop: string; re
 }
 
 /**
+ * The Start Menu shortcut an all-users installation writes for every account. Electron 44's Windows toast
+ * activator only looks at the current user's Start Menu and adds a second, per-user shortcut when it cannot find
+ * this one there; callers use its existence to keep that duplicate from appearing.
+ * @param name - The shortcut name the installer uses.
+ * @param env - The process environment, for `ProgramData`.
+ * @returns The machine-wide shortcut, or undefined when this is not an all-users installation.
+ */
+export function windowsMachineStartMenuShortcut(name: string, env: Environment): string | undefined {
+  const programData = env.ProgramData
+  if (programData === undefined || programData === '') return undefined
+  const path = join(programData, 'Microsoft', 'Windows', 'Start Menu', 'Programs', `${name}.lnk`)
+  return existsSync(path) ? path : undefined
+}
+
+/**
+ * Remove a per-user Start Menu shortcut that starts this installation when the all-users shortcut already exists.
+ * Electron's Windows toast activator creates such a copy for its per-user notification registration; this app
+ * notifies through tray balloons instead. A shortcut that starts another program or installation is left alone.
+ * @returns Whether the duplicate was removed.
+ */
+export function removeDuplicateWindowsStartMenuShortcut(input: {
+  readonly path: string; readonly execPath: string; readonly shell: Pick<WindowsShortcutShell, 'readShortcutLink'>
+}): boolean {
+  try {
+    if (!sameWindowsPath(input.shell.readShortcutLink(input.path).target, input.execPath)) return false
+    rmSync(input.path, { force: true })
+    return true
+  } catch { return false }
+}
+
+/**
  * Point this installation's shortcuts at an icon: the program itself for the default whale tail in a light theme,
  * as the installer made them, or one of the ICOs unpacked beside the archive. Resolving a shortcut is synchronous COM
  * work, so only `.lnk` files whose names start with the app's are read: the installer's, Windows' copies of them for
