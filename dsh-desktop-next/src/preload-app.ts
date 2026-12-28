@@ -72,6 +72,7 @@ if (location.protocol === 'dsh-app:' && location.hostname === 'app') {
       },
       refresh: (context?: unknown) => ipcRenderer.invoke(IPC.cloudRefresh, context),
       dismiss: (experimentKey: string, batchId: string) => ipcRenderer.invoke(IPC.cloudDismiss, experimentKey, batchId),
+      acceptBonus: (ticket: string, site: 'global' | 'cn') => ipcRenderer.invoke(IPC.cloudAcceptBonus, ticket, site),
       track: (event: unknown) => { ipcRenderer.send(IPC.cloudTrack, event) },
       isWindowVisible: () => ipcRenderer.invoke(IPC.windowVisibilityRead),
       onWindowVisibility: (listener: (visible: boolean) => void) => {

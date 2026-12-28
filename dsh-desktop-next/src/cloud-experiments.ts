@@ -7,6 +7,7 @@ import { join } from 'node:path'
 import { getOrCreateDesktopInstallationId } from '../../dsh-plugin-desktop/src/desktop-installation-id.ts'
 import { isAllowedCloudLinkUrl, isSafeCloudModalHtml } from './cloud-link-policy.ts'
 import type {
+  CloudBonusAcceptResult,
   CloudClientContext,
   CloudExperimentDecision,
   CloudExperimentsSnapshot,
@@ -28,6 +29,7 @@ const FOCUS_REFRESH_COOLDOWN_MS = 15_000
 const FAILED_REFRESH_RETRY_MS = 30_000
 const REQUEST_TIMEOUT_MS = 5_000
 const MAX_RESPONSE_BYTES = 128 * 1024
+const DSH_REDEEM_CODE_PATTERN = /^dsh_r_\S{6,122}$/u
 const FORBIDDEN_SNIPPETS = ['<script', 'javascript:', 'data:text/html', 'onerror=', 'onload=', 'onclick=']
 
 export type CloudFetch = (url: string, init: RequestInit) => Promise<Response>
@@ -359,6 +361,62 @@ export class CloudExperimentService {
     return run
   }
 
+  /**
+   * Exchange a signed cloud reward ticket for a one-time `dsh_r_...` redemption code via the existing
+   * `GET /experiments/accept` endpoint without following its browser redirect. Always targets `this.baseUrl`.
+   */
+  async acceptBonus(ticket: string, site: 'global' | 'cn'): Promise<CloudBonusAcceptResult> {
+    if (this.disposed || !this.enabled) return { redeemCode: null, status: 'disabled' }
+    const trimmedTicket = ticket.trim()
+    if (trimmedTicket.length === 0 || trimmedTicket.length > 512 || /\s/u.test(trimmedTicket)) {
+      return { redeemCode: null, status: 'invalid_request' }
+    }
+    if (site !== 'global' && site !== 'cn') {
+      return { redeemCode: null, status: 'invalid_request' }
+    }
+    const controller = new AbortController()
+    const timeout = setTimeout(() => { controller.abort() }, REQUEST_TIMEOUT_MS)
+    timeout.unref?.()
+    try {
+      const installationId = await getOrCreateDesktopInstallationId(this.options.userData)
+      if (controller.signal.aborted || !this.enabled || this.disposed) {
+        return { redeemCode: null, status: 'disabled' }
+      }
+      const url = `${this.baseUrl}/experiments/accept?ticket=${encodeURIComponent(trimmedTicket)}&site=${site}`
+      const response = await this.request(url, {
+        method: 'GET',
+        redirect: 'manual',
+        headers: {
+          Accept: 'application/json',
+          'X-DSH-Desktop-Installation-Id': installationId,
+          'X-DSH-Desktop-Version': this.options.version,
+          'X-DSH-Desktop-Channel': this.options.channel,
+        },
+        signal: controller.signal,
+      })
+      if (response.status >= 300 && response.status < 400) {
+        const location = response.headers.get('location')?.trim() ?? ''
+        if (location && isAllowedCloudLinkUrl(location, !this.options.packaged)) {
+          const parsed = new URL(location)
+          const rawCode = parsed.searchParams.get('redeem_code')?.trim() ?? ''
+          const status = parsed.searchParams.get('bonus_status')?.trim() || (rawCode ? 'issued' : 'no_bonus')
+          if (DSH_REDEEM_CODE_PATTERN.test(rawCode)) {
+            return { redeemCode: rawCode, status }
+          }
+          return { redeemCode: null, status }
+        }
+      }
+      return { redeemCode: null, status: `http_${response.status}` }
+    } catch (error) {
+      if (!controller.signal.aborted) {
+        this.options.log?.(`cloud bonus accept skipped: ${String(error)}`)
+      }
+      return { redeemCode: null, status: 'error' }
+    } finally {
+      clearTimeout(timeout)
+    }
+  }
+
   dispose(): void {
     this.disposed = true
     this.clearTimer()
@@ -384,7 +442,7 @@ export class CloudExperimentService {
         platform,
         arch: this.options.arch,
         locale: this.clientContext.locale ?? this.options.locale?.() ?? 'zh-CN',
-        capabilities: ['tokens-anywhere-v1'],
+        capabilities: ['tokens-anywhere-v1', 'modal-plugin-signin-v1'],
         context: {
           tokensAnywhereBundled: this.clientContext.tokensAnywhereBundled ?? true,
           tokensAnywhereEnabled: this.clientContext.tokensAnywhereEnabled ?? false,

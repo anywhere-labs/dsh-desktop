@@ -217,6 +217,19 @@ export interface CloudModalSurface {
   readonly footer?: CloudModalFooter
 }
 
+/** Reward ticket metadata attached to an active cloud experiment decision. */
+export interface CloudRewardDecision {
+  readonly type?: string
+  readonly enabled: boolean
+  readonly ticket?: string
+}
+
+/** Result of exchanging a cloud reward ticket for a one-time redemption code. */
+export interface CloudBonusAcceptResult {
+  readonly redeemCode: string | null
+  readonly status: string
+}
+
 /** Pure-data payload for the `tokens_anywhere_growth` cloud experiment. */
 export interface CloudTokensGrowthPayload {
   readonly entryType?: 'modal' | 'sidebar' | 'none'
@@ -224,6 +237,7 @@ export interface CloudTokensGrowthPayload {
   readonly popupDelaySeconds?: number
   readonly sidebarLabel?: CloudLocalizedCopy
   readonly bonus?: CloudBonusDecision
+  readonly reward?: CloudRewardDecision
   readonly schedule?: CloudPopupScheduleDecision
   readonly modal?: CloudModalSurface
 }
@@ -273,6 +287,7 @@ export interface DesktopCloudBridge {
   subscribe(listener: (snapshot: CloudExperimentsSnapshot) => void): () => void
   refresh(context?: CloudClientContext): Promise<CloudExperimentsSnapshot>
   dismiss(experimentKey: string, batchId: string): Promise<CloudExperimentsSnapshot>
+  acceptBonus?(ticket: string, site: 'global' | 'cn'): Promise<CloudBonusAcceptResult>
   track(event: CloudTelemetryEventInput): void
   /** Read whether the main Electron window is currently visible, unminimized, and focused. */
   isWindowVisible?(): Promise<boolean>
