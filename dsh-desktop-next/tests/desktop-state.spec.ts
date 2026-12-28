@@ -25,7 +25,7 @@ it('keeps desktop preferences separate from the Host and validates all IPC-contr
   expect(parsePreferences({ sidebarFooterBalanced: false }).sidebarFooterBalanced).toBe(false)
   expect(() => parsePreferences({ sidebarFooterBalanced: 'false' })).toThrow()
   expect(parsePreferences({ notifications: true, turnCompleted: true, turnFailed: true })).toMatchObject({ scheduleCompleted: true, scheduleFailed: true })
-  expect(parsePreferences({ jobCompleted: true, jobFailed: true })).toMatchObject({ jobCompleted: false, jobFailed: false })
+  expect(parsePreferences({ jobCompleted: true, jobFailed: true })).toMatchObject({ jobCompleted: true, jobFailed: true })
   store.write({ ...DEFAULT_PREFERENCES, browserAccess: true, port: 3123, closeToTray: false })
   expect(new DesktopPreferenceStore(home).read()).toMatchObject({ browserAccess: true, port: 3123, closeToTray: false })
   for (const value of [{ port: -1 }, { port: '3000' }, { port: 1.1 }, { lanPort: 65536 }, { browserAccess: 'true' }, { windowsMaterial: 'invalid' }, { filename: '/tmp/escape' }]) expect(() => parsePreferences(value)).toThrow()

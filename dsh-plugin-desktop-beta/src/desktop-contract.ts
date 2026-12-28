@@ -12,6 +12,7 @@ export const DEFAULT_PROFILE = 'desktop'
 export type DesktopNotification =
   | { outcome: 'turn-completed'; userMessage: string; assistantMessage: string }
   | { outcome: 'turn-failed' }
+  | { outcome: 'job-completed' | 'job-failed' }
   | { outcome: 'schedule-completed' | 'schedule-failed' }
 export type NotificationOutcome = DesktopNotification['outcome']
 export type DesktopSettingsPage = 'general' | 'permissions'
@@ -34,7 +35,7 @@ export interface DesktopPreferences {
   notifications: boolean
   turnCompleted: boolean
   turnFailed: boolean
-  /** Retained for old preference files and the shared settings adapter; always disabled in Next. */
+  /** Notify when a background job finishes or fails; off by default. */
   jobCompleted: boolean
   jobFailed: boolean
   scheduleCompleted: boolean

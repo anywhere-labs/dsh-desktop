@@ -51,7 +51,7 @@ export function NextDesktopSettings({ adapter, language, onOpenPlugins }: { adap
     initialMode="compatibility"
     setMode={async () => { throw new Error('Window modes are not supported in Next') }}
     desktopSettings={adapter.desktopSettings} notificationSettings={adapter.notificationSettings}
-    capabilities={{ logging: false, windowModes: false, pluginSelectors: false, updates: false, materialRequiresRestart: false, nativeLanConfirmation: true, jobNotifications: false }}
+    capabilities={{ logging: false, windowModes: false, pluginSelectors: false, updates: false, materialRequiresRestart: false, nativeLanConfirmation: true, jobNotifications: true }}
     browserActions={state && <NextBrowserActions adapter={adapter} state={state} language={language} />}
     presentationRows={state && <NextAppIconSetting state={state} language={language} run={command => adapter.command(command)} />}
     tabSections={{
