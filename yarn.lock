@@ -19219,27 +19219,27 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@deepseek-ai/dsh-util-file-operations@file:vendor/dsh-runtime/0.3.0-rc.5/deepseek-ai-dsh-util-file-operations-0.3.0-rc.5.tgz::locator=deepseek-harness-desktop%40workspace%3A.":
+"@deepseek-ai/dsh-util-file-operations@patch:@deepseek-ai/dsh-util-file-operations@file%3Avendor/dsh-runtime/0.3.0-rc.5/deepseek-ai-dsh-util-file-operations-0.3.0-rc.5.tgz#./patches/dsh-util-file-operations@0.3.0-rc.5.patch::locator=deepseek-harness-desktop%40workspace%3A.":
   version: 0.3.0-rc.5
-  resolution: "@deepseek-ai/dsh-util-file-operations@file:vendor/dsh-runtime/0.3.0-rc.5/deepseek-ai-dsh-util-file-operations-0.3.0-rc.5.tgz#vendor/dsh-runtime/0.3.0-rc.5/deepseek-ai-dsh-util-file-operations-0.3.0-rc.5.tgz::hash=962360&locator=deepseek-harness-desktop%40workspace%3A."
+  resolution: "@deepseek-ai/dsh-util-file-operations@patch:@deepseek-ai/dsh-util-file-operations@file%3Avendor/dsh-runtime/0.3.0-rc.5/deepseek-ai-dsh-util-file-operations-0.3.0-rc.5.tgz%23vendor/dsh-runtime/0.3.0-rc.5/deepseek-ai-dsh-util-file-operations-0.3.0-rc.5.tgz%3A%3Ahash=962360&locator=deepseek-harness-desktop%2540workspace%253A.#./patches/dsh-util-file-operations@0.3.0-rc.5.patch::version=0.3.0-rc.5&hash=0efd25&locator=deepseek-harness-desktop%40workspace%3A."
   dependencies:
     "@deepseek-ai/dsh-fs-patch": "npm:0.3.0-rc.5"
   peerDependencies:
     "@deepseek-ai/cordis": ~4.2.1
     "@deepseek-ai/dsh-fs": 0.3.0-rc.5
-  checksum: 10c0/9e545bf264eef268c84de53aac6146a3ccec56c257757dd7ca7e0ba1ca5bc067d125363e3b1fb0e1107ee9405bc5e9dae71a42dd11f3946054b576f9d237f54a
+  checksum: 10c0/60479cacaa34f251ba25cbf63ff4cadd32f2c989c56b1df14a182d306147bbbe9df6747685feebea610c1dba85fdae18c092c79bc11fe7719fb4d5dc0b199eb8
   languageName: node
   linkType: hard
 
-"@deepseek-ai/dsh-util-file-operations@file:vendor/dsh-runtime/0.4.0-alpha.1/deepseek-ai-dsh-util-file-operations-0.4.0-alpha.1.tgz::locator=deepseek-harness-desktop%40workspace%3A.":
+"@deepseek-ai/dsh-util-file-operations@patch:@deepseek-ai/dsh-util-file-operations@file%3Avendor/dsh-runtime/0.4.0-alpha.1/deepseek-ai-dsh-util-file-operations-0.4.0-alpha.1.tgz#./patches/dsh-util-file-operations@0.4.0-alpha.1.patch::locator=deepseek-harness-desktop%40workspace%3A.":
   version: 0.4.0-alpha.1
-  resolution: "@deepseek-ai/dsh-util-file-operations@file:vendor/dsh-runtime/0.4.0-alpha.1/deepseek-ai-dsh-util-file-operations-0.4.0-alpha.1.tgz#vendor/dsh-runtime/0.4.0-alpha.1/deepseek-ai-dsh-util-file-operations-0.4.0-alpha.1.tgz::hash=1f152c&locator=deepseek-harness-desktop%40workspace%3A."
+  resolution: "@deepseek-ai/dsh-util-file-operations@patch:@deepseek-ai/dsh-util-file-operations@file%3Avendor/dsh-runtime/0.4.0-alpha.1/deepseek-ai-dsh-util-file-operations-0.4.0-alpha.1.tgz%23vendor/dsh-runtime/0.4.0-alpha.1/deepseek-ai-dsh-util-file-operations-0.4.0-alpha.1.tgz%3A%3Ahash=1f152c&locator=deepseek-harness-desktop%2540workspace%253A.#./patches/dsh-util-file-operations@0.4.0-alpha.1.patch::version=0.4.0-alpha.1&hash=0efd25&locator=deepseek-harness-desktop%40workspace%3A."
   dependencies:
     "@deepseek-ai/dsh-fs-patch": "npm:0.4.0-alpha.1"
   peerDependencies:
     "@deepseek-ai/cordis": ~4.2.2-alpha.3
     "@deepseek-ai/dsh-fs": 0.4.0-alpha.1
-  checksum: 10c0/95440624bc2545df1cee1a20ea99ec389053602068d2c16194976ec6a4b8f8570c15ca3ac43eb0048d3c3099960134b21a4a5a02c4d5780bca275323aab4a5b4
+  checksum: 10c0/5348bef42c38dd13250d2f3f7ee04555bd0ce7cc4f41418ba84c3725cccd06d2605e1cd99795e13f1827091f38ebd66f8c3b210c6872097844c792311f8d0993
   languageName: node
   linkType: hard
 
