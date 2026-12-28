@@ -393,16 +393,30 @@ const runtime = new NextDesktopRuntime({
         return
       }
       const growth = cloudExperiments.snapshot().experiments.tokens_anywhere_growth
+      const allowLoopback = !app.isPackaged
+      let existingAttemptId: string | undefined
+      try {
+        const parsed = new URL(request.url)
+        existingAttemptId = parsed.searchParams.get('ta_attempt')?.trim()
+          || parsed.searchParams.get('ta_attempt_id')?.trim()
+          || undefined
+      } catch { /* ignore malformed URL */ }
+      const sidebarAttemptId = growth?.enabled && growth.payload?.entryType === 'sidebar' && existingAttemptId === undefined
+        ? `ta_sb_${randomUUID().replace(/-/g, '').slice(0, 16)}`
+        : undefined
+      const clickAttemptId = existingAttemptId ?? sidebarAttemptId
       const clickEvent = buildSidebarSignInClickEvent({
         decision: growth,
         authorizeUrl: request.url,
         lastRendererSiteClickAt,
         nowMs: Date.now(),
-        allowLoopback: !app.isPackaged,
+        allowLoopback,
+        ...(clickAttemptId !== undefined ? { attemptId: clickAttemptId } : {}),
       })
       if (clickEvent !== undefined) cloudTelemetry.track(clickEvent)
       const targetUrl = appendCloudAttributionToAuthorizeUrl(request.url, growth, {
-        allowLoopback: !app.isPackaged,
+        allowLoopback,
+        ...(sidebarAttemptId !== undefined ? { attemptId: sidebarAttemptId } : {}),
       })
       if (displayless) {
         process.stdout.write(`${t('在浏览器中打开以登录', 'Open in a browser to sign in')}: ${targetUrl}\n`)

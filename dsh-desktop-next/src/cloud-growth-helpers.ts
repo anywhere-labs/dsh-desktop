@@ -26,13 +26,13 @@ export function classifyTokensAnywhereSite(rawUrl: string): 'cn' | 'global' | un
 
 /**
  * Append missing DSH cloud experiment attribution query params (`from`, `ta_batch`, `ta_group`,
- * `ta_initial_site`) to an official Tokens Anywhere authorize URL opened by the plugin, while
- * preserving any existing attribution or PKCE parameters verbatim.
+ * `ta_initial_site`, and optional `ta_attempt`) to an official Tokens Anywhere authorize URL
+ * opened by the plugin, while preserving any existing attribution or PKCE parameters verbatim.
  */
 export function appendCloudAttributionToAuthorizeUrl(
   rawUrl: string,
   decision: CloudExperimentDecision | undefined,
-  options: { readonly allowLoopback?: boolean } = {},
+  options: { readonly allowLoopback?: boolean; readonly attemptId?: string } = {},
 ): string {
   if (!decision?.enabled) return rawUrl
   const batchId = typeof decision.batchId === 'string' ? decision.batchId.trim() : ''
@@ -54,6 +54,12 @@ export function appendCloudAttributionToAuthorizeUrl(
   if (!parsed.searchParams.get('ta_batch')) parsed.searchParams.set('ta_batch', batchId)
   if (groupId && !parsed.searchParams.get('ta_group')) parsed.searchParams.set('ta_group', groupId)
   if (site && !parsed.searchParams.get('ta_initial_site')) parsed.searchParams.set('ta_initial_site', site)
+  if (!parsed.searchParams.get('ta_attempt')) {
+    const legacyAttemptId = parsed.searchParams.get('ta_attempt_id')?.trim()
+    const fallbackAttemptId = typeof options.attemptId === 'string' ? options.attemptId.trim() : ''
+    const attemptId = legacyAttemptId || fallbackAttemptId
+    if (attemptId) parsed.searchParams.set('ta_attempt', attemptId)
+  }
   return parsed.toString()
 }
 
@@ -69,6 +75,7 @@ export function buildSidebarSignInClickEvent(input: {
   readonly lastRendererSiteClickAt: number
   readonly nowMs: number
   readonly allowLoopback?: boolean
+  readonly attemptId?: string
 }): CloudTelemetryEventInput | undefined {
   const { decision, authorizeUrl, lastRendererSiteClickAt, nowMs, allowLoopback = false } = input
   if (!decision?.enabled || decision.payload?.entryType !== 'sidebar') return undefined
@@ -90,8 +97,10 @@ export function buildSidebarSignInClickEvent(input: {
     } catch { /* ignore malformed URL */ }
   }
   if (site === undefined) return undefined
+  const attemptId = typeof input.attemptId === 'string' ? input.attemptId.trim() : ''
   return {
     eventName: 'dsh_ta_site_click',
+    ...(attemptId ? { attemptId } : {}),
     experimentKey: TOKENS_ANYWHERE_EXPERIMENT_KEY,
     batchId: decision.batchId,
     groupId: decision.groupId,

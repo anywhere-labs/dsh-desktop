@@ -1130,6 +1130,7 @@ function TokensAnywhereGrowthPicker({
 
       const authorizeParams: Record<string, string> | undefined = snapshot.enabled || triggerSource === 'modal'
         ? {
+          ta_attempt: attemptId,
           ta_attempt_id: attemptId,
           utm_source: 'dsh_desktop',
           ...(triggerSource === 'modal' ? { ta_trigger: 'modal' } : {}),
@@ -1793,6 +1794,7 @@ function CloudModalSurfaceBody({
           body: JSON.stringify({
             edition: site,
             authorizeParams: {
+              ta_attempt: attemptId,
               ta_attempt_id: attemptId,
               utm_source: 'dsh_desktop',
               ta_trigger: 'modal',

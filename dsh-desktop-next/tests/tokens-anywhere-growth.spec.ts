@@ -457,6 +457,17 @@ describe('Tokens Anywhere cloud growth helpers (#2 sidebar attribution & #4 fore
     expect(enriched.searchParams.get('ta_batch')).toBe('batch-1')
     expect(enriched.searchParams.get('ta_group')).toBe('grp-sidebar')
     expect(enriched.searchParams.get('ta_initial_site')).toBe('cn')
+    expect(enriched.searchParams.has('ta_attempt')).toBe(false)
+
+    // Appends optional attemptId as canonical ta_attempt when absent, without overwriting existing ta_attempt.
+    const withAttempt = new URL(appendCloudAttributionToAuthorizeUrl(raw, decision, { attemptId: 'ta_sb_0123456789abcdef' }))
+    expect(withAttempt.searchParams.get('ta_attempt')).toBe('ta_sb_0123456789abcdef')
+    const alreadyTagged = `${raw}&ta_attempt=existing-attempt`
+    expect(new URL(appendCloudAttributionToAuthorizeUrl(alreadyTagged, decision, { attemptId: 'ta_sb_should_not_override' })).searchParams.get('ta_attempt')).toBe('existing-attempt')
+    const legacyTagged = `${raw}&ta_attempt_id=legacy-attempt`
+    const promoted = new URL(appendCloudAttributionToAuthorizeUrl(legacyTagged, decision, { attemptId: 'ta_sb_should_not_override' }))
+    expect(promoted.searchParams.get('ta_attempt')).toBe('legacy-attempt')
+    expect(promoted.searchParams.get('ta_attempt_id')).toBe('legacy-attempt')
 
     // Never overwrites already-supplied attribution params.
     const existing = 'https://tokens-anywhere.com/oauth/authorize?from=custom&ta_batch=keep-me&ta_group=keep-grp&ta_initial_site=global'
@@ -464,7 +475,7 @@ describe('Tokens Anywhere cloud growth helpers (#2 sidebar attribution & #4 fore
 
     // Never mutates third-party URLs.
     const thirdParty = 'https://accounts.example.com/oauth/authorize?state=1'
-    expect(appendCloudAttributionToAuthorizeUrl(thirdParty, decision)).toBe(thirdParty)
+    expect(appendCloudAttributionToAuthorizeUrl(thirdParty, decision, { attemptId: 'ta_sb_0123456789abcdef' })).toBe(thirdParty)
   })
 
   it('builds sidebar control-group dsh_ta_site_click events with 3s renderer deduplication', () => {
@@ -485,6 +496,27 @@ describe('Tokens Anywhere cloud growth helpers (#2 sidebar attribution & #4 fore
       site: 'cn',
       props: { targetSite: 'cn', triggerSource: 'sidebar' },
     })
+
+    // Includes attemptId when provided, aligning with ta_attempt on the authorize URL.
+    const sharedAttemptId = 'ta_sb_0123456789abcdef'
+    const clickWithAttempt = buildSidebarSignInClickEvent({
+      decision: sidebarDecision,
+      authorizeUrl: cnUrl,
+      lastRendererSiteClickAt: 0,
+      nowMs: 10_000,
+      attemptId: sharedAttemptId,
+    })
+    const urlWithAttempt = new URL(appendCloudAttributionToAuthorizeUrl(cnUrl, sidebarDecision, { attemptId: sharedAttemptId }))
+    expect(clickWithAttempt).toEqual({
+      eventName: 'dsh_ta_site_click',
+      attemptId: sharedAttemptId,
+      experimentKey: 'tokens_anywhere_growth',
+      batchId: 'batch-1',
+      groupId: 'grp-sidebar',
+      site: 'cn',
+      props: { targetSite: 'cn', triggerSource: 'sidebar' },
+    })
+    expect(urlWithAttempt.searchParams.get('ta_attempt')).toBe(clickWithAttempt?.attemptId)
 
     // Deduplicated if the renderer already sent dsh_ta_site_click < 3s ago.
     expect(buildSidebarSignInClickEvent({
