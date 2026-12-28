@@ -505,7 +505,66 @@ const updateInstaller = new NextUpdateInstaller({ platform: process.platform, ex
 const experienceProgramLocked = isExperienceProgramEnvDisabled()
 const effectiveExperienceProgram = (preferences: DesktopPreferences = runtime.preferences): boolean =>
   !displayless && !onboarding && !runtime.safeMode && !runtime.recoveryMode && !experienceProgramLocked && preferences.experienceProgram !== false
-const cloudRequest = (url: string, init: RequestInit): Promise<Response> => net.fetch(url, { ...init, credentials: 'omit' })
+const cloudRequest = (url: string, init: RequestInit): Promise<Response> => {
+  if (init.redirect !== 'manual') {
+    return net.fetch(url, { ...init, credentials: 'omit' })
+  }
+  // Electron's net.fetch rejects manual redirects with "Error: Redirect was cancelled";
+  // use net.request so system proxy & certs still apply while capturing 3xx Location headers.
+  return new Promise<Response>((resolve, reject) => {
+    const req = net.request({
+      url,
+      method: init.method ?? 'GET',
+      redirect: 'manual',
+      credentials: 'omit',
+    })
+    if (init.headers) {
+      for (const [key, value] of new Headers(init.headers).entries()) {
+        req.setHeader(key, value)
+      }
+    }
+    let settled = false
+    const onAbort = (): void => {
+      if (settled) return
+      settled = true
+      req.abort()
+      reject(new DOMException('The operation was aborted.', 'AbortError'))
+    }
+    if (init.signal?.aborted) {
+      onAbort()
+      return
+    }
+    init.signal?.addEventListener('abort', onAbort, { once: true })
+    const cleanup = (): void => {
+      init.signal?.removeEventListener('abort', onAbort)
+    }
+    req.on('redirect', (statusCode, _method, redirectUrl) => {
+      if (settled) return
+      settled = true
+      cleanup()
+      req.abort()
+      resolve(new Response(null, { status: statusCode, headers: { location: redirectUrl } }))
+    })
+    req.on('response', (response) => {
+      if (settled) return
+      settled = true
+      cleanup()
+      const headers = new Headers()
+      const rawLocation = response.headers.location
+      if (typeof rawLocation === 'string' && rawLocation !== '') headers.set('location', rawLocation)
+      else if (Array.isArray(rawLocation) && typeof rawLocation[0] === 'string') headers.set('location', rawLocation[0])
+      req.abort()
+      resolve(new Response(null, { status: response.statusCode, headers }))
+    })
+    req.on('error', (error) => {
+      if (settled) return
+      settled = true
+      cleanup()
+      reject(error)
+    })
+    req.end()
+  })
+}
 const cloudExperiments = new CloudExperimentService({
   version,
   channel: 'next',
