@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
-import { DESKTOP_ENTRY_MARKER, syncLinuxDesktopEntry, syncWindowsShortcuts, windowsShortcutDirectories, type WindowsShortcutShell } from '../src/installed-app-icon.ts'
+import { DESKTOP_ENTRY_MARKER, removeDuplicateWindowsStartMenuShortcut, syncLinuxDesktopEntry, syncWindowsShortcuts, windowsMachineStartMenuShortcut, windowsShortcutDirectories, type WindowsShortcutShell } from '../src/installed-app-icon.ts'
 
 const directories: string[] = []
 afterEach(() => { for (const directory of directories.splice(0)) rmSync(directory, { recursive: true, force: true }) })
@@ -108,6 +108,53 @@ it('looks on both desktops and Start menus and among the taskbar, Start and jump
     join(pinned, 'TaskBar'), join(pinned, 'StartMenu'), join(pinned, 'ImplicitAppShortcuts', '69639df789022856'),
   ])
   expect(windowsShortcutDirectories({ desktop: 'Desktop', appData: temporary() }, {})).toHaveLength(4)
+})
+
+it('finds the all-users Start Menu shortcut that tells an installation not to add Electron\'s per-user one', () => {
+  const programData = temporary()
+  const shortcut = join(programData, 'Microsoft', 'Windows', 'Start Menu', 'Programs', 'DSH Desktop Beta.lnk')
+  const execPath = join(programData, 'DSH Desktop Beta', 'DSH Desktop Beta.exe')
+  const read = (target = execPath) => ({ readShortcutLink: () => ({ target }) })
+  expect(windowsMachineStartMenuShortcut('DSH Desktop Beta', { ProgramData: programData }, execPath, read())).toBeUndefined()
+  file(shortcut)
+  expect(windowsMachineStartMenuShortcut('DSH Desktop Beta', { ProgramData: programData }, execPath, read())).toBe(shortcut)
+  expect(windowsMachineStartMenuShortcut('Another App', { ProgramData: programData }, execPath, read())).toBeUndefined()
+  expect(windowsMachineStartMenuShortcut('DSH Desktop Beta', {}, execPath, read())).toBeUndefined()
+  expect(windowsMachineStartMenuShortcut('DSH Desktop Beta', { ProgramData: '' }, execPath, read())).toBeUndefined()
+  expect(windowsMachineStartMenuShortcut('DSH Desktop Beta', { ProgramData: programData }, execPath,
+    { readShortcutLink: () => { throw new Error('Invalid shortcut') } })).toBeUndefined()
+})
+
+it('does not treat a machine-wide shortcut that starts another executable as this installation\'s', () => {
+  const programData = temporary()
+  file(join(programData, 'Microsoft', 'Windows', 'Start Menu', 'Programs', 'DSH Desktop Beta.lnk'))
+  const userShortcut = join(programData, 'Users', 'me', 'AppData', 'Roaming', 'Microsoft', 'Windows', 'Start Menu', 'Programs', 'DSH Desktop Beta.lnk')
+  file(userShortcut)
+  const execPath = join(programData, 'DSH Desktop Beta', 'DSH Desktop Beta.exe')
+  const stalePath = join(programData, 'Old DSH Desktop Beta', 'DSH Desktop Beta.exe')
+  const read = (target: string) => ({ readShortcutLink: () => ({ target }) })
+  const machineShortcut = windowsMachineStartMenuShortcut('DSH Desktop Beta', { ProgramData: programData }, execPath, read(stalePath))
+  expect(machineShortcut).toBeUndefined()
+  // main.ts only removes the per-user shortcut while this gate is true; with a stale ProgramData target the
+  // installer's normal per-user shortcut must survive.
+  if (machineShortcut !== undefined) removeDuplicateWindowsStartMenuShortcut({ path: userShortcut, execPath, shell: read(execPath) })
+  expect(existsSync(userShortcut)).toBe(true)
+})
+
+it('removes only a per-user Start Menu shortcut that starts this installation', () => {
+  const directory = temporary()
+  const shortcut = join(directory, 'App.lnk')
+  const target = join(directory, 'App', 'App.exe')
+  const read = (value: { target: string }) => ({ readShortcutLink: () => value })
+  file(shortcut, 'link')
+  expect(removeDuplicateWindowsStartMenuShortcut({ path: join(directory, 'missing.lnk'), execPath: target, shell: { readShortcutLink: () => { throw new Error('Missing shortcut') } } })).toBe(false)
+  expect(removeDuplicateWindowsStartMenuShortcut({ path: shortcut, execPath: join(directory, 'Old', 'App.exe'), shell: read({ target }) })).toBe(false)
+  expect(existsSync(shortcut)).toBe(true)
+  expect(removeDuplicateWindowsStartMenuShortcut({ path: shortcut, execPath: target, shell: read({ target: target.toUpperCase() }) })).toBe(true)
+  expect(existsSync(shortcut)).toBe(false)
+  file(shortcut, 'broken')
+  expect(removeDuplicateWindowsStartMenuShortcut({ path: shortcut, execPath: target, shell: { readShortcutLink: () => { throw new Error('Invalid shortcut') } } })).toBe(false)
+  expect(existsSync(shortcut)).toBe(true)
 })
 
 const PACKAGED = `[Desktop Entry]

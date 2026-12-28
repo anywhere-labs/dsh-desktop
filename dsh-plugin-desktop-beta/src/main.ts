@@ -41,7 +41,7 @@ import {
 import { portsChanged, parsePreferences } from './desktop-preferences.ts'
 import { hostStartupLimitTitle, hostStartupTimeoutFromId, hostStartupTimeoutLabel } from './host-startup-limit.ts'
 import { NativeDesktop, appWindowIcon, applyWindowMaterial } from './native-desktop.ts'
-import { syncLinuxDesktopEntry, syncWindowsShortcuts, windowsShortcutDirectories } from './installed-app-icon.ts'
+import { removeDuplicateWindowsStartMenuShortcut, syncLinuxDesktopEntry, syncWindowsShortcuts, windowsMachineStartMenuShortcut, windowsShortcutDirectories } from './installed-app-icon.ts'
 import { desktopLanAddresses } from './lan-addresses.ts'
 import { createLanHttpsCertificate, lanHttpsCertificateDiagnostic } from './lan-https-certificate.ts'
 import { desktopTerminalStateDirectory, openDesktopTerminal } from './desktop-terminal.ts'
@@ -520,7 +520,15 @@ function applicationMenuTemplate(): MenuItemConstructorOptions[] | null {
   }
   return roleApplicationMenuTemplate(native.items(), windowsLanguage)
 }
-const native = new NativeDesktop({ root, language: () => windowsLanguage, state, window: () => mainWindow,
+/**
+ * Electron 44's Windows toast activator adds a per-user Start Menu shortcut when it initializes. An all-users
+ * installation of this executable already has that shortcut in the common Start Menu, so notifications there use
+ * tray balloons instead, which do not initialize the activator or create another shortcut. A same-named shortcut
+ * that starts another executable (an old installation) does not count.
+ */
+const trayBalloons = process.platform === 'win32'
+  && windowsMachineStartMenuShortcut('DSH Desktop Beta', process.env, process.execPath, shell) !== undefined
+const native = new NativeDesktop({ root, language: () => windowsLanguage, state, window: () => mainWindow, trayBalloons,
   show: () => openMain(), run, warn: error => runtime.diagnostics.append(String(error), 'warn'),
   appIcon: (): DesktopAppIcon => runtime.preferences.appIcon, dark: systemDark, packaged: app.isPackaged,
   windows: () => BrowserWindow.getAllWindows(), dock: () => app.dock, installed: applyInstalledAppIcon,
@@ -732,6 +740,12 @@ function applyInstalledAppIcon(icon: DesktopAppIcon, dark: boolean): void {
       return
     }
     try {
+      if (platform === 'win32' && trayBalloons) {
+        // Older releases made Electron's toast activator add this copy next to the all-users shortcut.
+        const path = join(app.getPath('appData'), 'Microsoft', 'Windows', 'Start Menu', 'Programs', 'DSH Desktop Beta.lnk')
+        if (removeDuplicateWindowsStartMenuShortcut({ path, execPath: process.execPath, shell }))
+          runtime.diagnostics.append('Start Menu: removed the per-user shortcut that duplicated the all-users one')
+      }
       const result = platform === 'win32'
         ? syncWindowsShortcuts({ icon: packaged ? process.execPath : appWindowIcon(root, platform, icon, dark)!,
           ours: [appWindowIcon(root, platform, 'default', true)!, appWindowIcon(root, platform, 'classic')!], execPath: process.execPath, name: 'DSH Desktop Beta',
@@ -784,7 +798,7 @@ function state(withLogs = false): DesktopState {
     onboarding, ...(onboarding ? { onboardingComputerUse } : {}), ...(remoteV3MigrationPending ? { remoteV3MigrationPending: true } : {}), ...(remoteV3MigrationLegacyDesktop ? { remoteV3MigrationLegacyDesktop: true } : {}), ...(experienceProgramLocked ? { experienceProgramLocked: true } : {}), platform: process.platform, version,
     ...(['darwin', 'win32', 'linux'].includes(process.platform) ? { updates: updates.snapshot() } : {}),
     ...(process.platform === 'linux' && app.isPackaged && !displayless && process.getuid?.() !== 0 ? { cliCommandAvailable: true } : {}),
-    trayAvailable: native.available, notificationsAvailable: Notification.isSupported() }
+    trayAvailable: native.available, notificationsAvailable: trayBalloons ? native.available : process.platform === 'win32' || Notification.isSupported() }
 }
 let showingActionError = false
 
