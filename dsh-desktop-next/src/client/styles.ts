@@ -29,7 +29,7 @@ body [data-shortcut-modal='settings'] > nav > :last-child {
   scrollbar-gutter: stable;
 }
 
-/* Upstream 0.3.0-rc.5 (#9657) renders Plugins as a flat two-pane workspace header; keep Settings nav scrolling aligned. */
+/* Upstream 0.4.0-rc.1 (#9657) renders Plugins as a flat two-pane workspace header; keep Settings nav scrolling aligned. */
 `
 
 export function installWindowStyles(): () => void {

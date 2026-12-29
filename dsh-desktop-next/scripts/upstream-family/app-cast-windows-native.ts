@@ -22,7 +22,7 @@ export const APP_CAST_WINDOWS_FILES = [
   'dsh-app-cast-helper.LICENSE',
 ] as const
 
-const BUILD_FORMAT = 'dsh-desktop-app-cast-windows-1'
+const BUILD_FORMAT = 'dsh-desktop-app-cast-windows-2'
 const ENVIRONMENT_MARKER = '--- dsh app-cast native build environment ---'
 /** Visual Studio 18 / MSVC 14.52+ raises STL1011 on C++/WinRT's C++17 <experimental/coroutine> include unless silenced. */
 const MSVC_COROUTINE_FLAG = '/D_SILENCE_EXPERIMENTAL_COROUTINE_DEPRECATION_WARNINGS'
@@ -31,6 +31,8 @@ interface LibreOfficeKitSdkManifest {
   readonly version?: unknown
   readonly header?: unknown
   readonly staticLibraries?: Readonly<Record<string, unknown>>
+  readonly sources?: readonly unknown[]
+  readonly buildSources?: readonly unknown[]
 }
 
 /** Runs `app-cast/native/build.mjs` for one Windows architecture and throws when compilation fails. */
@@ -134,7 +136,13 @@ function resolveLibreOfficeKitSdkRoot(desktopRoot: string): string {
   }
 }
 
-function readSdkManifest(sdkRoot: string): { readonly version: string; readonly header?: string; readonly staticLibraries?: Readonly<Record<string, unknown>> } {
+function readSdkManifest(sdkRoot: string): {
+  readonly version: string
+  readonly header?: string
+  readonly staticLibraries?: Readonly<Record<string, unknown>>
+  readonly sources?: readonly string[]
+  readonly buildSources?: readonly string[]
+} {
   const manifestPath = join(sdkRoot, 'sdk.json')
   const parsed = JSON.parse(readFileSync(manifestPath, 'utf8')) as LibreOfficeKitSdkManifest
   if (typeof parsed.version !== 'string' || parsed.version === '') {
@@ -144,6 +152,8 @@ function readSdkManifest(sdkRoot: string): { readonly version: string; readonly 
     version: parsed.version,
     header: typeof parsed.header === 'string' ? parsed.header : undefined,
     staticLibraries: parsed.staticLibraries,
+    sources: Array.isArray(parsed.sources) ? parsed.sources.filter((item): item is string => typeof item === 'string') : undefined,
+    buildSources: Array.isArray(parsed.buildSources) ? parsed.buildSources.filter((item): item is string => typeof item === 'string') : undefined,
   }
 }
 
@@ -195,8 +205,17 @@ export function appCastWindowsInputDigest(
   }
   const sdk = readSdkManifest(sdkRoot)
   const staticLibrary = sdk.staticLibraries?.[`win32-${arch}`]
-  for (const rel of ['sdk.json', 'LICENSE', sdk.header, typeof staticLibrary === 'string' ? staticLibrary : undefined]) {
-    if (rel === undefined) continue
+  const sdkFiles = new Set<string>(['sdk.json', 'LICENSE'])
+  if (sdk.header !== undefined) sdkFiles.add(sdk.header)
+  if (typeof staticLibrary === 'string') sdkFiles.add(staticLibrary)
+  // On win32-arm64, app-cast/native/build.mjs compiles sdk.sources directly instead of linking staticLibraries.
+  if (arch === 'arm64') {
+    for (const rel of sdk.sources ?? []) sdkFiles.add(rel)
+    for (const rel of sdk.buildSources ?? []) {
+      if (/\.(?:h|hh|hpp|hxx|inc|c|cc|cpp)$/iu.test(rel)) sdkFiles.add(rel)
+    }
+  }
+  for (const rel of [...sdkFiles].sort()) {
     const file = join(sdkRoot, ...rel.split('/'))
     if (existsSync(file)) hash.update(`libreoffice-kit/${rel}\0`).update(readFileSync(file)).update('\0')
   }

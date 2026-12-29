@@ -4,16 +4,18 @@
   "commit": "f7f4a69f409b5bd92996c36c43ce9180915eb40a",
   "packageDirectory": ".",
   "sourceVersion": "0.1.0",
-  "desktopVersion": "0.1.0-desktop.cf7f4a69f409b.r92bb451c",
-  "artifact": "agents-anywhere-dsh-organize-0.1.0-desktop.cf7f4a69f409b.r92bb451c.tgz",
-  "sha256": "79356a0ff7f2bcbd0cfd28c66c3be911599c770e4f31d92574f4ea8d13a7158d",
+  "desktopVersion": "0.1.0-desktop.cf7f4a69f409b.rd8b09805",
+  "artifact": "agents-anywhere-dsh-organize-0.1.0-desktop.cf7f4a69f409b.rd8b09805.tgz",
+  "sha256": "5f36c930b144e22ed1806b7372836fcc0854e4e9555f1bf1453e5f74e266452e",
   "runtimePeers": {
-    "@deepseek-ai/dsh-client-ui-primitives": "0.4.0-alpha.1 || 0.3.0-rc.5"
+    "@deepseek-ai/dsh-client-ui-primitives": "0.4.0-alpha.1 || 0.4.0-rc.1",
+    "@deepseek-ai/cordis": "4.2.2-alpha.3 || 4.3.0"
   },
   "manifestChanges": [
-    "version set to 0.1.0-desktop.cf7f4a69f409b.r92bb451c",
+    "version set to 0.1.0-desktop.cf7f4a69f409b.rd8b09805",
     "release staging removes prepack/postpack/prepublishOnly hooks after running pnpm run check",
-    "@deepseek-ai/dsh-client-ui-primitives peer accepts 0.4.0-alpha.1 || 0.3.0-rc.5"
+    "@deepseek-ai/dsh-client-ui-primitives peer accepts 0.4.0-alpha.1 || 0.4.0-rc.1",
+    "@deepseek-ai/cordis peer accepts 4.2.2-alpha.3 || 4.3.0"
   ],
   "sourceChanges": []
 }

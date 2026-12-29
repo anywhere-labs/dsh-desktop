@@ -194,7 +194,7 @@ describe('host-provided dshmarket rollback patch', () => {
 
     expect(result.status).toBe(502)
     expect(result.body).toMatchObject({ ok: false })
-    expect(String(result.body.error)).toContain('the previous build was restored')
+    expect(String(result.body.error)).toMatch(/the previous build was restored/i)
     expect(runPlugin).toHaveBeenCalledTimes(2)
     expect(runPlugin.mock.calls[1]?.[1]).toEqual(['remove', 'dshmarket'])
     expect(existsSync(join(profileDir, 'node_modules', 'dshmarket'))).toBe(false)

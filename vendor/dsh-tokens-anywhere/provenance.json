@@ -1,19 +1,23 @@
 {
   "repository": "https://github.com/anywhere-labs/dsh-tokens-anywhere.git",
   "branch": "main",
-  "commit": "8c694ff91267e1800a98b255950a9fe4c1b22798",
+  "commit": "f9a85dbf7692387681c3ad7468fe6d7213012f89",
   "packageDirectory": ".",
   "sourceVersion": "1.0.0",
-  "desktopVersion": "1.0.0-desktop.c8c694ff91267.r193e5bf3",
-  "artifact": "agents-anywhere-dsh-tokens-anywhere-1.0.0-desktop.c8c694ff91267.r193e5bf3.tgz",
-  "sha256": "2dcf4bfc201ec333980fbb726eb642328bac49e73f8298fb4fd6b557ce30ed8a",
+  "desktopVersion": "1.0.0-desktop.cf9a85dbf7692.rdbe53421",
+  "artifact": "agents-anywhere-dsh-tokens-anywhere-1.0.0-desktop.cf9a85dbf7692.rdbe53421.tgz",
+  "sha256": "9d8373826c712c5f1d0b5fe24c0d2d68416d59a7458fa07821c21ac4f740553e",
   "runtimePeers": {
-    "@deepseek-ai/dsh-credentials": "0.4.0-alpha.1 || 0.3.0-rc.5"
+    "@deepseek-ai/dsh-credentials": "0.4.0-alpha.1 || 0.4.0-rc.1",
+    "@deepseek-ai/cordis": "4.2.2-alpha.3 || 4.3.0",
+    "@deepseek-ai/schemastery": "^3.20.2-alpha.3 || ^3.21.0"
   },
   "manifestChanges": [
-    "version set to 1.0.0-desktop.c8c694ff91267.r193e5bf3",
+    "version set to 1.0.0-desktop.cf9a85dbf7692.rdbe53421",
     "release staging removes prepare/prepack/postpack/prepublishOnly hooks after running pnpm run check",
-    "@deepseek-ai/dsh-credentials peer accepts 0.4.0-alpha.1 || 0.3.0-rc.5"
+    "@deepseek-ai/dsh-credentials peer accepts 0.4.0-alpha.1 || 0.4.0-rc.1",
+    "@deepseek-ai/cordis peer accepts 4.2.2-alpha.3 || 4.3.0",
+    "@deepseek-ai/schemastery peer accepts ^3.20.2-alpha.3 || ^3.21.0"
   ],
   "sourceChanges": []
 }

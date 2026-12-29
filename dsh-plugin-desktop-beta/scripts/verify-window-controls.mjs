@@ -529,7 +529,7 @@ try {
   await page.locator('[data-dsh-market-root]').waitFor({ state: 'visible' })
   assert.ok(await page.locator('[data-dsh-market-root] svg').count() > 0)
   assert.deepEqual(errors, [])
-  await pluginViews.getByRole('tab', { name: /^(已安装|Installed)$/ }).click()
+  await pluginViews.getByRole('tab', { name: /^(我的|My plugins|已安装|Installed)$/ }).click()
   await controls.waitFor({ state: 'visible' })
   await assertMarketStyles('after opening and closing dsh-market')
   await communityChoice.click({ position: { x: 10, y: 10 } })
