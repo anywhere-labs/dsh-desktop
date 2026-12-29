@@ -17,6 +17,7 @@ export const IPC = {
   linuxCaption: 'dsh-next:linux-caption', linuxMaximized: 'dsh-next:linux-maximized', terminalSelectAll: 'dsh-next:terminal-select-all',
   cloudSnapshot: 'dsh-next:cloud-snapshot', cloudChanged: 'dsh-next:cloud-changed',
   cloudRefresh: 'dsh-next:cloud-refresh', cloudDismiss: 'dsh-next:cloud-dismiss', cloudTrack: 'dsh-next:cloud-track',
+  cloudAcceptBonus: 'dsh-next:cloud-accept-bonus',
   windowVisibility: 'dsh-next:window-visibility', windowVisibilityRead: 'dsh-next:window-visibility-read',
 } as const
 export const APP_URL = 'dsh-app://app/'

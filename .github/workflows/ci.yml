@@ -27,7 +27,7 @@ env:
   YARN_ENABLE_HARDENED_MODE: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository && 'true' || 'false' }}
   # Download versions accompany the runtime input digest computed after installing locked dependencies.
   PACKAGING_CACHE_INPUTS: >-
-    const m = require('./' + (process.env.DSH_WINDOWS_WORKSPACE ?? 'dsh-plugin-desktop-beta') + '/package.json');
+    const m = require('./' + (process.env.DSH_PACKAGE_WORKSPACE ?? process.env.DSH_WINDOWS_WORKSPACE ?? 'dsh-plugin-desktop-beta') + '/package.json');
     [m.version, 'electron' + m.devDependencies.electron, 'builder' + m.devDependencies['electron-builder'], 'pnpm' + m.dependencies.pnpm].join('-')
 
 # Pull requests only restore caches; pushes, manual runs and the nightly schedule save them. Pull
@@ -198,6 +198,20 @@ jobs:
         with:
           node-version: 24.22.3
           architecture: ${{ matrix.arch }}
+      - name: Align upstream submodule to channel commit
+        env:
+          MATRIX_CHANNEL: ${{ matrix.channel }}
+        run: |
+          $target = (node -p "require('./upstream.json').channels[process.env.MATRIX_CHANNEL]?.commit ?? ''").Trim()
+          if ([string]::IsNullOrEmpty($target)) { throw "Missing upstream.json commit for channel $env:MATRIX_CHANNEL" }
+          $current = (git -C deepseek-harness rev-parse HEAD).Trim()
+          if ($current -ne $target) {
+            Write-Host "Checking out deepseek-harness $target for channel $env:MATRIX_CHANNEL (gitlink was $current)"
+            git -C deepseek-harness fetch --depth 1 origin $target
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            git -C deepseek-harness checkout --detach $target
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
       - run: corepack enable
       # The portable-shell upstream scripts must resolve the pinned submodule's own pnpm release on Windows.
       - name: Resolve the upstream toolchain
@@ -363,6 +377,20 @@ jobs:
       - uses: actions/setup-node@v6
         with:
           node-version: 24.22.3
+      - name: Align upstream submodule to Beta commit
+        run: |
+          set -euo pipefail
+          target=$(node -p "require('./upstream.json').channels.beta?.commit ?? ''")
+          if [[ -z "$target" ]]; then
+            echo "Missing upstream.json commit for channel beta" >&2
+            exit 1
+          fi
+          current=$(git -C deepseek-harness rev-parse HEAD)
+          if [[ "$current" != "$target" ]]; then
+            echo "Checking out deepseek-harness $target for channel beta (gitlink was $current)"
+            git -C deepseek-harness fetch --depth 1 origin "$target"
+            git -C deepseek-harness checkout --detach "$target"
+          fi
       - run: corepack enable
       - name: Resolve Yarn cache folder
         id: yarn-cache-dir
@@ -430,10 +458,16 @@ jobs:
   desktop-macos:
     needs: changes
     if: github.event_name == 'workflow_dispatch' && needs.changes.outputs.scope == 'full'
+    strategy:
+      fail-fast: false
+      matrix:
+        channel: ${{ fromJSON(github.event_name == 'workflow_dispatch' && '["beta", "next"]' || '["beta"]') }}
     runs-on: macos-latest
     timeout-minutes: 60
     env:
       MAC_SMOKE_ARCH: ${{ inputs.mac_universal && 'universal' || 'arm64' }}
+      DSH_PACKAGE_WORKSPACE: ${{ matrix.channel == 'next' && 'dsh-desktop-next' || 'dsh-plugin-desktop-beta' }}
+      DSH_MACOS_APP_NAME: ${{ matrix.channel == 'next' && 'DSH NEXT.app' || 'DSH Desktop Beta.app' }}
     steps:
       - uses: actions/checkout@v6
         with:
@@ -443,6 +477,22 @@ jobs:
       - uses: actions/setup-node@v6
         with:
           node-version: 24.22.3
+      - name: Align upstream submodule to channel commit
+        env:
+          MATRIX_CHANNEL: ${{ matrix.channel }}
+        run: |
+          set -euo pipefail
+          target=$(node -p "require('./upstream.json').channels[process.env.MATRIX_CHANNEL]?.commit ?? ''")
+          if [[ -z "$target" ]]; then
+            echo "Missing upstream.json commit for channel $MATRIX_CHANNEL" >&2
+            exit 1
+          fi
+          current=$(git -C deepseek-harness rev-parse HEAD)
+          if [[ "$current" != "$target" ]]; then
+            echo "Checking out deepseek-harness $target for channel $MATRIX_CHANNEL (gitlink was $current)"
+            git -C deepseek-harness fetch --depth 1 origin "$target"
+            git -C deepseek-harness checkout --detach "$target"
+          fi
       - run: corepack enable
       - name: Resolve Yarn cache folder
         id: yarn-cache-dir
@@ -455,15 +505,14 @@ jobs:
           key: yarn-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('yarn.lock', '.yarnrc.yml') }}
           restore-keys: |
             yarn-${{ runner.os }}-${{ runner.arch }}-
-      # Packaging needs Beta, the Stable scripts Beta imports and the market build. Focusing on them
-      # skips Next's dependency tree, about a third of a full install.
+      # Install only the selected channel and the shared packaging workspaces before hashing runtime inputs.
       - name: Install the packaging workspaces
-        run: yarn workspaces focus dsh-plugin-desktop-beta dsh-plugin-desktop dsh-community-market
+        run: yarn workspaces focus ${{ env.DSH_PACKAGE_WORKSPACE }} dsh-plugin-desktop dsh-community-market
       - name: Resolve packaging cache inputs
         id: packaging-inputs
         run: |
           versions=$(node -p "$PACKAGING_CACHE_INPUTS")
-          runtime=$(node dsh-plugin-desktop-beta/scripts/prepare-runtime.ts --cache-key)
+          runtime=$(node "${{ env.DSH_PACKAGE_WORKSPACE }}/scripts/prepare-runtime.ts" --cache-key)
           echo "versions=$versions" >> "$GITHUB_OUTPUT"
           echo "runtime=$runtime" >> "$GITHUB_OUTPUT"
       - name: Restore primary runtime and Electron Builder downloads
@@ -471,20 +520,20 @@ jobs:
         uses: actions/cache/restore@v6
         with:
           path: |
-            dsh-plugin-desktop-beta/.desktop-build/downloads
-            dsh-plugin-desktop-beta/.desktop-build/runtime
+            ${{ env.DSH_PACKAGE_WORKSPACE }}/.desktop-build/downloads
+            ${{ env.DSH_PACKAGE_WORKSPACE }}/.desktop-build/runtime
             ~/Library/Caches/electron
             ~/Library/Caches/electron-builder
             ~/Library/Caches/node-gyp
-          key: packaging-downloads-${{ runner.os }}-${{ runner.arch }}-dsh-plugin-desktop-beta-${{ env.MAC_SMOKE_ARCH }}-${{ steps.packaging-inputs.outputs.versions }}-${{ steps.packaging-inputs.outputs.runtime }}
+          key: packaging-downloads-${{ runner.os }}-${{ runner.arch }}-${{ env.DSH_PACKAGE_WORKSPACE }}-${{ env.MAC_SMOKE_ARCH }}-${{ steps.packaging-inputs.outputs.versions }}-${{ steps.packaging-inputs.outputs.runtime }}
           restore-keys: |
-            packaging-downloads-${{ runner.os }}-${{ runner.arch }}-dsh-plugin-desktop-beta-${{ env.MAC_SMOKE_ARCH }}-
-            packaging-downloads-${{ runner.os }}-${{ runner.arch }}-dsh-plugin-desktop-beta-
+            packaging-downloads-${{ runner.os }}-${{ runner.arch }}-${{ env.DSH_PACKAGE_WORKSPACE }}-${{ env.MAC_SMOKE_ARCH }}-
+            packaging-downloads-${{ runner.os }}-${{ runner.arch }}-${{ env.DSH_PACKAGE_WORKSPACE }}-
       # An arm64 run that falls back to a universal entry drops its Intel payload, so the prepared
       # arm64 runtime is reused instead of rebuilt.
       - name: Keep only the arm64 runtime
         if: env.MAC_SMOKE_ARCH != 'universal'
-        run: rm -rf dsh-plugin-desktop-beta/.desktop-build/runtime/x64
+        run: rm -rf "${{ env.DSH_PACKAGE_WORKSPACE }}/.desktop-build/runtime/x64"
       - name: Save Yarn cache
         if: github.event_name != 'pull_request' && steps.yarn-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@v6
@@ -494,7 +543,7 @@ jobs:
       # The vendored Computer Use provider ships no helper application, so every packaging run builds it
       # from the provider's sources, both CPUs even for the arm64 app. prepareCuaNative keeps a helper it
       # finds unless this workspace recorded building it, so a restored helper is used as is. The key
-      # covers the provider release and sources, the Beta script that invokes the builder, and Swift.
+      # covers the provider release and sources, the workspace script that invokes the builder, and Swift.
       - name: Resolve the Computer Use helper inputs
         id: cua-helper
         run: |
@@ -502,7 +551,7 @@ jobs:
             const { createRequire } = require('node:module')
             const { dirname, relative, resolve } = require('node:path')
             try {
-              const bundle = createRequire(resolve('dsh-plugin-desktop-beta/package.json')).resolve('@deepseek-ai/dsh-cua-bundle/package.json')
+              const bundle = createRequire(resolve(process.env.DSH_PACKAGE_WORKSPACE, 'package.json')).resolve('@deepseek-ai/dsh-web-app/package.json')
               console.log(relative(process.cwd(), dirname(createRequire(bundle).resolve('@deepseek-ai/dsh-cua-macos/package.json'))))
             } catch { console.log('') }")
           echo "dir=$dir" >> "$GITHUB_OUTPUT"
@@ -513,12 +562,13 @@ jobs:
         uses: actions/cache/restore@v6
         with:
           path: ${{ steps.cua-helper.outputs.dir }}/native/bin
-          key: cua-helper-${{ runner.os }}-${{ runner.arch }}-${{ env.MAC_SMOKE_ARCH }}-${{ steps.cua-helper.outputs.swift }}-${{ hashFiles(format('{0}/package.json', steps.cua-helper.outputs.dir), format('{0}/native/**', steps.cua-helper.outputs.dir), 'dsh-plugin-desktop-beta/scripts/upstream-family/cua-native.ts') }}
+          key: cua-helper-${{ runner.os }}-${{ runner.arch }}-${{ matrix.channel }}-${{ env.MAC_SMOKE_ARCH }}-${{ steps.cua-helper.outputs.swift }}-${{ hashFiles(format('{0}/package.json', steps.cua-helper.outputs.dir), format('{0}/native/**', steps.cua-helper.outputs.dir), format('{0}/scripts/upstream-family/cua-native.ts', env.DSH_PACKAGE_WORKSPACE)) }}
       # Unit suites run on Linux; the Beta specs with macOS-only cases run here, and so does the real
       # login-shell spec with macOS's own zsh and bash.
       - name: Run the macOS-only Beta specs
+        if: matrix.channel == 'beta'
         run: node scripts/test-platform-specs.mjs
-      - run: yarn workspace dsh-plugin-desktop-beta check:mac-package:platform
+      - run: yarn workspace ${{ env.DSH_PACKAGE_WORKSPACE }} check:mac-package:platform
       - name: Build macOS smoke artifact
         env:
           DSH_PACKAGE_CHECK_ALREADY_RAN: '1'
@@ -529,15 +579,24 @@ jobs:
           DSH_MAC_SMOKE_TARGET: ${{ github.event_name == 'pull_request' && 'dir' || 'dmg' }}
           # The packaging phase journal; the step after the build adds its durations to the job summary.
           DSH_DESKTOP_PACKAGING_RUN_DIR: ${{ runner.temp }}
-        run: yarn workspace dsh-plugin-desktop-beta dist:mac-smoke
+        run: yarn workspace ${{ env.DSH_PACKAGE_WORKSPACE }} dist:mac-smoke
       - name: Summarize packaging phases
         if: ${{ !cancelled() }}
-        run: node scripts/summarize-packaging-run.mjs "${{ runner.temp }}" "macOS packaging phases"
+        run: node scripts/summarize-packaging-run.mjs "${{ runner.temp }}" "macOS packaging phases (${{ matrix.channel }})"
       # The universal merge rejects a thin Mach-O file that both CPU builds share unless x64ArchFiles
       # matches it. Checking the arm64 app finds those omissions without running the merge.
       - name: Check the arm64 app against the universal merge rule
         if: env.MAC_SMOKE_ARCH != 'universal'
-        run: node scripts/verify-mac-x64-arch-files.mjs dsh-plugin-desktop-beta "dsh-plugin-desktop-beta/dist/mac-smoke/mac-arm64/DSH Desktop Beta.app"
+        run: node scripts/verify-mac-x64-arch-files.mjs "${{ env.DSH_PACKAGE_WORKSPACE }}" "${{ env.DSH_PACKAGE_WORKSPACE }}/dist/mac-smoke/mac-arm64/${{ env.DSH_MACOS_APP_NAME }}"
+      - name: Upload macOS smoke artifact
+        if: github.event_name == 'workflow_dispatch'
+        uses: actions/upload-artifact@v6
+        with:
+          name: macos-smoke-${{ matrix.channel }}-${{ env.MAC_SMOKE_ARCH }}
+          path: ${{ env.DSH_PACKAGE_WORKSPACE }}/dist/mac-smoke/*.dmg
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
       - name: Save the Computer Use helpers
         if: steps.cua-helper.outputs.dir != '' && github.event_name != 'pull_request' && steps.cua-helper-cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@v6
@@ -549,8 +608,8 @@ jobs:
         uses: actions/cache/save@v6
         with:
           path: |
-            dsh-plugin-desktop-beta/.desktop-build/downloads
-            dsh-plugin-desktop-beta/.desktop-build/runtime
+            ${{ env.DSH_PACKAGE_WORKSPACE }}/.desktop-build/downloads
+            ${{ env.DSH_PACKAGE_WORKSPACE }}/.desktop-build/runtime
             ~/Library/Caches/electron
             ~/Library/Caches/electron-builder
             ~/Library/Caches/node-gyp

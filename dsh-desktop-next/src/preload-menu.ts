@@ -1,13 +1,13 @@
-/** Windows caption menu labels and native popup anchors, isolated from the Web client. */
+/** Workspace caption menu labels and native popup anchors, isolated from the Web client. */
 import { ipcRenderer } from 'electron'
 import { IPC as DESKTOP_IPC } from './ipc.ts'
 import { resolveDesktopLocale } from './menu-locale.ts'
 
 /**
- * Mount the Windows caption menubar without moving focus out of the active editor.
+ * Mount the workspace caption menubar without moving focus out of the active editor.
  * @returns Language refresh and document teardown operations.
  */
-export function installWindowsMenu(): { update(): void; dispose(): void } {
+export function installCaptionMenu(): { update(): void; dispose(): void } {
   const host = document.createElement('div')
   host.dataset.windowsMenu = ''
   const shadow = host.attachShadow({ mode: 'open' })
@@ -51,6 +51,14 @@ export function installWindowsMenu(): { update(): void; dispose(): void } {
     }
   }
   document.addEventListener('focusout', rememberEditor, true)
+  const focusedTerminal = (): Element | null => document.activeElement?.closest('[data-terminal-input], .xterm') ?? null
+  const selectAll = (): void => { focusedTerminal()?.dispatchEvent(new Event('dsh-terminal-select-all')) }
+  if (process.platform === 'linux') ipcRenderer.on(DESKTOP_IPC.terminalSelectAll, selectAll)
+  // dsh 0.2.3-alpha.4 PlatformOverlay marks every body child inert without exempting caption menus.
+  const inertGuard = new MutationObserver(() => {
+    if (host.inert) host.inert = false
+  })
+  inertGuard.observe(host, { attributes: true, attributeFilter: ['inert'] })
   const createButton = (name: 'application' | 'edit', index: 0 | 1): HTMLButtonElement => {
     const button = document.createElement('button')
     button.type = 'button'
@@ -65,7 +73,8 @@ export function installWindowsMenu(): { update(): void; dispose(): void } {
       const rect = button.getBoundingClientRect()
       button.setAttribute('aria-expanded', 'true')
       if (document.activeElement === host) restoreEditor()
-      try { await ipcRenderer.invoke(DESKTOP_IPC.windowsMenu, name, rect.left, rect.bottom) }
+      const popup = name === 'edit' && process.platform === 'linux' && focusedTerminal() !== null ? 'terminal' : name
+      try { await ipcRenderer.invoke(DESKTOP_IPC.windowsMenu, popup, rect.left, rect.bottom) }
       catch (error) { console.error('Desktop caption menu failed', error) }
       finally { button.setAttribute('aria-expanded', 'false') }
     }
@@ -107,8 +116,12 @@ export function installWindowsMenu(): { update(): void; dispose(): void } {
     update,
     dispose: () => {
       observer.disconnect()
+      inertGuard.disconnect()
+      if (process.platform === 'linux') ipcRenderer.off(DESKTOP_IPC.terminalSelectAll, selectAll)
       document.removeEventListener('focusout', rememberEditor, true)
       host.remove()
     },
   }
 }
+
+export { installCaptionMenu as installWindowsMenu }

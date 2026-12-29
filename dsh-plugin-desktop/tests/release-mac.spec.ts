@@ -224,4 +224,28 @@ describe('macOS release command boundary', () => {
     expect(calls[0]?.cwd).toBe(resolve('/repo/dsh-plugin-desktop', '..'))
     expect(resetOutput).not.toHaveBeenCalled()
   })
+
+  it('runs custom releaseVerifiers for Beta/Next channels instead of the retired Stable AA v2 check', () => {
+    const calls: CommandCall[] = []
+    releaseMac({
+      ...baseOptions({
+        PATH: '/usr/bin',
+        APPLE_KEYCHAIN_PROFILE: 'dsh-notary',
+      }, calls),
+      desktopRoot: '/repo/dsh-desktop-next',
+      outputDir: '/repo/dsh-desktop-next/dist/mac-release',
+      targets: ['arm64'],
+      releaseVerifiers: [
+        'scripts/prepare-dsh-organize-release.mjs',
+        'scripts/prepare-dsh-tokens-anywhere-release.mjs',
+      ],
+    })
+
+    expect(calls).toHaveLength(6)
+    expect(calls[0]?.args).toEqual(['scripts/prepare-dsh-organize-release.mjs', '--verify-release'])
+    expect(calls[1]?.args).toEqual(['scripts/prepare-dsh-tokens-anywhere-release.mjs', '--verify-release'])
+    expect(calls[2]?.args).toEqual(['scripts/prepare-dsh-market.mjs', '--check'])
+    expect(calls[3]?.args).toEqual(['run', 'check'])
+    expect(calls.some(call => call.args.includes('scripts/prepare-agents-anywhere-release.mjs'))).toBe(false)
+  })
 })

@@ -75,8 +75,8 @@ export class WindowHideController {
 
 /**
  * Send a window's fullscreen state to its document on every transition and after each load, as the official
- * Desktop does. Fullscreen hides the macOS traffic lights and the Windows caption buttons, so the official layout
- * drops their clearance while `<html data-fullscreen>` is set. Linux draws no window controls over the page.
+ * Desktop does. Fullscreen hides the macOS traffic lights and the Windows/Linux caption buttons, so the official layout
+ * drops their clearance while `<html data-fullscreen>` is set.
  * @param window - Window whose preload mirrors the state.
  * @param platform - Platform the window runs on.
  */
@@ -84,7 +84,7 @@ export function syncWindowFullscreenState(
   window: Pick<BrowserWindow, 'isDestroyed' | 'isFullScreen' | 'on' | 'webContents'>,
   platform: NodeJS.Platform,
 ): void {
-  if (platform !== 'darwin' && platform !== 'win32') return
+  if (platform !== 'darwin' && platform !== 'win32' && platform !== 'linux') return
   const send = (): void => {
     if (!window.isDestroyed()) window.webContents.send(IPC.windowFullscreen, window.isFullScreen())
   }

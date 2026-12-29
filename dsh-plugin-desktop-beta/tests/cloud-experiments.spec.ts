@@ -417,4 +417,80 @@ describe('User Experience Improvement Program preferences & cloud services', () 
     expect(schedule?.triggerId).toBe('trig_1')
     service.dispose()
   })
+
+  it('exchanges a reward ticket via GET /experiments/accept (manual redirect) and extracts dsh_r_ redeem_code safely', async () => {
+    const userData = makeTempDir()
+    const seenRequests: Array<{ url: string; redirect?: RequestRedirect }> = []
+    const mockFetch = vi.fn(async (url: string, init: RequestInit) => {
+      seenRequests.push({ url, redirect: init.redirect })
+      if (url.includes('ticket=valid_ticket')) {
+        return new Response(null, {
+          status: 302,
+          headers: {
+            location: 'https://tokens-anywhere.cn/sign-in?from=dsh&redeem_code=dsh_r_1234567890abcdef',
+          },
+        })
+      }
+      if (url.includes('ticket=exhausted_ticket')) {
+        return new Response(null, {
+          status: 302,
+          headers: {
+            location: 'https://tokens-anywhere.cn/sign-in?from=dsh&bonus_status=exhausted',
+          },
+        })
+      }
+      if (url.includes('ticket=untrusted_redirect')) {
+        return new Response(null, {
+          status: 302,
+          headers: {
+            location: 'https://evil.example/sign-in?redeem_code=dsh_r_1234567890abcdef',
+          },
+        })
+      }
+      return new Response('rate limited', { status: 429 })
+    })
+
+    const service = new CloudExperimentService({
+      version: '2.0.30-beta.1',
+      channel: 'beta',
+      platform: 'darwin',
+      arch: 'arm64',
+      packaged: true,
+      userData,
+      initialEnabled: true,
+      baseUrl: 'https://www.dshdesktop.cn/api/v1',
+      request: mockFetch,
+    })
+
+    const issued = await service.acceptBonus('valid_ticket', 'cn')
+    expect(issued).toEqual({ redeemCode: 'dsh_r_1234567890abcdef', status: 'issued' })
+    expect(seenRequests[0]).toEqual({
+      url: 'https://www.dshdesktop.cn/api/v1/experiments/accept?ticket=valid_ticket&site=cn',
+      redirect: 'manual',
+    })
+
+    expect(await service.acceptBonus('exhausted_ticket', 'cn')).toEqual({
+      redeemCode: null,
+      status: 'exhausted',
+    })
+    expect(await service.acceptBonus('untrusted_redirect', 'cn')).toEqual({
+      redeemCode: null,
+      status: 'http_302',
+    })
+    expect(await service.acceptBonus('rate_limited', 'global')).toEqual({
+      redeemCode: null,
+      status: 'http_429',
+    })
+    expect(await service.acceptBonus('bad ticket with spaces', 'cn')).toEqual({
+      redeemCode: null,
+      status: 'invalid_request',
+    })
+
+    service.setEnabled(false)
+    expect(await service.acceptBonus('valid_ticket', 'cn')).toEqual({
+      redeemCode: null,
+      status: 'disabled',
+    })
+    service.dispose()
+  })
 })

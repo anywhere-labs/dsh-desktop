@@ -409,16 +409,30 @@ const runtime = new NextDesktopRuntime({
         return
       }
       const growth = cloudExperiments.snapshot().experiments.tokens_anywhere_growth
+      const allowLoopback = !app.isPackaged
+      let existingAttemptId: string | undefined
+      try {
+        const parsed = new URL(request.url)
+        existingAttemptId = parsed.searchParams.get('ta_attempt')?.trim()
+          || parsed.searchParams.get('ta_attempt_id')?.trim()
+          || undefined
+      } catch { /* ignore malformed URL */ }
+      const sidebarAttemptId = growth?.enabled && growth.payload?.entryType === 'sidebar' && existingAttemptId === undefined
+        ? `ta_sb_${randomUUID().replace(/-/g, '').slice(0, 16)}`
+        : undefined
+      const clickAttemptId = existingAttemptId ?? sidebarAttemptId
       const clickEvent = buildSidebarSignInClickEvent({
         decision: growth,
         authorizeUrl: request.url,
         lastRendererSiteClickAt,
         nowMs: Date.now(),
-        allowLoopback: !app.isPackaged,
+        allowLoopback,
+        ...(clickAttemptId !== undefined ? { attemptId: clickAttemptId } : {}),
       })
       if (clickEvent !== undefined) cloudTelemetry.track(clickEvent)
       const targetUrl = appendCloudAttributionToAuthorizeUrl(request.url, growth, {
-        allowLoopback: !app.isPackaged,
+        allowLoopback,
+        ...(sidebarAttemptId !== undefined ? { attemptId: sidebarAttemptId } : {}),
       })
       if (displayless) {
         process.stdout.write(`${t('在浏览器中打开以登录', 'Open in a browser to sign in')}: ${targetUrl}\n`)
@@ -586,7 +600,66 @@ const updateInstaller = new NextUpdateInstaller({ platform: process.platform, ex
 const experienceProgramLocked = isExperienceProgramEnvDisabled()
 const effectiveExperienceProgram = (preferences: DesktopPreferences = runtime.preferences): boolean =>
   !displayless && !onboarding && !runtime.safeMode && !runtime.recoveryMode && !experienceProgramLocked && preferences.experienceProgram !== false
-const cloudRequest = (url: string, init: RequestInit): Promise<Response> => net.fetch(url, { ...init, credentials: 'omit' })
+const cloudRequest = (url: string, init: RequestInit): Promise<Response> => {
+  if (init.redirect !== 'manual') {
+    return net.fetch(url, { ...init, credentials: 'omit' })
+  }
+  // Electron's net.fetch rejects manual redirects with "Error: Redirect was cancelled";
+  // use net.request so system proxy & certs still apply while capturing 3xx Location headers.
+  return new Promise<Response>((resolve, reject) => {
+    const req = net.request({
+      url,
+      method: init.method ?? 'GET',
+      redirect: 'manual',
+      credentials: 'omit',
+    })
+    if (init.headers) {
+      for (const [key, value] of new Headers(init.headers).entries()) {
+        req.setHeader(key, value)
+      }
+    }
+    let settled = false
+    const onAbort = (): void => {
+      if (settled) return
+      settled = true
+      req.abort()
+      reject(new DOMException('The operation was aborted.', 'AbortError'))
+    }
+    if (init.signal?.aborted) {
+      onAbort()
+      return
+    }
+    init.signal?.addEventListener('abort', onAbort, { once: true })
+    const cleanup = (): void => {
+      init.signal?.removeEventListener('abort', onAbort)
+    }
+    req.on('redirect', (statusCode, _method, redirectUrl) => {
+      if (settled) return
+      settled = true
+      cleanup()
+      req.abort()
+      resolve(new Response(null, { status: statusCode, headers: { location: redirectUrl } }))
+    })
+    req.on('response', (response) => {
+      if (settled) return
+      settled = true
+      cleanup()
+      const headers = new Headers()
+      const rawLocation = response.headers.location
+      if (typeof rawLocation === 'string' && rawLocation !== '') headers.set('location', rawLocation)
+      else if (Array.isArray(rawLocation) && typeof rawLocation[0] === 'string') headers.set('location', rawLocation[0])
+      req.abort()
+      resolve(new Response(null, { status: response.statusCode, headers }))
+    })
+    req.on('error', (error) => {
+      if (settled) return
+      settled = true
+      cleanup()
+      reject(error)
+    })
+    req.end()
+  })
+}
 const cloudExperiments = new CloudExperimentService({
   version,
   channel: 'beta',
@@ -2390,6 +2463,13 @@ async function main(): Promise<void> {
     assertSender(event, mainWindow, APP_URL)
     if (typeof experimentKey !== 'string' || typeof batchId !== 'string') return cloudExperiments.snapshot()
     return cloudExperiments.dismiss(experimentKey.slice(0, 64), batchId.slice(0, 128))
+  })
+  ipcMain.handle(IPC.cloudAcceptBonus, (event, ticket: unknown, site: unknown) => {
+    assertSender(event, mainWindow, APP_URL)
+    if (typeof ticket !== 'string' || (site !== 'global' && site !== 'cn')) {
+      return { redeemCode: null, status: 'invalid_request' }
+    }
+    return cloudExperiments.acceptBonus(ticket.slice(0, 512), site)
   })
   ipcMain.handle(IPC.windowVisibilityRead, event => {
     assertSender(event, mainWindow, APP_URL)
