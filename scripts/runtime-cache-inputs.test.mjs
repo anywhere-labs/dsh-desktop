@@ -57,6 +57,7 @@ test('real runtime and CI digests follow source, dependency and target-lock chan
     assert.match(cli, /^[a-f0-9]{64}$/u)
     assert.ok(before.keys.includes(cli), 'The CI command must use the same runtime input identity')
     assert.equal(existsSync(join(root, workspace, '.desktop-build')), false, 'Cache-key mode must not prepare or modify a runtime')
+    const upstreamHasWinArm64 = JSON.parse(readFileSync(join(repository, upstream), 'utf8')).targets?.['win-arm64'] !== undefined
     for (const path of [...sources, ...shared, ...owned, ...unrelated, upstream, supplement, family]) {
       const original = readFileSync(join(root, path))
       let changed = Buffer.concat([original, Buffer.from(`\n${path.endsWith('.ts') ? '//' : '#'} changed build input\n`)])
@@ -80,7 +81,7 @@ test('real runtime and CI digests follow source, dependency and target-lock chan
       for (const field of ['payloads', 'keys']) {
         before[field].forEach((value, index) => {
           const affected = !unrelated.includes(path) && !(path === officeArchive && before.officeSkillsInPackage)
-            && (path !== supplement || index === (field === 'payloads' ? 3 : 2))
+            && (path !== supplement || (!upstreamHasWinArm64 && index === (field === 'payloads' ? 3 : 2)))
           assert.equal(after[field][index] !== value, affected, `${path}: ${field}[${index}] must follow the effective inputs`)
         })
       }

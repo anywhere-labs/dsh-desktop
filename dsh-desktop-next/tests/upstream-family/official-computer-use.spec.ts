@@ -108,7 +108,8 @@ async function createAgentInTest(
       { inject: ['tools', 'systemPrompt', 'sessions', 'agents'] },
     ),
   )
-  await ctx.agents.register(agent)
+  ctx.agents.enter(agent)
+  await ctx.agents.announce(agent, 'startup')
   return { agent, steer }
 }
 
@@ -316,7 +317,7 @@ it('offers the official Computer Use switch on macOS 14 and later and in Windows
 
 it('finds the Windows helper beside the archive the provider runs from', () => {
   expect(officialCuaWindowsHelper('/opt/DSH/resources/app.asar/node_modules/@deepseek-ai/dsh-cua-windows', 'arm64'))
-    .toBe('/opt/DSH/resources/app.asar.unpacked/node_modules/@deepseek-ai/dsh-cua-windows/native/bin/win-arm64/dsh-cua-windows.exe')
+    .toBe(join('/opt/DSH/resources/app.asar.unpacked/node_modules/@deepseek-ai/dsh-cua-windows', 'native', 'bin', 'win-arm64', 'dsh-cua-windows.exe'))
   expect(officialCuaWindowsHelper('C:\\DSH\\resources\\app.asar\\node_modules\\@deepseek-ai\\dsh-cua-windows', 'x64'))
     .toContain('app.asar.unpacked')
   const root = mkdtempSync(join(tmpdir(), 'official-cua-windows-'))

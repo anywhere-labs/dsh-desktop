@@ -57,15 +57,8 @@ vi.mock('node:fs/promises', async importOriginal => ({
   },
 }))
 vi.mock('@deepseek-ai/dsh-native-command', async importOriginal => ({
+  ...await importOriginal<typeof import('@deepseek-ai/dsh-native-command')>(),
   canOpenNativePath: () => true,
-  openNativePath: (await importOriginal<typeof import('@deepseek-ai/dsh-native-command')>()).openNativePath,
-  runNativeCommand: (await importOriginal<typeof import('@deepseek-ai/dsh-native-command')>()).runNativeCommand,
-  // dsh 0.1.7 resolves Linux desktop entries through this helper. It is pure path
-  // arithmetic, so the real one is used alongside the captured command boundary.
-  desktopDataDirectories: (await importOriginal<typeof import('@deepseek-ai/dsh-native-command')>()).desktopDataDirectories,
-  // Linux icons follow a desktop entry's Icon= key; the real helpers parse the entry and read the fixture icon.
-  desktopEntryFields: (await importOriginal<typeof import('@deepseek-ai/dsh-native-command')>()).desktopEntryFields,
-  desktopApplicationIcon: (await importOriginal<typeof import('@deepseek-ai/dsh-native-command')>()).desktopApplicationIcon,
 }))
 
 beforeEach(() => {

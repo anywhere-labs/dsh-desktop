@@ -6,7 +6,7 @@ import { basename, join } from 'node:path'
 export const TOKENS_ANYWHERE_REPOSITORY = 'https://github.com/anywhere-labs/dsh-tokens-anywhere.git'
 export const TOKENS_ANYWHERE_PACKAGE = '@agents-anywhere/dsh-tokens-anywhere'
 export const TOKENS_ANYWHERE_WORKSPACES = ['dsh-plugin-desktop-beta', 'dsh-desktop-next']
-export const TOKENS_ANYWHERE_PEERS = ['@deepseek-ai/dsh-credentials']
+export const TOKENS_ANYWHERE_PEERS = ['@deepseek-ai/dsh-credentials', '@deepseek-ai/cordis', '@deepseek-ai/schemastery']
 
 export function tokensAnywhereArtifactResolution(artifact) {
   return `file:vendor/dsh-tokens-anywhere/${artifact}`

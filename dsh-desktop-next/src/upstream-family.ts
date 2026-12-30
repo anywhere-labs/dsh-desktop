@@ -9,13 +9,12 @@ import type { Context } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/dsh-agent'
 import type { ProfileContext, StartupError } from '@deepseek-ai/dsh-app-boot'
 import type {} from '@deepseek-ai/dsh-client-connection'
-import type {} from '@deepseek-ai/dsh-workflow'
 import type { IndexInjection, WebEntryUrl, WebFallback as WebServerFallback, WebResource, WebResourceRoute, WebRoute } from '@deepseek-ai/dsh-host-webserver'
 
 import { CONNECTOR_BUNDLES, ON_DEMAND_BUNDLES } from '@deepseek-ai/dsh-official-bundles'
 
 // Both installers pin packages to the running release. Profile cleanup covers packages installed by either.
-export const PROFILE_VERSIONED_BUNDLES = [...ON_DEMAND_BUNDLES, ...CONNECTOR_BUNDLES]
+export const PROFILE_VERSIONED_BUNDLES: readonly string[] = [...ON_DEMAND_BUNDLES, ...CONNECTOR_BUNDLES]
 export { OPTIONAL_BUNDLES, PROFILE_TEMPLATES } from '@deepseek-ai/dsh-official-bundles'
 
 /**
@@ -144,7 +143,22 @@ export function wrapFallback(fallback: WebFallback, wrap: ResponderWrappers): We
 }
 
 /** Profile selections retired by this upstream family; session data is never rewritten. */
-export const RETIRED_PROFILE_BUNDLES: readonly string[] = ['@deepseek-ai/dsh-experimental-agent-team-profile', '@deepseek-ai/dsh-experimental-agent-team-web-profile', '@deepseek-ai/dsh-experimental-tool-worktree', '@deepseek-ai/dsh-deepseek-chat-import', '@deepseek-ai/dsh-client-ui-rewind']
+export const RETIRED_PROFILE_BUNDLES: readonly string[] = ['@deepseek-ai/dsh-experimental-agent-team-profile', '@deepseek-ai/dsh-experimental-agent-team-web-profile', '@deepseek-ai/dsh-experimental-tool-worktree', '@deepseek-ai/dsh-deepseek-chat-import', '@deepseek-ai/dsh-client-ui-rewind', '@deepseek-ai/dsh-experimental-ralph-bundle']
+
+// Upstream 0.4.0 removed `@deepseek-ai/dsh-workflow` (#10511). Keep local event declarations so
+// developer-diagnostics stays typed and compatible if a profile still mounts a legacy workflow provider.
+interface LegacyWorkflowInfo { readonly id: string }
+interface LegacyWorkflowAgent { readonly seq: number; readonly childId: string; readonly outcome?: string }
+interface LegacyWorkflowResult { readonly stopReason: string; readonly errorCode?: string; readonly agentsStarted: number }
+declare module '@deepseek-ai/cordis' {
+  interface Events {
+    'workflow/start'(info: LegacyWorkflowInfo): void
+    'workflow/phase'(info: LegacyWorkflowInfo): void
+    'workflow/agent-start'(info: LegacyWorkflowInfo, agent: LegacyWorkflowAgent): void
+    'workflow/agent-end'(info: LegacyWorkflowInfo, agent: LegacyWorkflowAgent): void
+    'workflow/end'(info: LegacyWorkflowInfo, result: LegacyWorkflowResult): void
+  }
+}
 
 /** Profile bundle selections renamed by this upstream family, migrated in place after a recovery backup. */
 export const RENAMED_PROFILE_BUNDLES: Readonly<Record<string, string>> = {
@@ -178,14 +192,15 @@ export interface AgentRequestFailureInfo {
 
 /**
  * Observe failed LLM request attempts and their retry waterfall decision.
- * dsh 0.3.x emits `agent/request-error` directly for failed request attempts.
+ * dsh 0.4.0 unified `agent/request-error` into `agent/request-finish` (`reason.kind === 'error'`).
  */
 export function onAgentRequestFailure(
   ctx: Context,
   handler: <T extends { readonly kind?: string } | undefined>(info: AgentRequestFailureInfo, next: () => Promise<T>) => Promise<T>,
 ): void {
-  ctx.on('agent/request-error', async ({ agent, turn, step, provider, failure }, next) => {
-    return handler({ sessionId: String(agent.id), turn, step, provider, failure }, next)
+  ctx.on('agent/request-finish', async ({ agent, turn, step, config, reason }, next) => {
+    if (reason.kind !== 'error') return next()
+    return handler({ sessionId: String(agent.id), turn, step, provider: config.provider, failure: reason.failure }, next)
   })
 }
 

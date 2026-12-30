@@ -107,13 +107,14 @@ try {
     const { sessionFileAddress } = await import('@deepseek-ai/dsh-util-workspace-path')
     const workspace = realpathSync(mkdtempSync(join(home, 'drag-workspace-')))
     const image = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
-    writeFileSync(join(workspace, 'drag.png'), image)
+    const file = join(workspace, 'drag.png')
+    writeFileSync(file, image)
     const { sessionId } = await rpc('create', { request: { cwd: workspace } }, 'session')
     const lend = address => host.dragResources.resolve(address, AbortSignal.timeout(15_000))
-    assert.deepEqual(await lend(sessionFileAddress(sessionId, 'drag.png')),
-      { path: join(workspace, 'drag.png'), size: image.length, sha256: createHash('sha256').update(image).digest('hex') })
-    assert.equal(await lend(sessionFileAddress(sessionId, '.')), null, 'A directory is not lent')
-    for (const address of [join(workspace, 'drag.png'), sessionFileAddress('missing-session', 'drag.png')]) {
+    assert.deepEqual(await lend(sessionFileAddress(sessionId, file)),
+      { path: file, size: image.length, sha256: createHash('sha256').update(image).digest('hex') })
+    assert.equal(await lend(sessionFileAddress(sessionId, workspace)), null, 'A directory is not lent')
+    for (const address of [file, sessionFileAddress('missing-session', file)]) {
       await assert.rejects(lend(address), /File drag resource unavailable/, 'The Host answers a refused reference without a path')
     }
   }
