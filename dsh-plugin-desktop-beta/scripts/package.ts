@@ -153,7 +153,17 @@ if (mode === 'dir') {
     }
   }), releaseCpus)
   console.log(`Building the macOS DMGs for ${releaseArchs.join(', ')}${notarize ? '' : ', signed without notarization for a drill'}`)
-  releaseMac({ ...shared, listCodeSigningIdentities, targets: releaseArchs, notarize, prepareRuntime: target => { prepareRuntime('darwin', target) } })
+  releaseMac({
+    ...shared,
+    listCodeSigningIdentities,
+    targets: releaseArchs,
+    notarize,
+    releaseVerifiers: [
+      'scripts/prepare-dsh-organize-release.mjs',
+      'scripts/prepare-dsh-tokens-anywhere-release.mjs',
+    ],
+    prepareRuntime: target => { prepareRuntime('darwin', target) },
+  })
 } else if (mode === 'mac-smoke') {
   assertMacPackagesRunnable([macSmokeArchitecture(process.env)], process.arch, rosettaAvailable)
   await prepareInterpreters()

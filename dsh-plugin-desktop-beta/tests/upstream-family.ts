@@ -37,3 +37,18 @@ export function createArraySessionData(
 
 /** Skills `@deepseek-ai/dsh-skill-office` registers: dsh 0.2.3+ folds the format guidance into the one `office` skill. */
 export const OFFICE_PACKAGE_SKILLS: readonly string[] = ['office']
+
+/** Dispatch a failed LLM request waterfall event using this upstream release's event shape (`agent/request-finish` on 0.4.x). */
+export function dispatchAgentRequestFailure(
+  dispatch: (...args: any[]) => any,
+  input: { readonly agent: { readonly id: string }; readonly turn: number; readonly step: number; readonly provider: string; readonly failure: Record<string, unknown> },
+  next: () => Promise<unknown>,
+): Promise<unknown> {
+  return dispatch('agent/request-finish', {
+    agent: input.agent,
+    turn: input.turn,
+    step: input.step,
+    config: { provider: input.provider },
+    reason: { kind: 'error', failure: input.failure },
+  }, next)
+}

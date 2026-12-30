@@ -50,6 +50,11 @@ export interface MacReleaseOptions {
    * team, and Gatekeeper refuses it when it is opened from a download. Defaults to true.
    */
   readonly notarize?: boolean
+  /**
+   * Repository-relative release verifier scripts invoked with `--verify-release` before packaging.
+   * Defaults to the retired Stable v2 AA verifier; Beta and Next pass their bundled v3 plugin verifiers.
+   */
+  readonly releaseVerifiers?: readonly string[]
 }
 
 function listCodeSigningIdentities(env: NodeJS.ProcessEnv): string {
@@ -114,12 +119,14 @@ export function releaseMac(options: MacReleaseOptions = defaultReleaseOptions())
 
   // The workspace check includes the package build and repository-layout gate. Signing
   // material is withheld from every build, test, Loader smoke, and layout subprocess.
-  options.run(
-    process.execPath,
-    ['scripts/prepare-agents-anywhere-release.mjs', '--verify-release'],
-    resolve(options.desktopRoot, '..'),
-    buildEnvironment,
-  )
+  for (const verifier of options.releaseVerifiers ?? ['scripts/prepare-agents-anywhere-release.mjs']) {
+    options.run(
+      process.execPath,
+      [verifier, '--verify-release'],
+      resolve(options.desktopRoot, '..'),
+      buildEnvironment,
+    )
+  }
   options.run(process.execPath, ['scripts/prepare-dsh-market.mjs', '--check'], resolve(options.desktopRoot, '..'), buildEnvironment)
   options.run('yarn', ['run', 'check'], resolve(options.desktopRoot, '..'), buildEnvironment)
   options.resetOutput()

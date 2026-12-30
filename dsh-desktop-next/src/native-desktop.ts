@@ -1,6 +1,7 @@
 /** Electron-only tray, materials, app icon and user-turn notifications. */
 import { unpackedPath } from './asar-archive-policy.ts'
 import { join } from 'node:path'
+import type { MenuItemConstructorOptions } from 'electron'
 import { Menu, nativeImage, nativeTheme, Notification, Tray, type BrowserWindow, type Dock, type NativeImage } from 'electron'
 import type { DesktopAppIcon } from './app-icon.ts'
 import { desktopMenu } from './desktop-menu.ts'
@@ -82,10 +83,13 @@ export class NativeDesktop {
     dock(): Pick<Dock, 'setIcon'> | undefined
     /** Show the icon outside the running app as well: the shortcuts and desktop entry the installed package shows. */
     installed?(icon: DesktopAppIcon, dark: boolean): void
+    /** Optional application menu template builder; returning null clears the native menu bar. */
+    applicationMenu?(): MenuItemConstructorOptions[] | null
   }) {}
   get available(): boolean { return !!this.tray && !this.tray.isDestroyed() }
   createTray(): void {
     this.syncAppIcon()
+    if (this.available) { this.refresh(); return }
     try {
       this.tray = new Tray(this.trayImage(this.appIcon ?? 'default'))
       this.tray.on('click', this.options.show)
@@ -107,7 +111,10 @@ export class NativeDesktop {
   items() { return desktopMenu(this.options.state(), this.options.language(), this.options.show, this.options.run) }
   refresh(): void {
     this.syncAppIcon()
-    if (process.platform !== 'win32') Menu.setApplicationMenu(Menu.buildFromTemplate(
+    if (this.options.applicationMenu !== undefined) {
+      const template = this.options.applicationMenu()
+      Menu.setApplicationMenu(template === null ? null : Menu.buildFromTemplate(template))
+    } else if (process.platform !== 'win32') Menu.setApplicationMenu(Menu.buildFromTemplate(
       roleApplicationMenuTemplate(this.items(), this.options.language()),
     ))
     if (!this.available) return

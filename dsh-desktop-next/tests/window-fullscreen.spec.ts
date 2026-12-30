@@ -16,7 +16,7 @@ function fakeWindow() {
   })
 }
 
-it.each(['darwin', 'win32'] as const)('sends the %s fullscreen state on every transition and after each load', (platform) => {
+it.each(['darwin', 'win32', 'linux'] as const)('sends the %s fullscreen state on every transition and after each load', (platform) => {
   const window = fakeWindow()
   syncWindowFullscreenState(window as never, platform)
 
@@ -38,9 +38,9 @@ it.each(['darwin', 'win32'] as const)('sends the %s fullscreen state on every tr
   expect(window.webContents.send).toHaveBeenCalledTimes(3)
 })
 
-it('sends nothing on Linux, where no window control covers the page', () => {
+it('sends nothing on unsupported platforms', () => {
   const window = fakeWindow()
-  syncWindowFullscreenState(window as never, 'linux')
+  syncWindowFullscreenState(window as never, 'freebsd')
   window.fullscreen = true
   window.emit('enter-full-screen')
   window.webContents.emit('did-finish-load')

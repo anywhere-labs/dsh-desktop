@@ -501,6 +501,7 @@
       "synopsis": "Agentic coding desktop for the DeepSeek Harness (Next)",
       "maintainer": "DeepSeek <dsh-desktop@deepseek.com>",
       "executableName": "dsh-desktop-next",
+      "executableArgs": [],
       "syncDesktopName": true,
       "extraResources": [
         {

@@ -59,6 +59,18 @@ it('checks for updates on Linux and hands an available one to the download actio
   expect(run).toHaveBeenLastCalledWith({ type: 'download-update' })
 })
 
+it('shows Manage dsh Command only when cliCommandAvailable is true', () => {
+  const run = vi.fn()
+  const zhMenu = desktopMenu({ ...state, platform: 'linux', cliCommandAvailable: true }, 'zh-CN', vi.fn(), run)
+  const zhItem = zhMenu.find(item => item.label === '管理 dsh 命令…')!
+  expect(zhItem).toBeDefined()
+  ;(zhItem.click as () => void)()
+  expect(run).toHaveBeenLastCalledWith({ type: 'manage-dsh-command' })
+  const enMenu = desktopMenu({ ...state, platform: 'linux', cliCommandAvailable: true }, 'en', vi.fn(), run)
+  expect(enMenu.some(item => item.label === 'Manage dsh Command…')).toBe(true)
+  expect(desktopMenu({ ...state, platform: 'linux' }, 'en', vi.fn(), run).some(item => item.label === 'Manage dsh Command…')).toBe(false)
+})
+
 it('preserves application arguments while replacing one-shot launch modes', () => {
   const argv = ['/fixture/lib/main.js', '--next-recovery', '--next-safe-mode', '--next-onboarding', '--next-de-elevated', '--next-background', 'dsh://v1/tokens/login', '--next-keep-elevated', '--example=value']
   expect(relaunchArguments(argv, true, true, true)).toEqual(['/fixture/lib/main.js', '--next-keep-elevated', '--example=value', '--next-recovery'])

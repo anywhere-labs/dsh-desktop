@@ -13,6 +13,7 @@ import type {} from '@deepseek-ai/dsh-session'
 import type {} from '@deepseek-ai/cordis-plugin-loader'
 import { HOST_LOG_PREFIX, LOG_LEVELS, sanitize, type LogInput } from '../log-record.ts'
 import type { DesktopPreferences } from '../desktop-contract.ts'
+import { onAgentRequestFailure } from '../upstream-family.ts'
 
 let preferences: Pick<DesktopPreferences, 'developerLogging' | 'logLevel'> = { developerLogging: false, logLevel: 'info' }
 let loggingContext: Context | undefined
@@ -176,9 +177,9 @@ export function installHostLogging(ctx: Context): void {
   // Once per failure that ends a step or turn, with the error itself; `host.health turn.summary` adds the failed requests.
   ctx.on('agent/error', ({ agent, turn, step, error }) => hostLog({ source: 'host.agent', event: 'agent.failed',
     level: 'error', fields: { sessionId: String(agent.id), turn, step }, error }))
-  ctx.on('agent/request-error', async ({ agent, turn, step, provider, failure }, next) => {
-    turns.failure(String(agent.id), turn, failure.code)
-    const request = { sessionId: String(agent.id), turn, step, provider }
+  onAgentRequestFailure(ctx, async ({ sessionId, turn, step, provider, failure }, next) => {
+    turns.failure(sessionId, turn, failure.code)
+    const request = { sessionId, turn, step, provider }
     hostLog({ source: 'host.llm', event: 'request.attempt-failed', level: 'warn', developer: true, fields: { ...request,
       failureCode: failure.code, failureStatus: failure.status ?? null, retryAfterMs: failure.providerRetryAfterMs ?? null,
       requestId: failure.requestId === undefined ? null : String(failure.requestId) } })

@@ -1441,16 +1441,22 @@ it('retains the Host when hiding to tray, restores the window, keeps failed-Host
     expect(tray.menu[0].label).toBe('打开 DSH Desktop Beta')
     expect(tray.menu.at(-1).accelerator).toBe('CmdOrCtrl+Q')
     expect(tray.menu.some((item: any) => item.accelerator === 'CmdOrCtrl+,')).toBe(true)
-    const preventDefault = vi.fn()
+    const sender = { sender: window.webContents, senderFrame: window.webContents.mainFrame }
     window.visible = true
-    window.emit('close', { preventDefault })
-    expect(preventDefault).toHaveBeenCalledOnce()
-    expect(window.visible).toBe(false)
+    if (process.platform === 'linux') {
+      // On Linux, compositor `close` quits the app; the frameless caption dismiss button hides to tray.
+      fixture.handlers.get('dsh-next:linux-caption')!(sender, 'dismiss')
+      await vi.waitFor(() => expect(window.visible).toBe(false))
+    } else {
+      const preventDefault = vi.fn()
+      window.emit('close', { preventDefault })
+      expect(preventDefault).toHaveBeenCalledOnce()
+      expect(window.visible).toBe(false)
+    }
     expect(fixture.close).not.toHaveBeenCalled()
     tray.emit('click')
     expect(window.visible).toBe(true)
     const state = fixture.handlers.get('dsh-next:state')!
-    const sender = { sender: window.webContents, senderFrame: window.webContents.mainFrame }
     expect(state(sender).phase).toBe('ready')
     expect(() => state({ ...sender, senderFrame: { url: 'dsh-app://app/' } })).toThrow('Rejected')
     expect(() => state({ sender: {}, senderFrame: { url: 'dsh-app://app/' } })).toThrow('Rejected')
