@@ -29,7 +29,8 @@ Plugins that follow the manifesto coexist better with other plugins and will be 
 git submodule update --init --recursive
 corepack yarn install --immutable
 corepack yarn check   # full headless gate: build, typecheck, tests, and smokes
-corepack yarn dev     # launch the application when a graphical session is available (or corepack yarn fast:dev for faster local iteration)
+corepack yarn dev     # launch Next in a graphical session (or corepack yarn fast:dev for faster local iteration)
+# To launch Beta instead, use corepack yarn dev:beta
 ```
 
 On Windows, `yarn check`, `yarn build`, and packaging require Visual Studio C++ Build Tools (MSVC + Windows SDK) to compile the native Office preview shared-texture addons for Beta/Next, and Windows packaging also requires the .NET 10 SDK. Local `yarn dev` and `yarn fast:dev` runs warn and continue with fallbacks when those toolchains are not installed.
@@ -37,7 +38,10 @@ On Windows, `yarn check`, `yarn build`, and packaging require Visual Studio C++ 
 ### Repository boundaries (please read before starting)
 
 - `deepseek-harness/` is the pinned upstream submodule. **Desktop development never edits files inside it**; upstream updates land through separate pin commits.
-- Desktop code lives in `dsh-plugin-desktop/`; `dsh-community-fabric/` owns the community-standard Draft and `dsh-community-market/` owns the market-shell design. Both community packages are currently documentation-only and not loadable; all three owned packages share the outer Yarn workspace.
+- The actively maintained Desktop channels are Beta (`dsh-plugin-desktop-beta/`) and Next (`dsh-desktop-next/`). Changes do not sync automatically between them.
+- For changes shared by both channels, develop and test in Beta first, then run `corepack yarn sync:beta-to-next` to sync them to Next. Before committing, run `corepack yarn check:desktop-variants` and verify both channels.
+- Stable (`dsh-plugin-desktop/`) is no longer maintained. In this directory, only edit shared helpers and `native-ui/` modules that Beta or Next still imports. Run `corepack yarn test:stable-shared` after changing them.
+- `dsh-community-fabric/` holds the draft community interoperability standard and `dsh-community-market/` implements the plugin marketplace. Both share the root Yarn workspace with the Desktop packages.
 - Builds, typechecks, unit tests, and smoke checks must stay headless-safe.
 
 ### Commits and pull requests
