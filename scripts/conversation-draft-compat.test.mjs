@@ -52,7 +52,7 @@ const invalidDrafts = [undefined, null, 42, true, [], {}, { text: 7, references:
 const workspaceVersions = {
   'dsh-plugin-desktop': '0.2.1-rc.3',
   'dsh-plugin-desktop-beta': '0.4.0-alpha.1',
-  'dsh-desktop-next': '0.4.0-rc.1',
+  'dsh-desktop-next': '0.4.0-rc.2',
 }
 
 for (const [workspace, version] of Object.entries(workspaceVersions)) {

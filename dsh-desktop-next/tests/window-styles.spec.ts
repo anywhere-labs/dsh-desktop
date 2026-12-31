@@ -6,7 +6,7 @@ import { installWindowStyles } from '../src/client/styles.ts'
 const require = createRequire(import.meta.url)
 afterEach(() => { vi.unstubAllGlobals() })
 
-it('keeps window drag and Settings navigation CSS hooks aligned with upstream 0.4.0-rc.1', () => {
+it('keeps window drag and Settings navigation CSS hooks aligned with upstream 0.4.0-rc.2', () => {
   let text = ''
   vi.stubGlobal('document', {
     createElement: () => ({ dataset: {}, textContent: '', remove: () => {} }),
