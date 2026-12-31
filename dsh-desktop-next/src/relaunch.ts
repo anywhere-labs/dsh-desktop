@@ -89,17 +89,18 @@ export function appImageExtractingRuntimePid(
 }
 
 /**
- * Bash handoff run as `bash -c SCRIPT '<pid>...' <AppImage> [args...]`.
+ * Bash handoff run as `bash -c SCRIPT '<pid>...' <executable> [args...]`.
  *
  * It closes every inherited descriptor above stderr first (`child_process`
  * passes on whatever the main process left without close-on-exec: files in
  * the old mount, the old crash handler's socket, listening sockets), then
  * waits for every listed pid: the old app, so the new one gets the
- * single-instance lock, and an extracting runtime, so it has finished deleting
- * the directory the new runtime extracts into again. POSIX `sh` cannot close
- * descriptors above 9; `AppRun` needs bash anyway.
+ * single-instance lock, and for an AppImage the extracting runtime, so it has
+ * finished deleting the directory the new runtime extracts into again. POSIX
+ * `sh` cannot close descriptors above 9; the AppImage `AppRun` needs bash
+ * anyway.
  */
-export const APPIMAGE_RELAUNCH_SCRIPT = [
+export const LINUX_RELAUNCH_SCRIPT = [
   'for fd in /proc/$$/fd/*; do fd=${fd##*/}; if [ "$fd" -gt 2 ]; then eval "exec $fd>&-"; fi; done',
   'for pid in $0; do while kill -0 "$pid" 2>/dev/null; do sleep 0.1; done; done',
   'exec "$@"',
@@ -123,8 +124,9 @@ export function appImageRelaunchEnvironment(env: NodeJS.ProcessEnv): NodeJS.Proc
 /**
  * Schedule a new app process with `args` once this one exits.
  *
- * Usually this is `app.relaunch({ args })`. Two kinds of run are restarted by a
- * detached shell spawned from the main process instead.
+ * Windows and macOS runs outside LaunchServices use `app.relaunch({ args })`.
+ * On Linux, and for a macOS run that LaunchServices started, a detached shell
+ * spawned from the main process waits for this one to exit and execs the next.
  *
  * On macOS, Electron's relauncher waits for this process to exit and then
  * spawns the new one itself, so macOS keeps this exited process responsible for
@@ -135,14 +137,21 @@ export function appImageRelaunchEnvironment(env: NodeJS.ProcessEnv): NodeJS.Proc
  * the environment LaunchServices gives every launch. Other runs keep Electron's
  * relauncher, which preserves the environment they inherited.
  *
- * Inside an AppImage, Electron's relauncher cannot restart the app: its default
- * target lives in this run's `/tmp/.mount_*` FUSE mount, which is torn down with
- * this process, and targeting `$APPIMAGE` instead fails because Chromium starts
- * the relauncher helper with `no_new_privs`, so the new runtime's setuid
- * `fusermount` cannot mount the image. The shell keeps normal privileges, waits
- * for this pid to exit, then execs the AppImage file. An extracted run restarts
- * extracted, since the runtime consumes `--appimage-extract-and-run` and FUSE is
- * usually why it was used.
+ * On Linux, Chromium starts Electron's relauncher helper with `no_new_privs`
+ * (`base::LaunchOptions` defaults to disallowing new privileges). The flag is
+ * inherited and cannot be cleared, so after `app.relaunch()` the new app and
+ * every child it starts cannot use setuid programs such as `sudo` or `pkexec`
+ * (#1979; electron/electron#55528). A shell spawned through Node's
+ * `child_process` does not go through that helper and keeps this process's
+ * flags; it waits for this pid to exit, then execs the executable.
+ *
+ * A Linux AppImage also needs the shell because Electron's default target
+ * lives in this run's `/tmp/.mount_*` FUSE mount, which is torn down with this
+ * process. The runtime's setuid `fusermount` also cannot mount the image from
+ * a helper that already carries `no_new_privs`. The shell waits for an
+ * extracting runtime as well before it execs the AppImage file; that run
+ * restarts extracted, since the runtime consumes `--appimage-extract-and-run`
+ * and FUSE is usually why it was used.
  */
 export function relaunchApp(
   app: { relaunch(options: { args: string[] }): void },
@@ -162,19 +171,20 @@ export function relaunchApp(
     child.unref()
     return
   }
-  const appImage = platform === 'linux' ? env.APPIMAGE : undefined
-  if (!appImage) {
+  if (platform !== 'linux') {
     app.relaunch({ args: [...args] })
     return
   }
+  const appImage = env.APPIMAGE || undefined
   const reportError = environment.reportError
-    ?? ((cause: Error) => { console.error(`AppImage relaunch failed: ${cause.message}`) })
-  const runtimePid = 'runtimePid' in environment ? environment.runtimePid : appImageExtractingRuntimePid(appImage)
+    ?? ((cause: Error) => { console.error(`${appImage === undefined ? 'Linux' : 'AppImage'} relaunch failed: ${cause.message}`) })
+  const runtimePid = appImage === undefined ? undefined
+    : 'runtimePid' in environment ? environment.runtimePid : appImageExtractingRuntimePid(appImage)
   const pids = [environment.pid ?? process.pid, ...(runtimePid === undefined ? [] : [runtimePid])]
-  const childEnv = appImageRelaunchEnvironment(env)
+  const childEnv = appImage === undefined ? env : appImageRelaunchEnvironment(env)
   if (runtimePid !== undefined) childEnv.APPIMAGE_EXTRACT_AND_RUN = '1'
   const child = (environment.spawn ?? spawn)('/usr/bin/env',
-    ['bash', '-c', APPIMAGE_RELAUNCH_SCRIPT, pids.join(' '), appImage, ...args],
+    ['bash', '-c', LINUX_RELAUNCH_SCRIPT, pids.join(' '), appImage ?? executable, ...args],
     { detached: true, stdio: 'ignore', env: childEnv })
   child.on('error', reportError)
   child.unref()
