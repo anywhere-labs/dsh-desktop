@@ -285,12 +285,24 @@ export function recoverInterruptedStoreMigration(profileDir: string): { restored
   return { ...(restoredBackup === undefined ? {} : { restoredBackup }), prunedBackups }
 }
 
+function compareMigrationBackups(left: string, right: string): number {
+  const timestamp = (name: string): number => {
+    const match = /-(\d+)$/u.exec(name.slice(STORE_MIGRATION_BACKUP_PREFIX.length))
+    return match ? Number(match[1]) : Number.NaN
+  }
+  const leftAt = timestamp(left)
+  const rightAt = timestamp(right)
+  if (Number.isFinite(leftAt) && Number.isFinite(rightAt) && leftAt !== rightAt) return leftAt - rightAt
+  return left < right ? -1 : left > right ? 1 : 0
+}
+
 function listMigrationBackups(profileDir: string): string[] {
   try {
     return readdirSync(profileDir, { withFileTypes: true })
       .filter(entry => entry.isDirectory() && entry.name.startsWith(STORE_MIGRATION_BACKUP_PREFIX))
       .map(entry => entry.name)
-      .sort()
+      // Backup names are `prefix<pid>-<epochMs>`; sort by the trailing epoch rather than the PID text.
+      .sort(compareMigrationBackups)
   } catch {
     return []
   }
