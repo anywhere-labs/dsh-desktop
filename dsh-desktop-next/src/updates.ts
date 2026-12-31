@@ -71,7 +71,11 @@ export class NextUpdates {
           }
         }
       }
-    })()
+    })().catch((error: unknown) => {
+      // A temporary filesystem failure must not block every later check until restart.
+      this.cacheReady = undefined
+      throw error
+    })
   }
   private recordNotifiedVersion(version: string): void {
     this.notifiedVersion = version
