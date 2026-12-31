@@ -552,11 +552,21 @@ try {
   await controls.getByRole('button', { name: /^(重试|Retry)$/ }).click()
   await controls.getByRole('alert').waitFor({ state: 'hidden' })
   const cuaSettings = controls.locator('[data-next-computer-use]')
+  const pluginNav = page.locator('[data-plugin-panel] nav')
+  const workspaceLayout = await page.locator('[data-plugin-panel] [data-mine-group]').count() > 0
+  const returnToPluginOverview = async () => {
+    const back = page.getByRole('button', { name: /^(返回插件(?:列表)?|Back to plugins)$/ })
+    if (await back.isVisible().catch(() => false)) {
+      await back.click()
+      return
+    }
+    await pluginNav.getByRole('button', { name: /^(我的|My plugins)$/ }).first().click()
+  }
   // The overview now uses compact plugin rows; runtime status lives on the detail page.
   const checkCuaStatus = async status => {
     await controls.getByRole('button', { name: /^Computer Use(（Next）| \(Next\)) — / }).click()
     await page.locator('[data-next-computer-use]').getByRole('status').getByText(status).waitFor()
-    await page.getByRole('button', { name: /^(返回插件(?:列表)?|Back to plugins)$/ }).click()
+    await returnToPluginOverview()
     await controls.waitFor({ state: 'visible' })
     await page.waitForFunction(() => {
       const toggle = document.querySelector('[data-next-plugin-controls] [data-next-computer-use] [role="switch"]')
@@ -567,12 +577,21 @@ try {
   const cuaSwitch = cuaSettings.getByRole('switch', { name: /启用 Computer Use（Next）|Enable Computer Use \(Next\)/ })
   assert.equal(await cuaSwitch.isChecked(), false)
   assert.equal(await cuaSwitch.isDisabled(), false)
-  const firstGroup = page.locator('[data-plugin-group]').first()
-  const topBox = await controls.boundingBox()
-  const groupBox = await firstGroup.boundingBox()
-  assert.ok(topBox.y + topBox.height <= groupBox.y, 'Special controls belong above ordinary plugin groups')
-  assert.ok(Math.abs(topBox.x - groupBox.x) < 1 && Math.abs(topBox.width - groupBox.width) < 1,
-    'Overview controls must fill the same content width as the official plugin list')
+  if (workspaceLayout) {
+    // dsh 0.4 renders Plugins as a two-column workspace: grouped navigation on the left,
+    // overview controls and plugin details in the right pane.
+    const navBox = await pluginNav.boundingBox()
+    const topBox = await controls.boundingBox()
+    assert.ok(navBox && topBox && topBox.x >= navBox.x + navBox.width - 1,
+      `Overview controls must sit in the detail pane to the right of the plugin navigation rail: ${JSON.stringify({ navBox, topBox })}`)
+  } else {
+    const firstGroup = page.locator('[data-plugin-group]').first()
+    const topBox = await controls.boundingBox()
+    const groupBox = await firstGroup.boundingBox()
+    assert.ok(topBox.y + topBox.height <= groupBox.y, 'Special controls belong above ordinary plugin groups')
+    assert.ok(Math.abs(topBox.x - groupBox.x) < 1 && Math.abs(topBox.width - groupBox.width) < 1,
+      'Overview controls must fill the same content width as the official plugin list')
+  }
   const cuaCardBox = await controls.locator('[data-next-plugin-card]:has([data-next-computer-use])').boundingBox()
   const remoteCardBox = await controls.locator('[data-next-plugin-card]:has([data-next-agent-bridge])').boundingBox()
   assert.ok(remoteCardBox.y >= cuaCardBox.y + cuaCardBox.height, 'Computer Use and Remote Desktop & Connect must be stacked vertically')
@@ -666,17 +685,28 @@ try {
   }
   await checkPluginHeader()
   const titleBox = await pluginHeader.getByRole('heading', { level: 1 }).boundingBox()
-  const contentBox = await controls.boundingBox()
-  assert.ok(Math.abs(titleBox.x - contentBox.x) < 1, 'The official plugin title stays aligned with its content')
-  // 0.1.7 pads the official plugin page head by `--dsh-frame-top-clearance` (48px on darwin),
-  // so the title now clears the caption band instead of scrolling underneath it.
-  const frameClearance = await page.evaluate(() =>
-    Number.parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--dsh-frame-top-clearance')) || 0)
-  assert.equal(titleBox.y, 28 + frameClearance, 'The caption must preserve the official title position')
+  if (workspaceLayout) {
+    // dsh 0.4 keeps a single 52px sticky workspace bar level with the native macOS chrome row.
+    assert.ok(titleBox.y >= 8 && titleBox.y + titleBox.height <= 52,
+      `Workspace header title must sit centered in the 52px chrome row: ${JSON.stringify(titleBox)}`)
+    const navBox = await pluginNav.boundingBox()
+    assert.ok(navBox && titleBox.x <= navBox.x + 24,
+      `Workspace header title must lead the two-column workspace: ${JSON.stringify({ titleBox, navBox })}`)
+  } else {
+    const contentBox = await controls.boundingBox()
+    assert.ok(Math.abs(titleBox.x - contentBox.x) < 1, 'The official plugin title stays aligned with its content')
+    // 0.1.7 pads the official plugin page head by `--dsh-frame-top-clearance` (48px on darwin),
+    // so the title now clears the caption band instead of scrolling underneath it.
+    const frameClearance = await page.evaluate(() =>
+      Number.parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--dsh-frame-top-clearance')) || 0)
+    assert.equal(titleBox.y, 28 + frameClearance, 'The caption must preserve the official title position')
+  }
   await page.setViewportSize({ width: 1800, height: 840 })
   await checkPluginHeader()
-  assert.ok(Math.abs((await pluginHeader.getByRole('heading', { level: 1 }).boundingBox()).x - (await controls.boundingBox()).x) < 1,
-    'A wide window keeps the title aligned with the centered content column')
+  if (!workspaceLayout) {
+    assert.ok(Math.abs((await pluginHeader.getByRole('heading', { level: 1 }).boundingBox()).x - (await controls.boundingBox()).x) < 1,
+      'A wide window keeps the title aligned with the centered content column')
+  }
   const addPlugin = page.getByRole('button', { name: /^(添加插件|Add plugin)$/ })
   await checkClickableRegion(addPlugin)
   await addPlugin.click()
@@ -693,21 +723,30 @@ try {
     'The official plugin header keeps its original scrolling behavior')
   await checkPluginHeader()
   await checkRowAboveScroller(pluginHeader, '[data-plugin-body]')
-  // The collapsed head paints only its top part, so only that part drags.
-  const headerTrim = await pluginHeader.evaluate(header => ({
-    region: getComputedStyle(header, '::after').getPropertyValue('-webkit-app-region'),
-    top: getComputedStyle(header, '::after').top,
-    paint: getComputedStyle(header.closest('[data-plugin-bar]')).getPropertyValue('--plugin-header-paint-height'),
-  }))
-  assert.deepEqual(headerTrim, { region: 'no-drag', top: headerTrim.paint, paint: headerTrim.paint })
-  // Controls remain interactive when scrolled to the top of the window.
-  const remoteGearY = (await remoteGear.boundingBox()).y
-  await pluginScroller.evaluate((element, delta) => { element.scrollTop += delta }, remoteGearY - 16)
-  assert.ok((await remoteGear.boundingBox()).y < 52)
-  await remoteGear.scrollIntoViewIfNeeded()
-  const remoteGearBox = await remoteGear.boundingBox()
-  assert.notDeepEqual(await page.evaluate(points => globalThis.__nextDragRegions(points),
-    [[remoteGearBox.x + remoteGearBox.width / 2, remoteGearBox.y + remoteGearBox.height / 2]]), ['drag'])
+  if (!workspaceLayout) {
+    // The collapsed head paints only its top part, so only that part drags.
+    const headerTrim = await pluginHeader.evaluate(header => ({
+      region: getComputedStyle(header, '::after').getPropertyValue('-webkit-app-region'),
+      top: getComputedStyle(header, '::after').top,
+      paint: getComputedStyle(header.closest('[data-plugin-bar]')).getPropertyValue('--plugin-header-paint-height'),
+    }))
+    assert.deepEqual(headerTrim, { region: 'no-drag', top: headerTrim.paint, paint: headerTrim.paint })
+  }
+  // Controls remain interactive when scrolled near the top bar.
+  if (workspaceLayout) {
+    await remoteGear.scrollIntoViewIfNeeded()
+    const remoteGearBox = await remoteGear.boundingBox()
+    assert.notDeepEqual(await page.evaluate(points => globalThis.__nextDragRegions(points),
+      [[remoteGearBox.x + remoteGearBox.width / 2, remoteGearBox.y + remoteGearBox.height / 2]]), ['drag'])
+  } else {
+    const remoteGearY = (await remoteGear.boundingBox()).y
+    await pluginScroller.evaluate((element, delta) => { element.scrollTop += delta }, remoteGearY - 16)
+    assert.ok((await remoteGear.boundingBox()).y < 52)
+    await remoteGear.scrollIntoViewIfNeeded()
+    const remoteGearBox = await remoteGear.boundingBox()
+    assert.notDeepEqual(await page.evaluate(points => globalThis.__nextDragRegions(points),
+      [[remoteGearBox.x + remoteGearBox.width / 2, remoteGearBox.y + remoteGearBox.height / 2]]), ['drag'])
+  }
   await remoteGear.click()
   await remoteDialog.waitFor()
   await remoteDialog.getByRole('button', { name: /^(关闭远程桌面与连接|Close Remote Desktop & Connect)$/ }).click()
@@ -716,23 +755,43 @@ try {
   await pluginScroller.evaluate(element => { element.scrollTop = 0 })
   await page.setViewportSize({ width: 1280, height: 840 })
   await page.locator('[data-plugin-item]').first().getByRole('button').first().click()
-  const detailHeader = page.locator('[data-plugin-page-header="detail"]')
-  await detailHeader.waitFor()
-  await checkPluginHeader()
-  await collapse.click()
-  await checkPluginHeader()
-  await checkPluginReopen()
-  await expand()
-  await detailHeader.click()
-  await controls.waitFor({ state: 'visible' })
+  if (workspaceLayout) {
+    // Selecting a plugin in the two-column workspace updates the detail pane while keeping the workspace bar.
+    await controls.waitFor({ state: 'hidden' })
+    await checkPluginHeader()
+    await collapse.click()
+    await checkPluginHeader()
+    await checkPluginReopen()
+    await expand()
+    await returnToPluginOverview()
+    await controls.waitFor({ state: 'visible' })
+  } else {
+    const detailHeader = page.locator('[data-plugin-page-header="detail"]')
+    await detailHeader.waitFor()
+    await checkPluginHeader()
+    await collapse.click()
+    await checkPluginHeader()
+    await checkPluginReopen()
+    await expand()
+    await detailHeader.click()
+    await controls.waitFor({ state: 'visible' })
+  }
   await collapse.click()
   for (const width of [1800, 800, 1280]) {
     await page.setViewportSize({ width, height: 840 })
     await checkPluginHeader()
     await checkPluginReopen()
-    assert.ok(await pluginPanel.evaluate(panel => Math.abs(panel.querySelector('h1').getBoundingClientRect().x
-      - panel.querySelector('[data-next-plugin-controls]').getBoundingClientRect().x) < 1),
-      'Collapsing the sidebar must not shift the official title away from its content')
+    if (workspaceLayout) {
+      assert.ok(await pluginPanel.evaluate(panel => {
+        const frame = document.querySelector('[data-shell-overlay]').parentElement
+        const clearance = Number.parseFloat(getComputedStyle(frame).getPropertyValue('--dsh-frame-leading-clearance')) || 0
+        return panel.querySelector('h1').getBoundingClientRect().x >= clearance
+      }), 'Collapsing the sidebar must clear the macOS chrome controls before the workspace title')
+    } else {
+      assert.ok(await pluginPanel.evaluate(panel => Math.abs(panel.querySelector('h1').getBoundingClientRect().x
+        - panel.querySelector('[data-next-plugin-controls]').getBoundingClientRect().x) < 1),
+        'Collapsing the sidebar must not shift the official title away from its content')
+    }
     if (width === 800) await page.screenshot({ path: join(screenshots, 'plugins-collapsed-narrow.png'), animations: 'disabled' })
   }
   await addPlugin.click()
