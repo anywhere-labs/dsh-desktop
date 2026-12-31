@@ -17,10 +17,10 @@
       "package": "dsh-plugin-desktop-beta"
     },
     "next": {
-      "commit": "a27af8b2726eccfcbdbffc1c79b5100248bb81bc",
-      "sourceVersion": "0.4.0-rc.1",
-      "runtimePackageVersion": "0.4.0-rc.1",
-      "runtimeSource": "vendor/dsh-runtime/0.4.0-rc.1/manifest.json",
+      "commit": "29eacede0b60be1d4943f53ab40854d55a207ffd",
+      "sourceVersion": "0.4.0-rc.2",
+      "runtimePackageVersion": "0.4.0-rc.2",
+      "runtimeSource": "vendor/dsh-runtime/0.4.0-rc.2/manifest.json",
       "package": "dsh-desktop-next"
     }
   }
