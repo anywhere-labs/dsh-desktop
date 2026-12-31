@@ -125,14 +125,51 @@ it('bounds notification previews and validates the IPC payload', () => {
   expect(notification.userMessage).toMatch(/😀…$/u)
   expect(notification.assistantMessage).toHaveLength(1000)
   expect(isDesktopNotification(notification)).toBe(true)
-  for (const value of [null, { outcome: 'job-completed' }, { outcome: 'job-failed' }, { outcome: 'turn-completed' },
+  for (const value of [null, { outcome: 'turn-completed' },
     { ...notification, userMessage: 1 }, { ...notification, assistantMessage: 'x'.repeat(1001) }]) {
     expect(isDesktopNotification(value)).toBe(false)
   }
 })
 
-it('subscribes only to sessions', () => {
+it('notifies for background jobs and validates their payloads', () => {
+  expect(isDesktopNotification({ outcome: 'job-completed' })).toBe(true)
+  expect(isDesktopNotification({ outcome: 'job-failed' })).toBe(true)
+  expect(notificationEnabled({ ...DEFAULT_PREFERENCES, jobCompleted: true }, 'job-completed')).toBe(true)
+  expect(notificationEnabled({ ...DEFAULT_PREFERENCES }, 'job-completed')).toBe(false)
+  expect(notificationEnabled({ ...DEFAULT_PREFERENCES, jobFailed: true }, 'job-failed')).toBe(true)
+  expect(notificationEnabled({ ...DEFAULT_PREFERENCES, notifications: false, jobFailed: true }, 'job-failed')).toBe(false)
+  expect(notificationCopy({ outcome: 'job-completed' }, 'en')).toEqual({ title: 'Background job completed', body: 'A background job has finished.' })
+  expect(notificationCopy({ outcome: 'job-failed' }, 'en')).toEqual({
+    title: 'Background job failed', body: 'A background job could not finish. Open DSH Desktop Beta for details.',
+  })
+})
+
+it('subscribes to sessions and jobs', () => {
   const inject = vi.fn()
   installNotifications({ inject } as unknown as Context, vi.fn())
-  expect(inject.mock.calls.map(([dependencies]) => dependencies)).toEqual([['sessions']])
+  expect(inject.mock.calls.map(([dependencies]) => dependencies)).toEqual([['sessions'], ['jobs']])
+})
+
+it('forwards only unattended completed and failed job settlements', () => {
+  let listener: ((event: unknown) => void) | undefined
+  const subscribe = vi.fn((_filter: unknown, next: (event: unknown) => void) => { listener = next; return () => {} })
+  const inject = vi.fn((dependencies: string[], callback: (ctx: unknown) => void) => {
+    if (dependencies[0] === 'jobs') {
+      callback({ effect: (run: () => unknown) => { run() }, jobs: { events: { subscribe } } })
+    } else {
+      callback({ effect: (run: () => unknown) => { run() }, on: () => () => {} })
+    }
+  })
+  const notify = vi.fn()
+  const context = { inject } as unknown as Context
+  installNotifications(context, notify)
+  expect(subscribe.mock.calls[0]![0]).toEqual({ owners: 'scope' })
+  const settled = (status: string, awaited = false, cause = 'producer') => ({ type: 'settled', job: { status }, awaited, cause })
+  listener!(settled('completed'))
+  listener!(settled('failed'))
+  listener!(settled('completed', true))
+  listener!(settled('completed', false, 'teardown'))
+  listener!(settled('killed'))
+  listener!({ type: 'registered', job: { status: 'running' } })
+  expect(notify.mock.calls.map(([value]) => value)).toEqual([{ outcome: 'job-completed' }, { outcome: 'job-failed' }])
 })

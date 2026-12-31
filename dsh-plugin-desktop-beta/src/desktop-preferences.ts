@@ -48,7 +48,7 @@ export function parsePreferences(value: unknown): DesktopPreferences {
   // The upstream compatibility client paints an opaque background, so a transparent Linux
   // frame stays invisible. Fail closed to the solid frame exactly like the existing Desktop.
   // The diagnostic level sets the log level: the standard level records from info, the developer level from debug.
-  return { ...result, linuxMaterial: 'off', jobCompleted: false, jobFailed: false,
+  return { ...result, linuxMaterial: 'off',
     logLevel: result.developerLogging === true ? 'debug' : 'info' } as DesktopPreferences
 }
 

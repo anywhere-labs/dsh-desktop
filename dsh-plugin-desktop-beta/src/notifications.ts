@@ -2,6 +2,7 @@
 import type { Context } from '@deepseek-ai/cordis'
 import type { Session, SessionEvent } from '@deepseek-ai/dsh-session'
 import type { ContentBlock } from '@deepseek-ai/dsh-llm'
+import type {} from '@deepseek-ai/dsh-jobs'
 import type { Nodes } from 'mdast'
 import { fromMarkdown } from 'mdast-util-from-markdown'
 import { gfmFromMarkdown } from 'mdast-util-gfm'
@@ -36,7 +37,8 @@ function preview(content: readonly ContentBlock[], limit: number): string {
 export function isDesktopNotification(value: unknown): value is DesktopNotification {
   if (!value || typeof value !== 'object') return false
   const candidate = value as Record<string, unknown>
-  if (candidate.outcome === 'turn-failed' || candidate.outcome === 'schedule-completed' || candidate.outcome === 'schedule-failed') return true
+  if (candidate.outcome === 'turn-failed' || candidate.outcome === 'job-completed' || candidate.outcome === 'job-failed'
+    || candidate.outcome === 'schedule-completed' || candidate.outcome === 'schedule-failed') return true
   return candidate.outcome === 'turn-completed'
     && typeof candidate.userMessage === 'string' && candidate.userMessage.length <= TITLE_LIMIT
     && typeof candidate.assistantMessage === 'string' && candidate.assistantMessage.length <= BODY_LIMIT
@@ -52,6 +54,14 @@ export function notificationCopy(notification: DesktopNotification, language: st
     title: zh ? '自动化任务失败' : 'Automation task failed',
     body: zh ? '打开 DSH Desktop Beta 查看详情。' : 'Open DSH Desktop Beta for details.',
   }
+  if (notification.outcome === 'job-completed') return {
+    title: zh ? '后台任务已完成' : 'Background job completed',
+    body: zh ? '有一个后台任务已结束。' : 'A background job has finished.',
+  }
+  if (notification.outcome === 'job-failed') return {
+    title: zh ? '后台任务失败' : 'Background job failed',
+    body: zh ? '一个后台任务未能完成，请打开 DSH Desktop Beta 查看详情。' : 'A background job could not finish. Open DSH Desktop Beta for details.',
+  }
   return notification.outcome === 'turn-completed' ? {
     title: notification.userMessage || (zh ? '回合已完成' : 'Turn completed'),
     body: notification.assistantMessage || (zh ? '你发起的回合已完成。' : 'A turn you started has finished.'),
@@ -62,7 +72,8 @@ export function notificationCopy(notification: DesktopNotification, language: st
 }
 
 export function notificationEnabled(preferences: DesktopPreferences, outcome: NotificationOutcome): boolean {
-  const key = { 'turn-completed': 'turnCompleted', 'turn-failed': 'turnFailed', 'schedule-completed': 'scheduleCompleted', 'schedule-failed': 'scheduleFailed' } as const
+  const key = { 'turn-completed': 'turnCompleted', 'turn-failed': 'turnFailed', 'job-completed': 'jobCompleted', 'job-failed': 'jobFailed',
+    'schedule-completed': 'scheduleCompleted', 'schedule-failed': 'scheduleFailed' } as const
   return preferences.notifications && preferences[key[outcome]]
 }
 
@@ -104,4 +115,9 @@ export function installNotifications(ctx: Context, notify: (notification: Deskto
     const disposed = child.on('session/disposed', session => turns.dispose(session))
     return () => { events(); disposed() }
   }, 'Next turn notifications'))
+  ctx.inject(['jobs'], child => child.effect(() => child.jobs.events.subscribe({ owners: 'scope' }, (event) => {
+    if (event.type !== 'settled' || event.awaited || event.cause === 'teardown') return
+    if (event.job.status === 'completed') notify({ outcome: 'job-completed' })
+    else if (event.job.status === 'failed') notify({ outcome: 'job-failed' })
+  }), 'Next background job notifications'))
 }
