@@ -98,6 +98,22 @@ describe('desktopTokensAnywhere', () => {
     expect(link.sent).toHaveLength(3)
   })
 
+  it('does not deliver a pending link to a listener disposed in the same tick', async () => {
+    const link = connection()
+    const shell = new TokensAnywhereShell(link as never)
+    link.events.emit('message', { type: 'anywhere-login-requested' })
+    const first = vi.fn()
+    shell.onLinkOpened(first)()
+    await Promise.resolve()
+    expect(first).not.toHaveBeenCalled()
+    // The unconsumed link stays pending for a later subscriber.
+    const second = vi.fn()
+    shell.onLinkOpened(second)
+    await Promise.resolve()
+    expect(second).toHaveBeenCalledOnce()
+    shell.dispose()
+  })
+
   it('keeps a link that came before the plugin listened for its first listener', async () => {
     const link = connection()
     const shell = new TokensAnywhereShell(link as never)
