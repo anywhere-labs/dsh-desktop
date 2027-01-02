@@ -5,7 +5,7 @@
  * own icons, and every launch applies the saved choice and theme again, since installers recreate their shortcuts.
  */
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
-import { dirname, isAbsolute, join, normalize } from 'node:path'
+import { basename, dirname, isAbsolute, join, normalize } from 'node:path'
 
 /** The files a sync changed, and those it found but could not change. */
 export interface InstalledAppIconResult {
@@ -146,8 +146,8 @@ function desktopEntryString(value: string): string {
 
 /**
  * The package's entry with another icon. Only the `[Desktop Entry]` group changes: its icons, localized ones
- * included, give way to the image, `TryExec` names this program unless the entry has its own, and the marker says the
- * app wrote the copy, and which icon it shows.
+ * included, give way to the image, `TryExec` names this program's executable unless the entry has its own, and the
+ * marker says the app wrote the copy, and which icon it shows.
  */
 function iconDesktopEntry(packaged: string, icon: string, label: string, program: string): string {
   const lines = packaged.replace(/\r\n?/gu, '\n').split('\n')
@@ -157,7 +157,9 @@ function iconDesktopEntry(packaged: string, icon: string, label: string, program
   const group = lines.slice(start + 1, end).filter(line => desktopEntryKey(line) !== 'Icon')
   while (group.length > 0 && group.at(-1)!.trim() === '') group.pop()
   group.push(`Icon=${desktopEntryString(icon)}`)
-  if (!group.some(line => desktopEntryKey(line) === 'TryExec')) group.push(`TryExec=${desktopEntryString(program)}`)
+  // A non-absolute TryExec is looked up in $PATH. Garçon (Xfce) passes the value through g_shell_parse_argv, which
+  // splits an absolute install path containing a space, so write the executable name instead.
+  if (!group.some(line => desktopEntryKey(line) === 'TryExec')) group.push(`TryExec=${desktopEntryString(basename(program))}`)
   group.push(`${DESKTOP_ENTRY_MARKER}=${desktopEntryString(label)}`)
   const rest = lines.slice(end)
   return `${[...lines.slice(0, start + 1), ...group, ...rest.length > 0 ? ['', ...rest] : []].join('\n').replace(/\n+$/u, '')}\n`
@@ -166,9 +168,11 @@ function iconDesktopEntry(packaged: string, icon: string, label: string, program
 /**
  * Show an icon in Linux menus, docks and window switchers. The package installs `<desktopId>` in a system data
  * directory with the default whale tail; for any other image the app writes a copy into the user's own, which
- * desktop environments prefer, with the image as `Icon` and this program as `TryExec`, so menus skip the copy once
- * the package is gone. The package's own icon removes the copy again. Nothing changes when no system entry starts
- * this program, as for an AppImage, or when the user already keeps a copy of their own.
+ * desktop environments prefer, with the image as `Icon` and this program's executable name as `TryExec`, so menus
+ * skip the copy once the package is gone. The name is looked up in `$PATH`, as the specification allows; Xfce's
+ * Garçon shell-parses the value and would split an absolute path containing a space. The package's own icon removes
+ * the copy again. Nothing changes when no system entry starts this program, as for an AppImage, or when the user
+ * already keeps a copy of their own.
  * @param input.image - The image to show, unpacked beside the archive, or undefined for the package's own icon.
  * @param input.label - What the copy's marker records about the image, such as `classic`.
  * @param input.execPath - This installation's program.

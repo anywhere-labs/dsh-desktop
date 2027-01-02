@@ -17,6 +17,8 @@ function file(path: string, content = ''): string {
   writeFileSync(path, content)
   return path
 }
+/** Desktop entry string values escape backslashes, which Windows temporary paths contain. */
+const desktopEntryPath = (path: string): string => path.replaceAll('\\', '\\\\')
 
 type Link = ReturnType<WindowsShortcutShell['readShortcutLink']>
 
@@ -143,7 +145,8 @@ it('shows another icon through a marked per-user copy of the package\'s desktop 
   expect(sync(undefined)).toEqual({ changed: [], failed: [] })
   expect(existsSync(copy)).toBe(false)
   expect(sync(classic)).toEqual({ changed: [copy], failed: [] })
-  // Only the [Desktop Entry] group changes, localized icons included; TryExec hides the copy once the package is gone.
+  // Only the [Desktop Entry] group changes, localized icons included; TryExec resolves the executable name through
+  // $PATH, which hides the copy once the package is gone without Xfce splitting an install path that contains a space.
   expect(readFileSync(copy, 'utf8')).toBe(`[Desktop Entry]
 Name=DSH NEXT
 Exec="/opt/DSH NEXT/dsh-desktop-next" %U
@@ -152,8 +155,8 @@ Type=Application
 StartupWMClass=dsh-desktop-next
 Comment=Agentic coding desktop for the DeepSeek Harness (Next)
 Categories=Development;
-Icon=${classic}
-TryExec=/opt/DSH NEXT/dsh-desktop-next
+Icon=${desktopEntryPath(classic)}
+TryExec=dsh-desktop-next
 ${DESKTOP_ENTRY_MARKER}=classic
 
 [Desktop Action new-window]
@@ -163,7 +166,7 @@ Icon=dsh-desktop-next
   expect(sync(classic)).toEqual({ changed: [], failed: [] })
   // A dark theme rewrites the copy with the whale tail's Dark rendition, and a light one removes it.
   expect(sync(dark, 'dark')).toEqual({ changed: [copy], failed: [] })
-  expect(readFileSync(copy, 'utf8')).toContain(`Icon=${dark}\n`)
+  expect(readFileSync(copy, 'utf8')).toContain(`Icon=${desktopEntryPath(dark)}\n`)
   expect(readFileSync(copy, 'utf8')).toContain(`${DESKTOP_ENTRY_MARKER}=dark\n`)
   expect(sync(undefined)).toEqual({ changed: [copy], failed: [] })
   expect(existsSync(copy)).toBe(false)
@@ -201,6 +204,7 @@ it('follows a package entry that changed and reads an unquoted program', () => {
     home, env: { XDG_DATA_DIRS: system } })
   const copy = join(home, '.local', 'share', 'applications', 'dsh-desktop-next.desktop')
   expect(sync().changed).toEqual([copy])
+  expect(readFileSync(copy, 'utf8')).toContain('TryExec=dsh-desktop-next\n')
   // A package update's new entry reaches the copy on the next launch.
   writeFileSync(entry, readFileSync(entry, 'utf8').replace('Categories=Development;', 'Categories=Development;IDE;'))
   expect(sync().changed).toEqual([copy])
