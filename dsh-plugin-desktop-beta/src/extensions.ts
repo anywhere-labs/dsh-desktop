@@ -1,7 +1,10 @@
 /** Narrow Host capabilities consumed by the existing plugin markets. */
 import { installComputerUseCommand } from './host/computer-use-command.ts'
+import { installImCommandFallback } from './host/im-command-fallback.ts'
 import { installLaunchPresets } from './host/launch-presets.ts'
-import { installHostLogging } from './host/logging.ts'
+import { hostLog, installHostLogging } from './host/logging.ts'
+import { installServiceSettings } from './host/service-settings.ts'
+import { TokensAnywhereShell, installTokensAnywhereUninstallCleanup } from './host/tokens-anywhere-shell.ts'
 import { spawn } from 'node:child_process'
 import { basename, dirname, isAbsolute, join } from 'node:path'
 import type { Context } from '@deepseek-ai/cordis'
@@ -16,6 +19,7 @@ import { OFFICIAL_OAR_SUBAGENTS } from './upstream-family-labels.ts'
 
 // scripts/verify-host.mjs reads the entry through the built extensions module.
 export { bundledPnpmEntry } from './bundled-pnpm.ts'
+import { mergeSpawnEnv } from './bundled-pnpm.ts'
 
 /** OAR subagents' launch choices, when the followed release ships the provider. */
 const OAR_LAUNCH_PRESETS: LaunchPresetBundle | undefined = OFFICIAL_OAR_SUBAGENTS
@@ -33,6 +37,13 @@ export function apply(ctx: Context): void {
   if (process.send) installNotifications(ctx, notification => {
     if (process.connected) process.send?.({ type: 'notification', notification }, () => {})
   })
+  if (process.send) {
+    // The Tokens Anywhere plugin signs in through the shell's window and reveals its local files.
+    const tokensAnywhere = new TokensAnywhereShell(process)
+    ctx.provide('desktopTokensAnywhere', tokensAnywhere)
+    ctx.effect(() => () => { tokensAnywhere.dispose() }, 'Next Tokens Anywhere sign-in bridge')
+  }
+  installTokensAnywhereUninstallCleanup(ctx)
   const profile = ctx.profileContext
   const invocation = profile.packageManager
   if (!invocation) throw new Error('Next requires its bundled pnpm invocation')
@@ -42,8 +53,10 @@ export function apply(ctx: Context): void {
   // inventory or restart capability.
   ctx.provide('desktopProfiles', { current: { name: profile.name, dir: profile.dir } })
   // Plugin commands bypass the plugin manager, so failure reports learn of them from this runner.
-  ctx.provide('desktopPnpm', recordPluginCommands?.(ctx, runner) ?? runner)
+  ctx.provide('desktopPnpm', recordPluginCommands?.(ctx, runner, hostLog) ?? runner)
   installComputerUseCommand(ctx, profile.dir)
+  installImCommandFallback(ctx)
+  installServiceSettings(ctx)
   if (OAR_LAUNCH_PRESETS !== undefined) installLaunchPresets(ctx, OAR_LAUNCH_PRESETS)
   if (process.send) ctx.provide('desktopActions', {
     ...(process.platform === 'darwin' || process.platform === 'win32' ? { openTerminal: () => {
@@ -69,7 +82,7 @@ export function createPackageRunner(invocation: ProfilePnpmInvocation, directory
     if (!args.length || args.some(arg => typeof arg !== 'string' || arg.includes('\0'))) throw new Error('Invalid package arguments')
     if (!isAbsolute(cwd) || cwd.includes('\0')) throw new Error('Package invoking directory must be absolute')
     const child = spawn(invocation.command, [...args], {
-      cwd, env: { ...process.env, ...invocation.env, ...env },
+      cwd, env: mergeSpawnEnv(mergeSpawnEnv(process.env, invocation.env), env),
       windowsHide: true, detached: process.platform !== 'win32', stdio: ['ignore', 'pipe', 'pipe'],
     })
     let settled = false

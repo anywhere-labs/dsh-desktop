@@ -1,5 +1,6 @@
 /** The Browser access tab of the Desktop settings page. */
 
+import { DesktopSettingsGroup } from './group.tsx'
 import { useEffect, useState } from 'react'
 import { Check, Copy } from 'lucide-react'
 import type {
@@ -61,18 +62,15 @@ export function DesktopSettingsAccessTab({ model }: { model: DesktopSettingsMode
   } = model
   return (
     <>
-      <section className="dshDesktopSettingsGroup" aria-labelledby="dsh-desktop-web-title">
-        <div>
-          <h3 id="dsh-desktop-web-title">{t('webTitle')}</h3>
-          <p className="dshDesktopSettingsGroupIntro">{t('webIntro')}</p>
-        </div>
+      <DesktopSettingsGroup aria-labelledby="dsh-desktop-web-title" heading={t('webTitle')} description={t('webIntro')}>
         <DesktopSettingsToggleRow
           label={t('openBrowser')}
+          description={capabilities?.browserAccessLockedReason}
           checked={browserAccess}
-          disabled={!desktopBrowserAccessAvailable(mode) || !settingsWritable}
+          disabled={capabilities?.browserAccessLocked === true || !desktopBrowserAccessAvailable(mode) || !settingsWritable}
           onChange={setBrowserAccess}
         />
-        <p className="dshDesktopSettingsNotice">{t('browserCompatibilityNotice')}</p>
+        {capabilities?.browserAccessLocked !== true && <p className="dshDesktopSettingsNotice">{t('browserCompatibilityNotice')}</p>}
         <DesktopSettingsToggleRow
           label={t('lanAccess')}
           badge={t('beta')}
@@ -123,7 +121,7 @@ export function DesktopSettingsAccessTab({ model }: { model: DesktopSettingsMode
             )}
           </>
         )}
-      </section>
+      </DesktopSettingsGroup>
 
       {tabSections?.access}
     </>

@@ -1,6 +1,6 @@
 /** Official Desktop boot in headless Chromium; simulated IPC/platform, no native window or user profile. */
 import assert from 'node:assert/strict'
-import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -28,9 +28,13 @@ manager.setFeatures('desktop', { market: true, remoteControl: false })
 // every browser it serves. Declare one here so the Host resolves `browse` on every
 // platform: the picker under test is Next's own Desktop occupant over the injected
 // `__DSH_DIRECTORY_PICKER__`, not the official native flow a trust-free Host would mount.
+const serviceCommands = []
+let serviceHandler = async () => ({ available: false })
 const host = new DesktopHostProcess(process.execPath, root, manager.directory('desktop'), undefined,
   { ...process.env, DSH_HOME: home, DSH_TELEMETRY_DISABLED: '1', DSH_NEXT_TRUSTED_HOSTS: JSON.stringify(['192.0.2.10']) },
-  undefined, undefined, undefined, join(root, 'lib', 'host.js'))
+  undefined, undefined, undefined, join(root, 'lib', 'host.js'),
+  undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined,
+  request => serviceHandler(request))
 const shortcutPreferences = desktopKeybindings(home, 'macos', () => {})
 let browser
 let page
@@ -38,11 +42,15 @@ let recoveryPage
 const diagnostics = []
 try {
   const ready = await host.start()
-  // The trusted authority above made the Host compose the browse interaction; the Desktop
-  // document below must still adopt the injected path through Next's own occupant.
+  // The trusted authority above made the Host resolve `browse` (both surface Factories are always
+  // registered from dsh 0.2.3+, and the Host advertises the chosen backend through
+  // `__DSH_DIRECTORY_PICKER_BACKEND__`); the Desktop document below must still adopt the injected
+  // path through Next's own occupant.
   const roster = JSON.stringify(ready.injections)
-  assert.ok(roster.includes('@deepseek-ai/dsh-client-ui-directory-picker-browse'), 'the Host mounted the browse directory flow')
-  assert.ok(!roster.includes('@deepseek-ai/dsh-client-ui-directory-picker-native'), 'the Host left the native directory flow unmounted')
+  assert.ok(roster.includes('@deepseek-ai/dsh-client-ui-directory-picker-browse'), 'the Host registered the browse directory Factory')
+  assert.ok(roster.includes('@deepseek-ai/dsh-client-ui-directory-picker-native'), 'the Host registered the native directory Factory')
+  const backend = ready.injections.find(entry => entry.kind === 'global' && entry.name === '__DSH_DIRECTORY_PICKER_BACKEND__')
+  assert.deepEqual(backend?.value, { kind: 'browse' }, 'the Host advertised the browse directory backend')
   const streamBaseUrl = new URL(ready.url).origin
   const cookie = await authenticateWebHost(ready.url)
   const cookieSeparator = cookie.indexOf('=')
@@ -65,7 +73,7 @@ try {
     selected: 'desktop', profiles: ['desktop', 'work', 'broken'], unavailableProfiles: ['broken'], features: { market: true, remoteControl: false },
     preferences: { closeToTray: true, macosMaterial: 'transparent', windowsMaterial: 'off', browserAccess: false,
       networkExposure: 'loopback', port: 0, lanPort: 0, logLevel: 'info', notifications: true,
-      turnCompleted: true, turnFailed: true, jobCompleted: false, jobFailed: false },
+      turnCompleted: true, turnFailed: true, jobCompleted: false, jobFailed: false, topbarRestart: true },
     phase: 'ready', busy: false, failure: '', safeMode: false, home: '[temporary test home]', platform: 'darwin',
     dataDirectory: { source: 'desktop', environmentHome: '[temporary variable home]' },
     version: '2.0.14-beta.1', updates: { phase: 'idle', installable: true }, trayAvailable: true, notificationsAvailable: true, browserUrl: null, lan: null,
@@ -202,6 +210,7 @@ try {
   // Dismiss the optional Web credential dialog when present.
   const later = page.getByRole('button', { name: /^(稍后配置|Configure later|添加 API Key|Add API key)$/ })
   await later.click({ timeout: 2_000 }).catch(() => {})
+  await page.getByRole('status').filter({ hasText: /^(正在加载设置|Loading settings)/ }).waitFor({ state: 'hidden' })
   await page.locator('[aria-modal=true]').waitFor({ state: 'hidden' })
   await drag.waitFor({ state: 'visible' })
   await page.evaluate(() => globalThis.__nextTestShortcut({ kind: 'keyboard', frameName: '', code: 'KeyB', control: false, alt: false, shift: false, meta: true, repeat: false }))
@@ -440,7 +449,7 @@ try {
   await page.locator('[data-plugin-panel]').waitFor({ state: 'visible' })
   const controls = page.locator('[data-next-plugin-controls]')
   await controls.waitFor({ state: 'visible' })
-  for (const name of ['dsh-community-market', 'dshmarket', '@agents-anywhere/dsh-bridge-next']) {
+  for (const name of ['dsh-community-market', 'dshmarket', '@agents-anywhere/dsh-bridge-next', '@agents-anywhere/dsh-agent-bridge']) {
     assert.equal(await page.locator(`[data-plugin-package="${name}"]`).count(), 0)
   }
   assert.equal(await page.locator('[data-plugin-item="desktop-next-computer-use"]').count(), 0)
@@ -482,19 +491,20 @@ try {
   await waitSelected('[data-next-markets] [role="radio"]:first-child')
   await assertMarketStyles('after unloading the first dsh-market instance')
   await marketFooter.waitFor()
-  const remote = controls.getByRole('switch', { name: /启用远程控制|Enable remote control/ })
-  const remoteGear = controls.locator('[data-next-remote-control]').getByRole('button', { name: /^(打开面板|Open panel)$/ })
+  const remoteControls = controls.locator('[data-next-agent-bridge]')
+  const remote = remoteControls.getByRole('switch', { name: /启用远程桌面与连接|Enable Remote Desktop & Connect/ })
+  const remoteGear = remoteControls.getByRole('button', { name: /^(打开面板|Open panel)$/ })
   assert.equal(await remote.isChecked(), false)
   assert.equal(await remoteGear.isDisabled(), true)
   await remote.click()
-  await waitSelected('[data-next-remote-control] [role="switch"]')
-  await footer.getByRole('button', { name: /^(远程控制|Remote Control|手机连接|Mobile connection)$/ }).waitFor()
+  await waitSelected('[data-next-agent-bridge] [role="switch"]')
+  await footer.getByRole('button', { name: /^(远程桌面与连接|Remote Desktop & Connect)$/ }).waitFor()
   await remoteGear.click()
-  const remoteDialog = page.getByRole('dialog', { name: /^(远程控制|Remote Control|手机连接|Mobile connection|Agents Anywhere)$/ })
+  const remoteDialog = page.getByRole('dialog', { name: /^(Agents Anywhere|远程桌面与连接|Remote Desktop & Connect)$/ })
   await remoteDialog.waitFor()
   assert.equal(await remoteDialog.getByRole('tablist', { name: '连接管理' }).count(), 1)
   assert.equal(await context.pages().length, 1)
-  await remoteDialog.getByRole('button', { name: /^(关闭远程控制|Close Remote Control|关闭手机连接)$/ }).click()
+  await remoteDialog.getByRole('button', { name: /^(关闭远程桌面与连接|Close Remote Desktop & Connect)$/ }).click()
   await remoteDialog.waitFor({ state: 'hidden' })
   await dshChoice.focus()
   // The Plugins page reloads its bundle list after the Remote Control dialog closes and
@@ -519,7 +529,7 @@ try {
   await page.locator('[data-dsh-market-root]').waitFor({ state: 'visible' })
   assert.ok(await page.locator('[data-dsh-market-root] svg').count() > 0)
   assert.deepEqual(errors, [])
-  await pluginViews.getByRole('tab', { name: /^(已安装|Installed)$/ }).click()
+  await pluginViews.getByRole('tab', { name: /^(我的|My plugins|已安装|Installed)$/ }).click()
   await controls.waitFor({ state: 'visible' })
   await assertMarketStyles('after opening and closing dsh-market')
   await communityChoice.click({ position: { x: 10, y: 10 } })
@@ -542,11 +552,21 @@ try {
   await controls.getByRole('button', { name: /^(重试|Retry)$/ }).click()
   await controls.getByRole('alert').waitFor({ state: 'hidden' })
   const cuaSettings = controls.locator('[data-next-computer-use]')
+  const pluginNav = page.locator('[data-plugin-panel] nav')
+  const workspaceLayout = await page.locator('[data-plugin-panel] [data-mine-group]').count() > 0
+  const returnToPluginOverview = async () => {
+    const back = page.getByRole('button', { name: /^(返回插件(?:列表)?|Back to plugins)$/ })
+    if (await back.isVisible().catch(() => false)) {
+      await back.click()
+      return
+    }
+    await pluginNav.getByRole('button', { name: /^(我的|My plugins)$/ }).first().click()
+  }
   // The overview now uses compact plugin rows; runtime status lives on the detail page.
   const checkCuaStatus = async status => {
     await controls.getByRole('button', { name: /^Computer Use(（Next）| \(Next\)) — / }).click()
     await page.locator('[data-next-computer-use]').getByRole('status').getByText(status).waitFor()
-    await page.getByRole('button', { name: /^(返回插件(?:列表)?|Back to plugins)$/ }).click()
+    await returnToPluginOverview()
     await controls.waitFor({ state: 'visible' })
     await page.waitForFunction(() => {
       const toggle = document.querySelector('[data-next-plugin-controls] [data-next-computer-use] [role="switch"]')
@@ -557,16 +577,26 @@ try {
   const cuaSwitch = cuaSettings.getByRole('switch', { name: /启用 Computer Use（Next）|Enable Computer Use \(Next\)/ })
   assert.equal(await cuaSwitch.isChecked(), false)
   assert.equal(await cuaSwitch.isDisabled(), false)
-  const firstGroup = page.locator('[data-plugin-group]').first()
-  const topBox = await controls.boundingBox()
-  const groupBox = await firstGroup.boundingBox()
-  assert.ok(topBox.y + topBox.height <= groupBox.y, 'Special controls belong above ordinary plugin groups')
-  assert.ok(Math.abs(topBox.x - groupBox.x) < 1 && Math.abs(topBox.width - groupBox.width) < 1,
-    'Overview controls must fill the same content width as the official plugin list')
-  const remoteBox = await controls.locator('[data-next-remote-control]').boundingBox()
-  const cuaBox = await cuaSettings.boundingBox()
-  assert.ok(cuaBox.y >= remoteBox.y + remoteBox.height, 'Remote control and Computer Use must be stacked vertically')
-  assert.equal(cuaBox.x, remoteBox.x)
+  if (workspaceLayout) {
+    // dsh 0.4 renders Plugins as a two-column workspace: grouped navigation on the left,
+    // overview controls and plugin details in the right pane.
+    const navBox = await pluginNav.boundingBox()
+    const topBox = await controls.boundingBox()
+    assert.ok(navBox && topBox && topBox.x >= navBox.x + navBox.width - 1,
+      `Overview controls must sit in the detail pane to the right of the plugin navigation rail: ${JSON.stringify({ navBox, topBox })}`)
+  } else {
+    const firstGroup = page.locator('[data-plugin-group]').first()
+    const topBox = await controls.boundingBox()
+    const groupBox = await firstGroup.boundingBox()
+    assert.ok(topBox.y + topBox.height <= groupBox.y, 'Special controls belong above ordinary plugin groups')
+    assert.ok(Math.abs(topBox.x - groupBox.x) < 1 && Math.abs(topBox.width - groupBox.width) < 1,
+      'Overview controls must fill the same content width as the official plugin list')
+  }
+  const cuaCardBox = await controls.locator('[data-next-plugin-card]:has([data-next-computer-use])').boundingBox()
+  const remoteCardBox = await controls.locator('[data-next-plugin-card]:has([data-next-agent-bridge])').boundingBox()
+  assert.ok(remoteCardBox.y >= cuaCardBox.y + cuaCardBox.height, 'Computer Use and Remote Desktop & Connect must be stacked vertically')
+  assert.equal(remoteCardBox.x, cuaCardBox.x)
+  assert.equal(remoteCardBox.width, cuaCardBox.width)
   const permissionGear = cuaSettings.getByRole('button', { name: /^(权限设置|Permission settings)$/ })
   assert.match((await permissionGear.textContent()).trim(), /^(权限设置|Permission settings)$/, 'Permissions uses a visible, accessible action label')
   const switchBox = await cuaSwitch.boundingBox()
@@ -655,17 +685,28 @@ try {
   }
   await checkPluginHeader()
   const titleBox = await pluginHeader.getByRole('heading', { level: 1 }).boundingBox()
-  const contentBox = await controls.boundingBox()
-  assert.ok(Math.abs(titleBox.x - contentBox.x) < 1, 'The official plugin title stays aligned with its content')
-  // 0.1.7 pads the official plugin page head by `--dsh-frame-top-clearance` (48px on darwin),
-  // so the title now clears the caption band instead of scrolling underneath it.
-  const frameClearance = await page.evaluate(() =>
-    Number.parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--dsh-frame-top-clearance')) || 0)
-  assert.equal(titleBox.y, 28 + frameClearance, 'The caption must preserve the official title position')
+  if (workspaceLayout) {
+    // dsh 0.4 keeps a single 52px sticky workspace bar level with the native macOS chrome row.
+    assert.ok(titleBox.y >= 8 && titleBox.y + titleBox.height <= 52,
+      `Workspace header title must sit centered in the 52px chrome row: ${JSON.stringify(titleBox)}`)
+    const navBox = await pluginNav.boundingBox()
+    assert.ok(navBox && titleBox.x <= navBox.x + 24,
+      `Workspace header title must lead the two-column workspace: ${JSON.stringify({ titleBox, navBox })}`)
+  } else {
+    const contentBox = await controls.boundingBox()
+    assert.ok(Math.abs(titleBox.x - contentBox.x) < 1, 'The official plugin title stays aligned with its content')
+    // 0.1.7 pads the official plugin page head by `--dsh-frame-top-clearance` (48px on darwin),
+    // so the title now clears the caption band instead of scrolling underneath it.
+    const frameClearance = await page.evaluate(() =>
+      Number.parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--dsh-frame-top-clearance')) || 0)
+    assert.equal(titleBox.y, 28 + frameClearance, 'The caption must preserve the official title position')
+  }
   await page.setViewportSize({ width: 1800, height: 840 })
   await checkPluginHeader()
-  assert.ok(Math.abs((await pluginHeader.getByRole('heading', { level: 1 }).boundingBox()).x - (await controls.boundingBox()).x) < 1,
-    'A wide window keeps the title aligned with the centered content column')
+  if (!workspaceLayout) {
+    assert.ok(Math.abs((await pluginHeader.getByRole('heading', { level: 1 }).boundingBox()).x - (await controls.boundingBox()).x) < 1,
+      'A wide window keeps the title aligned with the centered content column')
+  }
   const addPlugin = page.getByRole('button', { name: /^(添加插件|Add plugin)$/ })
   await checkClickableRegion(addPlugin)
   await addPlugin.click()
@@ -682,45 +723,75 @@ try {
     'The official plugin header keeps its original scrolling behavior')
   await checkPluginHeader()
   await checkRowAboveScroller(pluginHeader, '[data-plugin-body]')
-  // The collapsed head paints only its top part, so only that part drags.
-  const headerTrim = await pluginHeader.evaluate(header => ({
-    region: getComputedStyle(header, '::after').getPropertyValue('-webkit-app-region'),
-    top: getComputedStyle(header, '::after').top,
-    paint: getComputedStyle(header.closest('[data-plugin-bar]')).getPropertyValue('--plugin-header-paint-height'),
-  }))
-  assert.deepEqual(headerTrim, { region: 'no-drag', top: headerTrim.paint, paint: headerTrim.paint })
-  // Controls remain interactive when scrolled to the top of the window.
-  const remoteGearY = (await remoteGear.boundingBox()).y
-  await pluginScroller.evaluate((element, delta) => { element.scrollTop += delta }, remoteGearY - 16)
-  assert.ok((await remoteGear.boundingBox()).y < 52)
-  await remoteGear.scrollIntoViewIfNeeded()
-  const remoteGearBox = await remoteGear.boundingBox()
-  assert.notDeepEqual(await page.evaluate(points => globalThis.__nextDragRegions(points),
-    [[remoteGearBox.x + remoteGearBox.width / 2, remoteGearBox.y + remoteGearBox.height / 2]]), ['drag'])
+  if (!workspaceLayout) {
+    // The collapsed head paints only its top part, so only that part drags.
+    const headerTrim = await pluginHeader.evaluate(header => ({
+      region: getComputedStyle(header, '::after').getPropertyValue('-webkit-app-region'),
+      top: getComputedStyle(header, '::after').top,
+      paint: getComputedStyle(header.closest('[data-plugin-bar]')).getPropertyValue('--plugin-header-paint-height'),
+    }))
+    assert.deepEqual(headerTrim, { region: 'no-drag', top: headerTrim.paint, paint: headerTrim.paint })
+  }
+  // Controls remain interactive when scrolled near the top bar.
+  if (workspaceLayout) {
+    await remoteGear.scrollIntoViewIfNeeded()
+    const remoteGearBox = await remoteGear.boundingBox()
+    assert.notDeepEqual(await page.evaluate(points => globalThis.__nextDragRegions(points),
+      [[remoteGearBox.x + remoteGearBox.width / 2, remoteGearBox.y + remoteGearBox.height / 2]]), ['drag'])
+  } else {
+    const remoteGearY = (await remoteGear.boundingBox()).y
+    await pluginScroller.evaluate((element, delta) => { element.scrollTop += delta }, remoteGearY - 16)
+    assert.ok((await remoteGear.boundingBox()).y < 52)
+    await remoteGear.scrollIntoViewIfNeeded()
+    const remoteGearBox = await remoteGear.boundingBox()
+    assert.notDeepEqual(await page.evaluate(points => globalThis.__nextDragRegions(points),
+      [[remoteGearBox.x + remoteGearBox.width / 2, remoteGearBox.y + remoteGearBox.height / 2]]), ['drag'])
+  }
   await remoteGear.click()
   await remoteDialog.waitFor()
-  await remoteDialog.getByRole('button', { name: /^(关闭远程控制|Close Remote Control|关闭手机连接)$/ }).click()
+  await remoteDialog.getByRole('button', { name: /^(关闭远程桌面与连接|Close Remote Desktop & Connect)$/ }).click()
+  await remoteDialog.waitFor({ state: 'hidden' })
   await page.screenshot({ path: join(screenshots, 'plugins-scrolled.png'), animations: 'disabled' })
   await pluginScroller.evaluate(element => { element.scrollTop = 0 })
   await page.setViewportSize({ width: 1280, height: 840 })
   await page.locator('[data-plugin-item]').first().getByRole('button').first().click()
-  const detailHeader = page.locator('[data-plugin-page-header="detail"]')
-  await detailHeader.waitFor()
-  await checkPluginHeader()
-  await collapse.click()
-  await checkPluginHeader()
-  await checkPluginReopen()
-  await expand()
-  await detailHeader.click()
-  await controls.waitFor({ state: 'visible' })
+  if (workspaceLayout) {
+    // Selecting a plugin in the two-column workspace updates the detail pane while keeping the workspace bar.
+    await controls.waitFor({ state: 'hidden' })
+    await checkPluginHeader()
+    await collapse.click()
+    await checkPluginHeader()
+    await checkPluginReopen()
+    await expand()
+    await returnToPluginOverview()
+    await controls.waitFor({ state: 'visible' })
+  } else {
+    const detailHeader = page.locator('[data-plugin-page-header="detail"]')
+    await detailHeader.waitFor()
+    await checkPluginHeader()
+    await collapse.click()
+    await checkPluginHeader()
+    await checkPluginReopen()
+    await expand()
+    await detailHeader.click()
+    await controls.waitFor({ state: 'visible' })
+  }
   await collapse.click()
   for (const width of [1800, 800, 1280]) {
     await page.setViewportSize({ width, height: 840 })
     await checkPluginHeader()
     await checkPluginReopen()
-    assert.ok(await pluginPanel.evaluate(panel => Math.abs(panel.querySelector('h1').getBoundingClientRect().x
-      - panel.querySelector('[data-next-plugin-controls]').getBoundingClientRect().x) < 1),
-      'Collapsing the sidebar must not shift the official title away from its content')
+    if (workspaceLayout) {
+      assert.ok(await pluginPanel.evaluate(panel => {
+        const frame = document.querySelector('[data-shell-overlay]').parentElement
+        const clearance = Number.parseFloat(getComputedStyle(frame).getPropertyValue('--dsh-frame-leading-clearance')) || 0
+        return panel.querySelector('h1').getBoundingClientRect().x >= clearance
+      }), 'Collapsing the sidebar must clear the macOS chrome controls before the workspace title')
+    } else {
+      assert.ok(await pluginPanel.evaluate(panel => Math.abs(panel.querySelector('h1').getBoundingClientRect().x
+        - panel.querySelector('[data-next-plugin-controls]').getBoundingClientRect().x) < 1),
+        'Collapsing the sidebar must not shift the official title away from its content')
+    }
     if (width === 800) await page.screenshot({ path: join(screenshots, 'plugins-collapsed-narrow.png'), animations: 'disabled' })
   }
   await addPlugin.click()
@@ -779,11 +850,92 @@ try {
     await expand()
     await settleLayout(width, false)
   }
-  await page.getByRole('button', { name: /^(打开右侧边栏|Open right sidebar)$/ }).click()
+  // macOS docks the topbar restart menu inside the expanded sidebar top strip beside the collapse toggle,
+  // shifts right of shell.leading when collapsed, and adapts placement and alignment in fullscreen.
+  const topbarRestartHost = page.locator('[data-desktop-topbar-restart]')
+  const topbarRestart = topbarRestartHost.locator('button[aria-haspopup="menu"]')
+  await topbarRestart.waitFor({ state: 'visible' })
+  assert.equal(await topbarRestartHost.getAttribute('data-placement'), 'sidebar',
+    'macOS expanded topbar restart must dock inside the sidebar top strip')
+  await checkClickableRegion(topbarRestart)
+  const [collapseBox, macExpandedBox] = await Promise.all([collapse.boundingBox(), topbarRestart.boundingBox()])
+  assert.ok(collapseBox && macExpandedBox, 'macOS expanded sidebar controls must be measurable')
+  assert.equal(Math.round(macExpandedBox.y), 11, `macOS expanded topbar button must sit at y=11: ${JSON.stringify(macExpandedBox)}`)
+  assert.equal(Math.round(collapseBox.y), 11, `macOS sidebar collapse toggle must sit at y=11: ${JSON.stringify(collapseBox)}`)
+  assert.ok(macExpandedBox.x > 160, `macOS expanded topbar button must sit clear of traffic lights: ${JSON.stringify(macExpandedBox)}`)
+  assert.ok(Math.abs((collapseBox.x - (macExpandedBox.x + macExpandedBox.width)) - 8) <= 1,
+    `macOS expanded topbar button must sit 8px to the left of the sidebar collapse toggle: ${JSON.stringify({ macExpandedBox, collapseBox })}`)
+  await topbarRestart.click()
+  const topbarMenu = page.getByRole('menu')
+  await topbarMenu.waitFor({ state: 'visible' })
+  assert.deepEqual(await topbarMenu.getByRole('menuitem').allTextContents(), ['热重载', '重启', '重启到恢复模式'])
+  const [triggerBox, menuBox] = await Promise.all([topbarRestart.boundingBox(), topbarMenu.boundingBox()])
+  assert.ok(triggerBox && menuBox && menuBox.y >= triggerBox.y + triggerBox.height
+    && menuBox.y - (triggerBox.y + triggerBox.height) <= 10
+    && Math.abs((menuBox.x + menuBox.width) - (triggerBox.x + triggerBox.width)) <= 2,
+    `macOS topbar restart menu must open end-aligned directly below the trigger: ${JSON.stringify({ triggerBox, menuBox })}`)
+  await page.screenshot({ path: join(screenshots, 'topbar-restart-macos-menu.png'), animations: 'disabled' })
+  await topbarMenu.press('Escape')
+  await topbarMenu.waitFor({ state: 'detached' })
+  assert.equal(await topbarRestart.evaluate(element => element === document.activeElement), true)
+  for (const [index, [label, expectedType]] of [
+    [/^(热重载|Hot reload)$/, 'reload'],
+    [/^(重启|Restart)$/, 'restart-app'],
+    [/^(重启到恢复模式|Restart in Recovery Mode)$/, 'restart-recovery'],
+  ].entries()) {
+    await page.waitForFunction(() => document.querySelector('[data-desktop-topbar-restart] button')?.disabled === false)
+    if (index === 0) await topbarRestart.press('ArrowDown')
+    else await topbarRestart.click()
+    await page.getByRole('menuitem', { name: label }).click()
+    assert.equal(controlCommands.at(-1).type, expectedType)
+  }
+  await page.waitForFunction(() => document.querySelector('[data-desktop-topbar-restart] button')?.disabled === false)
+
+  // Collapsing the sidebar on macOS returns the button to shell.overlay right of shell.leading and expands leading clearance.
+  await collapse.click()
+  await reopen.waitFor({ state: 'visible' })
+  await settleLayout(1280, true)
+  assert.equal(await topbarRestartHost.getAttribute('data-placement'), null)
+  await checkClickableRegion(topbarRestart)
+  const macCollapsedBox = await topbarRestart.boundingBox()
+  assert.ok(macCollapsedBox && Math.round(macCollapsedBox.x) === 160 && Math.round(macCollapsedBox.y) === 11,
+    `macOS collapsed topbar button must sit at (160, 11) right of shell.leading: ${JSON.stringify(macCollapsedBox)}`)
+  assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector('[data-shell-overlay]').parentElement).getPropertyValue('--dsh-frame-leading-clearance').trim()), '196px')
+  await page.screenshot({ path: join(screenshots, 'topbar-restart-macos-collapsed.png'), animations: 'disabled' })
+
+  // macOS fullscreen hides traffic lights: collapsed sits at x=84, expanded places it 8px to the right of the toggle at x=48.
+  await page.evaluate(() => { document.documentElement.dataset.fullscreen = '' })
+  const macFullscreenCollapsedBox = await topbarRestart.boundingBox()
+  assert.ok(macFullscreenCollapsedBox && Math.round(macFullscreenCollapsedBox.x) === 84 && Math.round(macFullscreenCollapsedBox.y) === 11,
+    `macOS fullscreen collapsed topbar button must sit at (84, 11): ${JSON.stringify(macFullscreenCollapsedBox)}`)
+  assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector('[data-shell-overlay]').parentElement).getPropertyValue('--dsh-frame-leading-clearance').trim()), '120px')
+  await expand()
+  await settleLayout(1280, false)
+  assert.equal(await topbarRestartHost.getAttribute('data-placement'), 'sidebar')
+  const [fsCollapseBox, macFullscreenExpandedBox] = await Promise.all([collapse.boundingBox(), topbarRestart.boundingBox()])
+  assert.ok(fsCollapseBox && macFullscreenExpandedBox && Math.round(macFullscreenExpandedBox.x) === 48
+    && Math.abs((macFullscreenExpandedBox.x - (fsCollapseBox.x + fsCollapseBox.width)) - 8) <= 1,
+    `macOS fullscreen expanded topbar button must sit at x=48 (8px right of collapse toggle): ${JSON.stringify({ fsCollapseBox, macFullscreenExpandedBox })}`)
+  await topbarRestart.click()
+  await topbarMenu.waitFor({ state: 'visible' })
+  const [fsTriggerBox, fsMenuBox] = await Promise.all([topbarRestart.boundingBox(), topbarMenu.boundingBox()])
+  assert.ok(fsTriggerBox && fsMenuBox && Math.abs(fsMenuBox.x - fsTriggerBox.x) <= 2,
+    `macOS fullscreen expanded topbar restart menu must open start-aligned: ${JSON.stringify({ fsTriggerBox, fsMenuBox })}`)
+  await topbarMenu.press('Escape')
+  await topbarMenu.waitFor({ state: 'detached' })
+  await page.evaluate(() => { delete document.documentElement.dataset.fullscreen })
+  const [afterFsCollapseBox, afterFsBox] = await Promise.all([collapse.boundingBox(), topbarRestart.boundingBox()])
+  assert.ok(afterFsCollapseBox && afterFsBox
+    && Math.abs((afterFsCollapseBox.x - (afterFsBox.x + afterFsBox.width)) - 8) <= 1,
+    `Exiting fullscreen must restore topbar button 8px to the left of the collapse toggle: ${JSON.stringify({ afterFsCollapseBox, afterFsBox })}`)
+
+  const expandRight = page.getByRole('button', { name: /^(打开右侧边栏|Open right sidebar)$/ })
+  await expandRight.click()
   const paneStrip = page.locator('[data-dockkit-strip][data-window-drag]')
   await paneStrip.waitFor()
   await checkRowAboveScroller(paneStrip, '[data-dockkit-content][data-dockkit-pane] > :not(:first-child) > *')
-  await page.getByRole('button', { name: /^(收起右侧边栏|Collapse right sidebar)$/ }).click()
+  const collapseRight = page.getByRole('button', { name: /^(收起右侧边栏|Collapse right sidebar)$/ })
+  await collapseRight.click()
   await verifySidebarBrowser(page, nativeBrowser, screenshots)
 
   // Other platforms retain their own native chrome; no macOS drag region leaks through.
@@ -792,7 +944,25 @@ try {
     assert.notEqual(await dragRegion(), 'drag')
     await reopen.waitFor({ state: 'hidden' })
   }
-  await page.evaluate(() => { document.documentElement.dataset.platform = 'darwin' })
+  const linuxTopbarBox = await topbarRestart.boundingBox()
+  assert.ok(linuxTopbarBox && linuxTopbarBox.x > 1200 && Math.round(linuxTopbarBox.y) === 11,
+    `Linux topbar restart must sit at the top-right corner: ${JSON.stringify(linuxTopbarBox)}`)
+  // Simulated Windows titlebar places the topbar restart control inside the 40px caption strip, clear of native caption buttons.
+  await page.evaluate(() => {
+    document.documentElement.dataset.platform = 'win32'
+    document.documentElement.dataset.windowsTitlebar = ''
+    document.documentElement.style.setProperty('--dsh-windows-titlebar-height', '40px')
+  })
+  const windowsTopbarBox = await topbarRestart.boundingBox()
+  assert.ok(windowsTopbarBox && windowsTopbarBox.y >= 0 && windowsTopbarBox.y + windowsTopbarBox.height <= 40
+    && windowsTopbarBox.x + windowsTopbarBox.width <= 1280 - 138,
+    `Windows titlebar restart must stay inside the 40px caption bar before native window controls: ${JSON.stringify(windowsTopbarBox)}`)
+  await page.screenshot({ path: join(screenshots, 'topbar-restart-windows.png'), animations: 'disabled' })
+  await page.evaluate(() => {
+    delete document.documentElement.dataset.windowsTitlebar
+    document.documentElement.style.removeProperty('--dsh-windows-titlebar-height')
+    document.documentElement.dataset.platform = 'darwin'
+  })
   await openSettingsPanel()
   // Native shortcuts appear on every official Settings section, like the original Desktop.
   const actions = page.locator('.dshDesktopNativeActions[data-placement="settings"]')
@@ -824,7 +994,7 @@ try {
   await openSettingsTab('浏览器与局域网')
   assert.equal(await settings.locator('[data-desktop-settings-tab="general"] [data-next-app-icon]').count(), 1)
   const pluginNotice = settings.locator('[data-next-plugin-settings-notice]')
-  await pluginNotice.getByText('插件市场和远程控制设置已移至插件页面。', { exact: true }).waitFor()
+  await pluginNotice.getByText('插件市场和远程桌面与连接设置已移至插件页面。', { exact: true }).waitFor()
   await pluginNotice.scrollIntoViewIfNeeded()
   await page.screenshot({ path: join(screenshots, 'desktop-plugin-settings-notice.png'), animations: 'disabled' })
   await pluginNotice.getByRole('button', { name: /^(前往插件页面|Go to Plugins)$/ }).click()
@@ -912,10 +1082,18 @@ try {
         probe.remove()
         return resolved
       }
+      const group = panel.querySelector('section[aria-labelledby="dsh-desktop-profile-title"]')
+      const card = group.querySelector(':scope > .dshDesktopSettingsCard')
+      const style = getComputedStyle(card)
       const cards = [...panel.querySelectorAll('.dshDesktopSettingsChoice')]
       const selected = getComputedStyle(cards.find(card => card.dataset.selected === 'true'))
       const other = getComputedStyle(cards.find(card => card.dataset.selected !== 'true' && card.getAttribute('aria-disabled') !== 'true'))
       return {
+        grouped: card.contains(cards[0]) && !card.contains(group.querySelector('h3')),
+        groupMaterial: style.backgroundColor === resolve('background-color', 'var(--dsw-alias-settings-card-fill)')
+          && style.borderTopStyle === 'solid'
+          && style.borderTopColor === resolve('border-top-color', 'var(--dsw-alias-settings-card-stroke)')
+          && style.borderTopLeftRadius === resolve('border-top-left-radius', 'var(--dsw-radius-xl)'),
         fill: other.backgroundColor === resolve('background-color', 'var(--dsw-alias-settings-card-fill)'),
         stroke: other.borderTopColor === resolve('border-top-color', 'var(--dsw-alias-settings-card-stroke)'),
         selectedFill: selected.backgroundColor === resolve('background-color', 'var(--dsw-alias-bg-module-platform)'),
@@ -923,7 +1101,7 @@ try {
         radius: selected.borderTopLeftRadius === resolve('border-top-left-radius', 'var(--dsw-radius-xl)'),
       }
     })
-    assert.deepEqual(profileCards, { fill: true, stroke: true, selectedFill: true, selectedBorder: true, radius: true }, colorScheme)
+    assert.deepEqual(profileCards, { grouped: true, groupMaterial: true, fill: true, stroke: true, selectedFill: true, selectedBorder: true, radius: true }, colorScheme)
     await settings.locator('#dsh-desktop-profile-title').scrollIntoViewIfNeeded()
     await page.screenshot({ path: join(screenshots, `desktop-profiles-${colorScheme}.png`), animations: 'disabled' })
   }
@@ -931,10 +1109,13 @@ try {
   await dataDirectory.locator('code').getByText('[temporary test home]', { exact: true }).waitFor()
   await dataDirectory.getByText('应用内选择', { exact: true }).waitFor()
   await dataDirectory.getByText('应用内选择优先于 DSH_DESKTOP_NEXT_HOME。如需重置当前数据目录，请先备份，再到恢复助手中操作。', { exact: true }).waitFor()
-  assert.equal(await dataDirectory.evaluate(row => row.parentElement?.previousElementSibling?.getAttribute('aria-labelledby') === 'dsh-desktop-profile-title'
+  assert.equal(await dataDirectory.evaluate(row => row.closest('section')?.previousElementSibling?.getAttribute('aria-labelledby') === 'dsh-desktop-profile-title'
     && row.nextElementSibling?.classList.contains('dshDesktopSettingsToolActions')), true)
   await dataDirectory.getByRole('button', { name: /^(切换|Change)$/ }).click()
-  assert.equal(controlCommands.at(-1).type, 'change-data-directory')
+  await dataDirectory.locator('[data-next-data-directory-input]').waitFor()
+  await settings.locator('[data-next-data-directory-apply]').click()
+  await page.waitForFunction(() => document.querySelector('[data-next-data-directory-editor]') === null)
+  assert.deepEqual(controlCommands.at(-1), { type: 'change-data-directory', path: '[temporary test home]' })
   await dataDirectory.getByRole('button', { name: /^(备份|Back up)$/ }).click()
   assert.equal(controlCommands.at(-1).type, 'backup-data-directory')
   await settings.getByRole('button', { name: /^(打开 Profile 目录|Open Profile directory)$/ }).click()
@@ -955,7 +1136,7 @@ try {
   assert.equal(controlCommands.at(-1).type, 'open-logs')
   const startupLimit = settings.locator('[data-next-startup-limit]')
   const startupLimitValue = () => page.evaluate(() => document.querySelector('[data-next-startup-limit] .dshDesktopSettingsSelect')?.textContent)
-  assert.equal(await startupLimitValue(), '60 秒（默认）')
+  assert.equal(await startupLimitValue(), '120 秒（默认）')
   await startupLimit.getByText('插件服务（Host）启动时限', { exact: true }).waitFor()
   assert.equal(await startupLimit.getByText(/官方/).count(), 0)
   await startupLimit.getByRole('button', { name: /^(插件服务（Host）启动时限|Plugin service \(Host\) startup limit)$/ }).click()
@@ -975,6 +1156,20 @@ try {
   assert.equal(await settings.getByRole('radio', { name: /增强模式|扩展模式|Advanced mode|Extended mode/ }).count(), 0)
   assert.equal(await settings.locator('#dsh-desktop-market-title, #dsh-desktop-aa-title').count(), 0)
   await openSettingsTab('通用')
+  const topbarRestartToggle = settings.getByRole('switch', { name: /在顶部栏显示重载与重启按钮|Show reload and restart button in top bar/ })
+  assert.equal(await topbarRestartToggle.isChecked(), true)
+  assert.equal(await page.locator('[data-desktop-topbar-restart]').count(), 1)
+  await topbarRestartToggle.scrollIntoViewIfNeeded()
+  await page.screenshot({ path: join(screenshots, 'desktop-topbar-restart-setting.png'), animations: 'disabled' })
+  await topbarRestartToggle.click()
+  await settings.getByRole('switch', { name: /在顶部栏显示重载与重启按钮|Show reload and restart button in top bar/, checked: false }).waitFor()
+  assert.ok(controlCommands.some(command => command.type === 'preferences' && command.preferences.topbarRestart === false))
+  await page.locator('[data-desktop-topbar-restart]').waitFor({ state: 'detached' })
+  await topbarRestartToggle.click()
+  await settings.getByRole('switch', { name: /在顶部栏显示重载与重启按钮|Show reload and restart button in top bar/, checked: true }).waitFor()
+  await page.locator('[data-desktop-topbar-restart]').waitFor({ state: 'visible' })
+  assert.equal(await page.locator('[data-desktop-topbar-restart]').getAttribute('data-placement'), 'sidebar',
+    'Re-enabling topbar restart on macOS expanded sidebar must restore sidebar top-strip docking')
   const closeToTray = settings.getByRole('switch', { name: /关闭窗口后保持后台运行|Keep running after closing the window/ })
   assert.equal(await closeToTray.isChecked(), true)
   await closeToTray.click()
@@ -1109,7 +1304,9 @@ try {
   await recoveryPage.getByText('配置和所需插件依赖已恢复。请点击“退出并重启”使恢复生效。', { exact: true }).waitFor()
   await recoveryPage.getByRole('tab', { name: /数据/ }).click()
   await recoveryPage.locator('a[href*="begin-change-data-directory"]').click()
-  assert.deepEqual(controlCommands.at(-1), { type: 'recovery-action', action: 'begin-change-data-directory' })
+  await recoveryPage.locator('#data-directory-path').waitFor()
+  await recoveryPage.getByRole('button', { name: /^(更改目录并重启|Change and restart)$/ }).click()
+  assert.deepEqual(controlCommands.at(-1), { type: 'recovery-action', action: 'apply-data-directory', path: '[temporary test home]' })
   await recoveryPage.getByRole('tab', { name: /诊断/ }).click()
   await recoveryPage.locator('a[href*="open-profile-manifest"]').click()
   assert.deepEqual(controlCommands.at(-1), { type: 'recovery-action', action: 'open-profile-manifest' })
@@ -1171,6 +1368,9 @@ try {
   assert.deepEqual(recoveryErrors, [])
   await recoveryPage.close()
   controlState.safeMode = true
+  // Real Host HMR reconciliation followed by a document reload must refresh injections cleanly.
+  const hotReload = await host.hotReload()
+  assert.deepEqual(hotReload, { applied: true, warnings: [], pendingCount: 0 }, `Host HMR reconciliation must succeed cleanly: ${JSON.stringify(hotReload)}`)
   // A reload re-runs the Desktop boot contract, which must pick up the Host's current boot table.
   await page.reload()
   await page.waitForFunction(() => globalThis.__NEXT_TEST_BOOT__.rendererStatus === 'healthy')
@@ -1183,7 +1383,69 @@ try {
   assert.deepEqual(controlCommands.at(-1), { type: 'controls', page: 'recovery' })
   await page.locator('.dshNextSafeModeNotice').getByRole('button', { name: /关闭提示|Dismiss notice/ }).click()
   await page.locator('.dshNextSafeModeNotice').waitFor({ state: 'detached' })
-  // The marker-free Web frontend must not inherit any native Settings actions.
+  // The marker-free Web frontend must not inherit any native Settings actions,
+  // while exposing the browser-safe Service settings section over the Host HTTP bridge.
+  let serviceDiagFile = ''
+  const serviceState = {
+    ...structuredClone(controlState),
+    safeMode: false,
+    busy: false,
+    platform: 'linux',
+    trayAvailable: false,
+    notificationsAvailable: false,
+    browserUrl: `${streamBaseUrl}/`,
+    preferences: { ...controlState.preferences, browserAccess: true, networkExposure: 'loopback', developerLogging: false, logLevel: 'info' },
+    lan: null,
+    updates: { phase: 'available', version: '2.0.99-beta.1', installable: false },
+  }
+  serviceHandler = async request => {
+    if (request.action === 'state') {
+      return {
+        available: true,
+        displayless: true,
+        state: structuredClone(serviceState),
+        browserLinks: {
+          localUrl: `${streamBaseUrl}/?token=${loginToken}`,
+          lanUrls: serviceState.lan?.state === 'ready'
+            ? serviceState.lan.addresses.map(address => `https://${address}:${serviceState.lan.actualPort}/?token=${loginToken}`)
+            : [],
+        },
+        canExportCa: serviceState.lan?.state === 'ready',
+      }
+    }
+    if (request.action === 'diagnostics') {
+      serviceDiagFile = join(home, `web-diagnostics-${Date.now()}.json`)
+      writeFileSync(serviceDiagFile, JSON.stringify({ version: serviceState.version, displayless: true }))
+      return { file: serviceDiagFile, filename: 'dsh-diagnostics-verify.json' }
+    }
+    if (request.action === 'ca') {
+      return {
+        certificate: serviceState.lan?.state === 'ready' ? '-----BEGIN CERTIFICATE-----\nVERIFY\n-----END CERTIFICATE-----\n' : null,
+        filename: 'dsh-desktop-ca.crt',
+      }
+    }
+    if (request.action === 'command') {
+      serviceCommands.push(request.command)
+      if (request.command.type === 'create') {
+        serviceState.profiles.push(request.command.name)
+      } else if (request.command.type === 'delete') {
+        serviceState.profiles = serviceState.profiles.filter(name => name !== request.command.name)
+      } else if (request.command.type === 'preferences') {
+        serviceState.preferences = { ...serviceState.preferences, ...request.command.preferences, browserAccess: true }
+        serviceState.lan = serviceState.preferences.networkExposure === 'lan'
+          ? { state: 'ready', actualPort: 43121, addresses: ['192.168.1.20'], caFingerprint: 'b'.repeat(64), errorCode: null }
+          : null
+      } else if (request.command.type === 'check-updates') {
+        serviceState.updates = { phase: 'current', installable: false }
+      }
+      return {
+        ok: true,
+        ...(request.command.type === 'switch' || request.command.type === 'restart' || request.command.type === 'restart-app'
+          ? { restartRequired: true } : {}),
+      }
+    }
+    return { available: false }
+  }
   const webContext = await browser.newContext({ locale: 'zh-CN', viewport: { width: 1280, height: 840 } })
   await webContext.addCookies([{ url: streamBaseUrl, name: cookie.slice(0, cookieSeparator), value: cookie.slice(cookieSeparator + 1) }])
   const webPage = await webContext.newPage()
@@ -1200,11 +1462,64 @@ try {
   await webPage.locator('[aria-modal=true]').waitFor({ state: 'hidden' })
   await openSettingsPanel(webPage)
   assert.equal(await webPage.locator('.dshDesktopNativeActions').count(), 0)
+  assert.equal(await webPage.locator('[data-desktop-topbar-restart]').count(), 0)
   assert.equal(await webPage.getByRole('button', { name: /^(桌面设置|Desktop settings)$/ }).count(), 0)
   assert.equal(await webPage.evaluate(() => window.desktopNext === undefined), true)
   assert.equal(await webPage.evaluate(() => globalThis.__DSH_TRANSPORT__?.ownsHost === true), false)
   assert.equal(await webPage.evaluate(() => window.dshDesktop === undefined), true)
   assert.equal(await webPage.locator('#dsh-desktop-sidebar-footer-styles').count(), 0)
+  // Verify the browser-side Service settings section works end-to-end over the Host HTTP routes.
+  const serviceNavButton = webPage.getByRole('button', { name: /^(服务设置|Service settings)$/ })
+  await serviceNavButton.waitFor({ state: 'visible' })
+  assert.equal(await serviceNavButton.locator('svg circle[cx="4.5"]').count(), 2)
+  await serviceNavButton.click()
+  const serviceSection = webPage.locator('[data-next-service-settings]')
+  await serviceSection.waitFor({ state: 'visible' })
+  assert.equal(await serviceSection.getByRole('tab').count(), 3)
+  assert.equal(await serviceSection.getByRole('tab', { name: /^(通用|General)$/ }).count(), 0)
+
+  // Profiles & data: create profile, verify in-page switch confirmation modal (cancel), and read-only data paths.
+  await serviceSection.getByLabel('Profile 名称').fill('server-box')
+  await serviceSection.getByRole('button', { name: '创建' }).click()
+  await serviceSection.getByRole('radio', { name: /server-box/ }).waitFor({ state: 'visible' })
+  await serviceSection.getByRole('radio', { name: /server-box/ }).click()
+  const switchDialog = webPage.getByRole('alertdialog')
+  await switchDialog.getByText(/切换到 Profile「server-box」/).waitFor({ state: 'visible' })
+  await switchDialog.getByRole('button', { name: '取消' }).click()
+  await switchDialog.waitFor({ state: 'hidden' })
+  assert.equal(await serviceSection.locator('[data-next-data-directory] button').count(), 0)
+  await serviceSection.locator('[data-next-profile-directory]').waitFor({ state: 'visible' })
+  await webPage.screenshot({ path: join(screenshots, 'service-settings.png'), animations: 'disabled' })
+
+  // Browser & LAN access: browser access toggle is locked ON; LAN toggle opens in-page confirmation modal & reveals CA download.
+  await serviceSection.getByRole('tab', { name: '浏览器与局域网' }).click()
+  const browserSwitch = serviceSection.getByRole('switch', { name: '允许在浏览器中打开' })
+  assert.equal(await browserSwitch.isDisabled(), true)
+  assert.equal(await browserSwitch.getAttribute('aria-checked'), 'true')
+  const lanSwitch = serviceSection.getByRole('switch', { name: '局域网访问（需要 HTTPS）' })
+  await lanSwitch.click()
+  await webPage.getByRole('alertdialog').getByRole('button', { name: '开启局域网访问' }).click()
+  const caLink = serviceSection.getByRole('link', { name: '导出 CA 证书' })
+  await caLink.waitFor({ state: 'visible' })
+  assert.ok((await caLink.getAttribute('href') ?? '').endsWith('/api/desktop-next/service-settings/ca'))
+
+  // Diagnostics & service: diagnostic level change, restart confirmation modal (cancel), diagnostics download with temp cleanup, and update badge.
+  await serviceSection.getByRole('tab', { name: '诊断与服务' }).click()
+  await serviceSection.getByText('无头模式', { exact: true }).waitFor({ state: 'visible' })
+  await serviceSection.getByRole('button', { name: '诊断级别' }).click()
+  await webPage.getByRole('menu').getByRole('menuitem', { name: '开发者', exact: true }).click()
+  await serviceSection.getByRole('button', { name: '诊断级别' }).getByText('开发者', { exact: true }).waitFor()
+  assert.deepEqual(serviceCommands.at(-1), { type: 'preferences', preferences: { developerLogging: true, logLevel: 'debug' } })
+  await serviceSection.getByRole('button', { name: '重启插件服务' }).click()
+  await webPage.getByRole('alertdialog').getByText('重启插件服务？').waitFor({ state: 'visible' })
+  await webPage.getByRole('alertdialog').getByRole('button', { name: '取消' }).click()
+  const [download] = await Promise.all([
+    webPage.waitForEvent('download'),
+    serviceSection.getByRole('button', { name: '下载诊断信息' }).click(),
+  ])
+  assert.equal(download.suggestedFilename(), 'dsh-diagnostics-verify.json')
+  await download.delete().catch(() => {})
+  assert.equal(existsSync(serviceDiagFile), false)
   await webPage.getByRole('button', { name: /^(关闭|Close)$/ }).click()
   await webPage.getByRole('button', { name: /^(插件|Plugins)$/ }).click()
   await webPage.locator('[data-next-plugin-controls]').waitFor()

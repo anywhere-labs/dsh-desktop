@@ -5,11 +5,13 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Context } from '@deepseek-ai/cordis'
 import { LocalFileSystem } from '@deepseek-ai/dsh-fs-local'
-import SessionStore from '@deepseek-ai/dsh-session'
-import { SessionId } from '@deepseek-ai/dsh-session/types'
+import { buildSessionHeader, SessionId, SessionLogOffset } from '@deepseek-ai/dsh-session'
+import { ArraySessionData } from '@deepseek-ai/dsh-session-data'
+import SessionStore from '@deepseek-ai/dsh-session-store'
 import { sessionFileAddress } from '@deepseek-ai/dsh-util-workspace-path'
 import { afterEach, expect, it, onTestFinished, vi } from 'vitest'
 import { installHostFileDragResources, localDragResource } from '../../src/upstream-family/file-drag-resource.ts'
+import { installSessionData } from '../upstream-family.ts'
 
 afterEach(() => { vi.restoreAllMocks() })
 
@@ -18,14 +20,26 @@ async function fixture() {
   const ctx = new Context()
   onTestFinished(async () => { await ctx.fiber.dispose(); await rm(root, { recursive: true, force: true }) })
   await ctx.plugin(LocalFileSystem, { cwd: root })
+  await installSessionData(ctx)
   await ctx.plugin(SessionStore)
-  ctx.provide('sandboxPolicy', { workspaceRoot: root } as never)
   const id = SessionId('file-drag-test')
-  ctx.sessions.create(id, { meta: { cwd: root, origin: 'subagent' } })
+  const session = ctx.sessions.prepare(new ArraySessionData({
+    header: buildSessionHeader(id, { cwd: root, origin: 'subagent' }),
+    inheritedEventCount: SessionLogOffset(0),
+    events: [],
+  }, ctx.sessionData), { mode: 'create' })
+  ctx.sessions.enter(session)
+  ctx.sessions.announce(session)
+  ctx.provide('workspaceFiles', {
+    scopeOf: (sessionId: SessionId) => {
+      if (ctx.sessions.get(sessionId) === undefined) return Promise.resolve(undefined)
+      return Promise.resolve({ sessionId, roots: [{ host: { kind: 'local' as const }, rootDir: root }] })
+    },
+  } as never)
   const path = join(root, '报告.pdf')
   const bytes = Buffer.from('%PDF-1.4\n原始内容\n%%EOF')
   await writeFile(path, bytes)
-  return { ctx, root, id, path, bytes, address: sessionFileAddress(id, '报告.pdf') }
+  return { ctx, root, id, path, bytes, address: sessionFileAddress(id, path) }
 }
 
 /** A read that never completes on its own and rejects once its signal aborts, like a filesystem read held by a slow disk. */
@@ -42,18 +56,25 @@ function serving(ctx: Context) {
   return { resources, sent, send }
 }
 
-it('authorizes Session-relative file reads and returns their original digest privately to main', async () => {
+it('authorizes local Session file reads and returns their original digest privately to main', async () => {
   const f = await fixture()
   expect(await localDragResource(f.ctx, f.address)).toEqual({
     path: await realpath(f.path), size: f.bytes.length, sha256: createHash('sha256').update(f.bytes).digest('hex'),
   })
 })
 
-it('rejects unscoped references and missing Sessions', async () => {
+it('rejects unscoped references, missing Sessions, relative paths, and remote hostId', async () => {
   const f = await fixture()
   await expect(localDragResource(f.ctx, f.path)).rejects.toThrow('Session resource')
   await expect(localDragResource(f.ctx, sessionFileAddress('missing', f.path))).rejects.toThrow('Session unavailable')
   await expect(localDragResource(f.ctx, sessionFileAddress(f.id, f.root))).resolves.toBeNull()
+  await expect(localDragResource(f.ctx, sessionFileAddress(f.id, '报告.pdf'))).resolves.toBeNull()
+  await expect(localDragResource(f.ctx, sessionFileAddress(f.id, f.path, 'dev-01'))).resolves.toBeNull()
+  vi.spyOn(f.ctx.workspaceFiles, 'scopeOf').mockResolvedValueOnce({
+    sessionId: f.id,
+    roots: [{ host: { kind: 'exec-host', id: 'dev-01' }, rootDir: '/remote' }],
+  })
+  await expect(localDragResource(f.ctx, f.address)).resolves.toBeNull()
 })
 
 it('does not authorize borrowing when the filesystem has no Host mapping', async () => {
@@ -70,8 +91,9 @@ it('honors filesystem read denial without returning a path', async () => {
 
 it.skipIf(process.platform === 'win32')('declines symlink borrowing so the authorized byte reader can copy it', async () => {
   const f = await fixture()
-  await symlink(f.path, join(f.root, 'linked.pdf'))
-  expect(await localDragResource(f.ctx, sessionFileAddress(f.id, 'linked.pdf'))).toBeNull()
+  const linked = join(f.root, 'linked.pdf')
+  await symlink(f.path, linked)
+  expect(await localDragResource(f.ctx, sessionFileAddress(f.id, linked))).toBeNull()
 })
 
 it('stops a chunked authorization read when the caller cancels', async () => {

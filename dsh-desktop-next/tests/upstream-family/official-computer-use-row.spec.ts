@@ -1,4 +1,4 @@
-/** The official Computer Use row on the Computer Use (Next) page, titled after the platform whose provider the bundle loads. */
+/** The built-in official Computer Use row on the Computer Use (Next) page, titled after the platform whose provider it loads. */
 import { afterEach, expect, it, vi } from 'vitest'
 import type { Context } from '@deepseek-ai/cordis'
 
@@ -39,12 +39,16 @@ const WINDOWS: OfficialHost = { officialSupported: true, officialPlatform: 'wind
 /** Where the Computer Use component renders: the Plugins list's card, the page's header actions, or the page. */
 type Mode = 'overview' | 'actions' | 'page'
 
+interface CuaFormSeed {
+  status?: 'loading' | 'ready' | 'unavailable'
+  enabled?: boolean
+  writable?: boolean
+}
+
 /**
- * Mount the Computer Use component in `mode` against a Host that reports `host` and lists `bundle`, beside an official
- * Plugins panel whose store last listed `listed`.
+ * Mount the Computer Use component in `mode` against a Host that reports `host` and exposes a `ui-cua` config form.
  */
-async function mountOfficialComputerUse(host: OfficialHost, bundle: Record<string, unknown>,
-  { mode = 'page', listed }: { mode?: Mode; listed?: readonly Record<string, unknown>[] } = {}) {
+async function mountOfficialComputerUse(host: OfficialHost, seed: CuaFormSeed = {}, { mode = 'page' }: { mode?: Mode } = {}) {
   vi.stubGlobal('window', { addEventListener: vi.fn(), removeEventListener: vi.fn() })
   vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, json: async () => ({ commandMode: true, ...host }) })))
   const cuaRow = {
@@ -54,34 +58,41 @@ async function mountOfficialComputerUse(host: OfficialHost, bundle: Record<strin
     fiberPhase: 'active',
   }
   const plugins: Record<string, unknown>[] = [cuaRow]
-  // An installation finishes when the test resolves it, so its in-flight state can be read.
-  const installed = Promise.withResolvers<void>()
+  const formState = {
+    status: seed.status ?? 'ready',
+    value: { enabled: seed.enabled ?? false },
+    base: {},
+    user: {},
+    revision: 1,
+    writable: seed.writable ?? true,
+  }
+  const listeners = new Set<() => void>()
+  const form = {
+    getSnapshot: () => ({ ...formState, value: { ...formState.value } }),
+    subscribe: (listener: () => void) => {
+      listeners.add(listener)
+      return () => { listeners.delete(listener) }
+    },
+    set: vi.fn(async (field: string, value: unknown) => {
+      if (field === 'enabled') formState.value.enabled = Boolean(value)
+      for (const listener of listeners) listener()
+      return true
+    }),
+    unset: vi.fn(async () => true),
+    mutate: vi.fn(async () => true),
+  }
   const pluginManager = {
-    // Each read answers with a snapshot, as the remote plugin manager does.
-    listBundles: vi.fn(async () => ({ ok: true as const, value: [{ ...bundle }] })),
     listPlugins: vi.fn(async () => ({ ok: true as const, value: plugins })),
     setPluginEnabled: vi.fn(),
-    setBundleEnabled: vi.fn(async (_name: string, enabled: boolean) => {
-      bundle.enabled = enabled
-      return { ok: true as const, value: { changed: true, application: 'applied', stage: 'enable', target: bundle.name, enabled } }
-    }),
-    installBundle: vi.fn(async (spec: string, _options: { enabled?: boolean; saveExact?: boolean }) => {
-      await installed.promise
-      Object.assign(bundle, { availability: 'profile', installed: true, enabled: true })
-      return { ok: true as const, value: { changed: true, application: 'applied', stage: 'enable', target: spec, bundle: bundle.name, enabled: true } }
-    }),
   }
-  const navigation = { openBundle: vi.fn(), openList: vi.fn() }
+  const navigation = { openBundle: vi.fn(), openItem: vi.fn(), openList: vi.fn() }
   const ctx: any = {
     on: () => () => {},
-    get: (name: string) => name === 'pluginNavigation' ? navigation : name === 'slots' && listed !== undefined ? {
-      _core: {
-        entries: (key: string) => key === 'main' ? [{
-          options: { key: 'plugins' },
-          inject: () => ({ hooks: { pluginManager: { getSnapshot: () => ({ status: 'ready', packages: listed }) } } }),
-        }] : [],
-      },
-    } : undefined,
+    get: (name: string) => {
+      if (name === 'pluginNavigation') return navigation
+      if (name === 'configForms') return { get: (ns: string) => ns === 'ui-cua' ? form : undefined }
+      return undefined
+    },
     remote: { $on: () => () => {}, pluginManager },
   }
   const page = (as: Mode = 'page') => {
@@ -110,24 +121,11 @@ async function mountOfficialComputerUse(host: OfficialHost, bundle: Record<strin
       description: body === undefined ? undefined : nodes(body).find(node => node.props.className === 'dshNextComponentRowModule' && typeof node.props.children === 'string')!.props.children as string,
     }
   }
-  return { pluginManager, plugins, navigation, installed, settle, view }
+  return { pluginManager, plugins, form, formState, navigation, settle, view }
 }
 
-/** The bundle once the current Profile installed it. */
-const OFFICIAL_BUNDLE_ROW = {
-  name: '@deepseek-ai/dsh-cua-bundle', official: true, availability: 'profile', enabled: false, installed: true,
-  optional: false, removable: true, updatable: false, rows: [], overrides: [],
-}
-
-/** The bundle as the official catalog offers it before the current Profile installs it. */
-const OFFERED_BUNDLE_ROW = {
-  name: '@deepseek-ai/dsh-cua-bundle', official: true, availability: 'missing', enabled: false, installed: false,
-  optional: false, removable: false, updatable: false, rows: [], overrides: [], listedByDefault: true,
-  installTarget: { spec: '@deepseek-ai/dsh-cua-bundle@0.2.2-rc.1', version: '0.2.2-rc.1' },
-}
-
-it('switches the official Computer Use bundle on the Computer Use (Next) page on macOS 14 and later', async () => {
-  const app = await mountOfficialComputerUse(MACOS, { ...OFFICIAL_BUNDLE_ROW })
+it('switches built-in official Computer Use on the Computer Use (Next) page on macOS 14 and later', async () => {
+  const app = await mountOfficialComputerUse(MACOS)
   let view = app.view()
   expect(view.row!.props['data-plugin-row']).toBe('official-computer-use')
   expect(view.title).toBe('macOS Computer Use')
@@ -144,19 +142,19 @@ it('switches the official Computer Use bundle on the Computer Use (Next) page on
 
   view.toggle!.props.onChange(true)
   await new Promise(resolve => setTimeout(resolve, 0))
-  expect(app.pluginManager.setBundleEnabled).toHaveBeenCalledWith('@deepseek-ai/dsh-cua-bundle', true)
-  expect(app.navigation.openBundle).not.toHaveBeenCalled()
+  expect(app.form.set).toHaveBeenCalledWith('enabled', true)
+  expect(app.navigation.openItem).not.toHaveBeenCalled()
   view = app.view()
   expect(view.toggle!.props.checked).toBe(true)
   expect(view.state).toContain('等待加载')
 
-  // Once on, the row opens the official bundle's page in the Plugins panel.
+  // Once on, the row opens the built-in official Computer Use page in the Plugins panel.
   expect(view.row!.props['data-opens']).toBeDefined()
   expect(view.open!.props['aria-label']).toBe('查看 macOS Computer Use 的插件详情')
   view.open!.props.onClick()
-  expect(app.navigation.openBundle).toHaveBeenCalledExactlyOnceWith('@deepseek-ai/dsh-cua-bundle')
+  expect(app.navigation.openItem).toHaveBeenCalledExactlyOnceWith('ui-cua')
 
-  // The bundle's macOS provider comes up after the plugin manager reloads the Profile.
+  // The macOS provider comes up after the runtime group mounts.
   app.plugins.push({ entryId: 'include:cua-macos', moduleName: '@deepseek-ai/dsh-cua-macos', enabled: true, fiberPhase: 'active' })
   await app.settle()
   view = app.view()
@@ -166,23 +164,23 @@ it('switches the official Computer Use bundle on the Computer Use (Next) page on
 
   view.toggle!.props.onChange(false)
   await new Promise(resolve => setTimeout(resolve, 0))
-  expect(app.pluginManager.setBundleEnabled).toHaveBeenLastCalledWith('@deepseek-ai/dsh-cua-bundle', false)
+  expect(app.form.set).toHaveBeenLastCalledWith('enabled', false)
   view = app.view()
   expect(view.toggle!.props.checked).toBe(false)
   expect(view.open).toBeUndefined()
-  expect(app.navigation.openBundle).toHaveBeenCalledOnce()
+  expect(app.navigation.openItem).toHaveBeenCalledOnce()
 })
 
-it('switches the Windows Computer Use where the package carries its helper', async () => {
-  const app = await mountOfficialComputerUse(WINDOWS, { ...OFFICIAL_BUNDLE_ROW })
+it('switches built-in Windows Computer Use where the package carries its helper', async () => {
+  const app = await mountOfficialComputerUse(WINDOWS)
   let view = app.view()
   expect(view.title).toBe('Windows Computer Use')
   expect(view.toggle!.props.label).toBe('启用 Windows Computer Use')
-  expect(view.description).toBe('官方 Computer Use 的 Windows 实验版。开启后所有会话都改用它，不再加载 Computer Use（Next）。访问每个应用前会先请你授权；点击、滚动和拖拽会移动系统鼠标，部分输入需要目标窗口在前台。')
+  expect(view.description).toBe('官方 Computer Use（Windows 内置版）。开启后所有会话都改用它，不再加载 Computer Use（Next）。访问每个应用前会先请你授权；点击、滚动和拖拽会移动系统鼠标，部分输入需要目标窗口在前台。')
   expect(view.toggle!.props.disabled).toBe(false)
   view.toggle!.props.onChange(true)
   await new Promise(resolve => setTimeout(resolve, 0))
-  expect(app.pluginManager.setBundleEnabled).toHaveBeenCalledWith('@deepseek-ai/dsh-cua-bundle', true)
+  expect(app.form.set).toHaveBeenCalledWith('enabled', true)
   // Only the Windows provider tells whether it runs here.
   app.plugins.push({ entryId: 'include:cua-macos', moduleName: '@deepseek-ai/dsh-cua-macos', enabled: true, fiberPhase: 'active' })
   await app.settle()
@@ -197,8 +195,7 @@ it('switches the Windows Computer Use where the package carries its helper', asy
 })
 
 it('greys out the official Computer Use switch, off and locked, in a Windows build without its helper', async () => {
-  // A Profile that already selected the bundle still shows the switch off.
-  const app = await mountOfficialComputerUse({ officialSupported: false, officialPlatform: 'windows' }, { ...OFFICIAL_BUNDLE_ROW, enabled: true })
+  const app = await mountOfficialComputerUse({ officialSupported: false, officialPlatform: 'windows' }, { enabled: true })
   const view = app.view()
   expect(view.title).toBe('Windows Computer Use')
   expect(view.row!.props['data-state']).toBe('off')
@@ -211,8 +208,8 @@ it('greys out the official Computer Use switch, off and locked, in a Windows bui
   expect(view.row!.props['data-opens']).toBeUndefined()
 })
 
-it('keeps the official Computer Use switch locked before macOS 14, where the plugin manager still lists the bundle', async () => {
-  const app = await mountOfficialComputerUse({ officialSupported: false, officialPlatform: 'macos' }, { ...OFFICIAL_BUNDLE_ROW })
+it('keeps the official Computer Use switch locked before macOS 14', async () => {
+  const app = await mountOfficialComputerUse({ officialSupported: false, officialPlatform: 'macos' })
   const view = app.view()
   expect(view.toggle!.props.checked).toBe(false)
   expect(view.toggle!.props.disabled).toBe(true)
@@ -221,11 +218,10 @@ it('keeps the official Computer Use switch locked before macOS 14, where the plu
 })
 
 it('shows the official row at once when the page opens again', async () => {
-  const app = await mountOfficialComputerUse(MACOS, { ...OFFICIAL_BUNDLE_ROW })
+  const app = await mountOfficialComputerUse(MACOS)
   expect(app.view().title).toBe('macOS Computer Use')
   app.view().toggle!.props.onChange(true)
   await new Promise(resolve => setTimeout(resolve, 0))
-  // A page that opens again starts from what the client last read, before its own reads answer.
   hooks.states = []
   const view = app.view()
   expect(view.title).toBe('macOS Computer Use')
@@ -233,55 +229,14 @@ it('shows the official row at once when the page opens again', async () => {
   expect(view.count).toBe('共 2 个 · 1 运行中 · 1 已停用')
 })
 
-it('opens the page with the official row from the Plugins panel listing and the platform the card asked for', async () => {
-  // The official panel lists the bundle on, with its Windows provider running.
-  const listed = [{ ...OFFICIAL_BUNDLE_ROW, enabled: true,
-    rows: [{ rowId: 'cua-windows', moduleName: '@deepseek-ai/dsh-cua-windows', enabled: true, phase: 'active' }] }]
-  const app = await mountOfficialComputerUse(WINDOWS, { ...OFFICIAL_BUNDLE_ROW }, { mode: 'overview', listed })
+it('caches the platform from overview/actions and omits the row on Linux or when ui-cua is unavailable', async () => {
+  const app = await mountOfficialComputerUse(WINDOWS, { enabled: true }, { mode: 'overview' })
   await app.settle('actions')
-  // The card and the header actions ask the Host route once and list no bundles: listings hold up the Host.
-  expect(app.pluginManager.listBundles).not.toHaveBeenCalled()
   expect(fetch).toHaveBeenCalledOnce()
   hooks.states = []
-  const view = app.view()
-  expect(view.title).toBe('Windows Computer Use')
-  expect(view.state).toContain('运行中')
-  expect(view.count).toBe('共 2 个 · 2 运行中')
-  // The page then reads for itself, and its answer replaces the listing.
-  await app.settle()
-  expect(app.pluginManager.listBundles).toHaveBeenCalledOnce()
-  expect(app.view().state).toContain('已关闭')
-})
+  expect(app.view().title).toBe('Windows Computer Use')
 
-it('leaves the official Computer Use out where the bundle has no provider, as on Linux', async () => {
-  const app = await mountOfficialComputerUse({ officialSupported: false }, { ...OFFERED_BUNDLE_ROW, error: { code: 'unsupported-platform' } })
-  const view = app.view()
-  expect(view.row).toBeUndefined()
-  expect(view.count).toBe('共 1 个 · 1 运行中')
-})
-
-it('installs the official Computer Use when switched on while the current Profile lacks it', async () => {
-  const app = await mountOfficialComputerUse(MACOS, { ...OFFERED_BUNDLE_ROW })
-  let view = app.view()
-  expect(view.title).toBe('macOS Computer Use')
-  expect(view.state).toContain('未安装')
-  expect(view.toggle!.props.checked).toBe(false)
-  expect(view.toggle!.props.disabled).toBe(false)
-  expect(view.open).toBeUndefined()
-  expect(view.count).toBe('共 2 个 · 1 运行中 · 1 已停用')
-
-  view.toggle!.props.onChange(true)
-  await new Promise(resolve => setTimeout(resolve, 0))
-  expect(app.pluginManager.installBundle).toHaveBeenCalledExactlyOnceWith('@deepseek-ai/dsh-cua-bundle@0.2.2-rc.1', { enabled: true, saveExact: true })
-  expect(app.pluginManager.setBundleEnabled).not.toHaveBeenCalled()
-  view = app.view()
-  expect(view.state).toContain('正在下载并安装')
-  expect(view.toggle!.props.checked).toBe(true)
-
-  app.installed.resolve()
-  await new Promise(resolve => setTimeout(resolve, 0))
-  view = app.view()
-  expect(view.state).toContain('等待加载')
-  expect(view.toggle!.props.checked).toBe(true)
-  expect(view.open).toBeDefined()
+  const linux = await mountOfficialComputerUse({ officialSupported: false }, { status: 'unavailable' })
+  expect(linux.view().row).toBeUndefined()
+  expect(linux.view().count).toBe('共 1 个 · 1 运行中')
 })

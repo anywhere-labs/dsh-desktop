@@ -6,7 +6,7 @@ import { createRequire } from 'node:module'
 import { dirname, join } from 'node:path'
 import { basename as posixBasename, dirname as posixDirname } from 'node:path/posix'
 import { getRawHeader } from '@electron/asar'
-import { nextRuntimeFileExclusion, nextRuntimePackageExclusion, type NextPackagingTarget, type RuntimePackageConstraints } from './runtime-file-policy.ts'
+import { isOptionalPackagedPeer, nextRuntimeFileExclusion, nextRuntimePackageExclusion, type NextPackagingTarget, type RuntimePackageConstraints } from './runtime-file-policy.ts'
 import { macPackageCpus, type MacPackageArch } from './mac-runtime.ts'
 import { DESKTOP_RUNTIME_FILE, parseDesktopRuntime, readDesktopRuntime, verifyPayload, type DesktopRuntimeDescriptor, type DesktopRuntimeFile, type NextRelease, type PayloadEntry, type PayloadSource, type VerifyPayloadOptions } from '../src/runtime-tree.ts'
 
@@ -185,7 +185,6 @@ const REQUIRED_UNPACKED = [
   ...OFFICIAL_CUA_UNPACKED === undefined ? [] : [OFFICIAL_CUA_UNPACKED],
   ...OFFICE_SKILL_UNPACKED === undefined ? [] : [OFFICE_SKILL_UNPACKED],
   /^scripts\/node-bin\//u, /^assets\//u, /^build\//u, /^node_modules\/pnpm\//u,
-  /^node_modules\/@agents-anywhere\/dsh-bridge-next\/lib\/bundled-connector\//u,
   // The Creator preset mounts this package's skills through the Host's filesystem service, which stats with bigint
   // and gets plain-number stats for archived entries; the Host resolves the package manifest to this copy.
   /^node_modules\/@deepseek-ai\/dsh-agent-preset\//u,
@@ -195,6 +194,9 @@ const REQUIRED_UNPACKED = [
   // The computer-use driver resolves its platform package's manifest and hands the library beside it to the system
   // loader; the Host resolves that package to this copy.
   /^node_modules\/@trycua\/cua-driver-/u,
+  // MeshCall locates its platform router package's manifest via createRequire().resolve and spawns bin/ beside it;
+  // the Host and embedded Connector redirect module resolution to this unpacked copy without setting MESHCALL_ROUTER_BINARY.
+  /(?:^|\/)node_modules\/meshcall-router-(?:darwin|win32|linux)-/u,
   // The Office CLI and its direct dependencies run under the bundled standalone Node, which reads no archive;
   // beforePack unpacks the complete closure, and these guard its roots.
   /^node_modules\/@deepseek-ai\/libreoffice-kit\//u, /^node_modules\/(?:fflate|fontkit|koffi|saxes)\//u,
@@ -272,6 +274,10 @@ export function auditNextPayload(source: PayloadSource, target: NextPackagingTar
       if (!entry.executable) problems.push(`${entry.path}: bundled uv must be executable`)
       if (!entry.unpacked) problems.push(`${entry.path}: bundled uv must be unpacked beside app.asar`)
     }
+    if (/(?:^|\/)node_modules\/meshcall-router-(?:linux|darwin|win32)-(?:x64|arm64)\/bin\/meshcall-router(?:\.exe)?$/u.test(entry.path)) {
+      if (target.platform !== 'win32' && !entry.executable) problems.push(`${entry.path}: bundled meshcall-router must be executable`)
+      if (!entry.unpacked) problems.push(`${entry.path}: bundled meshcall-router must be unpacked beside app.asar`)
+    }
     if (entry.unpacked) continue
     if (REQUIRED_UNPACKED.some(pattern => pattern.test(entry.path))) problems.push(`${entry.path}: must be unpacked beside app.asar`)
     else if (isNativeImage(entry.readHeader ? entry.readHeader(4) : entry.read().subarray(0, 4))) problems.push(`${entry.path}: native code is packed inside app.asar`)
@@ -312,7 +318,7 @@ export function verifyNextPayload(source: PayloadSource): void {
     // repository root even when this application never declares them.
     const optionalPeers = data.peerDependenciesMeta ?? {}
     const required = [...Object.keys(data.dependencies ?? {}),
-      ...Object.keys(data.peerDependencies ?? {}).filter(name => optionalPeers[name]?.optional !== true)]
+      ...Object.keys(data.peerDependencies ?? {}).filter(name => optionalPeers[name]?.optional !== true && !isOptionalPackagedPeer(data.name, name))]
     for (const name of required) {
       const found = packagedManifest(source, manifestPath, name)
       if (found === undefined) {

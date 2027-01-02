@@ -1,0 +1,23 @@
+{
+  "repository": "https://github.com/anywhere-labs/dsh-tokens-anywhere.git",
+  "branch": "main",
+  "commit": "480397578c36481344c5046c912c2a577991d145",
+  "packageDirectory": ".",
+  "sourceVersion": "1.0.0",
+  "desktopVersion": "1.0.0-desktop.c480397578c36.ref912f7e",
+  "artifact": "agents-anywhere-dsh-tokens-anywhere-1.0.0-desktop.c480397578c36.ref912f7e.tgz",
+  "sha256": "cb31c328cf22e0f80fd13d941ac81f5f025ef59a7148bb9c06f1a160a974bff1",
+  "runtimePeers": {
+    "@deepseek-ai/dsh-credentials": "0.4.0-alpha.1 || 0.4.0-rc.2",
+    "@deepseek-ai/cordis": "4.2.2-alpha.3 || 4.3.0",
+    "@deepseek-ai/schemastery": "^3.20.2-alpha.3 || ^3.21.0"
+  },
+  "manifestChanges": [
+    "version set to 1.0.0-desktop.c480397578c36.ref912f7e",
+    "release staging removes prepare/prepack/postpack/prepublishOnly hooks after running pnpm run check",
+    "@deepseek-ai/dsh-credentials peer accepts 0.4.0-alpha.1 || 0.4.0-rc.2",
+    "@deepseek-ai/cordis peer accepts 4.2.2-alpha.3 || 4.3.0",
+    "@deepseek-ai/schemastery peer accepts ^3.20.2-alpha.3 || ^3.21.0"
+  ],
+  "sourceChanges": []
+}

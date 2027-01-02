@@ -42,7 +42,9 @@ it('reads the package a DMG holds from the architecture electron-builder names i
 it('lists the native files of the CPUs a package carries', () => {
   const arm64 = nextMacNativeEntries(['arm64'])
   const x64 = nextMacNativeEntries(['x64'])
-  expect(arm64.map(entry => entry.path)).toContain('node_modules/@dataiku/uv-darwin-arm64/bin/uv')
+  expect(arm64.map(entry => entry.path)).toContain('node_modules/node-pty/prebuilds/darwin-arm64/spawn-helper')
+  expect(arm64.map(entry => entry.path)).not.toContain('node_modules/@dataiku/uv-darwin-arm64/bin/uv')
+  expect(x64.map(entry => entry.path)).not.toContain('node_modules/@dataiku/uv-darwin-x64/bin/uv')
   expect(arm64.every(entry => entry.arch === 'arm64')).toBe(true)
   expect(x64.map(entry => entry.path)).toContain('node_modules/node-pty/prebuilds/darwin-x64/spawn-helper')
   expect(x64.every(entry => entry.arch === 'x86_64')).toBe(true)

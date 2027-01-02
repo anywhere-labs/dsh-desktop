@@ -21,7 +21,7 @@ type Market = 'community' | 'dsh'
 // Keep official dialog dependencies out of recovery and the earlier setup pages.
 const DesktopPermissionsButton = lazy(() => import('../client/permissions.tsx').then(module => ({ default: module.DesktopPermissionsButton })))
 
-export function Onboarding({ state, locale, bridge }: { state: Pick<DesktopState, 'selected' | 'features' | 'onboardingComputerUse'> & { platform?: string; preferences?: Pick<DesktopPreferences, 'browserAccess' | 'networkExposure'> & Partial<Pick<DesktopPreferences, 'macosMaterial' | 'appIcon'>> }; locale: 'zh' | 'en'; bridge: Pick<DesktopBridge, 'command' | 'permissions'> }) {
+export function Onboarding({ state, locale, bridge }: { state: Pick<DesktopState, 'selected' | 'features' | 'onboardingComputerUse'> & { platform?: string; experienceProgramLocked?: boolean; preferences?: Pick<DesktopPreferences, 'browserAccess' | 'networkExposure'> & Partial<Pick<DesktopPreferences, 'macosMaterial' | 'appIcon' | 'experienceProgram'>> }; locale: 'zh' | 'en'; bridge: Pick<DesktopBridge, 'command' | 'permissions'> }) {
   const t = (zh: string, en: string) => locale === 'zh' ? zh : en
   const platform = state.platform ?? document.documentElement.dataset.platform ?? new URLSearchParams(location.search).get('platform') ?? undefined
   const material = platform === 'darwin' ? (state.preferences?.macosMaterial ?? (document.documentElement.dataset.material === 'off' ? 'off' : 'transparent')) : 'off'
@@ -38,6 +38,7 @@ export function Onboarding({ state, locale, bridge }: { state: Pick<DesktopState
   const [browserAccess, setBrowserAccess] = useState(state.preferences?.browserAccess ?? false)
   const [networkExposure, setNetworkExposure] = useState<'loopback' | 'lan'>(state.preferences?.browserAccess && state.preferences?.networkExposure === 'lan' ? 'lan' : 'loopback')
   const [appIcon, setAppIcon] = useState<DesktopAppIcon>(state.preferences?.appIcon ?? 'default')
+  const [experienceProgram, setExperienceProgram] = useState(!state.experienceProgramLocked && state.preferences?.experienceProgram !== false)
   const appIconRequest = useRef(0)
   const confirmingLan = useRef(false)
   const slide = useRef<HTMLDivElement>(null)
@@ -46,13 +47,13 @@ export function Onboarding({ state, locale, bridge }: { state: Pick<DesktopState
   const mounted = useRef(true)
   const animation = useRef<Animation | undefined>(undefined)
   const disabled = busy || transitioning
-  const steps = [t('欢迎', 'Welcome'), t('插件市场', 'Plugin market'), t('远程控制', 'Remote control'), t('Computer Use（Next）', 'Computer Use (Next)'), t('浏览器访问', 'Browser access'), t('恢复模式', 'Recovery')]
+  const steps = [t('欢迎', 'Welcome'), t('插件市场', 'Plugin market'), t('远程桌面与连接', 'Remote Desktop & Connect'), t('Computer Use（Next）', 'Computer Use (Next)'), t('浏览器访问', 'Browser access'), t('恢复模式', 'Recovery')]
   const lastPage = steps.length - 1
   const titles = [t('欢迎使用\nDSH NEXT', 'Welcome to\nDSH NEXT'), t('用插件，\n拓展更多可能。', 'Make room\nfor more possibilities.'), t('离开电脑，\n也能继续。', 'Keep going.\nAway from your desk.'), t('让 AI 帮你\n操作电脑。', 'Let AI work\non your desktop.'), t('在浏览器中，\n也能打开。', 'Open in a browser,\nwhen you need to.'), t('遇到问题，\n从这里恢复。', 'A way back,\nwhen you need it.')]
   const descriptions = [
     t(`为 Profile「${state.selected}」选好常用功能。\n几步设置，就可以开始。`, `Set up the essentials for Profile “${state.selected}”.\nA few choices, then you’re ready to go.`),
     t(`选择一个插件市场，浏览和安装社区插件；\n或配置${OFFICIAL_PLUGIN_INDEX.title.zh}。\n也可以暂不开启，以后在插件页面调整。`, `Choose a market to browse and install community plugins,\nor configure "${OFFICIAL_PLUGIN_INDEX.title.en}".\nYou can also leave it off and decide later in Plugins.`),
-    t('通过 Agents Anywhere，在手机、平板或其他电脑上，\n继续与你的 Agent 对话。', 'Use Agents Anywhere on your phone, tablet or another computer\nto keep the conversation going.'),
+    t('通过 Agents Anywhere 3.0，在手机、平板或网页端\n端到端加密访问你的 Agent 与本机会话。', 'Use Agents Anywhere 3.0 on your phone, tablet, or Web\nfor end-to-end encrypted access to your local sessions.'),
     t('查看屏幕内容，操作鼠标和键盘。\n理解截图需要支持图片输入的模型。', 'View the screen and control the mouse and keyboard.\nUnderstanding screenshots requires a model with image input.'),
     t('允许在浏览器中打开当前 Profile，\n并选择可访问的设备范围。', 'Allow browser access to the current Profile,\nand choose which devices can reach it.'),
     t('恢复助手可以在 Profile 无法启动时打开。\n先检查问题，再选择合适的恢复方式。', 'The recovery assistant works even when a Profile cannot start.\nCheck what happened, then choose how to recover.'),
@@ -102,7 +103,7 @@ export function Onboarding({ state, locale, bridge }: { state: Pick<DesktopState
     setBusy(true); setFailure('')
     try {
       await bridge.command(skip ? { type: 'onboarding-skip', profile: state.selected }
-        : { type: 'onboarding-complete', profile: state.selected, browserAccess, networkExposure: browserAccess ? networkExposure : 'loopback', computerUse, features: {
+        : { type: 'onboarding-complete', profile: state.selected, browserAccess, networkExposure: browserAccess ? networkExposure : 'loopback', experienceProgram: !state.experienceProgramLocked && experienceProgram, computerUse, features: {
           market: marketEnabled && market === 'community', dshMarket: marketEnabled && market === 'dsh', ...(officialMarket ? { officialMarket: true } : {}), remoteControl: remote,
         } })
     } catch (error) {
@@ -148,8 +149,8 @@ export function Onboarding({ state, locale, bridge }: { state: Pick<DesktopState
             <p>{t('以后也可以在插件页面开启或调整。', 'You can also enable or change this later in Plugins.')}</p>
           </div>}
           {page === 2 && <div className="next-onboarding-option next-onboarding-reveal">
-            <div className="next-onboarding-toggle"><label htmlFor="onboarding-remote">{t('启用远程控制', 'Enable remote control')}</label><Switch id="onboarding-remote" checked={remote} disabled={disabled} onCheckedChange={setRemote} /></div>
-            <p>{t('完成后，在侧边栏的“远程控制”中登录并配对。', 'After setup, sign in and pair your device in “Remote Control” in the sidebar.')}</p>
+            <div className="next-onboarding-toggle"><label htmlFor="onboarding-remote">{t('启用远程桌面与连接', 'Enable Remote Desktop & Connect')}</label><Switch id="onboarding-remote" checked={remote} disabled={disabled} onCheckedChange={setRemote} /></div>
+            <p>{t('完成后，在侧边栏的“远程桌面与连接”中登录并扫码连接。', 'After setup, sign in and connect from “Remote Desktop & Connect” in the sidebar.')}</p>
           </div>}
           {page === 3 && <div className="next-onboarding-option next-onboarding-reveal">
             <div className="next-onboarding-toggle">
@@ -166,6 +167,21 @@ export function Onboarding({ state, locale, bridge }: { state: Pick<DesktopState
           {page === 4 && <div className="next-onboarding-option next-onboarding-reveal">
             <div className="next-onboarding-toggle"><label htmlFor="onboarding-browser-access">{t('允许在浏览器中打开', 'Allow opening this Profile in a browser')}</label><Switch id="onboarding-browser-access" checked={browserAccess} disabled={disabled} onCheckedChange={checked => { setBrowserAccess(checked); if (!checked) setNetworkExposure('loopback') }} /></div>
             <p>{t('选择仅允许这台电脑访问，或允许同一局域网中的其他设备通过 HTTPS 访问。', 'Allow access from this computer only, or from other devices on the same local network over HTTPS.')}</p>
+          </div>}
+          {page === 5 && <div className="next-onboarding-option next-onboarding-reveal" data-onboarding-experience-program="">
+            <div className="next-onboarding-toggle">
+              <label htmlFor="onboarding-experience-program">{t('加入用户体验改进计划', 'Join User Experience Improvement Program')}</label>
+              <Switch
+                id="onboarding-experience-program"
+                checked={!state.experienceProgramLocked && experienceProgram}
+                disabled={disabled || state.experienceProgramLocked === true}
+                onCheckedChange={setExperienceProgram}
+              />
+            </div>
+            <p>{state.experienceProgramLocked
+              ? t('当前启动环境已强制关闭用户体验改进计划。', 'Disabled by the current environment.')
+              : t('默认开启，用于接收新功能灰测引导与匿名交互统计，不会收集对话内容、代码、本地路径或 API Key。随时可在桌面设置中关闭。',
+                'Enabled by default for cloud feature previews and anonymous interaction metrics. Conversations, code, local paths, and API keys are never collected. You can turn this off anytime in Desktop settings.')}</p>
           </div>}
         </section>
         <aside className="next-onboarding-panel next-onboarding-reveal" aria-label={steps[page]}>

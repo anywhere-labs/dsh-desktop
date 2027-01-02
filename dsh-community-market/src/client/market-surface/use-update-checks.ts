@@ -10,7 +10,7 @@ import type { UpdateChecks } from './model.js'
  */
 export function useUpdateChecks() {
   const [updateChecks, setUpdateChecks] = useState<UpdateChecks>({})
-  const updateCheckRequest = useRef<AbortController>()
+  const updateCheckRequest = useRef<AbortController | undefined>(undefined)
   const updateChecksRef = useRef<UpdateChecks>({})
   const updateQueue = useRef<{ readonly packageName: string; readonly seq: number }[]>([])
   const updateCheckSeq = useRef(0)

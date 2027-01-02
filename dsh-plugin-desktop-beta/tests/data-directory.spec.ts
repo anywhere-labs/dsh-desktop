@@ -1,8 +1,8 @@
-import { mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, parse } from 'node:path'
 import { afterEach, expect, it } from 'vitest'
-import { dataDirectoryChange, dataDirectoryLocationFile, dataDirectoryLocationRoot, defaultDataDirectory, readDataDirectory, rememberDataDirectory, sameDirectory, validateDataDirectory } from '../src/data-directory.ts'
+import { dataDirectoryChange, dataDirectoryLocationFile, dataDirectoryLocationRoot, defaultDataDirectory, normalizeDataDirectoryInput, readDataDirectory, rememberDataDirectory, sameDirectory, validateDataDirectory } from '../src/data-directory.ts'
 import { NextProfiles } from '../src/profiles.ts'
 
 const homes: string[] = []
@@ -84,4 +84,26 @@ it('accepts empty or Next directories, rejecting unrelated and nested data direc
   new NextProfiles(target).ensure('desktop')
   expect(validateDataDirectory(target, original, original)).toBe(target)
   expect(validateDataDirectory(original, target, original)).toBe(original)
+})
+
+it('normalizes manual data-directory input and checks roots, symlinks, and deferred creation', () => {
+  const user = home(), original = home()
+  expect(normalizeDataDirectoryInput('  ~  ', user)).toBe(user)
+  expect(normalizeDataDirectoryInput('  ~/custom-dsh  ', user)).toBe(join(user, 'custom-dsh'))
+  expect(normalizeDataDirectoryInput(`  ${original}  `, user)).toBe(original)
+  for (const invalid of ['', '   ', 'relative/path', '~/a\0b']) {
+    expect(() => normalizeDataDirectoryInput(invalid, user)).toThrow()
+  }
+
+  expect(() => validateDataDirectory(parse(original).root, original, original, { create: false })).toThrow('filesystem root')
+
+  const missing = join(home(), 'sub', 'brand-new')
+  expect(validateDataDirectory(missing, original, original, { create: false })).toBe(missing)
+  expect(existsSync(missing)).toBe(false)
+
+  const realTarget = home(), linkParent = home()
+  const linked = join(linkParent, 'linked')
+  symlinkSync(realTarget, linked, 'junction')
+  expect(() => validateDataDirectory(linked, original, original, { create: false })).toThrow('Expected a real directory')
+  expect(() => validateDataDirectory(join(linked, 'deep'), original, original, { create: false })).toThrow('Expected a real directory')
 })

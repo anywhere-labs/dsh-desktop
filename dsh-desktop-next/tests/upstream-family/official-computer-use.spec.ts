@@ -13,7 +13,9 @@ import ComputerUseRegistry from '@deepseek-ai/dsh-computer-use'
 import type * as OfficialCua from '@deepseek-ai/dsh-cua'
 import { ToolCallId } from '@deepseek-ai/dsh-llm'
 import { createScope, scopeOf, type Scope, type ScopeKey } from '@deepseek-ai/dsh-scope'
-import SessionStore, { SessionId } from '@deepseek-ai/dsh-session'
+import { buildSessionHeader, SessionId, SessionLogOffset } from '@deepseek-ai/dsh-session'
+import { ArraySessionData } from '@deepseek-ai/dsh-session-data'
+import SessionStore from '@deepseek-ai/dsh-session-store'
 import SessionProjectionRegistry from '@deepseek-ai/dsh-session-projection'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
 import ToolRuntime from '@deepseek-ai/dsh-tools'
@@ -36,7 +38,7 @@ import {
   officialWindowsHelperInstalled,
 } from '../../src/upstream-family/official-computer-use.ts'
 import { officialCuaWindowsHelper } from '../../src/upstream-family/official-cua.ts'
-import { defineContentToolFixture, executeToolFixture, installToolExecution } from '../upstream-family.ts'
+import { defineContentToolFixture, executeToolFixture, installSessionData, installToolExecution } from '../upstream-family.ts'
 
 const native = vi.hoisted(() => ({
   create: vi.fn(),
@@ -79,7 +81,13 @@ async function createAgentInTest(
   id: string,
   options?: { preset?: string },
 ): Promise<{ agent: Agent; steer: ReturnType<typeof vi.fn> }> {
-  const session = ctx.sessions.create(SessionId(id))
+  const session = ctx.sessions.prepare(new ArraySessionData({
+    header: buildSessionHeader(SessionId(id)),
+    inheritedEventCount: SessionLogOffset(0),
+    events: [],
+  }, ctx.sessionData), { mode: 'create' })
+  ctx.sessions.enter(session)
+  ctx.sessions.announce(session)
   const steer = vi.fn()
   let scope!: Scope
   const agent = {
@@ -100,7 +108,8 @@ async function createAgentInTest(
       { inject: ['tools', 'systemPrompt', 'sessions', 'agents'] },
     ),
   )
-  await ctx.agents.register(agent)
+  ctx.agents.enter(agent)
+  await ctx.agents.announce(agent, 'startup')
   return { agent, steer }
 }
 
@@ -156,6 +165,7 @@ describe('installComputerUseCommand beside the official Computer Use', () => {
     // The official provider runs `cua_run_code` on a private Node PTC runtime for the Agents off its preset. No test
     // runs a program, so these services only let that runtime and its tool register.
     for (const name of ['fs', 'subprocess', 'sandbox', 'sandboxPolicy', 'workingDirectory']) ctx.provide(name, {})
+    await installSessionData(ctx)
     await ctx.plugin(SessionStore)
     await ctx.plugin(SessionProjectionRegistry)
     await ctx.plugin(AgentRegistry)
@@ -307,7 +317,7 @@ it('offers the official Computer Use switch on macOS 14 and later and in Windows
 
 it('finds the Windows helper beside the archive the provider runs from', () => {
   expect(officialCuaWindowsHelper('/opt/DSH/resources/app.asar/node_modules/@deepseek-ai/dsh-cua-windows', 'arm64'))
-    .toBe('/opt/DSH/resources/app.asar.unpacked/node_modules/@deepseek-ai/dsh-cua-windows/native/bin/win-arm64/dsh-cua-windows.exe')
+    .toBe(join('/opt/DSH/resources/app.asar.unpacked/node_modules/@deepseek-ai/dsh-cua-windows', 'native', 'bin', 'win-arm64', 'dsh-cua-windows.exe'))
   expect(officialCuaWindowsHelper('C:\\DSH\\resources\\app.asar\\node_modules\\@deepseek-ai\\dsh-cua-windows', 'x64'))
     .toContain('app.asar.unpacked')
   const root = mkdtempSync(join(tmpdir(), 'official-cua-windows-'))

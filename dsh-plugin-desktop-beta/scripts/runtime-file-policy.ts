@@ -1,5 +1,6 @@
 /** Desktop-only omissions from the production dependency tree Electron Builder copies into the payload. */
-import { cuaNativeExclusion, cuaWindowsNativeExclusion } from './upstream-family.ts'
+import { officeEngineSuffix } from './office-packages.ts'
+import { appCastNativeExclusion, cuaAnimationsNativeExclusion, cuaNativeExclusion, cuaWindowsNativeExclusion } from './upstream-family.ts'
 
 /** Platform and every CPU architecture whose native dependencies one Next package carries. */
 export interface NextPackagingTarget {
@@ -34,6 +35,31 @@ function sharpBackendExclusion(name: string, target: NextPackagingTarget): strin
 }
 
 /**
+ * Omit Claude Agent SDK's bundled per-platform `claude` CLI binaries (~400 MB each).
+ * `@agents-anywhere/dsh-agent-bridge` embeds `connector-v3`, which discovers and runs the host
+ * `claude` executable via `CLAUDE_CODE_EXECUTABLE` instead of shipping a duplicate binary inside
+ * the Desktop installer.
+ * @param name - Package name.
+ * @returns Omission reason for a bundled Claude Agent SDK platform binary package.
+ */
+function claudeAgentSdkBinaryExclusion(name: string): string | undefined {
+  if (!name.startsWith('@anthropic-ai/claude-agent-sdk-')) return undefined
+  return 'Claude Agent SDK bundled CLI binary'
+}
+
+/**
+ * Peer dependencies required only by an unused subpath whose root entry already inlines them.
+ * `@anthropic-ai/claude-agent-sdk` lists `@modelcontextprotocol/sdk` for its `/core` entry,
+ * while `@agents-anywhere/dsh-agent-bridge` imports the self-contained root `sdk.mjs` entry.
+ * @param dependent - Package declaring the peer dependency.
+ * @param peer - Peer dependency package name.
+ * @returns True when the packaged runtime does not need `peer` installed.
+ */
+export function isOptionalPackagedPeer(dependent: string | undefined, peer: string): boolean {
+  return dependent === '@anthropic-ai/claude-agent-sdk' && peer === '@modelcontextprotocol/sdk'
+}
+
+/**
  * Match published package constraints against the release, including every universal CPU.
  * Packages without constraints remain eligible regardless of their name, except sharp's platform
  * packages, which follow the backend the release runs.
@@ -44,6 +70,8 @@ function sharpBackendExclusion(name: string, target: NextPackagingTarget): strin
 export function nextRuntimePackageExclusion(manifest: RuntimePackageConstraints, target: NextPackagingTarget): string | undefined {
   const sharp = sharpBackendExclusion(manifest.name ?? '', target)
   if (sharp !== undefined) return sharp
+  const claudeSdkBinary = claudeAgentSdkBinaryExclusion(manifest.name ?? '')
+  if (claudeSdkBinary !== undefined) return claudeSdkBinary
   if (!permits(manifest.os, target.platform)) return 'package OS does not match target'
   if (!target.archs.some(arch => permits(manifest.cpu, arch))) return 'package CPU does not match target'
   return undefined
@@ -80,16 +108,18 @@ export function nextRuntimeFileExclusion(path: string, target: NextPackagingTarg
   // pnpm vendors these optional prebuilds inside dist/node_modules, outside the manifest closure.
   const reflink = /^@reflink\/reflink-(darwin|linux|win32)-(x64|arm64|ia32)(?:-(?:gnu|musl|msvc))?$/u.exec(name)
   if (reflink !== null && !targets.includes(`${reflink[1]}-${reflink[2]}`)) return 'Reflink other platform or architecture'
-  const officeEngines = target.platform === 'linux' ? ['wasm'] : targets
   if (name === '@deepseek-ai/libreoffice-kit') {
     const prebuild = /^frame-forwarding\/prebuilds\/((?:darwin|win32)-(?:arm64|x64))(?:\/|$)/u.exec(entry)?.[1]
     if (prebuild !== undefined && !targets.includes(prebuild)) return 'LibreOffice frame forwarding other platform or CPU'
   }
   if (name.startsWith('@deepseek-ai/libreoffice-kit-')) {
-    if (!officeEngines.some(suffix => name === `@deepseek-ai/libreoffice-kit-${suffix}`)) return 'LibreOffice other platform'
+    const suffix = name.slice('@deepseek-ai/libreoffice-kit-'.length)
+    if (!target.archs.some(arch => officeEngineSuffix({ platform: target.platform, arch }) === suffix)) return 'LibreOffice other platform'
   }
   const sharp = sharpBackendExclusion(name, target)
   if (sharp !== undefined) return sharp
+  const claudeSdkBinary = claudeAgentSdkBinaryExclusion(name)
+  if (claudeSdkBinary !== undefined) return claudeSdkBinary
   if (name === 'fs-ext' && /^build\/(?:Release|Debug)\/(?:obj(?:\/|$)|fs_ext\.(?:exp|lib|pdb|iobj|ipdb)$)/u.test(entry)) {
     return 'fs-ext compiler output'
   }
@@ -110,7 +140,7 @@ export function nextRuntimeFileExclusion(path: string, target: NextPackagingTarg
     if (platform !== undefined && !targets.includes(platform)) return 'node-pty other platform'
     if (file.endsWith('.pdb')) return 'node-pty debug symbols'
   }
-  if (name === '@koromix/koffi-win32-x64' && entry === 'win32_x64/koffi.lib') return 'Koffi import library'
+  if (file === 'koffi.lib' && name.startsWith('@koromix/koffi-')) return 'Koffi import library'
   if (target.platform === 'darwin') {
     const helper = cuaNativeExclusion?.(name, entry, target.archs)
     if (helper !== undefined) return helper
@@ -119,5 +149,9 @@ export function nextRuntimeFileExclusion(path: string, target: NextPackagingTarg
     const helper = cuaWindowsNativeExclusion?.(name, entry, target.archs)
     if (helper !== undefined) return helper
   }
+  const appCast = appCastNativeExclusion?.(name, entry, target)
+  if (appCast !== undefined) return appCast
+  const animator = cuaAnimationsNativeExclusion?.(name, entry, target)
+  if (animator !== undefined) return animator
   return undefined
 }

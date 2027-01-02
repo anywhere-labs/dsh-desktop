@@ -1,6 +1,6 @@
 import { spawnSync } from 'node:child_process'
 import { afterEach, expect, it, vi } from 'vitest'
-import { runNextPackagingCommand } from '../scripts/packaging-command.ts'
+import { nextBuilderEnvironment, runNextPackagingCommand } from '../scripts/packaging-command.ts'
 
 vi.mock('node:child_process', () => ({ spawnSync: vi.fn() }))
 const spawn = vi.mocked(spawnSync)
@@ -30,4 +30,21 @@ it('routes the shared Windows package gate to Next without adding unrelated comm
   const betaScript = `/workspace/dsh-plugin-desktop${'-beta'}/scripts/verify-mac-smoke.ts`
   runNextPackagingCommand('node', ['/workspace/dsh-plugin-desktop-beta/scripts/verify-mac-smoke.ts', betaScript], '/workspace', {}, '/workspace')
   expect(spawn.mock.calls[0]?.[1]).toEqual(['/workspace/dsh-plugin-desktop-beta/scripts/verify-mac-smoke.ts', betaScript])
+})
+
+it('pins ELECTRON_BUILDER_7Z_FILTER to BCJ for Windows Electron Builder invocations only', () => {
+  const base = { PATH: '/test/bin' }
+  expect(nextBuilderEnvironment(['--win', 'nsis', '--arm64'], base)).toEqual({
+    PATH: '/test/bin',
+    DSH_NEXT_WINDOWS_FAST_COMPRESSION: '1',
+    ELECTRON_BUILDER_7Z_FILTER: 'BCJ',
+  })
+  expect(nextBuilderEnvironment(['--mac', 'dmg', '--arm64'], base)).toEqual({
+    PATH: '/test/bin',
+    DSH_NEXT_WINDOWS_FAST_COMPRESSION: '1',
+  })
+  expect(nextBuilderEnvironment(['--linux', 'AppImage', '--arm64'], base)).toEqual({
+    PATH: '/test/bin',
+    DSH_NEXT_WINDOWS_FAST_COMPRESSION: '1',
+  })
 })

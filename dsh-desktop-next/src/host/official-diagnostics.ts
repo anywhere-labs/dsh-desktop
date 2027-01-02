@@ -21,7 +21,7 @@ export async function readLoaderInventory(ctx: Context): Promise<readonly Plugin
   const loader = ctx.get('loader')
   if (loader === undefined) throw new Error('The Loader is unavailable')
   const loaderOnly = { loader, get: (name: string) => name === 'loader' ? loader : undefined }
-  return (await readPluginInventory(loaderOnly as unknown as Context)).entries
+  return (await readPluginInventory(loaderOnly as unknown as Context, () => undefined)).entries
 }
 
 /** Keep the official inventory's enablement and named phases, including ancestor enablement. */

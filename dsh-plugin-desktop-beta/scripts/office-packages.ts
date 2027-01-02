@@ -19,19 +19,30 @@ export interface OfficeTarget {
   readonly arch: string
 }
 
+/** Engine suffix shared by payload filtering and standalone Office CLI staging. */
+export function officeEngineSuffix({ platform, arch }: OfficeTarget): string {
+  return platform === 'linux' ? `linux-${arch}-glibc` : `${platform}-${arch}`
+}
+
 function readManifest(path: string): PackageManifest {
   return JSON.parse(readFileSync(path, 'utf8')) as PackageManifest
 }
 
 /**
- * Require the declared native engine, or use WASM on other targets.
+ * Require the declared native engine for the target. Linux distributions are glibc builds, so a Linux target selects
+ * the kit's glibc engine for its CPU.
  * @param manifest - Installed kit manifest.
  * @param target - Distribution platform and CPU.
  * @returns Engine package suffix.
+ * @throws {Error} When the kit manifest does not declare a native engine for the target.
  */
 export function selectOfficeEngine(manifest: PackageManifest, target: OfficeTarget): string {
-  const native = `${target.platform}-${target.arch}`
-  return Object.hasOwn(manifest.optionalDependencies ?? {}, `@deepseek-ai/libreoffice-kit-${native}`) ? native : 'wasm'
+  const native = officeEngineSuffix(target)
+  const name = `@deepseek-ai/libreoffice-kit-${native}`
+  if (!Object.hasOwn(manifest.optionalDependencies ?? {}, name)) {
+    throw new Error(`Office engine ${name} is not declared for ${target.platform}/${target.arch}.`)
+  }
+  return native
 }
 
 function supports(values: readonly string[] | undefined, value: string): boolean {

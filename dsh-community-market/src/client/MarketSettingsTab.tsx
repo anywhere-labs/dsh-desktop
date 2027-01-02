@@ -120,17 +120,17 @@ export function MarketSurface({ initialView = 'installable', readLocale, t, show
   const [desktopActionPending, setDesktopActionPending] = useState(false)
   const { updateChecks, updateChecksRef, updateCheckRequest, commitUpdateChecks, queueUpdateChecks } = useUpdateChecks()
   const [updateFailure, setUpdateFailure] = useState<UpdateFailure>()
-  const readRequest = useRef<AbortController>()
-  const pageRequest = useRef<AbortController>()
-  const mutationRequest = useRef<AbortController>()
-  const installableRequest = useRef<AbortController>()
-  const installationsRequest = useRef<AbortController>()
-  const operationRequest = useRef<AbortController>()
-  const operationStage = useRef<'preview' | 'execute'>()
-  const desktopActionRequest = useRef<AbortController>()
-  const toggleRequest = useRef<AbortController>()
+  const readRequest = useRef<AbortController | undefined>(undefined)
+  const pageRequest = useRef<AbortController | undefined>(undefined)
+  const mutationRequest = useRef<AbortController | undefined>(undefined)
+  const installableRequest = useRef<AbortController | undefined>(undefined)
+  const installationsRequest = useRef<AbortController | undefined>(undefined)
+  const operationRequest = useRef<AbortController | undefined>(undefined)
+  const operationStage = useRef<'preview' | 'execute' | undefined>(undefined)
+  const desktopActionRequest = useRef<AbortController | undefined>(undefined)
+  const toggleRequest = useRef<AbortController | undefined>(undefined)
   const noticeSeq = useRef(0)
-  const selectedKeyRef = useRef<string>()
+  const selectedKeyRef = useRef<string | undefined>(undefined)
   const viewRef = useRef<MarketView>(initialView)
 
   const rememberCategories = useCallback((next: MarketCatalogResponse) => {
@@ -386,10 +386,10 @@ export function MarketSurface({ initialView = 'installable', readLocale, t, show
     // Source state can resolve before React commits it. Load after the view and
     // state are committed, so a click in that gap cannot miss the first catalog.
     if (view === 'discover' && state !== undefined && selectedSource(state.sources) !== undefined
-      && catalog === undefined && readRequest.current === undefined) {
+      && catalog === undefined && error === undefined && readRequest.current === undefined) {
       void loadCatalog(state, appliedQuery, selectedCategories)
     }
-  }, [view, state, catalog, appliedQuery, selectedCategories, loadCatalog])
+  }, [view, state, catalog, error, appliedQuery, selectedCategories, loadCatalog])
 
   const items = useMemo(() => catalog?.results.flatMap(result =>
     (result.snapshot?.items ?? []).map(item => ({ item, source: result.source, stale: result.stale }))) ?? [], [catalog])

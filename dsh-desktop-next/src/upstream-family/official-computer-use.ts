@@ -1,5 +1,5 @@
 /**
- * The official Computer Use bundle (`@deepseek-ai/dsh-cua-bundle`; macOS 14 and later, and from dsh 0.2.3 Windows) beside
+ * Built-in official Computer Use (`@deepseek-ai/dsh-web-app`; macOS 14 and later, and Windows) beside
  * Computer Use (Next): the Agents it serves, whether this installation can run it, and the per-Agent `/computer-use` that
  * leaves those Agents. src/host/computer-use-command.ts consumes it as `officialComputerUse` from src/upstream-family.ts.
  */
@@ -11,7 +11,7 @@ import type { Context } from '@deepseek-ai/cordis'
 import type { Agent } from '@deepseek-ai/dsh-agent'
 import type { CommandDefinition } from '@deepseek-ai/dsh-commands'
 import type {} from '@deepseek-ai/dsh-computer-use'
-import type {} from '@deepseek-ai/dsh-tools'
+import { ToolRegistryUnavailableError } from '@deepseek-ai/dsh-tools'
 import { OFFICIAL_CUA_WINDOWS_PROVIDER_PACKAGE, officialCuaWindowsHelper } from './official-cua.ts'
 
 /** Name the official provider (`@deepseek-ai/dsh-cua`) takes in the computer-use registry of the official bundle. */
@@ -64,7 +64,7 @@ export function officialWindowsHelperInstalled(arch: string = process.arch, reso
 }
 
 function installedWindowsProvider(): string {
-  const bundle = createRequire(import.meta.url).resolve('@deepseek-ai/dsh-cua-bundle/package.json')
+  const bundle = createRequire(import.meta.url).resolve('@deepseek-ai/dsh-web-app/package.json')
   return dirname(createRequire(bundle).resolve(`${OFFICIAL_CUA_WINDOWS_PROVIDER_PACKAGE}/package.json`))
 }
 
@@ -85,18 +85,23 @@ export function officialComputerUseSupported(platform: NodeJS.Platform = process
 let helperStarts: boolean | undefined
 
 /**
- * Whether the official Computer Use serves an Agent: its provider holds the registry every other plugin sees, it
- * registered one of its tools for the Agent (`cua` on its configured preset, `cua_run_code` on the others), and its
- * helper can start on this system.
- * @param ctx - context with the tools service.
- * @param agent - Agent to check.
+ * Whether the official Computer Use serves an Agent: its provider holds the registry every other plugin sees and its
+ * helper can start on this system. From dsh 0.2.3-alpha.3 the provider registers for every Agent, raw `cua` on its
+ * configured preset and `cua_run_code` on the others, while a PTC root exposes its program entry. Native roots stop offering the tools
+ * during provider disposal before the exclusive registration is released.
+ * @param ctx - context with the computer-use registry.
+ * @param agent - Agent to check; the official provider serves each one.
  * @returns true where Computer Use (Next) stays out of the Agent.
  */
 export function officialComputerUseServes(ctx: Context, agent: Agent): boolean {
   helperStarts ??= !officialHelperUnsupported()
-  return helperStarts
-    && ctx.get('computerUse')?.providerName === OFFICIAL_COMPUTER_USE_PROVIDER
-    && (ctx.tools.get(OFFICIAL_CUA_TOOL, agent) !== undefined || ctx.tools.get(OFFICIAL_CUA_PROGRAM_TOOL, agent) !== undefined)
+  if (!helperStarts || ctx.get('computerUse')?.providerName !== OFFICIAL_COMPUTER_USE_PROVIDER) return false
+  try {
+    return [OFFICIAL_CUA_TOOL, OFFICIAL_CUA_PROGRAM_TOOL, 'run_code'].some(name => ctx.tools.get(name, agent) !== undefined)
+  } catch (error) {
+    if (error instanceof ToolRegistryUnavailableError) return false
+    throw error
+  }
 }
 
 /**

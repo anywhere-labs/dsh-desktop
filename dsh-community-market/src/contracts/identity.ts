@@ -12,6 +12,9 @@ type RepositoryIdentity = NonNullable<CatalogItem['repository']>
 type PackageIdentity = NonNullable<CatalogItem['package']>
 type InstallSourceIdentity = NonNullable<CatalogItem['installSource']>
 const GITHUB_COMMIT_PATTERN = /^[0-9a-f]{40}$/u
+const GITHUB_OWNER_PATTERN = /^[a-z0-9](?:[a-z0-9-]{0,37}[a-z0-9])?$/u
+const GITHUB_REPO_PATTERN = /^[a-z0-9._-]+$/u
+const SAFE_SUBDIRECTORY_SEGMENT_PATTERN = /^[A-Za-z0-9._@+-]+$/u
 
 function normalizeSubdirectory(value: string): string {
   if (value.startsWith('/') || value.endsWith('/') || value.includes('\\')) {
@@ -38,6 +41,11 @@ function normalizeSubdirectory(value: string): string {
     if (decoded.includes('/') || decoded.includes('\\') || decoded === '.' || decoded === '..') {
       throw new CatalogContractError('identity', [
         semanticIssue('/repository/subdirectory', 'contains an encoded path separator or dot segment'),
+      ])
+    }
+    if (!SAFE_SUBDIRECTORY_SEGMENT_PATTERN.test(segment)) {
+      throw new CatalogContractError('identity', [
+        semanticIssue('/repository/subdirectory', 'contains unsupported path characters'),
       ])
     }
   }
@@ -114,6 +122,11 @@ export function normalizeGitHubInstallSource(
   if (owner === undefined || repo === undefined) {
     throw new CatalogContractError('identity', [
       semanticIssue('/repository/url', 'must identify a GitHub owner and repository'),
+    ])
+  }
+  if (!GITHUB_OWNER_PATTERN.test(owner) || !GITHUB_REPO_PATTERN.test(repo)) {
+    throw new CatalogContractError('identity', [
+      semanticIssue('/repository/url', 'contains unsupported GitHub owner or repository characters'),
     ])
   }
   return {

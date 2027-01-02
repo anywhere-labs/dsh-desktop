@@ -471,6 +471,8 @@ describe('community market launcher', () => {
     )
     const props = {
       wide: false,
+      useDocumentPortal: () => ({ children }) => children,
+      useDocumentViewport: () => ({ width: 1280, height: 720 }),
       actions: instance.actions,
       useStore,
       t,

@@ -1,24 +1,24 @@
 {
   "repository": "https://github.com/anywhere-labs/Agents-Anywhere.git",
   "branch": "main",
-  "commit": "3c9f17b0bdd4794ee3c68bda0933ac2f7f92c781",
-  "packageDirectory": "dsh-bridge-next",
+  "commit": "100e0c4d36b54cc7f1f23cd739843edf51241fcf",
+  "packageDirectory": "_deprecated/v2/dsh-bridge-next",
   "sourceVersion": "2.2.0",
-  "desktopVersion": "2.2.0-desktop.c3c9f17b0bdd4.r1dfd55f5",
-  "artifact": "agents-anywhere-dsh-bridge-next-2.2.0-desktop.c3c9f17b0bdd4.r1dfd55f5.tgz",
-  "sha256": "86d32a959414d39fc19fe0baeb0f52a2531bbc807d873a596f369fe1c2e977c4",
+  "desktopVersion": "2.2.0-desktop.c100e0c4d36b5.re3eb913f",
+  "artifact": "agents-anywhere-dsh-bridge-next-2.2.0-desktop.c100e0c4d36b5.re3eb913f.tgz",
+  "sha256": "ae07b942d743f8d442ce81385eec14c3e4295d051d113d8014232b3184865e96",
   "runtimePeers": {
-    "@deepseek-ai/dsh-typert-protocol": "0.2.1-rc.3 || 0.2.3-alpha.2",
-    "@deepseek-ai/dsh-llm": "0.2.1-rc.3 || 0.2.3-alpha.2",
-    "@deepseek-ai/dsh-session": "0.2.1-rc.3 || 0.2.3-alpha.2"
+    "@deepseek-ai/dsh-typert-protocol": "0.2.1-rc.3 || 0.2.3-alpha.4 || 0.3.0-rc.4",
+    "@deepseek-ai/dsh-llm": "0.2.1-rc.3 || 0.2.3-alpha.4 || 0.3.0-rc.4",
+    "@deepseek-ai/dsh-session": "0.2.1-rc.3 || 0.2.3-alpha.4 || 0.3.0-rc.4"
   },
   "manifestChanges": [
-    "version set to 2.2.0-desktop.c3c9f17b0bdd4.r1dfd55f5",
+    "version set to 2.2.0-desktop.c100e0c4d36b5.re3eb913f",
     "release staging removes prepack/postpack hooks; build, typecheck and check:build run explicitly",
     "release staging pins the AA build-time DSH type graph to the source devDependencies",
-    "@deepseek-ai/dsh-typert-protocol peer accepts 0.2.1-rc.3 || 0.2.3-alpha.2",
-    "@deepseek-ai/dsh-llm peer accepts 0.2.1-rc.3 || 0.2.3-alpha.2",
-    "@deepseek-ai/dsh-session peer accepts 0.2.1-rc.3 || 0.2.3-alpha.2"
+    "@deepseek-ai/dsh-typert-protocol peer accepts 0.2.1-rc.3 || 0.2.3-alpha.4 || 0.3.0-rc.4",
+    "@deepseek-ai/dsh-llm peer accepts 0.2.1-rc.3 || 0.2.3-alpha.4 || 0.3.0-rc.4",
+    "@deepseek-ai/dsh-session peer accepts 0.2.1-rc.3 || 0.2.3-alpha.4 || 0.3.0-rc.4"
   ],
   "sourceChanges": []
 }

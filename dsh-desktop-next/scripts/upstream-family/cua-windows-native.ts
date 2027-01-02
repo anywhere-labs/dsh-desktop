@@ -14,16 +14,16 @@ import { OFFICIAL_CUA_WINDOWS_EXECUTABLE, OFFICIAL_CUA_WINDOWS_PROVIDER_PACKAGE 
 import { OFFICIAL_COMPUTER_USE_BUNDLE, officialProviderPackageDir } from './cua-native.ts'
 
 /** The provider's copy in the pinned upstream checkout, which holds the helper sources the published package omits. */
-export const CUA_WINDOWS_SOURCE = resolve(import.meta.dirname, '..', '..', '..', 'deepseek-harness', 'packages', 'experimental', 'cua-windows')
+export const CUA_WINDOWS_SOURCE = resolve(import.meta.dirname, '..', '..', '..', 'deepseek-harness', 'packages', 'computer-use', 'cua-windows')
 
 /** What the helper project compiles or embeds, below the provider's `native/` directory. */
 const NATIVE_INPUTS = ['Directory.Build.props', 'protocol.schema.json', 'entry', 'protocol'] as const
 /** Build outputs and editor state that the provider's `native/.gitignore` keeps out of those inputs. */
 const BUILD_OUTPUTS = new Set(['.build', 'bin', 'obj', '.vs'])
 /** Changes whenever the build below produces something else from the same sources, so earlier output is not reused. */
-const BUILD_FORMAT = 'dsh-desktop-cua-windows-1'
-/** The executable and the files the self-contained .NET host reads beside it. */
-const HELPER_FILES = [OFFICIAL_CUA_WINDOWS_EXECUTABLE, 'dsh-cua-windows.runtimeconfig.json', 'dsh-cua-windows.deps.json'] as const
+const BUILD_FORMAT = 'dsh-desktop-cua-windows-2'
+/** The helper executable produced by the net48 publish (`CuaWindows.csproj`). */
+const HELPER_FILES = [OFFICIAL_CUA_WINDOWS_EXECUTABLE] as const
 
 /** Runs `dotnet` with these arguments and throws when it cannot start or fails. */
 export type RunDotnet = (args: readonly string[]) => void
@@ -53,7 +53,11 @@ const runDotnet: RunDotnet = (args) => {
   }
   if (result.error !== undefined) throw result.error
   if (result.status !== 0) {
-    throw new Error(`dotnet ${args.join(' ')} ${result.signal ?? `exited with ${String(result.status)}`}: ${`${result.stdout}${result.stderr}`.trim().slice(-8000)}`)
+    const output = `${result.stdout}${result.stderr}`.trim()
+    if (/\bCS1617\b|langversion.*14\.0|14\.0.*langversion/iu.test(output)) {
+      throw new Error(`The official Windows Computer Use helper needs the .NET 10 SDK (https://dotnet.microsoft.com/download/dotnet/10.0): ${output.slice(-2000)}`)
+    }
+    throw new Error(`dotnet ${args.join(' ')} ${result.signal ?? `exited with ${String(result.status)}`}: ${output.slice(-8000)}`)
   }
 }
 
@@ -222,7 +226,7 @@ function peImage(path: string): { machine: number; magic: number; clrFlags: numb
  * @param path - The file.
  * @returns true for such a library.
  */
-function architectureNeutralLibrary(path: string): boolean {
+export function architectureNeutralLibrary(path: string): boolean {
   const { machine, magic, clrFlags } = peImage(path)
   return machine === 0x14c && magic === 0x10b && clrFlags !== undefined && (clrFlags & 0x1) !== 0 && (clrFlags & 0x2) === 0
 }

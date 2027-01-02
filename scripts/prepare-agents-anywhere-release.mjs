@@ -4,7 +4,7 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, 
 import { tmpdir } from 'node:os'
 import { basename, dirname, join, relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { AA_PACKAGE, AA_REPOSITORY, AA_WORKSPACES, aaArtifactResolution, assertPreparedAaRelease, runtimePeerRanges as readRuntimePeerRanges } from './agents-anywhere-release-policy.mjs'
+import { AA_PACKAGE, AA_REPOSITORY, AA_SOURCE_PATHS, AA_SOURCE_PREFIXES, AA_WORKSPACES, aaArtifactResolution, assertPreparedAaRelease, runtimePeerRanges as readRuntimePeerRanges } from './agents-anywhere-release-policy.mjs'
 import { prepareInstalledAaRuntime } from './prepare-agents-anywhere-runtime.mjs'
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
@@ -46,9 +46,9 @@ function run(name, args, cwd, extraEnvironment = {}) {
   if (result.status !== 0) throw new Error(`${name} exited with ${String(result.status)}`)
 }
 
-function capture(name, args, cwd) {
+function capture(name, args, cwd, extraOptions = {}) {
   return execFileSync(name, args, { cwd, encoding: 'utf8', timeout: 60_000,
-    env: { ...process.env, GIT_TERMINAL_PROMPT: '0' } }).trim()
+    env: { ...process.env, GIT_TERMINAL_PROMPT: '0' }, ...extraOptions }).trim()
 }
 
 export function versionForCommit(sourceVersion, commit, peerRanges = {}) {
@@ -89,7 +89,7 @@ function patchManifest(packagePath, peerRanges, releaseVersion = desktopVersion)
   const buildVersion = dev['@deepseek-ai/dsh-session']
   if (!/^\d+\.\d+\.\d+-[\w.-]+$/u.test(buildVersion ?? '')) throw new Error('AA source must declare an exact DSH build version')
   const schemaVersion = dev['@deepseek-ai/schemastery']
-  const cosmokitForSchema = { '3.18.2': '1.8.3', '3.18.4': '1.8.5', '3.18.5': '1.8.6', '3.19.0': '1.9.0', '3.20.0-alpha.1': '1.10.0-alpha.1' }
+  const cosmokitForSchema = { '3.18.2': '1.8.3', '3.18.4': '1.8.5', '3.18.5': '1.8.6', '3.19.0': '1.9.0', '3.20.0-alpha.1': '1.10.0-alpha.1', '3.20.0-alpha.2': '1.10.0-alpha.2', '3.20.0-alpha.3': '1.10.0-alpha.3', '3.20.0-alpha.4': '1.10.0-alpha.4', '3.20.0': '1.10.0', '3.20.1': '1.10.1' }
   const cosmokitVersion = cosmokitForSchema[schemaVersion]
   if (!cosmokitVersion) throw new Error(`Unsupported AA build schemastery version: ${String(schemaVersion)}`)
   const buildPackages = new Set([
@@ -126,6 +126,65 @@ function sha256(path) {
   return createHash('sha256').update(readFileSync(path)).digest('hex')
 }
 
+function parseSourceTreeIds(output, paths) {
+  const entries = new Map()
+  for (const line of output.split(/\r?\n/u).filter(Boolean)) {
+    const match = /^\d+\s+tree\s+([0-9a-f]{40})\t(.+)$/u.exec(line)
+    if (match) entries.set(match[2], match[1])
+  }
+  if (paths.some(path => !entries.has(path))) return undefined
+  return entries
+}
+
+function resolveCommitSourceTrees(probeRoot, commit, paths, quiet) {
+  for (const prefix of AA_SOURCE_PREFIXES) {
+    const prefixed = prefix ? paths.map(path => `${prefix}/${path}`) : paths
+    const trees = parseSourceTreeIds(capture('git', ['ls-tree', commit, '--', ...prefixed], probeRoot, quiet), prefixed)
+    if (trees) {
+      return new Map(paths.map((path, index) => [path, trees.get(prefixed[index])]))
+    }
+  }
+  return undefined
+}
+
+function resolveCheckoutSourcePrefix(checkout, paths = AA_SOURCE_PATHS) {
+  for (const prefix of AA_SOURCE_PREFIXES) {
+    const base = prefix ? join(checkout, ...prefix.split('/')) : checkout
+    if (paths.every(path => existsSync(join(base, path)))) return prefix
+  }
+  throw new Error(`AA checkout is missing required source directories (${paths.join(', ')})`)
+}
+
+/**
+ * Checks whether two commits in the AA repository have identical git trees for
+ * every directory packaged into the Desktop bridge artifact. Fails closed on
+ * any git error or missing path.
+ */
+export function sourceTreesMatch(repository, baseCommit, headCommit, paths = AA_SOURCE_PATHS) {
+  if (!/^[0-9a-f]{40}$/u.test(baseCommit) || !/^[0-9a-f]{40}$/u.test(headCommit)) return false
+  if (baseCommit === headCommit) return true
+  const probeRoot = mkdtempSync(join(tmpdir(), 'dsh-aa-tree-check-'))
+  const quiet = { stdio: ['ignore', 'pipe', 'pipe'] }
+  try {
+    capture('git', ['init', '--quiet', '--bare'], probeRoot, quiet)
+    capture('git', ['remote', 'add', 'origin', repository], probeRoot, quiet)
+    try {
+      capture('git', ['fetch', '--quiet', '--no-tags', '--depth=1', '--filter=blob:none', 'origin', baseCommit, headCommit], probeRoot, quiet)
+    } catch {
+      // Local file remotes may not enable partial-clone filters; fall back to shallow fetch.
+      capture('git', ['fetch', '--quiet', '--no-tags', '--depth=1', 'origin', baseCommit, headCommit], probeRoot, quiet)
+    }
+    const baseTrees = resolveCommitSourceTrees(probeRoot, baseCommit, paths, quiet)
+    const headTrees = resolveCommitSourceTrees(probeRoot, headCommit, paths, quiet)
+    if (!baseTrees || !headTrees) return false
+    return paths.every(path => baseTrees.get(path) === headTrees.get(path))
+  } catch {
+    return false
+  } finally {
+    rmSync(probeRoot, { force: true, recursive: true })
+  }
+}
+
 function resolveCommit() {
   if (/^[0-9a-f]{40}$/iu.test(sourceRef)) return sourceRef.toLowerCase()
   const result = capture('git', ['ls-remote', '--exit-code', sourceRepository, `refs/heads/${sourceRef}`], root)
@@ -153,30 +212,42 @@ function prepare() {
   if (verifyRelease && (sourceRepository !== AA_REPOSITORY || sourceRef !== 'main')) {
     throw new Error('Release verification requires the official AA repository and main branch')
   }
+  const expectedRepository = verifyRelease ? AA_REPOSITORY : sourceRepository
   const commit = resolveCommit()
   console.log(`Selected AA ${sourceRef} at ${commit}`)
+  const unchangedSourceTrees = currentProvenance.commit !== commit
+    && !/^[0-9a-f]{40}$/iu.test(sourceRef)
+    && currentProvenance.repository === expectedRepository
+    && typeof currentProvenance.commit === 'string'
+    && /^[0-9a-f]{40}$/u.test(currentProvenance.commit)
+    && sourceTreesMatch(sourceRepository, currentProvenance.commit, commit, AA_SOURCE_PATHS)
   if (verifyRelease || process.argv.includes('--check')) {
-    assertPreparedAaRelease(root, commit)
-    console.log(`AA release verified: all Desktop channels use ${commit}`)
+    assertPreparedAaRelease(root, commit, { expectedRepository, sourceTreesMatch: unchangedSourceTrees })
+    console.log(currentProvenance.commit === commit
+      ? `AA release verified: all Desktop channels use ${commit}`
+      : `AA release verified: all Desktop channels use ${currentProvenance.commit} (unchanged under ${AA_SOURCE_PATHS.join(', ')} at ${commit})`)
     return
   }
   const packagePaths = AA_WORKSPACES.map(workspace => `${workspace}/package.json`)
   const peerRanges = runtimePeerRanges()
-  if (currentProvenance.commit === commit && JSON.stringify(currentProvenance.runtimePeers) === JSON.stringify(peerRanges)
+  const provenanceCommitReusable = currentProvenance.commit === commit || unchangedSourceTrees
+  if (provenanceCommitReusable && currentProvenance.repository === sourceRepository && JSON.stringify(currentProvenance.runtimePeers) === JSON.stringify(peerRanges)
     && packagePaths.every(path => readJson(join(root, path)).dependencies?.['@agents-anywhere/dsh-bridge-next'] === `file:../vendor/agents-anywhere/${currentProvenance.artifact}`)
     && existsSync(join(vendorRoot, currentProvenance.artifact))
     && sha256(join(vendorRoot, currentProvenance.artifact)) === currentProvenance.sha256) {
-    assertPreparedAaRelease(root, commit, { installed: false })
+    assertPreparedAaRelease(root, commit, { installed: false, expectedRepository, sourceTreesMatch: unchangedSourceTrees })
     prepareInstalledAaRuntime(root)
     try {
-      assertPreparedAaRelease(root, commit)
+      assertPreparedAaRelease(root, commit, { expectedRepository, sourceTreesMatch: unchangedSourceTrees })
     } catch {
       console.log('Refreshing installed AA dependencies from the verified artifact')
       run('corepack', ['yarn', 'install', '--mode=skip-build'], root)
       prepareInstalledAaRuntime(root)
-      assertPreparedAaRelease(root, commit)
+      assertPreparedAaRelease(root, commit, { expectedRepository, sourceTreesMatch: unchangedSourceTrees })
     }
-    console.log(`Reusing verified AA artifact ${currentProvenance.artifact}`)
+    console.log(currentProvenance.commit === commit
+      ? `Reusing verified AA artifact ${currentProvenance.artifact}`
+      : `Reusing verified AA artifact ${currentProvenance.artifact} (${currentProvenance.commit} unchanged under ${AA_SOURCE_PATHS.join(', ')} at ${commit})`)
     return
   }
   const snapshotPaths = ['package.json', ...packagePaths, 'yarn.lock', 'vendor/agents-anywhere/provenance.json']
@@ -191,13 +262,15 @@ function prepare() {
   if (leakingTypeRoots.length > 0) console.warn(typeRootAdvice)
   try {
     const checkout = cloneSource(stagingRoot, commit)
+    const sourcePrefix = resolveCheckoutSourcePrefix(checkout)
+    const sourceBase = sourcePrefix ? join(checkout, ...sourcePrefix.split('/')) : checkout
     const buildRoot = join(stagingRoot, 'build')
     const packageRoot = join(buildRoot, 'dsh-bridge-next')
     const packRoot = join(stagingRoot, 'pack')
     mkdirSync(buildRoot)
     mkdirSync(packRoot)
-    copySourceTree(join(checkout, 'dsh-bridge-next'), packageRoot)
-    copySourceTree(join(checkout, 'connector'), join(buildRoot, 'connector'))
+    copySourceTree(join(sourceBase, 'dsh-bridge-next'), packageRoot)
+    copySourceTree(join(sourceBase, 'connector'), join(buildRoot, 'connector'))
 
     desktopVersion = versionForCommit(readJson(join(packageRoot, 'package.json')).version, commit, peerRanges)
     artifactName = `agents-anywhere-dsh-bridge-next-${desktopVersion}.tgz`
@@ -227,7 +300,7 @@ function prepare() {
       repository: sourceRepository,
       branch: /^[0-9a-f]{40}$/iu.test(sourceRef) ? (process.env.DSH_AA_SOURCE_BRANCH ?? 'main') : sourceRef,
       commit,
-      packageDirectory: 'dsh-bridge-next',
+      packageDirectory: sourcePrefix ? `${sourcePrefix}/dsh-bridge-next` : 'dsh-bridge-next',
       sourceVersion,
       desktopVersion,
       artifact: artifactName,
@@ -252,7 +325,7 @@ function prepare() {
     writeFileSync(join(root, 'package.json'), `${JSON.stringify(rootManifest, null, 2)}\n`)
     run('corepack', ['yarn', 'install', '--mode=skip-build'], root)
     prepareInstalledAaRuntime(root)
-    assertPreparedAaRelease(root, commit)
+    assertPreparedAaRelease(root, commit, { expectedRepository })
     published = true
     console.log(`Agents Anywhere release package prepared from ${commit} (${destination})`)
   } catch (error) {

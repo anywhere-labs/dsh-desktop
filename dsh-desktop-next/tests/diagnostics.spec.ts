@@ -262,3 +262,23 @@ it('keeps previous-run history out of the current failure context', () => {
   expect(current.snapshot(true)).toContain('current plugin load')
   expect(current.snapshot(true)).toContain('unfinished current output')
 })
+
+it('keeps per-plugin developer records in the history only, except a plugin that failed', () => {
+  const home = temporary(); const log = diagnostics(home)
+  log.developer = true
+  log.level = 'debug'
+  const frame = (event: string, fields: object) => `${HOST_LOG_PREFIX}${JSON.stringify({ source: 'host.plugins', event, developer: true, fields })}\n`
+  log.hostChunk(frame('plugin.state', { pluginId: 'plugin-a', previous: 1, state: 2 }), 'stdout', 7)
+  log.hostChunk(frame('plugin.state', { pluginId: 'plugin-b', previous: 1, state: 3 }), 'stdout', 7)
+  log.hostChunk(frame('plugin.snapshot', { pluginId: 'plugin-a' }), 'stdout', 7)
+  log.hostChunk(frame('service.changed', { name: 'testService' }), 'stdout', 7)
+  log.hostChunk(frame('boot.summary', { pluginsLoaded: 2 }), 'stdout', 7)
+  log.flush(true)
+  expect(records(home).filter(record => record.source === 'host.plugins').map(record => record.event))
+    .toEqual(['plugin.state', 'plugin.state', 'plugin.snapshot', 'service.changed', 'boot.summary'])
+  const readable = readFileSync(join(home, 'logs', 'desktop-next.log'), 'utf8')
+  expect(readable).not.toContain('plugin-a')
+  expect(readable).not.toContain('testService')
+  expect(readable).toContain('plugin-b')
+  expect(readable).toContain('boot.summary')
+})

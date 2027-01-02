@@ -14,6 +14,8 @@ import { atomicJson, readPrivateFile } from './private-files.ts'
 const EXTRA_PREFERENCES = {
   hostStartupTimeout: isHostStartupTimeout,
   appIcon: isDesktopAppIcon,
+  topbarRestart: (value: unknown): value is boolean => typeof value === 'boolean',
+  experienceProgram: (value: unknown): value is boolean => typeof value === 'boolean',
 } as const satisfies { readonly [K in keyof DesktopPreferences]?: (value: unknown) => value is DesktopPreferences[K] }
 
 type ExtraPreferenceKey = keyof typeof EXTRA_PREFERENCES
@@ -45,7 +47,9 @@ export function parsePreferences(value: unknown): DesktopPreferences {
   }
   // The upstream compatibility client paints an opaque background, so a transparent Linux
   // frame stays invisible. Fail closed to the solid frame exactly like the existing Desktop.
-  return { ...result, linuxMaterial: 'off', jobCompleted: false, jobFailed: false } as DesktopPreferences
+  // The diagnostic level sets the log level: the standard level records from info, the developer level from debug.
+  return { ...result, linuxMaterial: 'off', jobCompleted: false, jobFailed: false,
+    logLevel: result.developerLogging === true ? 'debug' : 'info' } as DesktopPreferences
 }
 
 export function portsChanged(previous: DesktopPreferences, next: DesktopPreferences): boolean {

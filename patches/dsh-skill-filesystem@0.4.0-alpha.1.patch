@@ -1,0 +1,13 @@
+diff --git a/lib/index.js b/lib/index.js
+index 6b045a3..96529eb 100644
+--- a/lib/index.js
++++ b/lib/index.js
+@@ -706,7 +706,7 @@ var SkillWatchManager = class {
+ 				stabilityThreshold: this.config.stabilityThresholdMs,
+ 				pollInterval: this.config.pollIntervalMs
+ 			},
+-			usePolling: this.config.usePolling,
++			usePolling: this.config.usePolling || (process.platform === "darwin" && mode.anchor.startsWith("/Volumes/")),
+ 			interval: this.config.pollIntervalMs
+ 		});
+ 		let ready = false;

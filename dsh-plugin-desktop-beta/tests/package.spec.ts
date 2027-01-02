@@ -20,7 +20,7 @@ it('declares every official optional bundle as a discoverable, version-aligned i
 
 it('archives the application like upstream Desktop while keeping fuses and native inventory aligned with Stable', () => {
   const next = read('../package.json'); const stable = read('../../dsh-plugin-desktop/package.json')
-  expect(next.version).toBe('2.0.24-beta.2')
+  expect(next.version).toBe('2.0.30-beta.1')
   expect(next.desktopName).toBe(`${next.build.linux.executableName}.desktop`)
   expect(next.repository).toEqual({ type: 'git', url: stable.repository.url, directory: 'dsh-plugin-desktop-beta' })
   expect(next.build.appId).toBe('ai.deepseek.dsh.desktop.beta')
@@ -31,11 +31,12 @@ it('archives the application like upstream Desktop while keeping fuses and nativ
   expect(next.build.mac.mergeASARs).toBe(false)
   // Electron's own fs and dlopen read the archive; child processes, shells and nativeImage need these physically.
   expect(next.build.asarUnpack).toEqual(expect.arrayContaining(['**/*.{node,dylib,dll,so,exe}', '**/*.so.*', '**/spawn-helper',
-    '**/@deepseek-ai/node-addon-system-*/bin/landlock-run', '**/@vscode/ripgrep-*/bin/rg', '**/@dataiku/uv-*/bin/uv', '**/meshcall-router-*/bin/*',
+    '**/@deepseek-ai/node-addon-system-*/bin/landlock-run', '**/@vscode/ripgrep-*/bin/rg', '**/@dataiku/uv-*/bin/uv', '**/meshcall-router-*/**/*',
     '**/node_modules/@deepseek-ai/libreoffice-kit-*/**/*', '**/node_modules/pnpm/**/*',
-    '**/node_modules/@agents-anywhere/dsh-bridge-next/lib/bundled-connector/**/*', '**/node_modules/@deepseek-ai/dsh-agent-preset/**/*',
+    '**/node_modules/@deepseek-ai/dsh-agent-preset/**/*',
     '**/node_modules/@deepseek-ai/dsh-skill-badge/**/*', '**/node_modules/@deepseek-ai/dsh-skill-office/**/*',
-    '**/node_modules/@deepseek-ai/dsh-cua-macos/**/*', '**/node_modules/@deepseek-ai/dsh-cua-windows/native/bin/**/*']))
+    '**/node_modules/@deepseek-ai/dsh-cua-macos/**/*', '**/node_modules/@deepseek-ai/dsh-cua-windows/native/bin/**/*',
+    '**/node_modules/@deepseek-ai/dsh-app-cast/native/bin/**/*', '**/node_modules/@deepseek-ai/dsh-cua-animations/native/bin/**/*']))
   // The prepared tree is archived verbatim, as upstream archives its prepared dsh tree: one file set for the
   // shell files and one for the dependency tree, because electron-builder leaves out a file set's root node_modules.
   expect(next.build.files).toEqual([{ from: '.desktop-build/payload', filter: ['**/*'] },
@@ -57,18 +58,22 @@ it('archives the application like upstream Desktop while keeping fuses and nativ
   // and the terminal helpers of `@earendil-works/pi-tui`, which Beta's OAR subagents depend on; both CPU builds carry
   // these for both CPUs.
   expect(next.build.mac.x64ArchFiles).toBe(stable.build.mac.x64ArchFiles
-    .replace('sherpa-onnx-darwin-*/**}', 'sherpa-onnx-darwin-*/**,@trycua/cua-driver-darwin-*/**,@ubjs/node-darwin-*/**,@reflink/reflink-darwin-*/**,@earendil-works/pi-tui/native/darwin/prebuilds/**,@deepseek-ai/dsh-cua-macos/native/bin/darwin-*/**,@deepseek-ai/libreoffice-kit/frame-forwarding/prebuilds/darwin-*/**}'))
+    .replace('sherpa-onnx-darwin-*/**}', 'sherpa-onnx-darwin-*/**,@trycua/cua-driver-darwin-*/**,@ubjs/node-darwin-*/**,@reflink/reflink-darwin-*/**,@earendil-works/pi-tui/native/darwin/prebuilds/**,@deepseek-ai/dsh-cua-macos/native/bin/darwin-*/**,@deepseek-ai/dsh-cua-animations/native/bin/darwin-*/**,@deepseek-ai/libreoffice-kit/frame-forwarding/prebuilds/darwin-*/**}')
+    .replace('},Contents/Resources/runtime/', '},Contents/Resources/app.asar.unpacked/lib/native/darwin-*/*.node,Contents/Resources/runtime/'))
   // The CPU payloads ride beside the archive as extra resources; electron-builder must not re-sign the pre-signed payloads.
   // A macOS package copies only those of its own CPUs, which packaging stages from the prepared tree for each package.
   // macOS also carries the manifest copy the updaters shipped in 2.0.14-beta.1 through 2.0.17-beta.1 read beside the archive.
   expect(next.build.mac.extraResources).toEqual([{ from: PACKAGED_RUNTIME_DIR, to: 'runtime' }, { from: '.desktop-build/payload/package.json', to: 'app/package.json' }])
   expect(next.build.win.extraResources).toEqual([{ from: '.desktop-build/runtime', to: 'runtime' }])
   expect(next.build.linux.extraResources).toEqual([{ from: '.desktop-build/runtime', to: 'runtime' }])
+  expect(next.build.linux.executableArgs).toEqual([])
   expect(next.build.extraResources).toBeUndefined()
   expect(next.build.mac.signIgnore).toContain('/Contents/Resources/runtime/(?:arm64|x64)/primary-runtime(?:/|$)')
   expect(next.scripts['prepare:runtime']).toBe('node scripts/prepare-runtime.ts')
+  expect(next.scripts.build).toContain('node ../scripts/build-desktop-textures.mjs"')
+  expect(next.scripts['build:dev']).toContain('node ../scripts/build-desktop-textures.mjs --optional"')
   // Like upstream Desktop's dev launcher, every development launch prepares the payload before the shell starts.
-  expect(next.scripts.dev).toBe('yarn build && yarn prepare:runtime && node scripts/start.mjs')
+  expect(next.scripts.dev).toBe('node ../scripts/run-parallel.mjs "yarn build:dev" "yarn prepare:runtime" && node scripts/start.mjs')
   expect(next.scripts.start).toBe('yarn prepare:runtime && node scripts/start.mjs')
   for (const name of ['@deepseek-ai/dsh-skill-office', '@deepseek-ai/dsh-tool-workspace-dependencies']) expect(next.dependencies[name], name).toBe(next.dependencies['@deepseek-ai/dsh'])
   expect(next.build.mac.icon).toBe('build/app-icon.icon')

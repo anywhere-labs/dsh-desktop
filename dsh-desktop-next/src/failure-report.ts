@@ -9,6 +9,7 @@ import { inspect } from 'node:util'
 import type { DesktopFailureStage } from '../../dsh-plugin-desktop/src/recovery-copy.ts'
 import { outsidePackage, stackPackages, type HostCrash } from './host-crash.ts'
 import { startupEntriesSection, type DesktopStartupTimeoutFailure } from './host-startup-limit.ts'
+import { hostUnresponsiveSection, type DesktopHostUnresponsiveEvidence } from './host-unresponsive.ts'
 import { maskSecrets } from './mask-secrets.ts'
 import { privateDirectory } from './private-files.ts'
 import type { RendererDiagnostics, RendererDiagnosticsSnapshot, RendererEvidence } from './renderer-diagnostics.ts'
@@ -40,6 +41,8 @@ export interface FailureReportInput {
   readonly error?: Error | undefined
   /** The limit a Host start exceeded and every entry it was still loading. */
   readonly startup?: DesktopStartupTimeoutFailure | undefined
+  /** Heartbeat silence, IPC timeout, and unhealthy plugins for an unresponsive Host. */
+  readonly unresponsive?: DesktopHostUnresponsiveEvidence | undefined
   /** Launch and session facts for the header, in order. */
   readonly facts: readonly (readonly [name: string, value: string])[]
   /** The readable log when the failure was reported. */
@@ -96,6 +99,7 @@ export function renderFailureReport(input: FailureReportInput): string {
     maskSecrets(input.failure),
   ]
   if (input.startup !== undefined) lines.push('', ...startupEntriesSection(input.startup).map(line => maskSecrets(line)))
+  if (input.unresponsive !== undefined) lines.push('', ...hostUnresponsiveSection(input.unresponsive).map(line => maskSecrets(line)))
   if (input.hostDiagnostic !== undefined) {
     lines.push('', '--- Host diagnostic (as reported by the Host process) ---', maskSecrets(input.hostDiagnostic), ...packageLines(stackPackages(input.hostDiagnostic)))
   }

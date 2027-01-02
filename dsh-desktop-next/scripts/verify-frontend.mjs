@@ -12,26 +12,24 @@ const require = createRequire(import.meta.url)
 const upstreamVersion = require('@deepseek-ai/dsh/package.json').version
 const webRoot = dirname(require.resolve('@deepseek-ai/dsh-web-frontend/dist/index.html'))
 const official = readFileSync(join(webRoot, 'index.html'), 'utf8')
-const local = await serveWebDocument(new Request('dsh-app://app/'), webRoot)
-const html = await local.text()
-assert.equal(local.status, 200)
-assert.ok(html.includes('<style id="dsh-next-loading-style">'), 'Next must style the document before the official boot page loads')
-assert.equal(html.replace(/<style id="dsh-next-loading-style">[\s\S]*?<\/style>/u, '')
-  .replace(APP_BOOT_SCRIPT, ''), official)
-assert.ok(html.includes('/assets/'), 'Official production frontend must carry built assets')
-
-// Electron hides custom-protocol Worker requests from webRequest, so the upload
-// plugin's default Worker transport can never authenticate. The boot script
-// installs its page-owned carrier; fail if the official client stops reading it.
-const uploadClient = readFileSync(require.resolve('@deepseek-ai/dsh-client-file-upload/client'), 'utf8')
-assert.ok(uploadClient.includes('globalThis.__DSH_FILE_UPLOAD__') && uploadClient.includes('hook.fetch'),
-  'The file-upload client no longer reads the page-owned __DSH_FILE_UPLOAD__ fetch carrier')
+for (const theme of [undefined, 'system', 'light', 'dark']) {
+  const local = await serveWebDocument(new Request('dsh-app://app/'), webRoot, true, theme)
+  const html = await local.text()
+  assert.equal(local.status, 200)
+  assert.ok(html.includes('<style id="dsh-next-loading-style">'), 'Next must style the document before the official boot page loads')
+  assert.equal(html.replace(/<style id="dsh-next-loading-style">[\s\S]*?<\/style>/u, '')
+    .replace(APP_BOOT_SCRIPT, ''), official)
+  assert.ok(html.includes('/assets/'), 'Official production frontend must carry built assets')
+  if (theme === 'light') assert.ok(!html.includes('@media (prefers-color-scheme: dark)'), 'Explicit light loading theme must stay white regardless of OS color scheme')
+  if (theme === 'dark') assert.ok(html.includes('html:not([data-ds-theme-source]):has(#root:empty)'), 'Explicit dark loading theme must stay black before Host boot')
+  if (theme === undefined || theme === 'system') assert.ok(html.includes('@media (prefers-color-scheme: dark)'), 'System loading theme must follow OS color scheme with a light fallback')
+}
 
 // Market client bundles resolve primitives from the official Web at runtime. A
 // removed export can blank the entire settings section without breaking build.
 const marketClient = readFileSync(require.resolve('dshmarket/client'), 'utf8')
-const primitivesSource = readFileSync(require.resolve('@deepseek-ai/dsh-client-ui-primitives'), 'utf8')
-const exported = new Set(primitivesSource.match(/export \{([^}]+)\};/s)?.[1]?.split(',').map(name => name.trim()) ?? [])
+const primitivesSource = readFileSync(require.resolve('@deepseek-ai/dsh-client-ui-primitives/client'), 'utf8')
+const exported = new Set([...primitivesSource.matchAll(/\bexports\.(\w+)=/g)].map(match => match[1]))
 assert.ok(exported.size > 0, 'Cannot inspect official UI primitive exports')
 const directReferences = [...marketClient.matchAll(/_deepseek_ai_dsh_client_ui_primitives\.(\w+)/g)].map(match => match[1])
 const iconAliases = [...marketClient.matchAll(/pickIcon\("(\w+)", "(\w+)"\)/g)]

@@ -128,6 +128,12 @@ body:has(.next-onboarding) .dshNativeFrame {
 }
 .next-onboarding-slide[data-page="0"] { animation-duration: 800ms; }
 @media (min-width: 761px) {
+  .next-onboarding-slide {
+    min-height: min(540px, 100%);
+    grid-template-rows: 1fr auto;
+  }
+  .next-onboarding-copy { align-self: center; }
+  .next-onboarding-actions { align-self: end; }
   .next-onboarding-slide:is([data-page="2"], [data-page="3"]) {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     column-gap: 40px;

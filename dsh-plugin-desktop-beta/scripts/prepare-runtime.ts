@@ -1,4 +1,4 @@
-import { OFFICE_SKILLS_IN_PACKAGE, prepareCuaNative, prepareCuaWindowsNative } from './upstream-family.ts'
+import { OFFICE_SKILLS_IN_PACKAGE, prepareAppCastWindowsNative, prepareCuaAnimationsNative, prepareCuaNative, prepareCuaWindowsNative } from './upstream-family.ts'
 /** Prepare, execute and check the bundled interpreter payloads for every CPU one Next package carries. */
 import { createHash } from 'node:crypto'
 import { existsSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs'
@@ -304,13 +304,31 @@ if (invokedPath !== undefined && resolve(invokedPath) === fileURLToPath(import.m
       verifyNextRuntimeTree(root, process.platform, version, process.arch, macCpus)
       smokeNextRuntime(root, process.platform, console.log, process.arch, macCpus)
     }
-    if (macCpus !== undefined) prepareCuaNative(desktopRoot, macCpus)
-    if (process.platform === 'win32') {
-      // A development launch goes on without the official Windows Computer Use helper where this machine cannot publish it.
+    if (macCpus !== undefined) {
+      prepareCuaNative(desktopRoot, macCpus)
       try {
-        prepareCuaWindowsNative(desktopRoot, [windowsArchitecture()])
+        prepareCuaAnimationsNative?.(desktopRoot, 'darwin', macCpus)
+      } catch (error) {
+        console.warn(`Starting without the official macOS Computer Use animator: ${error instanceof Error ? error.message : String(error)}`)
+      }
+    }
+    if (process.platform === 'win32') {
+      const winArch = windowsArchitecture()
+      // A development launch goes on without optional Windows Computer Use native helpers where this machine cannot build them.
+      try {
+        prepareCuaWindowsNative(desktopRoot, [winArch])
       } catch (error) {
         console.warn(`Starting without the official Windows Computer Use helper: ${error instanceof Error ? error.message : String(error)}`)
+      }
+      try {
+        prepareAppCastWindowsNative?.(desktopRoot, [winArch])
+      } catch (error) {
+        console.warn(`Starting without the official Windows application capture helper: ${error instanceof Error ? error.message : String(error)}`)
+      }
+      try {
+        prepareCuaAnimationsNative?.(desktopRoot, 'win32', [winArch])
+      } catch (error) {
+        console.warn(`Starting without the official Windows Computer Use animator: ${error instanceof Error ? error.message : String(error)}`)
       }
     }
   }

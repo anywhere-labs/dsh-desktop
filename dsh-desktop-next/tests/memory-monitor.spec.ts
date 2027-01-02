@@ -197,3 +197,27 @@ it('passes a full snapshot through sanitize, the JSONL history and the readable 
   instance.stop()
   diagnostics.flush()
 })
+
+it('exposes missing Host heartbeats and records unresponsive Host incident snapshots', async () => {
+  const { instance, records, snapshots } = monitor()
+  instance.start()
+  instance.hostStarted(4242)
+  expect(instance.hostHeartbeatMissing()).toBeUndefined()
+  await vi.advanceTimersByTimeAsync(MEMORY_SAMPLE_INTERVAL_MS * 3)
+  expect(instance.hostHeartbeatMissing()).toEqual({ pid: 4242, silenceMs: MEMORY_SAMPLE_INTERVAL_MS * 3 })
+  expect(records.some(record => record.event === 'heartbeat.missing')).toBe(true)
+
+  instance.incident({ process: 'host', pid: 4242, reason: 'unresponsive' })
+  instance.settle()
+  expect(snapshots()).toHaveLength(1)
+  expect(snapshots()[0]).toMatchObject({ fields: { triggers: 'host unresponsive' } })
+
+  instance.hostMemory({ rss: 100 * MB, heapTotal: 80 * MB, heapUsed: 60 * MB, external: 10 * MB, arrayBuffers: 5 * MB }, 4242)
+  expect(instance.hostHeartbeatMissing()).toBeUndefined()
+
+  await vi.advanceTimersByTimeAsync(MEMORY_SAMPLE_INTERVAL_MS * 3)
+  expect(instance.hostHeartbeatMissing()).toBeDefined()
+  instance.hostExited({ code: 0, signal: null, expected: true }, 4242)
+  expect(instance.hostHeartbeatMissing()).toBeUndefined()
+  instance.stop()
+})

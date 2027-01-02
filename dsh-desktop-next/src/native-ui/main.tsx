@@ -17,7 +17,7 @@ import './theme.css'
 import { Onboarding } from './onboarding.tsx'
 import { STARTUP_LIMIT_ACTION, StartupLimitCard } from './startup-limit.tsx'
 import { AUTOMATIC_PORT_ACTION, PortConflictCard } from './port-conflict.tsx'
-import { installPrimitivesStyles } from '../client/upstream-family.ts'
+import { installPrimitivesIconSprite } from '../client/upstream-family.ts'
 
 function App() {
   const adapter = useMemo(() => window.desktopNext ? new NextSettingsAdapter(window.desktopNext) : undefined, [])
@@ -32,11 +32,42 @@ function NativePages({ adapter }: { adapter: NextSettingsAdapter }) {
   const [page, setPage] = useState(location.hash.slice(1) || 'recovery')
   const [failure, setFailure] = useState('')
   const [busy, setBusy] = useState(false)
+  const [dataDirectoryEditing, setDataDirectoryEditing] = useState(false)
+  const [dataDirectoryDraft, setDataDirectoryDraft] = useState<string | undefined>(undefined)
   useEffect(() => { const change = () => setPage(location.hash.slice(1)); window.addEventListener('hashchange', change); return () => window.removeEventListener('hashchange', change) }, [])
   const perform = async (command: DesktopCommand): Promise<void> => {
     if (busy) return
     setFailure(''); setBusy(true)
     try { await adapter.command(command) } catch (error) { setFailure(error instanceof Error ? error.message : String(error)) } finally { setBusy(false) }
+  }
+  const handleRecoveryUrl = (rawUrl: string): void => {
+    let url: URL
+    try { url = new URL(rawUrl) } catch { return }
+    if (url.protocol !== 'dsh-recovery:' || busy) return
+    if (url.hostname === 'cancel-change-data-directory') {
+      setFailure('')
+      setDataDirectoryEditing(false)
+      setDataDirectoryDraft(undefined)
+      return
+    }
+    if (url.hostname === 'browse-data-directory') {
+      setFailure('')
+      setBusy(true)
+      void adapter.pickDataDirectory()
+        .then(picked => {
+          if (typeof picked === 'string') {
+            setDataDirectoryEditing(true)
+            setDataDirectoryDraft(picked)
+          }
+        })
+        .catch((error: unknown) => { setFailure(error instanceof Error ? error.message : String(error)) })
+        .finally(() => { setBusy(false) })
+      return
+    }
+    if (url.hostname === 'apply-data-directory') {
+      const target = url.searchParams.get('path') ?? ''
+      void perform({ type: 'recovery-action', action: 'apply-data-directory', path: target })
+    }
   }
   useEffect(() => {
     const navigate = (event: MouseEvent): void => {
@@ -55,9 +86,15 @@ function NativePages({ adapter }: { adapter: NextSettingsAdapter }) {
         recover: { type: 'recover' }, 'repair-global': { type: 'repair-global' },
         'open-home': { type: 'open-home' }, 'open-logs': { type: 'open-logs' },
       }
+      if (url.hostname === 'begin-change-data-directory') {
+        setFailure('')
+        setDataDirectoryEditing(true)
+        setDataDirectoryDraft(state?.home ?? '')
+        return
+      }
       const recoveryActions = ['open-checkpoint', 'preview-checkpoint', 'preview-uninstall',
         'preview-disable', 'preview-enable', 'open-settings-document',
-        'open-profile-patch', 'open-profile-manifest', 'show-diagnostics', 'show-failure-report', 'begin-change-data-directory',
+        'open-profile-patch', 'open-profile-manifest', 'show-diagnostics', 'show-failure-report',
         'restore-default-data-directory', 'factory-reset', STARTUP_LIMIT_ACTION, AUTOMATIC_PORT_ACTION]
       if (recoveryActions.includes(url.hostname)) {
         const slot = /^slot-([123])$/.exec(url.searchParams.get('id') ?? '')
@@ -108,8 +145,11 @@ function NativePages({ adapter }: { adapter: NextSettingsAdapter }) {
         `Restore the manifest, Profile patch and feature switches backed up before the repair on ${repaired}. The current configuration is backed up first; a plugin that caused the failure may return with them.`) }],
     ...report === undefined ? [] : [report.status === 'failed'
       ? { action: 'export-diagnostics', title: t('诊断报告', 'Diagnostic report'), label: copy.saveDiagnostics,
-        body: t('本次故障的诊断报告未能保存。反馈问题时，请导出诊断信息或提供此窗口的截图。',
-          'The diagnostic report for this failure could not be saved. When asking for support, export diagnostics or provide a screenshot of this window.') }
+        body: report.permissionDenied
+          ? t(`数据目录中的 logs 不可写${report.code ? `（${report.code}）` : ''}，未能自动保存故障报告。请检查数据目录写入权限，或点击下方按钮将诊断信息导出到其他可写目录。`,
+            `The logs folder in the data directory is not writable${report.code ? ` (${report.code})` : ''}, so the failure report could not be saved automatically. Check data directory write permissions, or use the button below to export diagnostics to another writable folder.`)
+          : t('本次故障的诊断报告未能保存。反馈问题时，请导出诊断信息或提供此窗口的截图。',
+            'The diagnostic report for this failure could not be saved. When asking for support, export diagnostics or provide a screenshot of this window.') }
       : { action: 'show-failure-report', title: t('诊断报告', 'Diagnostic report'), label: copy.showDiagnostics,
         body: reportName === undefined ? t('正在保存本次故障的诊断报告…', 'Saving the diagnostic report for this failure…')
           : t(`本次故障已保存为 ${reportName}，反馈问题时可作为附件。分享前请检查其中的本机路径和插件输出。`,
@@ -126,13 +166,18 @@ function NativePages({ adapter }: { adapter: NextSettingsAdapter }) {
     }) },
     ...(state.recovery?.error ? { snapshotError: state.recovery.error } : {}),
     profileDirectory: state.recovery?.profileDirectory,
-    dataDirectory: { currentDirectory: state.home, usingDefaultDirectory: state.recovery?.usingDefaultDirectory ?? true, editing: false },
+    dataDirectory: {
+      currentDirectory: state.home,
+      usingDefaultDirectory: state.recovery?.usingDefaultDirectory ?? true,
+      editing: dataDirectoryEditing,
+      ...(dataDirectoryDraft === undefined ? {} : { draftDirectory: dataDirectoryDraft }),
+    },
     busy: busy || state.busy, restartReady: true, activeTab: 'quick', configurationAvailable: true,
     diagnostics: state.recovery?.diagnosticsFile ? { status: 'saved', filename: state.recovery.diagnosticsFile } : { status: 'idle' }, logs: state.logs.slice(-24_000), profiles, profileActionToken: 'next', profileCreatorAvailable: true,
     terminalAvailable: state.platform === 'darwin' || state.platform === 'win32', safeModeAvailable: !state.safeMode, safeModeActive: state.safeMode,
     quickActions, notice: notice ?? (busy ? undefined : state.recovery?.notice),
   }
-  return <RecoveryApp state={recovery} copy={copy} support={recoverySupport(locale)}
+  return <RecoveryApp state={recovery} copy={copy} support={recoverySupport(locale)} onRecoveryUrl={handleRecoveryUrl}
     quickCards={<>
       {state.portConflict && <PortConflictCard locale={locale} conflict={state.portConflict} safeMode={state.safeMode} restart={copy.restart} />}
       <StartupLimitCard locale={locale} value={state.hostStartupTimeout} safeMode={state.safeMode}
@@ -140,5 +185,5 @@ function NativePages({ adapter }: { adapter: NextSettingsAdapter }) {
     </>} />
 }
 
-installPrimitivesStyles?.(document)
+installPrimitivesIconSprite?.(document)
 createRoot(document.getElementById('root')!).render(<CSPProvider disableStyleElements><App /></CSPProvider>)

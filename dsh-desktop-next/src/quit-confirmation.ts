@@ -94,15 +94,16 @@ export class DesktopQuitConfirmation {
     if (this.disposed) return false
     if (prompt === undefined) return true
     const { messages } = this.options.locale()
-    const windows = (this.options.platform ?? process.platform) === 'win32'
-    const icon = windows ? this.options.icon?.() : undefined
+    const platform = this.options.platform ?? process.platform
+    const branded = platform === 'win32' || platform === 'linux'
+    const icon = branded ? this.options.icon?.() : undefined
     const copy = ACTION_COPY[action]
     // Button order follows each platform: macOS lays buttons out right-to-left from index 0, so
     // "Quit" sits right of "Cancel"; the Windows task dialog keeps array order, "Quit" left of "Cancel".
     const result = await this.options.show({
-      type: windows ? 'none' : 'warning',
+      type: branded ? 'none' : 'warning',
       ...(icon === undefined ? {} : { icon }),
-      title: messages.aboutProduct,
+      title: platform === 'linux' ? '' : messages.aboutProduct,
       message: messages[copy.message],
       detail: messages[prompt],
       buttons: [messages[copy.button], messages.cancel],

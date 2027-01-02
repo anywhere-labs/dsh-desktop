@@ -1,6 +1,7 @@
 /**
- * Standard-log summaries of turns and MCP servers, kept in bounded per-session and per-server state. Records carry
- * failure codes and the diagnostic text the official status already shows, never prompts, arguments or model output.
+ * Standard-log summaries of turns and MCP servers, kept in bounded per-session and per-server state, and each MCP status
+ * transition for the developer log. Records carry failure codes and the diagnostic text the official status already
+ * shows, never prompts, arguments or model output.
  */
 import type { Context } from '@deepseek-ai/cordis'
 import type { McpManagedServerStatus } from '@deepseek-ai/dsh-mcp-manager'
@@ -59,6 +60,11 @@ export function observeMcp(ctx: Context, record: (input: LogInput) => void): voi
     /** Servers in an outage, and whether their automatic attempts ended. */
     const outages = new Map<string, boolean>()
     const status = (server: string, value: McpManagedServerStatus): void => {
+      // Every transition for the developer log, retries included; the standard records below summarize outages.
+      record({ source: 'host.mcp', event: 'status', developer: true, fields: { server, state: value.state,
+        ...('reason' in value && typeof value.reason === 'string' ? { reason: value.reason } : {}),
+        ...('attempt' in value && typeof value.attempt === 'number' ? { attempt: value.attempt } : {}),
+        ...('toolCount' in value && typeof value.toolCount === 'number' ? { toolCount: value.toolCount } : {}) } })
       const previous = outages.get(server)
       const emit = (event: string, level: 'info' | 'warn', message: string, fields: LogInput['fields']) => record({
         source: 'host.health', event: `mcp.${event}`, level, message: `MCP server ${server}: ${message}`,

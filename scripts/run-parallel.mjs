@@ -32,6 +32,29 @@ function releaseSlots(allocated) {
   }
 }
 
+let workspaceMap
+
+function workspaceDirs() {
+  if (workspaceMap !== undefined) return workspaceMap
+  workspaceMap = new Map()
+  const rootManifest = readManifest(rootDir)
+  for (const entry of rootManifest?.workspaces ?? []) {
+    const dir = resolve(rootDir, entry)
+    workspaceMap.set(entry, dir)
+    const manifest = readManifest(dir)
+    if (typeof manifest?.name === 'string') {
+      workspaceMap.set(manifest.name, dir)
+    }
+  }
+  return workspaceMap
+}
+
+export function resolveWorkspaceDir(workspaceName) {
+  const direct = resolve(rootDir, workspaceName)
+  if (existsSync(resolve(direct, 'package.json'))) return direct
+  return workspaceDirs().get(workspaceName) ?? direct
+}
+
 function readManifest(dir) {
   let manifest = manifestCache.get(dir)
   if (manifest === undefined) {
@@ -124,15 +147,19 @@ function buildEnv(cwd, extraEnv) {
   return env
 }
 
-async function runLeafCommand(rawCommand, cwd) {
+export function extractLeadingEnv(rawCommand) {
   let command = rawCommand.trim()
-  const extraEnv = {}
+  const env = {}
   while (true) {
     const envMatch = /^([A-Za-z_][A-Za-z0-9_]*)=([^\s]+)\s+(.+)$/s.exec(command)
     if (!envMatch) break
-    extraEnv[envMatch[1]] = envMatch[2]
+    env[envMatch[1]] = envMatch[2]
     command = envMatch[3].trim()
   }
+  return { command, env }
+}
+
+async function runLeafCommand(command, cwd, extraEnv = {}) {
   if (!command || command === 'true') return
 
   const weight = command.startsWith('vitest ') ? 2 : 1
@@ -183,7 +210,7 @@ async function runLeafCommand(rawCommand, cwd) {
               other.kill()
             } catch {}
           }
-          const error = new Error(`Command failed with exit code ${String(code)}: ${rawCommand}`)
+          const error = new Error(`Command failed with exit code ${String(code)}: ${command}`)
           error.exitCode = code ?? 1
           rejectPromise(error)
         }
@@ -194,7 +221,7 @@ async function runLeafCommand(rawCommand, cwd) {
   }
 }
 
-export async function runTask(rawTask, cwd) {
+export async function runTask(rawTask, cwd, inheritedEnv = {}) {
   if (failed) return
   const cleaned = rawTask.replace(/^true\s*&&\s*/, '').trim()
   if (!cleaned || cleaned === 'true') return
@@ -203,19 +230,22 @@ export async function runTask(rawTask, cwd) {
   if (steps.length > 1) {
     for (const step of steps) {
       if (failed) return
-      await runTask(step, cwd)
+      await runTask(step, cwd, inheritedEnv)
     }
     return
   }
 
-  const single = steps[0]
+  const { command: single, env: leadingEnv } = extractLeadingEnv(steps[0])
+  if (!single || single === 'true') return
+  const taskEnv = { ...inheritedEnv, ...leadingEnv }
+
   const workspaceMatch = /^yarn\s+workspace\s+([^\s]+)\s+(?:run\s+)?([a-zA-Z0-9:_-]+)$/.exec(single)
   if (workspaceMatch) {
     const [, workspace, scriptName] = workspaceMatch
-    const workspaceDir = resolve(rootDir, workspace)
+    const workspaceDir = resolveWorkspaceDir(workspace)
     const script = readManifest(workspaceDir)?.scripts?.[scriptName]
     if (typeof script === 'string') {
-      await runTask(script, workspaceDir)
+      await runTask(script, workspaceDir, taskEnv)
       return
     }
   }
@@ -225,7 +255,7 @@ export async function runTask(rawTask, cwd) {
     const [, scriptName] = scriptMatch
     const script = readManifest(cwd)?.scripts?.[scriptName]
     if (typeof script === 'string') {
-      await runTask(script, cwd)
+      await runTask(script, cwd, taskEnv)
       return
     }
   }
@@ -233,11 +263,11 @@ export async function runTask(rawTask, cwd) {
   const parallelMatch = /^node\s+(?:\.\.\/)?scripts\/run-parallel\.mjs\s+(.+)$/s.exec(single)
   if (parallelMatch) {
     const subTasks = parseParallelArgs(parallelMatch[1])
-    await Promise.all(subTasks.map(task => runTask(task, cwd)))
+    await Promise.all(subTasks.map(task => runTask(task, cwd, taskEnv)))
     return
   }
 
-  await runLeafCommand(single, cwd)
+  await runLeafCommand(single, cwd, taskEnv)
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

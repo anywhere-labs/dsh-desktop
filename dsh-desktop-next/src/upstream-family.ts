@@ -6,11 +6,16 @@ import { installUnpackedPackageResolution } from './host/unpacked-package.ts'
  * of the source stays mirrored.
  */
 import type { Context } from '@deepseek-ai/cordis'
+import type {} from '@deepseek-ai/dsh-agent'
 import type { ProfileContext, StartupError } from '@deepseek-ai/dsh-app-boot'
 import type {} from '@deepseek-ai/dsh-client-connection'
 import type { IndexInjection, WebEntryUrl, WebFallback as WebServerFallback, WebResource, WebResourceRoute, WebRoute } from '@deepseek-ai/dsh-host-webserver'
 
-export { ON_DEMAND_BUNDLES, OPTIONAL_BUNDLES, PROFILE_TEMPLATES } from '@deepseek-ai/dsh-official-bundles'
+import { CONNECTOR_BUNDLES, ON_DEMAND_BUNDLES } from '@deepseek-ai/dsh-official-bundles'
+
+// Both installers pin packages to the running release. Profile cleanup covers packages installed by either.
+export const PROFILE_VERSIONED_BUNDLES: readonly string[] = [...ON_DEMAND_BUNDLES, ...CONNECTOR_BUNDLES]
+export { OPTIONAL_BUNDLES, PROFILE_TEMPLATES } from '@deepseek-ai/dsh-official-bundles'
 
 /**
  * Render the plugin states and missing-service observations a failed startup recorded before
@@ -53,11 +58,6 @@ export { installFileActions } from './upstream-family/file-actions.ts'
 export { installDesktopFileDrag } from './upstream-family/file-drag.ts'
 export { createFileDragAuthorization } from './upstream-family/file-drag-authorization.ts'
 export { installHostFileDragResources } from './upstream-family/file-drag-resource.ts'
-
-// The LiveShare bundle of dsh 0.2.2 signs its owner in through a Relay popup the page opens itself. The Desktop window
-// opens that one popup, keeps it on web pages, and addresses the Relay's code to the Desktop document. The module lives
-// below src/upstream-family/.
-export { liveshareOwnerLogin } from './upstream-family/liveshare-owner-login.ts'
 
 /**
  * Collect the Web boot injections for the Desktop window.
@@ -143,9 +143,65 @@ export function wrapFallback(fallback: WebFallback, wrap: ResponderWrappers): We
 }
 
 /** Profile selections retired by this upstream family; session data is never rewritten. */
-export const RETIRED_PROFILE_BUNDLES: readonly string[] = ['@deepseek-ai/dsh-experimental-agent-team-profile', '@deepseek-ai/dsh-experimental-agent-team-web-profile', '@deepseek-ai/dsh-experimental-tool-worktree']
+export const RETIRED_PROFILE_BUNDLES: readonly string[] = ['@deepseek-ai/dsh-experimental-agent-team-profile', '@deepseek-ai/dsh-experimental-agent-team-web-profile', '@deepseek-ai/dsh-experimental-tool-worktree', '@deepseek-ai/dsh-deepseek-chat-import', '@deepseek-ai/dsh-client-ui-rewind', '@deepseek-ai/dsh-experimental-ralph-bundle']
+
+// Upstream 0.4.0 removed `@deepseek-ai/dsh-workflow` (#10511). Keep local event declarations so
+// developer-diagnostics stays typed and compatible if a profile still mounts a legacy workflow provider.
+interface LegacyWorkflowInfo { readonly id: string }
+interface LegacyWorkflowAgent { readonly seq: number; readonly childId: string; readonly outcome?: string }
+interface LegacyWorkflowResult { readonly stopReason: string; readonly errorCode?: string; readonly agentsStarted: number }
+declare module '@deepseek-ai/cordis' {
+  interface Events {
+    'workflow/start'(info: LegacyWorkflowInfo): void
+    'workflow/phase'(info: LegacyWorkflowInfo): void
+    'workflow/agent-start'(info: LegacyWorkflowInfo, agent: LegacyWorkflowAgent): void
+    'workflow/agent-end'(info: LegacyWorkflowInfo, agent: LegacyWorkflowAgent): void
+    'workflow/end'(info: LegacyWorkflowInfo, result: LegacyWorkflowResult): void
+  }
+}
+
+/** Profile bundle selections renamed by this upstream family, migrated in place after a recovery backup. */
+export const RENAMED_PROFILE_BUNDLES: Readonly<Record<string, string>> = {
+  '@deepseek-ai/dsh-client-ui-environment': '@deepseek-ai/dsh-client-ui-exec-host',
+}
+
+/** Operating systems this upstream release's DeepSeek Platform account identity accepts as Desktop clients. */
+export type DesktopPlatformAccountOs = 'darwin' | 'win32' | 'linux'
+
+/** Map the host OS to the Platform client platform accepted by this upstream release, or null for Web fallback. */
+export function resolveDesktopPlatformAccountOs(platform: NodeJS.Platform): DesktopPlatformAccountOs | null {
+  return platform === 'darwin' || platform === 'win32' || platform === 'linux' ? platform : null
+}
 
 /** Office skills now reside in their package and must be readable by external tools. */
 export function installOfficeSkillResolution(runtimeDir: string) { return installUnpackedPackageResolution(runtimeDir, '@deepseek-ai/dsh-skill-office', 'Office skills') }
+
+/** Normalized failed-request metadata shared across dsh 0.3.x (`agent/request-error`) and 0.4.x (`agent/request-finish`). */
+export interface AgentRequestFailureInfo {
+  readonly sessionId: string
+  readonly turn: number
+  readonly step: number
+  readonly provider: string
+  readonly failure: {
+    readonly code: string
+    readonly status?: number
+    readonly providerRetryAfterMs?: number
+    readonly requestId?: string | number
+  }
+}
+
+/**
+ * Observe failed LLM request attempts and their retry waterfall decision.
+ * dsh 0.4.0 unified `agent/request-error` into `agent/request-finish` (`reason.kind === 'error'`).
+ */
+export function onAgentRequestFailure(
+  ctx: Context,
+  handler: <T extends { readonly kind?: string } | undefined>(info: AgentRequestFailureInfo, next: () => Promise<T>) => Promise<T>,
+): void {
+  ctx.on('agent/request-finish', async ({ agent, turn, step, config, reason }, next) => {
+    if (reason.kind !== 'error') return next()
+    return handler({ sessionId: String(agent.id), turn, step, provider: config.provider, failure: reason.failure }, next)
+  })
+}
 
 export { OFFICIAL_CUA_PROVIDER_PACKAGE, installOfficialCuaResolution } from './upstream-family/official-cua.ts'

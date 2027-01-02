@@ -39,12 +39,14 @@ export function manualInstallHint(item: CatalogItem): MarketManualInstallHint | 
       const source = normalizeGitHubInstallSource(item.repository, item.installSource)
       const target = `github:${source.owner}/${source.repo}#${source.commit}`
       const subdirectory = source.subdirectory === undefined ? '' : `&path:/${source.subdirectory}`
+      // Double-quote the pinned GitHub spec so `&path:` is preserved safely across POSIX shells, PowerShell, and cmd.exe.
+      // `normalizeGitHubInstallSource` restricts owner, repo, commit, and subdirectory segments to shell-inert characters.
       return {
         ...identity(item),
         kind: 'github',
         mutable: false,
         desktopVerification: 'not-verified',
-        displayCommand: `dsh plugin add ${target}${subdirectory}`,
+        displayCommand: `dsh plugin add "${target}${subdirectory}"`,
       }
     } catch {
       return undefined

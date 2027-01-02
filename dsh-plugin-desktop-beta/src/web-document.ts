@@ -1,7 +1,6 @@
 /** Local Web document and authenticated HTTP forwarding for the application window. */
 import { readFile } from 'node:fs/promises'
 import { extname, resolve, sep } from 'node:path'
-import type { OnBeforeSendHeadersListenerDetails, WebContents } from 'electron'
 import { NATIVE_ACCESS_HEADER } from './desktop-contract.ts'
 
 const MIME: Readonly<Record<string, string>> = {
@@ -9,49 +8,57 @@ const MIME: Readonly<Record<string, string>> = {
   '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.json': 'application/json',
   '.woff2': 'font/woff2', '.png': 'image/png', '.ico': 'image/x-icon',
 }
-/**
- * Pre-Cordis globals injected into the application index.
- *
- * `__DSH_FILE_UPLOAD__` is the file-upload plugin's documented page-owned carrier. Without it the
- * plugin posts Blob and stream bodies from a blob-URL dedicated Worker, and Electron never shows
- * Worker requests on a custom protocol to `webRequest` (verified on Electron 44.0.0): they cannot
- * carry the native renderer marker, and the protocol handler cannot tell an owned Worker from one
- * started by another window or a foreign frame. Every non-image attachment therefore received the
- * gate's 403. The page's own `fetch` runs in the owned main frame, which the gate already marks.
- * The carrier reports no byte progress; uploads go to the loopback Host, so the card only skips
- * its intermediate progress.
- */
-export const APP_BOOT_SCRIPT = '<script>globalThis.__DSH_BOOT_READY__ = Promise.withResolvers();'
-  + 'globalThis.__DSH_FILE_UPLOAD__ = { fetch: (input, init) => fetch(input, init) }</script>'
-// Cover both the empty document and the official boot page; normal UI keeps its own palette.
-const LOADING_STYLE = `<style id="dsh-next-loading-style">
-html:has(#root:empty), html:has([data-dsh-boot]) { color-scheme: dark; background: #000 !important; }
-body:has(#root:empty), body:has([data-dsh-boot]) { background: #000 !important; }
-[data-dsh-boot] {
-  background: #000 !important;
+/** Pre-Cordis boot promise injected into the application index, matching upstream Desktop. */
+export const APP_BOOT_SCRIPT = '<script>globalThis.__DSH_BOOT_READY__ = Promise.withResolvers()</script>'
+export type LoadingTheme = 'light' | 'dark' | 'system'
+
+const LIGHT_BOOT_TOKENS = `background: #fff !important;
+  --dsw-alias-bg-base: #fff;
+  --dsw-alias-label-primary: #0f1115;
+  --dsw-alias-label-secondary: #61666b;
+  --dsw-alias-label-tertiary: #81858c;
+  --dsw-alias-border-l2: rgb(0 0 0 / 10%);
+  --dsw-alias-brand-primary: #0f1115;`
+
+const DARK_BOOT_TOKENS = `background: #000 !important;
   --dsw-alias-bg-base: #000;
   --dsw-alias-label-primary: #f9fafb;
   --dsw-alias-label-secondary: #cfd3d6;
   --dsw-alias-label-tertiary: #adb2b8;
   --dsw-alias-border-l2: rgb(255 255 255 / 12%);
-  --dsw-alias-brand-primary: #f9fafb;
+  --dsw-alias-brand-primary: #f9fafb;`
+
+// Pre-Host dark rules: active only before ui-theme writes html[data-ds-theme-source].
+const PRE_BOOT_DARK_RULES = `html:not([data-ds-theme-source]):has(#root:empty), html:not([data-ds-theme-source]):has([data-dsh-boot]) { color-scheme: dark; background: #000 !important; }
+html:not([data-ds-theme-source]) body:has(#root:empty), html:not([data-ds-theme-source]) body:has([data-dsh-boot]) { background: #000 !important; --dsw-alias-label-primary: #f9fafb; }
+html:not([data-ds-theme-source]) [data-dsh-boot] {
+  ${DARK_BOOT_TOKENS}
+}`
+
+/**
+ * Cover both the empty document and the official boot page; normal UI keeps its own palette.
+ * Light (#fff) is the base fallback so failed or unavailable OS theme detection renders white;
+ * dark renders black (#000). Once Host boot injections set `html[data-ds-theme-source]` and
+ * `body[data-ds-dark-theme]`, the loading surface tracks `body[data-ds-dark-theme]`.
+ */
+export function loadingStyle(theme: LoadingTheme = 'system'): string {
+  const preBootDark = theme === 'dark'
+    ? `\n${PRE_BOOT_DARK_RULES}`
+    : theme === 'system'
+      ? `\n@media (prefers-color-scheme: dark) {\n${PRE_BOOT_DARK_RULES}\n}`
+      : ''
+  return `<style id="dsh-next-loading-style">
+html:has(#root:empty), html:has([data-dsh-boot]) { color-scheme: light; background: #fff !important; }
+body:has(#root:empty), body:has([data-dsh-boot]) { background: #fff !important; --dsw-alias-label-primary: #0f1115; }
+[data-dsh-boot] {
+  ${LIGHT_BOOT_TOKENS}
+}${preBootDark}
+html:has(body[data-ds-dark-theme]):has(#root:empty), html:has(body[data-ds-dark-theme]):has([data-dsh-boot]) { color-scheme: dark; background: #000 !important; }
+body[data-ds-dark-theme]:has(#root:empty), body[data-ds-dark-theme]:has([data-dsh-boot]) { background: #000 !important; --dsw-alias-label-primary: #f9fafb; }
+body[data-ds-dark-theme] [data-dsh-boot] {
+  ${DARK_BOOT_TOKENS}
 }
 </style>`
-
-/** Mark live same-origin frames in the owned window; strip the marker from other targets and redirects. */
-export function appRequestHeaders(
-  request: Pick<OnBeforeSendHeadersListenerDetails, 'url' | 'webContentsId' | 'webContents' | 'frame' | 'resourceType' | 'requestHeaders'>,
-  owner: Pick<WebContents, 'id' | 'mainFrame'> | undefined,
-  nativeToken: string | undefined,
-): Record<string, string> {
-  const headers = Object.fromEntries(Object.entries(request.requestHeaders)
-    .filter(([name]) => name.toLowerCase() !== NATIVE_ACCESS_HEADER))
-  const target = new URL(request.url)
-  if (target.protocol === 'dsh-app:' && target.host === 'app' && !target.username && !target.password && owner && nativeToken
-    && request.webContentsId === owner.id && (!request.webContents || request.webContents.id === owner.id)
-    && request.resourceType !== 'mainFrame' && request.frame
-    && !request.frame.detached && request.frame.origin === 'dsh-app://app') headers[NATIVE_ACCESS_HEADER] = nativeToken
-  return headers
 }
 
 /**
@@ -60,7 +67,12 @@ export function appRequestHeaders(
  * @param root - Packaged Web dist directory.
  * @returns Static response, or a missing/invalid path response.
  */
-export async function serveWebDocument(request: Request, root: string, waitForHost = true): Promise<Response> {
+export async function serveWebDocument(
+  request: Request,
+  root: string,
+  waitForHost = true,
+  loadingTheme: LoadingTheme = 'system',
+): Promise<Response> {
   if (!['GET', 'HEAD'].includes(request.method)) return new Response(null, { status: 405 })
   const url = new URL(request.url)
   let pathname: string
@@ -74,10 +86,27 @@ export async function serveWebDocument(request: Request, root: string, waitForHo
     throw error
   }
   const content = waitForHost && (pathname === '/' || pathname === '/index.html')
-    ? body.toString().replace('<head>', '<head>' + LOADING_STYLE + APP_BOOT_SCRIPT) : new Uint8Array(body)
+    ? body.toString().replace('<head>', '<head>' + loadingStyle(loadingTheme) + APP_BOOT_SCRIPT) : new Uint8Array(body)
   return new Response(request.method === 'HEAD' ? null : content, {
     headers: { 'content-type': MIME[extname(target)] ?? 'application/octet-stream' },
   })
+}
+
+export type DesktopHostAuthFailureReason = 'storage-unavailable' | 'authentication-failed'
+
+/** Typed failure raised when exchanging the owned Host launch URL for a browser cookie. */
+export class DesktopHostAuthError extends Error {
+  readonly status: number
+  readonly reason: DesktopHostAuthFailureReason
+  readonly detail: string | undefined
+
+  constructor(message: string, status: number, reason: DesktopHostAuthFailureReason, detail?: string) {
+    super(message)
+    this.name = 'DesktopHostAuthError'
+    this.status = status
+    this.reason = reason
+    this.detail = detail
+  }
 }
 
 /**
@@ -88,10 +117,26 @@ export async function serveWebDocument(request: Request, root: string, waitForHo
 export async function authenticateWebHost(url: string, nativeToken?: string): Promise<string> {
   const response = await fetch(url, { redirect: 'manual', ...(nativeToken ? { headers: { [NATIVE_ACCESS_HEADER]: nativeToken } } : {}) })
   const cookie = response.headers.get('set-cookie')
-  await response.body?.cancel()
-  if (response.status !== 303 || cookie === null) throw new Error('Desktop Host authentication failed')
-  const end = cookie.indexOf(';')
-  return end < 0 ? cookie : cookie.slice(0, end)
+  if (response.status === 303 && cookie !== null) {
+    await response.body?.cancel()
+    const end = cookie.indexOf(';')
+    return end < 0 ? cookie : cookie.slice(0, end)
+  }
+  const detail = (await response.text().catch(() => '')).trim().replace(/\s+/gu, ' ').slice(0, 240) || undefined
+  if (response.status === 503) {
+    throw new DesktopHostAuthError(
+      `Desktop Host login storage unavailable (HTTP 503)${detail ? `: ${detail}` : ''}`,
+      response.status,
+      'storage-unavailable',
+      detail,
+    )
+  }
+  throw new DesktopHostAuthError(
+    `Desktop Host authentication failed (HTTP ${String(response.status)})${detail ? `: ${detail}` : ''}`,
+    response.status,
+    'authentication-failed',
+    detail,
+  )
 }
 
 /**
@@ -122,12 +167,17 @@ const PLUGIN_BUNDLE_PATH = /^\/plugins\//u
 export async function forwardWebRequest(request: Request, host: string, cookie: string, nativeToken: string): Promise<Response> {
   const source = new URL(request.url)
   const origin = request.headers.get('origin')
-  // Custom-protocol fetches can omit Origin. The native session marks only
-  // requests from live same-origin frames in our owned window; an HTTP header or referrer alone is
-  // insufficient. Keep this compatible with the upstream's Electron 44.0 ABI.
+  const initiatorOrigin = (request as Request & { initiatorOrigin?: string }).initiatorOrigin
+  // Only the owned application window loads in defaultSession; shell UI, sidebar browser guests,
+  // Platform views and sign-in popups live in isolated session partitions without dsh-app://app.
+  // Primary-window cross-origin loopback plugin iframes also share defaultSession, and Chromium
+  // omits the Origin header on custom-protocol fetches from them, so verify Electron's unforgeable
+  // `request.initiatorOrigin` when present while allowing browser-initiated loads (undefined),
+  // same-origin frames, `<a download>`, and app blob-URL Workers (`initiatorOrigin === 'dsh-app://app'`).
   if (source.protocol !== 'dsh-app:' || source.host !== 'app' || source.username || source.password
-    || !nativeToken || request.headers.get(NATIVE_ACCESS_HEADER) !== nativeToken) return new Response(null, { status: 403 })
+    || !nativeToken) return new Response(null, { status: 403 })
   if (origin !== null && origin !== 'dsh-app://app') return new Response(null, { status: 403 })
+  if (initiatorOrigin !== undefined && initiatorOrigin !== 'dsh-app://app') return new Response(null, { status: 403 })
   // The official connect.js accepts an explicit ws query. Its same-origin
   // fallback would otherwise derive ws://app from this custom-protocol iframe.
   // Keep the frontend local, and use the authenticated Host's public CDP proxy
@@ -156,7 +206,7 @@ export async function forwardWebRequest(request: Request, host: string, cookie: 
   headers.set('cookie', cookie)
   headers.set(NATIVE_ACCESS_HEADER, nativeToken)
   // Preserve same-origin semantics for every owned plugin route, including
-  // /dsh-market/*. Translate only after validating the native frame marker and
+  // /dsh-market/*. Translate only after validating the request authority and
   // source origin; the HTTP client supplies Host from this owned target URL.
   headers.set('origin', target.origin)
   headers.set('sec-fetch-site', 'same-origin')

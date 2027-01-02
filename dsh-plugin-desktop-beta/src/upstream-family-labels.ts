@@ -4,20 +4,15 @@
  * (scripts/verify-desktop-variants.mjs); it stays free of imports because renderer bundles use it.
  */
 
-/**
- * Official connector plugins this release publishes on npm without listing them anywhere. Desktop adds them to the
- * official on-demand catalog (`patches/dsh-official-bundles@<version>.patch`), so they install at the running DSH
- * version, and lists them among the Beta plugins in this order.
- */
-export const OFFICIAL_CONNECTORS: readonly string[] | undefined = [
-  '@deepseek-ai/dsh-linear',
-  '@deepseek-ai/dsh-notion',
-  '@deepseek-ai/dsh-tencent-docs',
-  '@deepseek-ai/dsh-feishu',
-  '@deepseek-ai/dsh-wecom',
-  '@deepseek-ai/dsh-tencent-meeting',
-  '@deepseek-ai/dsh-dingtalk',
-]
+export const BETA_ON_DEMAND = {
+  sidechat: '@deepseek-ai/dsh-client-ui-sidechat',
+} as const
+
+/** Official experimental Execution Host bundle (SSH remote execution), surfaced in Desktop's Beta plugins group. */
+export const OFFICIAL_ENVIRONMENT_BUNDLE = '@deepseek-ai/dsh-client-ui-exec-host'
+
+/** Official experimental IM bundle (Feishu / Lark, QQ and Telegram bots), shipped by Desktop in Beta plugins. */
+export const OFFICIAL_IM_BUNDLE = '@deepseek-ai/dsh-im-bundle'
 
 /** How the official `@deepseek-ai/dsh-experimental-plugin-market-bundle` presents itself in its locale files. */
 export const OFFICIAL_PLUGIN_INDEX = {

@@ -11,7 +11,7 @@ import type { CommandDefinition, CommandResult } from '@deepseek-ai/dsh-commands
 import { createUserMessage } from '@deepseek-ai/dsh-llm'
 import type { Session } from '@deepseek-ai/dsh-session'
 import type {} from '@deepseek-ai/dsh-system-prompt'
-import type {} from '@deepseek-ai/dsh-tools'
+import { ToolRegistryUnavailableError } from '@deepseek-ai/dsh-tools'
 import { atomicJson, readPrivateFile } from '../private-files.ts'
 import { officialComputerUse } from '../upstream-family.ts'
 
@@ -185,12 +185,18 @@ export function installComputerUseCommand(ctx: Context, profileDir: string): Com
     const registerCommand = officialComputerUse?.commandRegistrar(runtimeCtx)
       ?? ((definition: CommandDefinition): (() => void) => runtimeCtx.commands.register(definition))
 
-    const getGlobalCuaToolNames = (): string[] =>
-      runtimeCtx.tools
-        .schemas()
-        .map(schema => schema.name)
-        .filter(name => name.startsWith(CUA_TOOL_PREFIX))
-        .sort()
+    // Computer Use (Next) registers its tools in the root scope, which the deployment's native root lists.
+    const getGlobalCuaToolNames = (): string[] => {
+      let tools: readonly { readonly name: string }[]
+      try {
+        tools = runtimeCtx.tools.getAll()
+      } catch (error) {
+        // Without an available root no Agent can call a tool, so there is nothing to gate yet.
+        if (error instanceof ToolRegistryUnavailableError) return []
+        throw error
+      }
+      return tools.map(tool => tool.name).filter(name => name.startsWith(CUA_TOOL_PREFIX)).sort()
+    }
 
     const clearAgentGate = (agent: Agent): void => {
       const gate = agentGates.get(agent)

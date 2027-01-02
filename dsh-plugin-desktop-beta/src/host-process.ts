@@ -10,10 +10,14 @@ import type { DesktopNotification } from './desktop-contract.ts'
 import { exitSummary } from './exit-code.ts'
 import { FAIL_LOUD_LINE, hostCrash, outsidePackage, stackPackages, type HostCrash } from './host-crash.ts'
 import { isDesktopStartupEntry, MAX_STARTUP_ENTRIES, type DesktopStartupEntry } from './host-startup-limit.ts'
+import { DesktopHostControlTimeoutError, type DesktopHostControlOperation, type HostControlTimeoutRecord } from './host-unresponsive.ts'
 import { isHostMemoryUsage, type HostMemoryUsage, type MemoryHostExit } from './memory-monitor.ts'
+
+export { DesktopHostControlTimeoutError }
 import { isDesktopNotification } from './notifications.ts'
 import type { DesktopPermission, DesktopPermissionAction, DesktopPermissionSnapshot } from './permissions.ts'
 import type { DesktopQuitInspection } from './host/quit-inspection.ts'
+import { isServiceSettingsHostAction, type ServiceSettingsHostAction } from './service-settings-contract.ts'
 import { createFileDragAuthorization, isOperationEvidence } from './upstream-family.ts'
 
 interface ReadyEvent {
@@ -42,6 +46,47 @@ interface PlatformSessionEvent {
 export type DesktopPlatformLoginRequest = { readonly action: 'open'; readonly url: string } | { readonly action: 'close'; readonly focus: boolean }
 
 type PlatformLoginEvent = { readonly type: 'platform-login' } & DesktopPlatformLoginRequest
+
+/** Tokens Anywhere sign-in hand-off from the Tokens Anywhere plugin, through src/host/tokens-anywhere-shell.ts. */
+export type DesktopAnywhereLoginRequest =
+  | { readonly action: 'open'; readonly url: string; readonly callback: string }
+  | { readonly action: 'close'; readonly focus: boolean }
+
+/** Local files the Anywhere account writes: the active Profile's configuration, and the credentials document. */
+export type DesktopAnywhereFile = 'profile-config' | 'credentials'
+
+/** Terminal sign-in outcome reported by the Tokens Anywhere plugin to the Electron shell. */
+export interface DesktopAnywhereSignInOutcome {
+  readonly attemptId: string
+  readonly initialOrigin: string
+  readonly finalOrigin: string
+  readonly status: 'succeeded' | 'failed' | 'cancelled' | 'expired'
+  readonly errorCode?: string
+}
+
+/** What the Anywhere account asks of the Electron shell. */
+export interface DesktopAnywhereBridge {
+  /** Show an attempt's authorize page in the built-in window, or settle the attempt once it ended. */
+  login(request: DesktopAnywhereLoginRequest): void
+  /** Show one of the files the account writes in the system file manager. */
+  reveal(file: DesktopAnywhereFile): void
+  /** Optional hook receiving terminal sign-in outcomes for host-level telemetry. */
+  outcome?(outcome: DesktopAnywhereSignInOutcome): void
+}
+
+type AnywhereLoginEvent = { readonly type: 'anywhere-login' } & DesktopAnywhereLoginRequest
+
+interface AnywhereRevealEvent {
+  readonly type: 'anywhere-reveal'
+  readonly file: DesktopAnywhereFile
+}
+
+type AnywhereOutcomeEvent = { readonly type: 'anywhere-outcome' } & DesktopAnywhereSignInOutcome
+
+/** The loopback redirect URI Tokens Anywhere accepts from DSH (anywhere-tokenhub docs/oauth-provider-design.md §3). */
+function isAnywhereCallback(value: unknown): boolean {
+  return typeof value === 'string' && /^http:\/\/127\.0\.0\.1:[1-9][0-9]{3,4}\/oauth\/callback$/u.test(value)
+}
 
 /** Same destination rule as upstream Desktop's account backend: HTTPS, or loopback HTTP for development. */
 function isPlatformLoginDestination(value: unknown): boolean {
@@ -73,10 +118,33 @@ type QuitInspectionEvent = { readonly type: 'quit-inspection'; readonly requestI
 
 export type { DesktopQuitInspection }
 
+/** Profile-wide reason an HMR reconciliation still requires a full restart. */
+export type DesktopHotReloadRestartReason = 'module-comparison' | 'package-moved'
+
+/** Summary of one Host HMR profile reconciliation (`ctx.hmr.reconcileProfile`). */
+export interface DesktopHotReloadResult {
+  readonly applied: boolean
+  readonly warnings: readonly string[]
+  readonly pendingCount: number
+  readonly restartReason?: DesktopHotReloadRestartReason
+}
+
+interface HotReloadEvent extends DesktopHotReloadResult {
+  readonly type: 'hot-reload'
+  readonly requestId: number
+  readonly error?: string
+}
+
 /** Quit inspection deadline; a slower Host counts as unknown work and the shell asks before quitting. */
 export const QUIT_INSPECTION_DEADLINE_MS = 2_000
 
-type DesktopHostEvent = ReadyEvent | FatalEvent | PlatformSessionEvent | PlatformLoginEvent | InjectionsEvent | StartupEntriesEvent | QuitInspectionEvent | ({ readonly type: 'memory' } & HostMemoryUsage) | { type: 'permission'; requestId: number; action: DesktopPermissionAction; permission: DesktopPermission } | { type: 'logging-config'; requestId: number; error?: string } | { type: 'browser-access'; requestId: number; error?: string } | { type: 'notification'; notification: DesktopNotification } | { readonly type: 'shutdown-complete' } | { readonly type: 'desktop-action'; readonly action: 'restart' | 'terminal' } | {
+/** Hot-reload deadline; reconciling changed plugins and profile patches should complete within this budget. */
+export const HOT_RELOAD_DEADLINE_MS = 30_000
+
+/** Handles browser-safe service settings queries and commands forwarded from the Host over IPC. */
+export type DesktopServiceSettingsHandler = (request: ServiceSettingsHostAction) => Promise<unknown>
+
+type DesktopHostEvent = ReadyEvent | FatalEvent | PlatformSessionEvent | PlatformLoginEvent | AnywhereLoginEvent | AnywhereRevealEvent | AnywhereOutcomeEvent | InjectionsEvent | StartupEntriesEvent | QuitInspectionEvent | HotReloadEvent | ({ readonly type: 'memory' } & HostMemoryUsage) | { type: 'permission'; requestId: number; action: DesktopPermissionAction; permission: DesktopPermission } | ({ readonly type: 'service-settings'; readonly requestId: number } & ServiceSettingsHostAction) | { type: 'logging-config'; requestId: number; error?: string } | { type: 'browser-access'; requestId: number; error?: string } | { type: 'notification'; notification: DesktopNotification } | { readonly type: 'shutdown-complete' } | { readonly type: 'desktop-action'; readonly action: 'restart' | 'terminal' } | {
   readonly type: 'update-tasks'
   readonly requestId: number
   readonly active: boolean
@@ -121,6 +189,17 @@ function isDesktopHostEvent(message: unknown): message is DesktopHostEvent {
     }
     case 'platform-login':
       return (candidate.action === 'close' && typeof candidate.focus === 'boolean') || (candidate.action === 'open' && isPlatformLoginDestination(candidate.url))
+    case 'anywhere-login':
+      return (candidate.action === 'close' && typeof candidate.focus === 'boolean')
+        || (candidate.action === 'open' && isPlatformLoginDestination(candidate.url) && isAnywhereCallback(candidate.callback))
+    case 'anywhere-reveal':
+      return candidate.file === 'profile-config' || candidate.file === 'credentials'
+    case 'anywhere-outcome':
+      return typeof candidate.attemptId === 'string' && candidate.attemptId.length > 0 && candidate.attemptId.length <= 64
+        && typeof candidate.initialOrigin === 'string' && candidate.initialOrigin.length <= 256
+        && typeof candidate.finalOrigin === 'string' && candidate.finalOrigin.length <= 256
+        && typeof candidate.status === 'string' && ['succeeded', 'failed', 'cancelled', 'expired'].includes(candidate.status)
+        && (candidate.errorCode === undefined || (typeof candidate.errorCode === 'string' && candidate.errorCode.length <= 64))
     case 'fatal':
       return typeof candidate.message === 'string' && (candidate.diagnostic === undefined || typeof candidate.diagnostic === 'string')
     case 'notification':
@@ -129,6 +208,9 @@ function isDesktopHostEvent(message: unknown): message is DesktopHostEvent {
       return Number.isSafeInteger(candidate.requestId) && (candidate.requestId as number) > 0
         && typeof candidate.action === 'string' && ['query', 'request', 'open-settings'].includes(candidate.action)
         && typeof candidate.permission === 'string' && ['microphone', 'screen', 'accessibility'].includes(candidate.permission)
+    case 'service-settings':
+      return Number.isSafeInteger(candidate.requestId) && (candidate.requestId as number) > 0
+        && isServiceSettingsHostAction(candidate)
     case 'desktop-action':
       return candidate.action === 'restart' || candidate.action === 'terminal'
     case 'update-tasks':
@@ -147,6 +229,12 @@ function isDesktopHostEvent(message: unknown): message is DesktopHostEvent {
     case 'quit-inspection':
       return Number.isSafeInteger(candidate.requestId) && typeof candidate.activeTasks === 'boolean'
         && typeof candidate.scheduledTasks === 'boolean' && (candidate.error === undefined || typeof candidate.error === 'string')
+    case 'hot-reload':
+      return Number.isSafeInteger(candidate.requestId) && typeof candidate.applied === 'boolean'
+        && Array.isArray(candidate.warnings) && candidate.warnings.every(item => typeof item === 'string')
+        && Number.isSafeInteger(candidate.pendingCount) && (candidate.pendingCount as number) >= 0
+        && (candidate.restartReason === undefined || candidate.restartReason === 'module-comparison' || candidate.restartReason === 'package-moved')
+        && (candidate.error === undefined || typeof candidate.error === 'string')
     default:
       return false
   }
@@ -285,12 +373,14 @@ export class DesktopHostProcess {
   private stopping = false
   private shutdownCompleted = false
   private nextControlId = 1
+  private lastControlTimeout: HostControlTimeoutRecord | undefined
   private readonly taskQueries = new Map<number, { resolve: (active: boolean) => void; reject: (error: Error) => void }>()
   private readonly accessRequests = new Map<number, { resolve: () => void; reject: (error: Error) => void }>()
   private readonly loggingRequests = new Map<number, { resolve: () => void; reject: (error: Error) => void }>()
   private readonly injectionRequests = new Map<number, { resolve: (injections: readonly unknown[]) => void; reject: (error: Error) => void }>()
   private readonly startupQueries = new Map<number, { resolve: (entries: readonly DesktopStartupEntry[]) => void; reject: (error: Error) => void }>()
   private readonly quitQueries = new Map<number, { resolve: (inspection: DesktopQuitInspection) => void; reject: (error: Error) => void }>()
+  private readonly hotReloadRequests = new Map<number, { resolve: (result: DesktopHotReloadResult) => void; reject: (error: Error) => void }>()
   /** Authorizes the workspace files native file drags borrow, where the followed DSH release drags files natively. */
   readonly dragResources = createFileDragAuthorization?.(message => new Promise<void>((resolve, reject) => {
     const child = this.child
@@ -331,6 +421,9 @@ export class DesktopHostProcess {
     private readonly onPlatformLogin?: (request: DesktopPlatformLoginRequest) => void,
     private readonly onDiagnostic?: (input: LogInput) => void,
     private readonly observer?: DesktopHostObserver,
+    private readonly textures?: { channel: import('#desktop-textures/main').DesktopSharedTextures['channel']; receiver: string },
+    private readonly onAnywhere?: DesktopAnywhereBridge,
+    private readonly onServiceSettings?: DesktopServiceSettingsHandler,
   ) {}
 
   /**
@@ -349,28 +442,35 @@ export class DesktopHostProcess {
       this.projectDir,
       this.primaryRuntime ?? join(this.runtimeDir, '..', 'runtime', 'primary-runtime'),
       ...this.packageManager === undefined ? [] : [this.packageManager.pnpm, this.packageManager.nodeBin],
+      ...this.textures ? ['--frame-receiver-path', this.textures.receiver] : [],
     ], {
       cwd: this.projectDir,
       env: desktopNodeEnvironment(this.node, undefined, this.environment),
       stdio: ['ignore', 'pipe', 'pipe', 'ipc'],
     })
     this.child = child
+    this.lastControlTimeout = undefined
     this.diagnostic({ source: 'host.process', event: 'spawn', pid: child.pid })
     child.stderr?.setEncoding('utf8')
     child.stderr?.on('data', (chunk: string) => { this.stderr = (this.stderr + chunk).slice(-MAX_HOST_DIAGNOSTIC_CHARS); this.onLog?.(chunk, 'stderr', child.pid) })
     child.stdout?.setEncoding('utf8')
     child.stdout?.on('data', (chunk: string) => { this.onLog?.(chunk, 'stdout', child.pid) })
     child.stdout?.pipe(process.stdout)
+    const textureMessage = this.textures?.channel.attach(child, {
+      fail: error => this.fail(error), stopping: () => this.stopping || this.failureReported,
+    })
     child.on('message', (message: unknown) => {
+      if (textureMessage?.(message)) { this.lastControlTimeout = undefined; return }
       // Like memory readings, operation evidence is observational and never reaches control handling.
-      try { if ((this.observer?.operation ?? isOperationEvidence)?.(message) === true) return } catch { /* A failing observer leaves the message to the events below. */ }
+      try { if ((this.observer?.operation ?? isOperationEvidence)?.(message) === true) { this.lastControlTimeout = undefined; return } } catch { /* A failing observer leaves the message to the events below. */ }
       // An authorization answer settles its own request; a malformed one fails below as invalid IPC.
-      if (this.dragResources?.receive(message) === true) return
+      if (this.dragResources?.receive(message) === true) { this.lastControlTimeout = undefined; return }
       if (!isDesktopHostEvent(message)) {
         this.fail(new Error('dsh desktop host sent an invalid IPC event'))
         child.kill('SIGTERM')
         return
       }
+      this.lastControlTimeout = undefined
       if (message.type === 'memory') {
         // Periodic evidence, not control traffic: it neither appears in the IPC log nor touches readiness.
         try { this.observer?.memory?.(message, child.pid) } catch { /* Observational only. */ }
@@ -385,6 +485,27 @@ export class DesktopHostProcess {
       else if (message.type === 'platform-login') {
         if (!this.stopping && !this.failureReported) {
           this.onPlatformLogin?.(message.action === 'open' ? { action: 'open', url: message.url } : { action: 'close', focus: message.focus })
+        }
+      }
+      else if (message.type === 'anywhere-login') {
+        if (!this.stopping && !this.failureReported) {
+          this.onAnywhere?.login(message.action === 'open'
+            ? { action: 'open', url: message.url, callback: message.callback }
+            : { action: 'close', focus: message.focus })
+        }
+      }
+      else if (message.type === 'anywhere-reveal') {
+        if (!this.stopping && !this.failureReported) this.onAnywhere?.reveal(message.file)
+      }
+      else if (message.type === 'anywhere-outcome') {
+        if (!this.stopping && !this.failureReported) {
+          this.onAnywhere?.outcome?.({
+            attemptId: message.attemptId,
+            initialOrigin: message.initialOrigin,
+            finalOrigin: message.finalOrigin,
+            status: message.status,
+            ...(message.errorCode === undefined ? {} : { errorCode: message.errorCode }),
+          })
         }
       }
       else if (message.type === 'shutdown-complete') {
@@ -409,6 +530,25 @@ export class DesktopHostProcess {
           if (this.stopping || this.failureReported || !this.onPermission) throw new Error('Desktop permissions are unavailable')
           return this.onPermission(message.action, message.permission)
         }).then(snapshot => reply({ snapshot }), () => reply({ error: 'Desktop permissions are unavailable' }))
+      }
+      else if (message.type === 'service-settings') {
+        const reply = (result: object): void => {
+          if (child.connected && !this.stopping && !this.failureReported) child.send({ type: 'service-settings-result', requestId: message.requestId, ...result }, () => {})
+        }
+        void Promise.resolve().then(() => {
+          if (this.stopping || this.failureReported) throw new Error('Desktop service settings are unavailable')
+          if (!this.onServiceSettings) {
+            if (message.action === 'state') return { available: false }
+            throw new Error('Desktop service settings are unavailable')
+          }
+          const request: ServiceSettingsHostAction = message.action === 'command'
+            ? { action: 'command', command: message.command }
+            : { action: message.action }
+          return this.onServiceSettings(request)
+        }).then(
+          value => reply({ ok: true, value }),
+          error => reply({ ok: false, error: error instanceof Error ? error.message : String(error) }),
+        )
       }
       else if (message.type === 'desktop-action') {
         if (!this.stopping && !this.failureReported) {
@@ -441,6 +581,17 @@ export class DesktopHostProcess {
         if (message.error === undefined) query?.resolve({ activeTasks: message.activeTasks, scheduledTasks: message.scheduledTasks })
         else query?.reject(new Error(message.error))
       }
+      else if (message.type === 'hot-reload') {
+        const request = this.hotReloadRequests.get(message.requestId)
+        if (message.error === undefined) {
+          request?.resolve({
+            applied: message.applied,
+            warnings: message.warnings,
+            pendingCount: message.pendingCount,
+            ...(message.restartReason === undefined ? {} : { restartReason: message.restartReason }),
+          })
+        } else request?.reject(new Error(message.error))
+      }
       else {
         const query = this.taskQueries.get(message.requestId)
         if (message.error === undefined) query?.resolve(message.active)
@@ -463,6 +614,21 @@ export class DesktopHostProcess {
       })
     })
     return this.readyPromise
+  }
+
+  /** The spawned Host process id, when present. */
+  get pid(): number | undefined { return this.child?.pid }
+
+  /** Latest unanswered control IPC timeout since the last IPC message from this Host. */
+  controlTimeoutState(): HostControlTimeoutRecord | undefined { return this.lastControlTimeout }
+
+  /** Retained Host stderr, capped at {@link MAX_HOST_DIAGNOSTIC_CHARS}. */
+  retainedStderr(): string { return this.stderr }
+
+  private controlTimeout(operation: DesktopHostControlOperation, timeoutMs: number, message: string): DesktopHostControlTimeoutError {
+    const consecutiveCount = (this.lastControlTimeout?.consecutiveCount ?? 0) + 1
+    this.lastControlTimeout = { operation, timeoutMs, at: Date.now(), consecutiveCount }
+    return new DesktopHostControlTimeoutError(operation, timeoutMs, message)
   }
 
   private diagnostic(input: LogInput): void { try { this.onDiagnostic?.(input) } catch { /* Observational only. */ } }
@@ -490,7 +656,7 @@ export class DesktopHostProcess {
     try {
       await new Promise<void>((resolve, reject) => {
         this.loggingRequests.set(requestId, { resolve, reject })
-        timer = setTimeout(() => reject(new Error('Host logging configuration timed out')), 10_000)
+        timer = setTimeout(() => reject(this.controlTimeout('logging-config', 10_000, 'Host logging configuration timed out')), 10_000)
         child.send({ type: 'logging-config', requestId, ...value }, error => { if (error) reject(error) })
       }).catch(error => { end(error); throw error })
     } finally { end(); clearTimeout(timer); this.loggingRequests.delete(requestId) }
@@ -506,10 +672,22 @@ export class DesktopHostProcess {
     try {
       await new Promise<void>((resolve, reject) => {
         this.accessRequests.set(requestId, { resolve, reject })
-        timer = setTimeout(() => reject(new Error('Browser access change timed out')), 5_000)
+        timer = setTimeout(() => reject(this.controlTimeout('browser-access', 5_000, 'Browser access change timed out')), 5_000)
         child.send({ type: 'browser-access', requestId, enabled }, error => { if (error) reject(error) })
       }).catch(error => { end(error); throw error })
     } finally { end(); clearTimeout(timer); this.accessRequests.delete(requestId) }
+  }
+
+  /** Tell the Host's Anywhere account that the user closed the built-in sign-in window. */
+  anywhereLoginClosed(): void {
+    const child = this.child
+    if (child?.connected && !this.stopping && !this.failureReported) child.send({ type: 'anywhere-login-closed' }, () => {})
+  }
+
+  /** Tell the Host's Anywhere account that Tokens Anywhere's link opened DSH. */
+  anywhereLoginRequested(): void {
+    const child = this.child
+    if (child?.connected && !this.stopping && !this.failureReported) child.send({ type: 'anywhere-login-requested' }, () => {})
   }
 
   /**
@@ -527,7 +705,7 @@ export class DesktopHostProcess {
     try {
       return await new Promise<readonly unknown[]>((resolve, reject) => {
         this.injectionRequests.set(requestId, { resolve, reject })
-        timer = setTimeout(() => { reject(new Error('Web boot injection collection timed out')) }, 10_000)
+        timer = setTimeout(() => { reject(this.controlTimeout('injections', 10_000, 'Web boot injection collection timed out')) }, 10_000)
         child.send({ type: 'injections', requestId }, error => { if (error !== null) reject(error) })
       }).catch(error => { end(error); throw error })
     } finally { end(); clearTimeout(timer); this.injectionRequests.delete(requestId) }
@@ -546,7 +724,7 @@ export class DesktopHostProcess {
     try {
       return await new Promise<readonly DesktopStartupEntry[]>((resolve, reject) => {
         this.startupQueries.set(requestId, { resolve, reject })
-        timer = setTimeout(() => { reject(new Error('Startup entry query timed out')) }, 3_000)
+        timer = setTimeout(() => { reject(this.controlTimeout('startup-entries', 3_000, 'Startup entry query timed out')) }, 3_000)
         child.send({ type: 'startup-entries', requestId }, error => { if (error !== null) reject(error) })
       }).catch(error => { end(error); throw error })
     } finally { end(); clearTimeout(timer); this.startupQueries.delete(requestId) }
@@ -569,13 +747,35 @@ export class DesktopHostProcess {
     try {
       return await new Promise<boolean>((resolve, reject) => {
         this.taskQueries.set(requestId, { resolve, reject })
-        timer = setTimeout(() => { reject(new Error('desktop update: task inspection timed out')) }, 10_000)
+        timer = setTimeout(() => { reject(this.controlTimeout('update-tasks', 10_000, 'desktop update: task inspection timed out')) }, 10_000)
         child.send({ type: 'update-tasks', requestId, action }, (error) => { if (error !== null) reject(error) })
       }).catch(error => { end(error); throw error })
     } finally { end();
       clearTimeout(timer)
       this.taskQueries.delete(requestId)
     }
+  }
+
+  /**
+   * Reconcile profile patches and changed plugin modules on disk through the Host's official HMR service.
+   * @param timeoutMs - Maximum milliseconds to wait for reconciliation before failing.
+   * @returns Whether HMR ran, any inactive-entry warnings, and whether pending modules require a full restart.
+   */
+  async hotReload(timeoutMs = HOT_RELOAD_DEADLINE_MS): Promise<DesktopHotReloadResult> {
+    const child = this.child
+    if (child === undefined || !child.connected || this.failureReported || this.stopping) {
+      throw new Error('Next Host is unavailable')
+    }
+    const requestId = this.nextControlId++
+    const end = this.controlOperation('hot-reload', requestId)
+    let timer: ReturnType<typeof setTimeout> | undefined
+    try {
+      return await new Promise<DesktopHotReloadResult>((resolve, reject) => {
+        this.hotReloadRequests.set(requestId, { resolve, reject })
+        timer = setTimeout(() => { reject(this.controlTimeout('hot-reload', timeoutMs, 'Host hot reload timed out')) }, timeoutMs)
+        child.send({ type: 'hot-reload', requestId }, (error) => { if (error !== null) reject(error) })
+      }).catch(error => { end(error); throw error })
+    } finally { end(); clearTimeout(timer); this.hotReloadRequests.delete(requestId) }
   }
 
   /**
@@ -594,7 +794,7 @@ export class DesktopHostProcess {
     try {
       return await new Promise<DesktopQuitInspection>((resolve, reject) => {
         this.quitQueries.set(requestId, { resolve, reject })
-        timer = setTimeout(() => { reject(new Error('desktop quit: inspection timed out')) }, QUIT_INSPECTION_DEADLINE_MS)
+        timer = setTimeout(() => { reject(this.controlTimeout('quit-inspection', QUIT_INSPECTION_DEADLINE_MS, 'desktop quit: inspection timed out')) }, QUIT_INSPECTION_DEADLINE_MS)
         child.send({ type: 'quit-inspection', requestId }, (error) => { if (error !== null) reject(error) })
       }).catch(error => { end(error); throw error })
     } finally { end(); clearTimeout(timer); this.quitQueries.delete(requestId) }
@@ -646,6 +846,8 @@ export class DesktopHostProcess {
     this.startupQueries.clear()
     for (const query of this.quitQueries.values()) query.reject(error)
     this.quitQueries.clear()
+    for (const request of this.hotReloadRequests.values()) request.reject(error)
+    this.hotReloadRequests.clear()
     this.dragResources?.fail(error)
     if (!this.failureReported && !this.stopping) {
       this.failureReported = true

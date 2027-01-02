@@ -7,7 +7,7 @@ import { DEFAULT_PROFILE, type DesktopBridge, type DesktopBrowserLinks, type Des
 /** The part of a dsh `ConfigForm` the Desktop settings components read and write. */
 type DesktopConfigForm<T> = Pick<ConfigForm<T>, 'getSnapshot' | 'subscribe' | 'set'>
 
-const shellFields = { macosMaterial: 'macosMaterial', windowsMaterial: 'windowsMaterial', linuxMaterial: 'linuxMaterial', port: 'port', openBrowser: 'browserAccess', networkExposure: 'networkExposure', logLevel: 'logLevel', sidebarFooterCompat: 'sidebarFooterCompat', sidebarFooterBalanced: 'sidebarFooterBalanced' } as const
+const shellFields = { macosMaterial: 'macosMaterial', windowsMaterial: 'windowsMaterial', linuxMaterial: 'linuxMaterial', port: 'port', openBrowser: 'browserAccess', networkExposure: 'networkExposure', logLevel: 'logLevel', sidebarFooterCompat: 'sidebarFooterCompat', sidebarFooterBalanced: 'sidebarFooterBalanced', topbarRestart: 'topbarRestart', experienceProgram: 'experienceProgram' } as const
 const notificationFields = { enabled: 'notifications', notifyOnTurnCompletion: 'turnCompleted', notifyOnTurnFailure: 'turnFailed', notifyOnJobCompletion: 'jobCompleted', notifyOnJobFailure: 'jobFailed', notifyOnScheduleCompletion: 'scheduleCompleted', notifyOnScheduleFailure: 'scheduleFailed' } as const
 
 export function projectSettings(state: DesktopState, links: DesktopBrowserLinks = { localUrl: null, lanUrls: [] }): DesktopSettingsView {
@@ -53,7 +53,7 @@ export class NextSettingsAdapter {
     const p = state.preferences
     const shellWritable = !state.safeMode
     const notificationWritable = !state.safeMode && state.notificationsAvailable
-    const nextShell: DesktopShellSettings = { mode: 'compatibility', macosMaterial: p.macosMaterial, windowsMaterial: p.windowsMaterial, linuxMaterial: p.linuxMaterial, port: p.port, openBrowser: p.browserAccess, networkExposure: p.networkExposure, logLevel: p.logLevel, sidebarFooterCompat: p.sidebarFooterCompat ?? true, sidebarFooterBalanced: p.sidebarFooterBalanced ?? true }
+    const nextShell: DesktopShellSettings = { mode: 'compatibility', macosMaterial: p.macosMaterial, windowsMaterial: p.windowsMaterial, linuxMaterial: p.linuxMaterial, port: p.port, openBrowser: p.browserAccess, networkExposure: p.networkExposure, logLevel: p.logLevel, sidebarFooterCompat: p.sidebarFooterCompat ?? true, sidebarFooterBalanced: p.sidebarFooterBalanced ?? true, topbarRestart: p.topbarRestart ?? true, experienceProgram: p.experienceProgram ?? true }
     const nextNotification: DesktopNotificationSettings = { enabled: p.notifications, notifyOnTurnCompletion: p.turnCompleted, notifyOnTurnFailure: p.turnFailed, notifyOnJobCompletion: p.jobCompleted, notifyOnJobFailure: p.jobFailed, notifyOnScheduleCompletion: p.scheduleCompleted, notifyOnScheduleFailure: p.scheduleFailed }
     if (!previous || this.shellSnapshot.writable !== shellWritable || JSON.stringify(this.shellSnapshot.value) !== JSON.stringify(nextShell)) {
       this.shellSnapshot = this.snapshot(nextShell, shellWritable)
@@ -81,6 +81,10 @@ export class NextSettingsAdapter {
   command = (command: DesktopCommand): Promise<void> => this.enqueue(async () => {
     try { await this.bridge.command(command) } finally { await this.settle() }
   })
+  pickDataDirectory = async (): Promise<string | null> => {
+    const result = await this.bridge.command({ type: 'pick-data-directory' })
+    return typeof result === 'string' ? result : null
+  }
   savePreferences = (patch: Partial<DesktopPreferences>): Promise<void> => {
     this.pendingSaves += 1
     if (this.current && !this.current.safeMode) {

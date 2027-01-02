@@ -30,6 +30,8 @@ function launch(storage: Storage | undefined): Pins {
   const modules: Record<string, unknown> = {
     '@deepseek-ai/dsh-client-store': { createSnapshotStore },
     '@deepseek-ai/dsh-client-ui-slots': { resolveSlotLabel: (label: unknown) => label },
+    // dsh 0.2.3-alpha.3 bundles name ui-slots through its /client subpath; the package root stays equivalent.
+    '@deepseek-ai/dsh-client-ui-slots/client': { resolveSlotLabel: (label: unknown) => label },
   }
   let plugin: { apply: (ctx: unknown) => void }
   const source = readFileSync(createRequire(import.meta.url).resolve('@deepseek-ai/dsh-client-ui-sidebar/client'), 'utf8')

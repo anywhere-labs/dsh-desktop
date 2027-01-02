@@ -9,6 +9,24 @@ import type { Duplex } from 'node:stream'
 
 const MARKET_ROUTE = '/api/community-market'
 const isMarketRoute = (path: string): boolean => path === MARKET_ROUTE || path.startsWith(`${MARKET_ROUTE}/`)
+/** The official connection serves HTTP RPC below this prefix, one endpoint per path. */
+const RPC_ROUTE = '/api'
+/** The connection's own endpoint segment syntax; anything else is not an endpoint and is not recorded. */
+const RPC_SEGMENT = /^[A-Za-z0-9_$.-]{1,64}$/u
+const MAX_RPC_SEGMENTS = 4
+
+/**
+ * The RPC endpoint an `/api` request calls, as the official connection reads it from the path; never the query.
+ * @param url - The request's path and query.
+ * @returns The endpoint, or undefined for any path that is not one.
+ */
+export function rpcEndpoint(url: string | undefined): string | undefined {
+  const path = url?.split('?', 1)[0]
+  if (path === undefined || !path.startsWith(`${RPC_ROUTE}/`)) return undefined
+  const segments = path.slice(RPC_ROUTE.length + 1).split('/')
+  if (segments.length > MAX_RPC_SEGMENTS || segments.some(segment => segment === '.' || segment === '..' || !RPC_SEGMENT.test(segment))) return undefined
+  return segments.join('/')
+}
 
 export default class NextWebServer extends WebServer {
   static override Config = WebServer.Config
@@ -88,7 +106,8 @@ export default class NextWebServer extends WebServer {
   private observeHttp(route: string, handler: WebRoute['handler']): WebRoute['handler'] {
     return async (...args) => {
       const [request, response] = args
-      const end = hostOperation('host.http', 'request', { route, method: request.method ?? '' }, true)
+      const rpc = route === RPC_ROUTE ? rpcEndpoint(request.url) : undefined
+      const end = hostOperation('host.http', 'request', { route, method: request.method ?? '', ...(rpc === undefined ? {} : { rpc }) }, true)
       const finish = () => { end(undefined, { status: response.statusCode, aborted: !response.writableFinished }); response.off('finish', finish); response.off('close', finish) }
       response.once('finish', finish); response.once('close', finish)
       try { await handler(...args) } catch (error) { response.off('finish', finish); response.off('close', finish); end(error); throw error }

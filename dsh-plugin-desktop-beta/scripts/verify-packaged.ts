@@ -7,7 +7,9 @@ import { expectedNextVersion, verifyPackagedNextRuntime } from './prepare-runtim
 import { DESKTOP_RUNTIME_FILE } from '../src/runtime-tree.ts'
 import { packagingStepSync } from './packaging-step.ts'
 import { verifyWindowsCodeUnpacked } from './windows-asar-unpack.ts'
-import { cuaWindowsHelperRoot, verifyCuaWindowsHelper } from './upstream-family.ts'
+import {
+  cuaWindowsNativeExemptRoots, verifyAppCastWindowsHelper, verifyCuaAnimationsMacHelper, verifyCuaAnimationsWindowsHelper, verifyCuaWindowsHelper,
+} from './upstream-family.ts'
 
 /** Resources directories already cross-checked by afterPack in the current packaging process. */
 export const verifiedPackagedResources = new Set<string>()
@@ -52,16 +54,29 @@ export default async function afterPack(context: PackContext): Promise<void> {
   if (platform === 'darwin' && target.archs.length === 1 && BUILDER_ARCHS[context.arch] !== target.archs[0]) {
     throw new Error(`Next payload was prepared for ${target.archs[0]!}, but electron-builder packaged ${BUILDER_ARCHS[context.arch] ?? `architecture ${String(context.arch)}`}`)
   }
+  if (platform === 'darwin') {
+    const unpacked = join(resources, 'app.asar.unpacked')
+    const darwinArchs = target.archs.map((arch) => {
+      if (arch !== 'arm64' && arch !== 'x64') throw new Error(`Unsupported macOS CUA architecture: ${arch}`)
+      return arch
+    })
+    const animators = packagingStepSync('archive:verify-cua-animations', () => verifyCuaAnimationsMacHelper?.(unpacked, darwinArchs, context.packager.projectDir))
+    if (animators !== undefined) console.log(`Verified the official Computer Use animator for macOS: ${String(animators)} thin Mach-O binary(s)`)
+  }
   if (platform === 'win32') {
     const arch = windowsArchitecture()
     assertWindowsArchitecture(join(context.appOutDir, 'DSH Desktop Beta.exe'), arch)
     const unpacked = join(resources, 'app.asar.unpacked')
-    // The official Computer Use helper runs as a .NET process of its own and is checked on its own terms.
-    const helperRoot = cuaWindowsHelperRoot(unpacked)
-    const nativeFiles = verifyWindowsNativeTree(unpacked, arch, path => path === helperRoot)
+    // The official Computer Use helper and animator run as .NET processes of their own and are checked on their own terms.
+    const exemptRoots = new Set(cuaWindowsNativeExemptRoots(unpacked))
+    const nativeFiles = verifyWindowsNativeTree(unpacked, arch, path => exemptRoots.has(path))
     console.log(`Verified ${nativeFiles} native Windows ${arch} addons and DLLs`)
     const helperFiles = packagingStepSync('archive:verify-cua-helper', () => verifyCuaWindowsHelper(unpacked, arch, context.packager.projectDir))
     if (helperFiles !== undefined) console.log(`Verified and started the official Computer Use helper: ${String(helperFiles)} Windows ${arch} or architecture-neutral executables and libraries`)
+    const appCastHelper = packagingStepSync('archive:verify-app-cast-helper', () => verifyAppCastWindowsHelper?.(unpacked, arch, context.packager.projectDir))
+    if (appCastHelper !== undefined) console.log(`Verified the Windows application capture helper (${arch})`)
+    const animatorFiles = packagingStepSync('archive:verify-cua-animations', () => verifyCuaAnimationsWindowsHelper?.(unpacked, arch, context.packager.projectDir))
+    if (animatorFiles !== undefined) console.log(`Verified the official Computer Use animator: ${String(animatorFiles)} Windows ${arch} or architecture-neutral executables and libraries`)
   }
   const source = packagingStepSync('archive:open', () => archivedPayload(resources))
   try {

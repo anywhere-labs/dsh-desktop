@@ -105,13 +105,13 @@ yarn check
 
 该检查会验证生产依赖图中的每个必需第一方 peer 都由 desktop deploy root 声明。Headless Loader smoke 会激活 launcher 拥有的 desktop row 与 profile 本地第三方 row，然后启动已发布 Web profile 并检查其 loopback 根页面与 client manifest。单元和类型测试覆盖两种 profile 组合、重启栅栏、client environment 校验、desktop layout 状态与各平台原生窗口选项。
 
-有图形会话时，显式启动桌面应用：
+有图形会话时，从仓库根目录运行 `corepack yarn dev:beta`（或用 `corepack yarn fast:dev:beta` 跳过 `dshmarket` 与 Agents Anywhere 的刷新检查）显式启动桌面应用，也可在当前包目录执行：
 
 ```sh
 yarn dev
 ```
 
-`dev` 会在启动前自动构建，不需要另行手动构建。`dev` 和 `start` 还会在壳启动前于 `.desktop-build/runtime` 下准备随包解释器载荷，与上游桌面端的开发启动器一致，因此开发运行中也有 Office 技能。和该启动器一样，它们只准备壳所运行 CPU 的那份载荷，打包时才会同时准备 macOS 两种 CPU 的载荷。首次启动会下载上游锁文件为该 CPU 固定的压缩包和 wheel，`yarn prepare:runtime` 可单独执行这一步。
+`dev` 会在启动前通过 `build:dev`（`scripts/build-desktop-textures.mjs --optional`）自动构建。当本机已安装 C++ 工具链（Windows 上为 Visual Studio C++ Build Tools / MSVC + Windows SDK，macOS 上为 Xcode Command Line Tools 的 `clang++`）时，它会从固定版本的上游 checkout 编译并缓存 3 个 Node-API 8 共享纹理模块（`shared-texture-hop`、`shared-texture-ingress`、`frame-forwarding`），用于原生 Office 只读预览；缺少工具链时，`dev` 会输出提示警告并继续启动，Office 预览自动回退到现有的 PDF 和表格预览。完整构建（`yarn build`）与 `yarn check` 则严格要求 C++ 工具链。`dev` 和 `start` 还会在壳启动前于 `.desktop-build/runtime` 下准备随包解释器载荷，与上游桌面端的开发启动器一致，因此开发运行中也有 Office 技能。和该启动器一样，它们只准备壳所运行 CPU 的那份载荷，打包时才会同时准备 macOS 两种 CPU 的载荷。首次启动会下载上游锁文件为该 CPU 固定的压缩包和 wheel，`yarn prepare:runtime` 可单独执行这一步。
 
 以下 headless-safe 启动器入口不会导入或启动 Electron：
 
@@ -140,13 +140,13 @@ dsh plugin update
 
 显式 `--profile <name>` 始终具有更高优先级，可用于在切换前准备其他 profile。
 
-**Beta 插件。** **插件**页在 Computer Use（Next）下方有一个「Beta 插件」分组，样式与官方「实验性插件」分组相同。点「更多」进入的页面就是官方实验性插件页，另加一句说明：这些插件由官方提供，可按需下载、配置和开启，目前可能还不完善。分组列出上游随包提供或在 npm 发布、却没有列出的插件：OAR 子智能体，以及 Linear、Notion、腾讯文档、飞书、企业微信、腾讯会议和钉钉连接器。OAR 子智能体随 Beta 安装提供，默认关闭。连接器显示为「未安装」，打开开关即安装与当前 DSH 版本一致的版本，与官方 Codex、Claude Code 子智能体相同。在当前 Profile 中开启的成员也会显示在主列表的这个分组下。官方发布版只把这些连接器发到 npm，没有为它们建目录条目，因此 `patches/dsh-official-bundles@<version>.patch` 在安装时把它们连同各自的标题、描述和图标加入官方按需安装目录。这个分组通过 `plugins.group` 插槽注册，该插槽由 `patches/dsh-client-ui-plugin-manager@<version>.patch` 加入；两个补丁都由 `scripts/upstream-family/client-seams.mjs` 生成。
+**Beta 插件。** 在「插件 → Beta 插件 → 更多」中，OAR 子智能体随应用提供，默认关闭。IM 即时通讯与侧栏对话（`/side`）按需安装，点击右侧「安装」可安装与当前 DSH 匹配的版本，安装后通过同一位置的开关启停。Office 只读预览随应用提供，默认关闭。在「插件 → 实验性插件 → 更多」中启用后，它也会出现在插件主列表中。macOS 和 Windows 通过 Electron 共享纹理桥显示原生 Office 预览。Linux 或 GPU 不支持时使用现有的 PDF 和表格预览。官方连接器可在「实验性插件」中开启「连接器」后管理。
 
 **OAR 子智能体。** **插件**页在「Beta 插件」中首先列出 OAR 子智能体。它的开关默认关闭，打开后启用官方 `@deepseek-ai/dsh-experimental-subagent-oar` 提供方。Beta 将它作为可选组合包随安装提供，组合方式与提供方 README 的示例一致，只有 Claude Code 的权限模式不同：Codex 以 `-c sandbox_mode="workspace-write"` 启动，Claude Code 以 `--permission-mode acceptEdits --permission-prompts none` 启动，两者都能修改任务目录里的文件。其他需要确认的操作（例如大多数 shell 命令），Claude Code 一律拒绝，除非它自己的设置已预先放行（`permissions.allow`）；示例中的 `dontAsk` 会让它只能读。模型通过 `subagent_oar` 工具把一个独立文本任务交给其中之一。每个任务都使用本机已安装的 Codex 或 Claude Code 命令行，以及该命令行自己的登录和设置，因此请先安装并登录。这些进程在 DSH 的命令沙箱之外运行，它们自身的审批请求也不会转到 DSH 界面。点卡片标题会打开官方插件页，列出该组合包的三行。在这个页面上，每个提供方行的「配置」入口会打开它的启动选项：Claude Code 可选只读、可改文件（默认）、自动审核或完全放行；Codex 可选只读、可写工作区（默认）或不限制。保存后，官方配置编辑器把选择记录到当前 Profile 的补丁里并重启这一行，之后委派的任务按新设置启动；重新选回默认会删除这条覆盖。这一行必须在运行才能修改。该版本以普通包发布这个提供方；`patches/dsh-experimental-subagent-oar@<version>.patch` 在安装时为已安装的包加上组合包声明。
 
 **官方 Computer Use。** dsh 0.2.2 新增 macOS 上的官方 Computer Use bundle `@deepseek-ai/dsh-cua-bundle`，dsh 0.2.3 又为它加入实验性的 Windows provider `@deepseek-ai/dsh-cua-windows`。官方发布版把它作为可选组合包随安装提供，Beta 同样随安装包提供；0.2.2-alpha.3 到 0.2.2-rc.1 期间则由插件管理器按需安装。Linux 没有它的 provider。`computer-use` 注册服务条目和 provider 条目共用 `computerUse: computer-use-next` 隔离域，因此官方 bundle 可以同时挂载自己的注册服务。官方 provider 用 `cua` 工具服务 PTC 会话；从 dsh 0.2.3 起，它还用 `cua_run_code` 服务其他所有会话，在自己的 Node 运行时上执行 CUA 程序。在它服务的会话中，Computer Use（Next）不加载工具和提示词，也不提供 `/computer-use` 命令；官方 provider 不再服务该会话后（例如会话切换到其他模式，或关闭官方 bundle），命令随即恢复，无需重启。Linux、官方 helper 无法启动的 macOS 14 以下版本、没有带 helper 的 Windows 安装，以及没有加载官方 provider 的会话，继续使用 Computer Use（Next），它支持 macOS、Windows 和 Linux。官方发布的 Windows provider 不带它要启动的 helper，因此 Windows 安装包从固定版本的上游 checkout 发布这个 helper（见下文「Windows x64 本地安装包」）。Computer Use（Next）的插件页提供官方 bundle 的开关行，按平台显示为 macOS Computer Use 或 Windows Computer Use；当前 Profile 还没有安装时，打开开关会先安装。该开关在 macOS 14 及以上和带有 helper 的 Windows 安装中可用；其他情况下保持关闭且不可操作，Linux 不显示这一行。开启后，点击这一行可打开它在**插件**页中的详情页。相关模块和测试位于 `src/upstream-family/` 和 `tests/upstream-family/`。
 
-**更新后的按需插件。** 官方 Codex、Claude Code 子智能体和「Beta 插件」中的官方连接器按需安装到 Profile，版本锁定为安装它们时的 DSH 版本。它们依赖的 DSH 包由 pnpm 放在 Profile 的 `node_modules` 顶层，运行时解析会优先使用这些副本，而不是安装包自带的。更新到其他 DSH 版本后，核心插件会因此加载旧副本，子智能体工具随之消失，或者 Host 无法启动；这些插件本身也不再匹配新版本。因此，Beta 在 Host 解析 Profile 之前，用内置 pnpm 离线移除为其他版本安装的按需插件，效果与在**插件**页移除相同，并在日志中写明移除了哪些。之后**插件**页把它们显示为未安装，打开开关即可安装当前版本。移除失败只记录日志，Host 照常启动，下次启动时重试。
+**更新后的按需插件。** 官方 Codex、Claude Code 子智能体和「连接器」页的官方连接器按需安装到 Profile，版本锁定为安装它们时的 DSH 版本。它们依赖的 DSH 包由 pnpm 放在 Profile 的 `node_modules` 顶层，运行时解析会优先使用这些副本，而不是安装包自带的。更新到其他 DSH 版本后，核心插件会因此加载旧副本，子智能体工具随之消失，或者 Host 无法启动；这些插件本身也不再匹配新版本。因此，Beta 在 Host 解析 Profile 之前，用内置 pnpm 离线移除为其他版本安装的按需插件，效果与在**插件**页移除相同，并在日志中写明移除了哪些。之后可从对应的插件页面重新安装当前版本。移除失败只记录日志，Host 照常启动，下次启动时重试。
 
 **插件页返回位置。** 在**插件**页从插件详情、组件详情或「更多」页返回时，列表、「更多」页或标签页会回到离开时滚动到的位置。官方页面的所有视图共用一个滚动容器，不为每个视图记录位置，所以返回后列表会回到顶部。打开新页面时仍从顶部显示。该行为由 `patches/dsh-client-ui-plugin-manager@<version>.patch` 加入。
 
@@ -187,6 +187,7 @@ npx dsh-plugin-desktop-beta
 
 - 跳过首次设置，效果与设置页的**跳过**相同，远程控制、插件市场和电脑操作都保持关闭。
 - 自动打开浏览器访问并保存。访问范围只限本机，除非用户之前已允许局域网访问。Host 就绪后，终端会打印登录链接，以及从其他电脑转发端口用的 `ssh -L` 命令。链接带有 Host 的登录凭据，请勿分享。每次 Host 启动都会打印新链接，已经登录过的浏览器保持登录。再运行一次命令：已在运行的实例如果是在无桌面环境中启动的，会在它自己的终端或服务日志里再打印一次链接；如果它运行在桌面上，链接在它的设置里。登录 DeepSeek 账号时打印登录页链接，不打开浏览器。
+- 在浏览器中可通过**设置 → 服务设置**经认证的同源 Host 路由（兼容子路径反向代理）管理运行中的服务：以页内确认弹窗完成 Profile 新建、切换与移除，只读查看数据目录和当前 Profile 目录，锁定开启的浏览器访问、局域网 HTTPS 开关与浏览器下载 CA 证书，刷新页面及重启插件服务或整个应用，调整诊断级别与 Host 启动时限，浏览器直接下载诊断 JSON，以及浏览器内检查更新与查看发布页。窗口外观、托盘、系统权限、本地目录打开、开发者工具和恢复助手等桌面专用功能不会暴露给普通浏览器。
 - 数据目录与上次不同时，直接使用本次目录并给出提示。用 Ctrl+C 或服务管理器停止时，不再询问正在运行的任务；Host 插件请求重启时，直接重启 Host，不再询问。出错时打印原因、日志文件和故障报告，以状态码 1 退出，不打开恢复助手。安全模式没有浏览器访问，会直接退出。
 
 以 root 运行时，Chromium 在这些代码运行之前就要求加 `--no-sandbox`。系统不允许非特权用户命名空间时，沙箱还要求 `chrome-sandbox` 归 root 所有并带 setuid 位（tar.gz 安装可执行 `sudo chown root:root chrome-sandbox && sudo chmod 4755 chrome-sandbox`），否则同样需要加 `--no-sandbox`。
@@ -197,7 +198,7 @@ npx dsh-plugin-desktop-beta
 
 官方账号插件的充值和用量入口（首次引导的额度页、额度不足提示以及**设置 → 账号与余额**）与官方桌面端一样，会在主窗口上叠加一个 Electron `WebContentsView` 打开 DeepSeek 开放平台页面。Host 经私有 IPC 把已登录账号的开放平台凭证交给主进程；只有该页面自己的沙箱 preload 在开放平台域名下才能拿到 token。支付等外部链接在系统浏览器中打开。每个账号使用独立的存储分区，页面关闭和应用退出时都会清除其中的登录数据（cookie、IndexedDB、缓存和 service worker）。
 
-官方图片和文件右键菜单提供**复制图片**、**下载**和**另存为…**，由只接受主应用页面的原生文件操作实现。**下载**在 Downloads 目录中预留不重名的文件名，**另存为…**在该目录打开原生保存对话框；完成后返回目标路径，菜单提示可通过现有的 Host 路径打开 API 显示文件。两者都使用 Chromium URL 下载，并通过私有 URL fragment 与 Desktop 自身的 Host 路由下载互不干扰。`DSH_DESKTOP_FILE_DOWNLOAD_TIMEOUT_MS` 限定 Chromium 创建下载前的启动期限（300000 毫秒），不限制原生保存对话框的停留时间；网络错误中断的下载会立即失败，不会等待恢复。复制跨域图片时，主进程在内存会话中通过 Chromium 网络栈读取，因此与显示该图片的窗口一样遵循系统代理和证书。这些读取不携带凭据，逐次校验重定向，拒绝应用 Host 及其回环别名，在主框架导航时终止，并使用 `DSH_DESKTOP_IMAGE_READ_TIMEOUT_MS`（30000 毫秒）与 `DSH_DESKTOP_IMAGE_READ_MAX_BYTES`（67108864 字节）。随后渲染进程把图片转换为 PNG 并写入 Clipboard API。
+官方图片和文件右键菜单提供**复制图片**、**下载**和**另存为…**，由只接受主应用页面的原生文件操作实现。**下载**在 Downloads 目录中预留不重名的文件名，**另存为…**在该目录打开原生保存对话框；完成后返回目标路径，菜单提示可通过现有的 Host 路径打开 API 显示文件。两者都使用 Chromium URL 下载，并通过私有 URL fragment 与会话日志导出等普通 Chromium 下载互不干扰。`DSH_DESKTOP_FILE_DOWNLOAD_TIMEOUT_MS` 限定 Chromium 创建下载前的启动期限（300000 毫秒），不限制原生保存对话框的停留时间；网络错误中断的下载会立即失败，不会等待恢复。复制跨域图片时，主进程在内存会话中通过 Chromium 网络栈读取，因此与显示该图片的窗口一样遵循系统代理和证书。这些读取不携带凭据，逐次校验重定向，拒绝应用 Host 及其回环别名，在主框架导航时终止，并使用 `DSH_DESKTOP_IMAGE_READ_TIMEOUT_MS`（30000 毫秒）与 `DSH_DESKTOP_IMAGE_READ_MAX_BYTES`（67108864 字节）。随后渲染进程把图片转换为 PNG 并写入 Clipboard API。
 
 从对话或文档预览中拖出图片时，与官方桌面端一样通过 Electron 原生拖拽交付文件；只有主应用页面可以准备或开始拖拽。会话可读取的工作区图片直接出借原文件：Host 通过其文件系统服务授权，并经私有 Host IPC 通道返回路径、大小和 SHA-256，渲染进程因此从不提供路径；主进程在拖拽开始前再次校验摘要并确认文件未变。其他图片以及 Host 不出借的工作区文件会复制到私有临时目录，总计不超过 64 MiB；已交付的副本保留 60 秒供接收方读取，应用退出时删除全部副本。服务器未发送 CORS 头的跨域图片仍使用 Chromium 自身的图片拖拽。
 
@@ -225,7 +226,7 @@ DSH Desktop Beta 将 UTF-8 日志写入独立的 Electron 用户数据目录：W
 
 故障打开恢复助手时，Beta 会把这次故障保存到数据目录（默认 `~/.dsh-beta`）下的 `logs/dsh-plugin-desktop-beta-failure-<UTC 时间>-<阶段>.log`，“快速恢复”页的 **诊断报告** 可在文件夹中定位该文件。与 DSH 0.2.2 的 Desktop 一样，Beta 还会为这些报告保留近期插件操作：经官方插件管理器进行的安装、卸载、启用和停用（插件页、插件市场和社区市场都经由它），以及 dsh-market 通过桌面端 `desktopPnpm.runPlugin` 执行的插件命令。每条记录只包含操作、包名或插件条目、请求的精确版本、结果或退出码，以及观察到该操作的 Host 运行；其他包说明符可能包含路径或凭据，不会记录。记录保存在 `logs/plugin-operations/`，分两段，每段不超过 256 KiB。报告保存后，Worker 会在 500 毫秒内追加最多 100 条近期记录（不超过 64 KiB）；Host 故障的报告还会写明对应的 `host run`。这些记录只是上下文，不能证明故障原因：通过命令行或手动改文件做的修改不会记录，缺少记录也不代表没有改动。
 
-插件服务（Host）需在启动时限内就绪，否则停止启动并打开恢复助手。默认 60 秒；“桌面设置 → 诊断与恢复”和恢复助手“快速恢复”页的“插件服务（Host）启动时限”卡片可选 60、120、180、300、600 秒或“不限时”，下次启动插件服务时生效，安全模式固定使用 60 秒。不限时会一直等待插件服务就绪；插件服务退出或报错时仍会打开恢复助手，托盘和应用菜单也始终提供恢复助手、安全模式和退出。时限超过 60 秒（包括不限时）时，启动满 1 分钟仍未就绪会发一次系统通知，列出仍在加载的插件并说明恢复助手的入口。超时打开恢复助手时，故障报告紧接在故障之后列出仍在加载的插件条目（条目 id、模块、阶段和已等待时长），日志以 `host.start.pending` 记录同一份列表；列表来自 `host.cordis.patch.yml` 中的 `desktop-next-startup-entries` 插件行，它在启动期间读取 Loader 中尚未完成的条目。“快速恢复”页的时限卡片也会说明这次超时和仍在加载的插件。该设置保存在数据目录的 `desktop-preferences-extra.json`，而不是 `desktop-preferences.json`：已发布的版本遇到后者中不认识的键会进入恢复，却不读取前者，因此降级后仍能启动。前者损坏或值无效时按默认值处理并记入日志。
+插件服务（Host）需在启动时限内就绪，否则停止启动并打开恢复助手。默认 120 秒；“桌面设置 → 诊断与恢复”和恢复助手“快速恢复”页的“插件服务（Host）启动时限”卡片可选 60、120、180、300、600 秒或“不限时”，下次启动插件服务时生效，安全模式固定使用 60 秒。不限时会一直等待插件服务就绪；插件服务退出或报错时仍会打开恢复助手，托盘和应用菜单也始终提供恢复助手、安全模式和退出。时限超过 60 秒（包括不限时）时，启动满 1 分钟仍未就绪会发一次系统通知，列出仍在加载的插件并说明恢复助手的入口。超时打开恢复助手时，故障报告紧接在故障之后列出仍在加载的插件条目（条目 id、模块、阶段和已等待时长），日志以 `host.start.pending` 记录同一份列表；列表来自 `host.cordis.patch.yml` 中的 `desktop-next-startup-entries` 插件行，它在启动期间读取 Loader 中尚未完成的条目。“快速恢复”页的时限卡片也会说明这次超时和仍在加载的插件。该设置保存在数据目录的 `desktop-preferences-extra.json`，而不是 `desktop-preferences.json`：已发布的版本遇到后者中不认识的键会进入恢复，却不读取前者，因此降级后仍能启动。前者损坏或值无效时按默认值处理并记入日志。
 
 ## 原生生命周期
 
@@ -266,15 +267,15 @@ corepack yarn build
 
 ### Windows x64 本地安装包
 
-请使用原生 Windows x64 电脑，并安装 Git、x64 Node `24.22.3`（与 CI 使用的版本相同）和 .NET 10 SDK。任何 `^24.22.3` 的 Node 版本都可以，其官方发行版包含所需的 Corepack 命令。在一个最新的 `v2` checkout 中打开 PowerShell，然后执行：
+请使用原生 Windows 电脑（x64 或 arm64），并安装 Git、Node `24.22.3`（或任意 `^24.22.3` 官方发行版，均已包含 Corepack）、**Visual Studio 2022 Build Tools**（或 Visual Studio）及 **“使用 C++ 的桌面开发”** 工作负载（包含 `Microsoft.VisualStudio.Workload.VCTools`、x64 所需的 `Microsoft.VisualStudio.Component.VC.Tools.x86.x64` 或 arm64 所需的 `Microsoft.VisualStudio.Component.VC.Tools.ARM64`，以及 Windows 10/11 SDK），以及 .NET 10 SDK。在全新检出的仓库根目录打开 PowerShell，然后执行：
 
 ```powershell
 git submodule update --init --recursive
 corepack.cmd yarn install --immutable
-corepack.cmd yarn dist:win
+corepack.cmd yarn dist:win:beta
 ```
 
-该流程不要求 Python 或 Visual Studio C++ Build Tools。Windows 命令会直接使用 `node-pty` 内置的 x64 Node-API 二进制，而不会让 Electron Builder 从源码重新编译；如果安装包 staging tree 缺少这些二进制，packaged-runtime gate 会直接拒绝产物。
+该流程仍不要求 Python，`node-pty` 也继续直接使用内置的 Node-API 二进制，而不会让 Electron Builder 从源码重新编译；**但完整构建（`yarn build`、`yarn check`）和 Windows 打包（`dist:win:beta` / `dist:win-portable:beta`）要求安装 Visual Studio C++ Build Tools（MSVC + Windows SDK）**，用于编译上游的 3 个 Node-API 8 共享纹理模块（`shared-texture-hop`、`shared-texture-ingress`、`frame-forwarding`，缓存于 `.desktop-build\textures-cache\`）以支持原生 Office 只读预览。本地没有安装 MSVC 时，可通过 `corepack.cmd yarn dev:beta` 或 `corepack.cmd yarn fast:dev:beta` 启动开发调试，脚本会给出警告并继续启动（Office 预览回退为 PDF 和表格预览）。
 
 官方 Computer Use bundle 的 Windows provider 发布时不带 helper，这个 helper 由 .NET 10 SDK 发布（需要 `dotnet` 在 `PATH` 中）。每次构建 Windows 安装包时，先检查固定版本的上游 checkout 中的 `@deepseek-ai/dsh-cua-windows` 与安装包安装的版本一致，再在它的 `native/` 源码副本上运行 provider 自己的 `dotnet publish` 参数（锁定还原），把自包含的产物保存在 `.desktop-build/cua-windows/<cpu>/`，源码不变时直接复用，然后复制到 provider 的 `native/bin/win-<cpu>/`，该目录解包在归档旁。缺少 SDK 时打包失败。helper 会让安装后的应用增加约 200 MB。`afterPack` 钩子要求安装包只带本 CPU 的 helper 及其运行时文件；因为 Electron 不加载这些文件，它的库中允许出现与架构无关的 IL；最后启动一次 helper。开发启动时，有 SDK 才构建 helper，没有就不带 helper 启动。
 
@@ -317,14 +318,27 @@ corepack.cmd yarn dist:win-portable
 - Beta 使用固定官方 release 源码构建的 DSH `0.1.6-alpha.2` 运行时分发包；桌面构建解析这些包接口，不直接链接源码 checkout。历史会话由上游迁移到 V3，自动转换旧 PTC 事件和 `code` 预设引用并保留原日志，桌面端不再生成预设别名。旧运行时无法读取 V3 会话。扩展和增强模式接入右侧 Sidebar 的文档预览、分栏和全屏，并通过 keyed `main` 槽位支持独立于会话选择的全局插件面板。
 - `package:dir` 是用于 smoke 的未封装产物。`dist:win` 会额外生成未签名的 NSIS 测试安装包，但不会建立 Authenticode 身份或 SmartScreen 信誉。安装与升级行为、原生通知与终端、Windows ACL sandbox，以及每台目标机器上的原生材质外观仍属于目标平台验证边界。
 
-### 开发者日志
+### 诊断级别
 
-桌面设置 → 日志 → 开发者日志，默认关闭，修改立即生效；日志级别同时控制内核文件日志和开发者记录。开启后追加结构化元数据：Cordis 来源、序号与插件 ID，插件状态，Agent turn/step，模型流的耗时、结果与分块数，工具执行与错误码，重试决策，Host ↔ Electron IPC，HTTP 路由/状态/耗时，Host 标准输出/错误输出，以及桌面界面控制台。每次启动包含 runId，各进程包含 pid 和记录序号，各操作包含 operationId。
+在桌面设置的“诊断与恢复”页选择 **诊断级别**。默认的 **标准** 以很小的开销记录启动过程、故障和下文所述的健康状况；**开发者** 另外记录用于排查性能和插件问题的内容。修改立即生效，并同时设定日志级别（标准为 `info`，开发者为 `debug`），日志级别同时控制内核文件日志和开发者记录。开发者级别下追加结构化元数据：Cordis 来源、序号与插件 ID，插件状态，Agent turn/step，模型流的耗时、结果与分块数，工具执行与错误码，重试决策，Host ↔ Electron IPC，HTTP 路由/状态/耗时，Host 标准输出/错误输出，以及桌面界面控制台。每次启动包含 runId，各进程包含 pid 和记录序号，各操作包含 operationId。
 
-追踪不主动采集提示词、模型输出、工具参数/结果、HTTP/IPC 正文或请求头；错误链、进程输出与控制台文本仍可能含插件自行输出的信息，沿用脱敏、长度上限与界面速率限制。关闭开关仍保留错误和原有生命周期日志。Electron 与独立 Host 的日志分别写入现有 logs、logs/host，继续按单文件 10 MiB、每目录 200 MiB 和 7 天轮转；“导出诊断信息”继续生成 ZIP，包含这些日志和原有崩溃证据。未新增操作系统内核或网络抓包。
+开发者级别还会把插件服务记录到各个环节：
+- 每个插件的状态变化及每次加载的耗时（`host.plugins plugin.state`），服务的注册和移除及提供该服务的 Loader 条目（`service.changed`），传给运行中插件的配置变更及其耗时（`host.loader entry.patched`），被移除的条目（`entry.removed`），以及 HMR 的文件变更和重载（`host.hmr`）。插件服务就绪前这些只计数，计数并入启动摘要；
+- 有事件的每个 30 秒窗口记一条 `host.dispatch dispatch.summary`，按事件名统计分发次数，并列出最频繁的 15 个；
+- 模型请求的首包耗时（`firstChunkMs`），失败尝试的服务商状态码、重试等待和请求标识，以及每次重试决策的耗时（含退避等待）；
+- 每次工具调用从权限检查到结果的全过程，记为 `host.tools call.result`：等待决定的时间（含用户审批）、决定结果、结果审查耗时和总耗时；
+- 子代理运行和工作流的标识、结果和耗时（`host.subagent`、`host.workflow`），不记录工作流名称、代理标签、阶段标题或工作流旁白；
+- 子进程的可执行文件名和进程标识，以及退出状态和耗时（`host.subprocess`），不记录参数；启动失败时记录错误代码；
+- MCP 服务的每次状态变化，包括重连（`host.mcp status`）；
+- `/api` 下每个 Host HTTP 请求的 RPC 端点（`rpc`），不记录查询参数；
+- 主窗口中客户端 logger 的 info 和 debug 消息，记为 `renderer.client.log`，在故障上报的额度之外每秒最多 100 条；以及有长帧时每 30 秒一条摘要，汇总 Long Animation Frames API 报告的超过 50 毫秒的动画帧，并写明最长脚本的入口、来源和函数（`renderer.frames long-frames`）。
 
-不打开开发者日志时，Beta 也会记录 Host 和插件的健康状况。MCP 服务每次断线记录首次失败（附最后一次错误）、停止自动重连和恢复（`host.health mcp.*`）。缺少凭据、或在等用户完成 OAuth 授权的服务也按同样方式记录，并写明原因。失败的回合，或中途有模型请求失败的回合，记录一条 `host.health turn.summary`，写明失败请求数和最终失败代码，与结束该回合的错误（`host.agent agent.failed`）并列；失败请求本身只在开发者日志中记录。每个结束的插件操作或插件命令记录其结果（`host.plugins operation.*`）。桌面端还会记录超过一分钟没有发来内存样本的 Host 及其恢复（`host.process heartbeat.*`），以及停止响应的主窗口及其恢复（`renderer window.*`）。
+逐个插件的状态变化、插件快照和服务注册只写入 JSONL 历史（失败的插件除外），以免每次启动的数百条记录把启动过程本身挤出可读日志。每个开发者采集器对每个事件只做常数量的工作：只读事件自身的参数，状态有上限，从不按单个事件读取插件清单、Loader 条目或文件系统。这些采集器只在开发者级别安装，切回标准即移除。
 
-Host 每秒采样一次事件循环，对话回合或插件操作进行时改为每 250 毫秒一次。事件循环忙碌期间，采样迟到 500 毫秒（活动时 400 毫秒）即记为卡顿，因此 1.5 秒以上（活动时 650 毫秒以上）的卡顿一定会被记录。事件循环空闲时的迟到（例如进程被挂起之后）不算卡顿。卡顿在现有的 30 秒内存推送时上报：先记 `host.health stall.started` 及延迟，恢复后记 `stall.recovered`，附最大延迟和持续的窗口数。延迟是下限：实际阻塞最多再长一个采样间隔。这次推送还把该窗口的事件循环利用率带进内存样本。与 Host 输出一样，这些记录重复时会折叠。它们不含提示词、工具参数或模型输出，也不会触发自动恢复。
+追踪不主动采集提示词、模型输出、工具参数/结果、HTTP/IPC 正文或请求头；错误链、进程输出与控制台文本仍可能含插件自行输出的信息，沿用脱敏、长度上限与界面速率限制。切回标准仍保留错误和原有生命周期日志。Electron 与独立 Host 的日志分别写入现有 logs、logs/host，继续按单文件 10 MiB、每目录 200 MiB 和 7 天轮转；“导出诊断信息”继续生成 ZIP，包含这些日志和原有崩溃证据。未新增操作系统内核或网络抓包。
 
-插件清单通过官方 `readPluginInventory()` 获取实际启用状态和生命周期阶段。桌面端只把 Loader 交给它，因此它不会读取日志用不到的显示元数据（否则每次调用都要读每个插件的清单文件、语言包和图标）。清单只在固定时机读一次（Host 就绪、插件变更完成、打开开发者日志时），从不按单个插件事件读取。可选的官方 Inspector 可用时，通过 `ctx.inspector.cordis.getTree()` 获取运行时来源、版本序号、连接状态和截断标记等元数据，桌面端不自行重建其拓扑。会话元数据使用官方 `session/event` 事件，保留原始事件类型、序号和时间，便于与 Session Log 对照。原始会话和聊天数据查看、NodeJS 调试及出站 fetch 抓取由官方开发者工具提供；桌面端保留操作耗时、进程/IPC 诊断、日志留存和诊断导出。开启开发者日志不会自动开启官方抓取工具，也不会将其原始正文复制到导出包。
+两种级别下，Beta 也会记录 Host 和插件的健康状况。插件服务就绪时，`host.plugins boot.summary` 列出本次启动中加载最慢的十个插件，每个从插件开始加载算到它进入下一状态，不含等待服务的时间。插件命令（例如 dsh-market 安装）失败时，以 `host.plugins command.output` 记录其 pnpm 输出的最后 4 KiB，并去掉终端颜色；副本在输出进入桌面端管道时取得，读取输出的一方收到的内容不变，取消的命令不记录。MCP 服务每次断线记录首次失败（附最后一次错误）、停止自动重连和恢复（`host.health mcp.*`）。缺少凭据、或在等用户完成 OAuth 授权的服务也按同样方式记录，并写明原因。失败的回合，或中途有模型请求失败的回合，记录一条 `host.health turn.summary`，写明失败请求数和最终失败代码，与结束该回合的错误（`host.agent agent.failed`）并列；失败请求本身只在开发者级别记录。每个结束的插件操作或插件命令记录其结果（`host.plugins operation.*`）。桌面端还会记录超过一分钟没有发来内存样本的 Host 及其恢复（`host.process heartbeat.*`），以及停止响应的主窗口及其恢复（`renderer window.*`）。
+
+Host 每秒采样一次事件循环，对话回合或插件操作进行时改为每 250 毫秒一次。事件循环忙碌期间，采样迟到 500 毫秒（活动时 400 毫秒）即记为卡顿，因此 1.5 秒以上（活动时 650 毫秒以上）的卡顿一定会被记录。开发者级别下，活动时改为每 20 毫秒采样、阈值 100 毫秒，120 毫秒以上的卡顿即可被记录。事件循环空闲时的迟到（例如进程被挂起之后）不算卡顿。卡顿在现有的 30 秒内存推送时上报：先记 `host.health stall.started` 及延迟，恢复后记 `stall.recovered`，附最大延迟和持续的窗口数。延迟是下限：实际阻塞最多再长一个采样间隔。这次推送还把该窗口的事件循环利用率带进内存样本。与 Host 输出一样，这些记录重复时会折叠。它们不含提示词、工具参数或模型输出，也不会触发自动恢复。
+
+插件清单通过官方 `readPluginInventory()` 获取实际启用状态和生命周期阶段。桌面端只把 Loader 交给它，因此它不会读取日志用不到的显示元数据（否则每次调用都要读每个插件的清单文件、语言包和图标）。清单只在固定时机读一次（Host 就绪、插件变更完成、切换到开发者级别时），从不按单个插件事件读取。可选的官方 Inspector 可用时，通过 `ctx.inspector.cordis.getTree()` 获取运行时来源、版本序号、连接状态和截断标记等元数据，桌面端不自行重建其拓扑。会话元数据使用官方 `session/event` 事件，保留原始事件类型、序号和时间，便于与 Session Log 对照。原始会话和聊天数据查看、NodeJS 调试及出站 fetch 抓取由官方开发者工具提供；桌面端保留操作耗时、进程/IPC 诊断、日志留存和诊断导出。开发者级别不会自动开启官方抓取工具，也不会将其原始正文复制到导出包。

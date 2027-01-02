@@ -1,5 +1,5 @@
 import { createRequire } from 'node:module'
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -349,7 +349,7 @@ describe('dsh-market Desktop install compatibility', () => {
     writeProfileManifest(profileDir, { name: 'dsh-profile-desktop', private: true, dependencies: {} })
     const require = createRequire(import.meta.url)
     const version = (require('dshmarket/package.json') as { version: string }).version
-    const runPlugin = vi.fn(async (): Promise<RouteRuntimeResult> => ({
+    const runPlugin = vi.fn(async (_profile: string, _args: string[]): Promise<RouteRuntimeResult> => ({
       exitCode: 0, timedOut: false, cancelled: false, stdout: '', stderr: '',
     }))
     const { route, dispose } = await mountUpdateRoute(profileDir, {
@@ -370,7 +370,7 @@ describe('dsh-market Desktop install compatibility', () => {
     const profileDir = mkdtempSync(join(tmpdir(), 'dshmarket-compat-downgrade-'))
     temporaryProfiles.push(profileDir)
     writeProfileManifest(profileDir, { name: 'dsh-profile-desktop', private: true, dependencies: {} })
-    const runPlugin = vi.fn(async (): Promise<RouteRuntimeResult> => ({
+    const runPlugin = vi.fn(async (_profile: string, _args: string[]): Promise<RouteRuntimeResult> => ({
       exitCode: 0, timedOut: false, cancelled: false, stdout: '', stderr: '',
     }))
     const { route, dispose } = await mountUpdateRoute(profileDir, {
@@ -393,7 +393,7 @@ describe('dsh-market Desktop install compatibility', () => {
     const profileDir = mkdtempSync(join(tmpdir(), 'dshmarket-compat-unrelated-'))
     temporaryProfiles.push(profileDir)
     writeProfileManifest(profileDir, { name: 'dsh-profile-desktop', private: true, dependencies: {} })
-    const runPlugin = vi.fn(async (): Promise<RouteRuntimeResult> => ({
+    const runPlugin = vi.fn(async (_profile: string, _args: string[]): Promise<RouteRuntimeResult> => ({
       exitCode: 0, timedOut: false, cancelled: false, stdout: '', stderr: '',
     }))
     const { route, dispose } = await mountUpdateRoute(profileDir, {
@@ -410,7 +410,7 @@ describe('dsh-market Desktop install compatibility', () => {
     expect(runPlugin).not.toHaveBeenCalled()
   })
 
-  it('restores dependencies and the bundle stack when an update introduces a trial failure', async () => {
+  it('restores dependencies, lockfile and the bundle stack when a host-provided market update introduces a trial failure', async () => {
     registryFetch.mockImplementation(async () => new Response(
       JSON.stringify({ version: '9999.0.0' }),
       { status: 200, headers: { 'content-type': 'application/json' } },
@@ -422,17 +422,26 @@ describe('dsh-market Desktop install compatibility', () => {
       name: 'dsh-profile-desktop',
       private: true,
       dependencies: { existing: '1.0.0' },
-      dsh: { profile: { bundles: [] as string[] } },
+      dsh: { profile: { bundles: ['dshmarket'] } },
     }
+    const initialLockfile = "lockfileVersion: '9.0'\nimporters:\n  .: {}\n"
     writeProfileManifest(profileDir, initialManifest)
+    writeFileSync(join(profileDir, 'pnpm-lock.yaml'), initialLockfile)
     const runPlugin = vi.fn(async (_profile: string, args: string[]): Promise<RouteRuntimeResult> => {
-      if (args[0] === 'add' && !args.includes('--force')) {
+      if (args[0] === 'add') {
         writeProfileManifest(profileDir, {
           ...initialManifest,
           dependencies: { ...initialManifest.dependencies, dshmarket: '^9999.0.0' },
           dsh: { profile: { bundles: ['dshmarket'] } },
         })
+        writeFileSync(join(profileDir, 'pnpm-lock.yaml'), "lockfileVersion: '9.0'\nimporters:\n  .:\n    dependencies:\n      dshmarket:\n        version: 9999.0.0\n")
         installMarketFixture(profileDir, { validPatch: false })
+      } else if (args[0] === 'remove' && args[1] === 'dshmarket') {
+        rmSync(join(profileDir, 'node_modules', 'dshmarket'), { recursive: true, force: true })
+        writeProfileManifest(profileDir, {
+          ...initialManifest,
+          dsh: { profile: { bundles: [] } },
+        })
       }
       return { exitCode: 0, timedOut: false, cancelled: false, stdout: '', stderr: '' }
     })
@@ -449,8 +458,91 @@ describe('dsh-market Desktop install compatibility', () => {
     expect(result.status).toBe(502)
     expect(result.body).toMatchObject({ ok: false })
     expect(String(result.body.error)).toContain('declared patch ./cordis.patch.yml is missing')
+    expect(String(result.body.error)).toContain('the previous build was restored')
     expect(runPlugin).toHaveBeenCalledTimes(2)
-    expect(runPlugin.mock.calls[1]?.[1]).toEqual(['add', '--force', '--config.minimum-release-age=0', `dshmarket@${JSON.parse(readFileSync(createRequire(import.meta.url).resolve('dshmarket/package.json'), 'utf8')).version}`])
+    expect(runPlugin.mock.calls[1]?.[1]).toEqual(['remove', 'dshmarket'])
+    expect(existsSync(join(profileDir, 'node_modules', 'dshmarket'))).toBe(false)
     expect(JSON.parse(readFileSync(join(profileDir, 'package.json'), 'utf8'))).toEqual(initialManifest)
+    expect(readFileSync(join(profileDir, 'pnpm-lock.yaml'), 'utf8')).toBe(initialLockfile)
+  })
+
+  it('does not report unverified lockfile rollback when a host-provided market update fails before writing node_modules', async () => {
+    registryFetch.mockImplementation(async () => new Response(
+      JSON.stringify({ version: '9999.0.0' }),
+      { status: 200, headers: { 'content-type': 'application/json' } },
+    ))
+    const profileDir = mkdtempSync(join(tmpdir(), 'dshmarket-unexpected-store-'))
+    temporaryProfiles.push(profileDir)
+    vi.stubEnv('DSH_HOME', join(profileDir, 'empty-home'))
+    const initialManifest = {
+      name: 'dsh-profile-desktop',
+      private: true,
+      dependencies: {},
+      dsh: { profile: { bundles: ['dshmarket'] } },
+    }
+    const initialLockfile = "lockfileVersion: '9.0'\nimporters:\n  .: {}\n"
+    writeProfileManifest(profileDir, initialManifest)
+    writeFileSync(join(profileDir, 'pnpm-lock.yaml'), initialLockfile)
+    const runPlugin = vi.fn(async (_profile: string, _args: string[]): Promise<RouteRuntimeResult> => ({
+      exitCode: 1,
+      timedOut: false,
+      cancelled: false,
+      stdout: '',
+      stderr: 'ERR_PNPM_UNEXPECTED_STORE  Unexpected store location\nThe dependencies at "C:\\\\profile\\\\node_modules" are currently linked from the store at "C:\\\\store\\\\v10".\npnpm now wants to use the store at "C:\\\\store\\\\v10\\\\v11" to link dependencies.',
+    }))
+    const { route, dispose } = await mountUpdateRoute(profileDir, {
+      runPlugin,
+      probePnpm: async () => true,
+      provisionPnpm: async () => ({ ok: true }),
+      cancelActive: () => false,
+    })
+
+    const result = await invokeUpdate(route)
+    dispose()
+
+    expect(result.status).toBe(502)
+    expect(result.body).toMatchObject({ ok: false })
+    expect(runPlugin.mock.calls.map(call => call[1][0]).filter(verb => verb !== 'store')).toEqual(['add'])
+    expect(String(result.body.error)).not.toContain('无法证明精确来源')
+    expect(String(result.body.error)).not.toContain('restoration of the previous build could not be verified')
+    expect(String(result.body.error)).toContain('different pnpm major')
+    expect(JSON.parse(readFileSync(join(profileDir, 'package.json'), 'utf8'))).toEqual(initialManifest)
+    expect(readFileSync(join(profileDir, 'pnpm-lock.yaml'), 'utf8')).toBe(initialLockfile)
+  })
+
+  it('keeps the host-provided market bundle declared when self-update is cancelled or blocked before writing', async () => {
+    registryFetch.mockImplementation(async () => new Response(
+      JSON.stringify({ version: '9999.0.0' }),
+      { status: 200, headers: { 'content-type': 'application/json' } },
+    ))
+    const initialManifest = {
+      name: 'dsh-profile-desktop',
+      private: true,
+      dependencies: {},
+      dsh: { profile: { bundles: ['dshmarket'] } },
+    }
+
+    for (const outcome of [
+      { exitCode: null, timedOut: false, cancelled: true, stdout: '', stderr: '' },
+      { exitCode: 1, timedOut: false, cancelled: false, stdout: '', stderr: 'EBUSY: resource busy or locked, rename' },
+    ] satisfies RouteRuntimeResult[]) {
+      const profileDir = mkdtempSync(join(tmpdir(), 'dshmarket-host-keep-bundle-'))
+      temporaryProfiles.push(profileDir)
+      vi.stubEnv('DSH_HOME', join(profileDir, 'empty-home'))
+      writeProfileManifest(profileDir, initialManifest)
+      const runPlugin = vi.fn(async (): Promise<RouteRuntimeResult> => outcome)
+      const { route, dispose } = await mountUpdateRoute(profileDir, {
+        runPlugin,
+        probePnpm: async () => true,
+        provisionPnpm: async () => ({ ok: true }),
+        cancelActive: () => false,
+      })
+
+      const result = await invokeUpdate(route)
+      dispose()
+
+      expect(result.body.removedDeclaration).toBeUndefined()
+      expect(JSON.parse(readFileSync(join(profileDir, 'package.json'), 'utf8'))).toEqual(initialManifest)
+    }
   })
 })

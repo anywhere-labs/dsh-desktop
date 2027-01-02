@@ -29,8 +29,10 @@ Plugins that follow the manifesto coexist better with other plugins and will be 
 git submodule update --init --recursive
 corepack yarn install --immutable
 corepack yarn check   # full headless gate: build, typecheck, tests, and smokes
-corepack yarn dev     # launch the application when a graphical session is available
+corepack yarn dev     # launch the application when a graphical session is available (or corepack yarn fast:dev for faster local iteration)
 ```
+
+On Windows, `yarn check`, `yarn build`, and packaging require Visual Studio C++ Build Tools (MSVC + Windows SDK) to compile the native Office preview shared-texture addons for Beta/Next, and Windows packaging also requires the .NET 10 SDK. Local `yarn dev` and `yarn fast:dev` runs warn and continue with fallbacks when those toolchains are not installed.
 
 ### Repository boundaries (please read before starting)
 

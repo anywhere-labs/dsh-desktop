@@ -26,9 +26,3 @@ test('runs the product gate for source, workflow, license and empty changes', ()
   assert.equal(classify(['THIRD_PARTY_NOTICES.md']), 'full')
   assert.equal(classify([]), 'full')
 })
-
-test('checks the standalone ACP workspace for plugin code and packaged previews', () => {
-  assert.equal(classify(['README.md', 'dsh-acp-bridge/src/panel/panel.tsx']), 'acp')
-  assert.equal(classify(['dsh-acp-bridge/docs/preview.zh.svg']), 'acp')
-  assert.equal(classify(['dsh-acp-bridge/src/index.ts', 'yarn.lock']), 'full')
-})

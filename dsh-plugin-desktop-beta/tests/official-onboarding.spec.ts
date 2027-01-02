@@ -15,7 +15,8 @@ function fixture(nativeBridge = true, lastVisible: unknown = null, apiKeyBridge?
     if (id === 'react') return { useState: () => [lastVisible, vi.fn()], useEffect() {}, useLayoutEffect() {}, useRef: () => ({ current: null }) }
     if (id === 'react-dom') return { createPortal: (value: any) => value }
     if (id === '@deepseek-ai/dsh-client-store') return { createSnapshotStore: (value: any) => ({ getSnapshot: () => value }) }
-    if (id === '@deepseek-ai/dsh-client-ui-primitives') return { Button: 'button' }
+    // dsh 0.2.3-alpha.3 bundles name the primitives through their /client subpath; the package root stays equivalent.
+    if (id === '@deepseek-ai/dsh-client-ui-primitives' || id === '@deepseek-ai/dsh-client-ui-primitives/client') return { Button: 'button' }
     throw new Error(`Unexpected dependency ${id}`)
   }
   // Official artwork resolves through the module loader's asset table.
@@ -29,7 +30,7 @@ function fixture(nativeBridge = true, lastVisible: unknown = null, apiKeyBridge?
   return { openDesktopLogin, readKeys: (ctx: any) => readKeys(ctx), renderSlot, useOnboarding, render: (step = 'welcome', status = 'ready', account = 'signed-out', visible = false) => {
     useOnboarding.mockImplementation((select: any) => select({ visible, status, progress: { step }, error: null }))
     useAccount.mockImplementation((select: any) => select({ view: { status: account } }))
-    return entry!({ useOnboarding, useAccount, t: () => 'en', renderSlot, openDesktopLogin })
+    return entry!({ useDocumentPortal: () => 'portal', useTheme: () => 'light', useMediaQuery: () => false, useOnboarding, useAccount, t: () => 'en', renderSlot, openDesktopLogin })
   } }
 }
 
@@ -45,11 +46,11 @@ it.each([
   const result = view.render(String(step), String(status), String(account), Boolean(visible))
   expect(view.renderSlot).toHaveBeenCalledWith('onboarding.desktop.before', expect.anything(), expect.anything())
   expect(view.useOnboarding).not.toHaveBeenCalled()
-  const fallback = result.fallback.type.name === 'DesktopOnboardingContinuationPage'
-    ? result.fallback.type(result.fallback.props) : result.fallback
-  expect(fallback.type.name).toBe('OnboardingSurface')
-  const page = result.renderSurface('Existing Desktop wizard')
-  expect(page.type(page.props).type.name).toBe('OnboardingSurface')
+  for (const continuation of [result.fallback, result.renderSurface('Existing Desktop wizard')]) {
+    const portal = continuation.type(continuation.props)
+    expect(portal.type).toBe('portal')
+    expect(portal.props.children.type.name).toBe('OnboardingSurface')
+  }
 })
 
 it.each([
@@ -63,7 +64,7 @@ it.each([
   const view = fixture()
   const result = view.render(String(step), String(status), String(account), Boolean(visible))
   const official = result.renderNext()
-  const page = official.type(official.props)
+  const page = official.type(official.props)?.props.children ?? null
   expect(view.useOnboarding).toHaveBeenCalledOnce()
   if (expectedSurface) expect(page.type.name).toBe(status === 'loading' ? 'OnboardingSurface' : 'DesktopOnboarding')
   else expect(page).toBeNull()
@@ -101,7 +102,7 @@ it('renders the official navigation with Desktop callbacks and disabled state', 
 it('retains the official exit animation after its own completion', () => {
   const view = fixture(true, { visible: true, progress: { step: 'process' } })
   const official = view.render('done', 'ready', 'credential-stored').renderNext()
-  const page = official.type(official.props)
+  const page = official.type(official.props)?.props.children ?? null
   expect(page.type.name).toBe('DesktopOnboarding')
   expect(page.props.exiting).toBe(true)
 })

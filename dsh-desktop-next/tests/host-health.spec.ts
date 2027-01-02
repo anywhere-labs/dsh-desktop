@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest'
-import { ACTIVE_SAMPLE_MS, HostHealth, IDLE_SAMPLE_MS } from '../src/host/health.ts'
+import { ACTIVE_SAMPLE_MS, DEVELOPER_SAMPLE_MS, HostHealth, IDLE_SAMPLE_MS } from '../src/host/health.ts'
 import { TurnDiagnostics } from '../src/host/default-diagnostics.ts'
 import { DesktopMemoryMonitor } from '../src/memory-monitor.ts'
 
@@ -125,4 +125,27 @@ it('does not blame the Host for a sleeping main process or for the previous proc
   vi.advanceTimersByTime(90_000)
   expect(record.mock.calls.filter(([input]) => input.event === 'heartbeat.missing')).toEqual([[expect.objectContaining({ pid: 2 })]])
   monitor.stop()
+})
+
+it('samples activity every 20 ms with developer logging, so blocks from about 120 ms count', () => {
+  const { health, record, wait, block } = sampler()
+  health.start()
+  health.activity('session:a', true)
+  wait(100); block(150); wait(100)
+  health.sample()
+  // Sampled every 250 ms, 150 ms of lateness is below the threshold.
+  expect(record).not.toHaveBeenCalled()
+  health.setDeveloper(true)
+  wait(100); block(150); wait(100)
+  health.sample()
+  expect(record).toHaveBeenLastCalledWith(expect.objectContaining({ event: 'stall.started',
+    fields: expect.objectContaining({ sampleMs: DEVELOPER_SAMPLE_MS }) }))
+  health.setDeveloper(false)
+  health.activity('session:a', false)
+  wait(2000)
+  health.sample()
+  expect(record).toHaveBeenLastCalledWith(expect.objectContaining({ event: 'stall.recovered' }))
+  health.stop()
+  expect(vi.getTimerCount()).toBe(0)
+  expect(ACTIVE_SAMPLE_MS).toBeGreaterThan(DEVELOPER_SAMPLE_MS)
 })

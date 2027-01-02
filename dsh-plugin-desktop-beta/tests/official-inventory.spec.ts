@@ -22,7 +22,7 @@ it('gets the official projection of every Loader entry without reading plugin me
   const services: Record<string, unknown> = { loader, pluginPackages: { metaOf }, agentPresets: { compositionInventory }, pluginManager: {} }
   const ctx = { loader, baseUrl: 'file:///profile/', get: (name: string) => services[name] } as unknown as Context
 
-  const full = await readPluginInventory(ctx)
+  const full = await readPluginInventory(ctx, metaOf)
   expect(metaOf).toHaveBeenCalledTimes(6)
   expect(compositionInventory).toHaveBeenCalledOnce()
   metaOf.mockClear()

@@ -1,11 +1,11 @@
-import { prepareCuaNative, prepareCuaWindowsNative } from './upstream-family.ts'
+import { prepareAppCastWindowsNative, prepareCuaAnimationsNative, prepareCuaNative, prepareCuaWindowsNative } from './upstream-family.ts'
 /** Materialize the Next payload independently of Electron Builder, then seal it. */
 import { chmodSync, statSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
-import { nextRuntimeFileExclusion, nextRuntimePackageExclusion, type NextPackagingTarget, type RuntimePackageConstraints } from './runtime-file-policy.ts'
+import { isOptionalPackagedPeer, nextRuntimeFileExclusion, nextRuntimePackageExclusion, type NextPackagingTarget, type RuntimePackageConstraints } from './runtime-file-policy.ts'
 import { nextPackagingTarget, nextPayloadRelease, PAYLOAD_DIR, verifyNextPayload } from './packaged-payload.ts'
 import type { MacPackageArch } from './mac-runtime.ts'
 import { DESKTOP_RUNTIME_FILE, physicalPayload, sealPayloadAsync, type DesktopRuntimeDescriptor } from '../src/runtime-tree.ts'
@@ -121,7 +121,7 @@ export function collectProductionClosure(desktopRoot: string, target = nextPacka
     const optionalPeers = manifest.peerDependenciesMeta ?? {}
     const optional = Object.keys(manifest.optionalDependencies ?? {})
     const required = [...Object.keys(manifest.dependencies ?? {}).filter(name => !optional.includes(name)),
-      ...Object.keys(manifest.peerDependencies ?? {}).filter(name => optionalPeers[name]?.optional !== true)]
+      ...Object.keys(manifest.peerDependencies ?? {}).filter(name => optionalPeers[name]?.optional !== true && !isOptionalPackagedPeer(manifest.name, name))]
     // A workspace package sits at the payload root, away from the tree that holds its development peers.
     const rootPeers = dependentDestination !== undefined && !dependentDestination.includes('/node_modules/') && installedPlacement(real) === undefined
       ? Object.keys(manifest.peerDependencies ?? {}).filter(name => manifest.dependencies?.[name] === undefined)
@@ -259,7 +259,13 @@ export async function preparePayload(options: PreparePayloadOptions): Promise<De
     for (const entry of SHELL_ENTRIES) {
       const source = join(desktopRoot, ...entry.split('/'))
       if (!existsSync(source)) throw new Error(`Next payload: missing shell entry ${entry}`)
-      copyTree(source, join(output, ...entry.split('/')), (path, name) => !IGNORED_NAMES.has(name) && nextRuntimeFileExclusion(`${entry}/${path}`, target) === undefined)
+      copyTree(source, join(output, ...entry.split('/')), (path, name) => {
+        if (entry === 'lib' && path.startsWith('native/')) {
+          const directory = path.split('/')[1]
+          if (!target.archs.some(arch => directory === `${target.platform}-${arch}`)) return false
+        }
+        return !IGNORED_NAMES.has(name) && nextRuntimeFileExclusion(`${entry}/${path}`, target) === undefined
+      })
     }
   })
   writeFileSync(join(output, 'package.json'), readFileSync(join(desktopRoot, 'package.json')))
@@ -267,13 +273,18 @@ export async function preparePayload(options: PreparePayloadOptions): Promise<De
   const mainManifest = await packagingStep('payload:transform-main-manifest', async () => transformMain(join(output, 'package.json')))
   if (mainManifest != null) writeFileSync(join(output, 'package.json'), mainManifest)
   if (target.platform === 'darwin') {
-    packagingStepSync('payload:prepare-cua', () => prepareCuaNative(desktopRoot, target.archs.map((arch) => {
+    const darwinArchs = target.archs.map((arch) => {
       if (arch !== 'arm64' && arch !== 'x64') throw new Error(`Unsupported macOS CUA architecture: ${arch}`)
       return arch
-    })))
+    })
+    packagingStepSync('payload:prepare-cua', () => prepareCuaNative(desktopRoot, darwinArchs))
+    packagingStepSync('payload:prepare-cua-animations', () => prepareCuaAnimationsNative?.(desktopRoot, 'darwin', darwinArchs))
   }
   if (target.platform === 'win32') {
-    packagingStepSync('payload:prepare-cua', () => prepareCuaWindowsNative(desktopRoot, target.archs.map(arch => windowsArchitecture(arch))))
+    const winArchs = target.archs.map(arch => windowsArchitecture(arch))
+    packagingStepSync('payload:prepare-cua', () => prepareCuaWindowsNative(desktopRoot, winArchs))
+    packagingStepSync('payload:prepare-app-cast', () => prepareAppCastWindowsNative?.(desktopRoot, winArchs))
+    packagingStepSync('payload:prepare-cua-animations', () => prepareCuaAnimationsNative?.(desktopRoot, 'win32', winArchs))
   }
   const closure = packagingStepSync('payload:collect-dependencies', () => collectProductionClosure(desktopRoot, target))
   const modules = join(output, 'node_modules')
@@ -323,9 +334,15 @@ if (process.argv[1] !== undefined && fileURLToPath(import.meta.url) === resolve(
   if (values.arch !== undefined && (platform !== 'darwin' || !['arm64', 'x64', 'universal'].includes(values.arch))) {
     throw new Error(`Next payload: --arch selects arm64, x64 or universal for a macOS package; received ${values.arch} for ${platform}`)
   }
+  const target = nextPackagingTarget(platform, process.arch, values.arch as MacPackageArch | undefined)
+  if (platform === 'darwin' || platform === 'win32') {
+    if (platform !== process.platform) throw new Error(`Building the Office frame receiver for ${platform} requires a ${platform} builder`)
+    const { buildDesktopTextures } = await import('../../scripts/build-desktop-textures.mjs')
+    await buildDesktopTextures(desktopRoot, target.archs, { optional: false })
+  }
   await preparePayload({
     desktopRoot, output: join(desktopRoot, ...PAYLOAD_DIR.split('/')),
-    target: nextPackagingTarget(platform, process.arch, values.arch as MacPackageArch | undefined),
+    target,
     electronVersion: electronVersion(desktopRoot),
     ...(values.version === undefined ? {} : { extraMetadata: { version: values.version } }),
     log: message => console.log(message),

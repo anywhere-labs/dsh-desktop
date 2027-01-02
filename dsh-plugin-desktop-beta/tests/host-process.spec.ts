@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { installFailLoud } from '@deepseek-ai/dsh-app-boot'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { DesktopHostExitError, DesktopHostFatalError, DesktopHostProcess, DesktopHostUncleanExitError, exitFatalLine, QUIT_INSPECTION_DEADLINE_MS } from '../src/host-process.ts'
+import { DesktopHostControlTimeoutError, DesktopHostExitError, DesktopHostFatalError, DesktopHostProcess, DesktopHostUncleanExitError, exitFatalLine, QUIT_INSPECTION_DEADLINE_MS } from '../src/host-process.ts'
 
 const roots: string[] = []
 const hosts: DesktopHostProcess[] = []
@@ -44,6 +44,12 @@ process.on('message', message => {
     // Ids divisible by three never answer; the others report scheduled work for odd ids.
     if (message.requestId % 3 === 0) return
     process.send({ type: 'quit-inspection', requestId: message.requestId, activeTasks: false, scheduledTasks: message.requestId % 2 === 1 })
+    return
+  }
+  if (message.type === 'hot-reload') {
+    if (message.requestId === 1) process.send({ type: 'hot-reload', requestId: message.requestId, applied: true, warnings: [], pendingCount: 0 })
+    else if (message.requestId === 2) process.send({ type: 'hot-reload', requestId: message.requestId, applied: true, warnings: ['inactive plugin'], pendingCount: 2, restartReason: 'package-moved' })
+    else process.send({ type: 'hot-reload', requestId: message.requestId, applied: false, warnings: [], pendingCount: 0, error: 'fixture hot-reload failure' })
     return
   }
   if (message.type !== 'shutdown') return
@@ -159,6 +165,17 @@ describe('desktop host process', () => {
       .toEqual([false, true, false])
     await host.stop(true)
     await expect(host.updateTasks('inspect')).rejects.toThrow('Host is unavailable')
+  })
+
+  it('correlates hot-reload requests over private IPC and rejects Host errors or unavailability', async () => {
+    const host = hostProcess(projectWithHost())
+    await expect(host.hotReload()).rejects.toThrow('Next Host is unavailable')
+    await host.start()
+    expect(await host.hotReload()).toEqual({ applied: true, warnings: [], pendingCount: 0 })
+    expect(await host.hotReload()).toEqual({ applied: true, warnings: ['inactive plugin'], pendingCount: 2, restartReason: 'package-moved' })
+    await expect(host.hotReload()).rejects.toThrow('fixture hot-reload failure')
+    await host.stop()
+    await expect(host.hotReload()).rejects.toThrow('Next Host is unavailable')
   })
 
   it('correlates quit inspections with task requests and fails an unanswered one at its own deadline', async () => {
@@ -477,6 +494,50 @@ process.stderr.write(report + "[flaky] disposing\\n", () => { process.exitCode =
   })
 })
 
+describe('Anywhere account IPC', () => {
+  const CALLBACK = 'http://127.0.0.1:43123/oauth/callback'
+
+  function hostWithBridge(script: string, bridge: { login: (request: unknown) => void; reveal?: (file: string) => void }) {
+    const runtime = projectWithHost(HTTP_HOST.replace("process.send({ type: 'ready'", `${script}; process.send({ type: 'ready'`))
+    const host = new DesktopHostProcess(process.execPath, runtime, runtime, undefined, process.env, undefined,
+      undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined,
+      undefined, undefined, undefined, bridge as never)
+    hosts.push(host)
+    return host
+  }
+
+  it('hands sign-in pages and ended attempts to the shell', async () => {
+    const url = 'https://tokens-anywhere.com/oauth/authorize/?state=fixture'
+    const login = vi.fn()
+    const host = hostWithBridge(`process.send({ type: 'anywhere-login', action: 'open', url: '${url}', callback: '${CALLBACK}' }); process.send({ type: 'anywhere-login', action: 'close', focus: false })`,
+      { login, reveal: () => {} })
+    await host.start()
+    expect(login.mock.calls).toEqual([[{ action: 'open', url, callback: CALLBACK }], [{ action: 'close', focus: false }]])
+  })
+
+  it('asks the shell to show the account\'s local files', async () => {
+    const reveal = vi.fn()
+    const host = hostWithBridge("process.send({ type: 'anywhere-reveal', file: 'profile-config' }); process.send({ type: 'anywhere-reveal', file: 'credentials' })",
+      { login: () => {}, reveal })
+    await host.start()
+    expect(reveal.mock.calls).toEqual([['profile-config'], ['credentials']])
+  })
+
+  it.each([
+    [`{ type: 'anywhere-login', action: 'open', url: 'http://tokens-anywhere.com/oauth/authorize/', callback: '${CALLBACK}' }`, 'a plaintext non-loopback page'],
+    [`{ type: 'anywhere-login', action: 'open', url: 'file:///C:/Windows/System32/calc.exe', callback: '${CALLBACK}' }`, 'a local file'],
+    ["{ type: 'anywhere-login', action: 'open', url: 'https://tokens-anywhere.com/' }", 'no callback'],
+    ["{ type: 'anywhere-login', action: 'open', url: 'https://tokens-anywhere.com/', callback: 'https://evil.example/oauth/callback' }", 'a callback off this computer'],
+    ["{ type: 'anywhere-login', action: 'open', url: 'https://tokens-anywhere.com/', callback: 'http://127.0.0.1:43123/other' }", 'a callback on another path'],
+    ["{ type: 'anywhere-login', action: 'close' }", 'a close without a focus decision'],
+    ["{ type: 'anywhere-secret', requestId: 1, action: 'seal', value: 'ta_rt_secret' }", 'removed secret IPC event'],
+    ["{ type: 'anywhere-reveal', file: '/etc/passwd' }", 'a path instead of a known file'],
+  ])('refuses %s (%s)', async (event) => {
+    const host = hostProcess(projectWithHost(`process.send(${event})`))
+    await expect(host.start()).rejects.toThrow('invalid IPC event')
+  })
+})
+
 describe('Host fatal line', () => {
   /** What the DSH runtime's fail-loud handler writes for one fatal process event. */
   function failLoudReport(event: 'unhandledRejection' | 'uncaughtException', error: Error): string {
@@ -506,5 +567,36 @@ describe('Host fatal line', () => {
     const long = exitFatalLine(`dsh: fatal load failure: Error: ${'x'.repeat(2000)}\n`)
     expect(long).toHaveLength(1024)
     expect(long?.endsWith('…')).toBe(true)
+  })
+})
+
+describe('Host control IPC timeouts', () => {
+  it('records consecutive control timeouts and clears them once any IPC message arrives', async () => {
+    const runtime = projectWithHost(`
+      let count = 0
+      process.send({ type: 'ready', url: 'http://127.0.0.1:3080/' })
+      process.on('message', message => {
+        if (message.type === 'hot-reload') {
+          count++
+          if (count === 1) {
+            setTimeout(() => {
+              process.send({ type: 'memory', rss: 1024, heapTotal: 1024, heapUsed: 512, external: 0, arrayBuffers: 0 })
+            }, 100)
+          }
+          return
+        }
+        if (message.type === 'shutdown') process.send({ type: 'shutdown-complete' }, () => process.disconnect())
+      })
+    `)
+    const host = hostProcess(runtime)
+    await host.start()
+    expect(host.controlTimeoutState()).toBeUndefined()
+    await expect(host.hotReload(30)).rejects.toBeInstanceOf(DesktopHostControlTimeoutError)
+    expect(host.controlTimeoutState()).toMatchObject({ operation: 'hot-reload', timeoutMs: 30, consecutiveCount: 1 })
+    await expect.poll(() => host.controlTimeoutState()).toBeUndefined()
+    await expect(host.hotReload(30)).rejects.toBeInstanceOf(DesktopHostControlTimeoutError)
+    expect(host.controlTimeoutState()).toMatchObject({ operation: 'hot-reload', timeoutMs: 30, consecutiveCount: 1 })
+    await expect(host.hotReload(30)).rejects.toBeInstanceOf(DesktopHostControlTimeoutError)
+    expect(host.controlTimeoutState()).toMatchObject({ operation: 'hot-reload', timeoutMs: 30, consecutiveCount: 2 })
   })
 })

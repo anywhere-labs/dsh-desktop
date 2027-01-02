@@ -87,7 +87,11 @@ export class PluginSummary {
       this.record({ source: 'host.plugins', event: 'plugin.recovered', fields: { pluginId: entry.entryId, module: entry.moduleName } })
     }
     // Entries disabled or removed since they were listed are listed afresh if they come back with a problem.
-    for (const entryId of [...this.listed.keys()]) if (!listedNow.has(entryId)) this.listed.delete(entryId)
+    for (const entryId of [...this.listed.keys()]) {
+      if (listedNow.has(entryId)) continue
+      this.listed.delete(entryId)
+      this.record({ source: 'host.plugins', event: 'plugin.cleared', fields: { pluginId: entryId } })
+    }
     const problems = counts.failed + counts['not-loaded']
     this.record({ source: 'host.plugins', event: 'plugins.summary', level: problems > 0 ? 'warn' : 'info', fields: {
       reason, entries: entries.length, enabled: enabled.length, active: enabled.filter(entry => entry.fiberPhase === 'active').length,

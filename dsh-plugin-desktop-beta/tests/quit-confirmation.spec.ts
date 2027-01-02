@@ -69,7 +69,7 @@ describe('DesktopQuitConfirmation', () => {
     const f = setup('linux', async () => ({ activeTasks: true, scheduledTasks: false }), locale)
     expect(await f.confirmation.confirm(action)).toBe(true)
     expect(f.shown).toEqual([{
-      type: 'warning', title: 'DSH Desktop Beta', message,
+      type: 'none', icon: f.icon, title: '', message,
       detail: locale === 'zh' ? '当前正在运行的任务将会中断' : 'Running tasks will be interrupted.',
       buttons: [button, locale === 'zh' ? '取消' : 'Cancel'], defaultId: 0, cancelId: 1, noLink: true,
     }])

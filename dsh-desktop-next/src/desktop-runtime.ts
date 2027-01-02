@@ -1,27 +1,31 @@
 /** Headless owner of the Host, desktop preferences, Profiles and recovery. */
 import { randomBytes } from 'node:crypto'
-import { mkdtempSync } from 'node:fs'
 import { cleanupDisposableTree } from '../../dsh-plugin-desktop/src/disposable-tree.ts'
 import { dirname, join } from 'node:path'
 import type { PlatformSession } from '@deepseek-ai/dsh-deepseek-account'
 import { DesktopBackendController } from './backend-controller.ts'
-import { DesktopHostExitError, DesktopHostFatalError, DesktopHostProcess, type DesktopPlatformLoginRequest, type DesktopQuitInspection } from './host-process.ts'
+import { DesktopHostExitError, DesktopHostFatalError, DesktopHostProcess, type DesktopAnywhereBridge, type DesktopHotReloadResult, type DesktopPlatformLoginRequest, type DesktopQuitInspection, type DesktopServiceSettingsHandler } from './host-process.ts'
 import { isDesktopAppIcon } from './app-icon.ts'
 import { DesktopPreferenceStore, parsePreferences } from './desktop-preferences.ts'
-import { DEFAULT_FEATURES, NextProfiles } from './profiles.ts'
+import { DEFAULT_FEATURES, NEXT_PACKAGE, NextProfiles } from './profiles.ts'
+import { bundledPnpmInvocation } from './bundled-pnpm.ts'
+import { applyPendingPluginOpsOnStartup } from './pending-plugin-ops.ts'
+import { prepareTokensAnywhereOnStartup } from './plugin-updates.ts'
 import { DEFAULT_PREFERENCES, DEFAULT_PROFILE, SAFE_MODE_PREFERENCES, type DesktopBrowserLinks, type DesktopFailureReport, type DesktopPreferences, type DesktopState, type DesktopNotification } from './desktop-contract.ts'
 import { DesktopDiagnostics } from './diagnostics.ts'
 import type { DesktopHostExit } from './exit-code.ts'
 import { appendFailureReport, renderFailureReport, rendererFailureSection, writeFailureReport, type FailureReportInput } from './failure-report.ts'
 import { DEFAULT_HOST_STARTUP_TIMEOUT, DesktopHostStartupTimeoutError, HOST_STARTUP_NOTICE_MS, isHostStartupTimeout, startupEntriesSummary,
   type DesktopStartupEntry, type DesktopStartupNotice, type DesktopStartupTimeoutFailure, type HostStartupTimeout } from './host-startup-limit.ts'
+import { DesktopHostControlTimeoutError, DesktopHostUnresponsiveError, HostPluginProblemTracker } from './host-unresponsive.ts'
 import { collectRendererDiagnostics, rendererDiagnosticsFields, RENDERER_FAILURE_SAMPLE_MS, RENDERER_FAILURE_TIMEOUT_MS, type RendererDiagnostics, type RendererDiagnosticsTarget, type RendererEvidence } from './renderer-diagnostics.ts'
 import { DesktopMemoryMonitor, type DesktopMemoryProbe } from './memory-monitor.ts'
 import { NextRecovery } from './recovery.ts'
+import { createSafeRuntimeHome, safeModeHostEnvironment } from './safe-mode.ts'
 import { maskSecrets } from './mask-secrets.ts'
 import { portConflict } from './port-conflict.ts'
-import { privateDirectory } from './private-files.ts'
-import { authenticateWebHost } from './web-document.ts'
+import { errorCodeOf, isPermissionOrReadOnlyError } from './startup-storage-error.ts'
+import { authenticateWebHost, DesktopHostAuthError } from './web-document.ts'
 import { DesktopLanHttpsRuntime } from './lan-https-runtime.ts'
 import type { DesktopLanHttpsCertificate } from './lan-https-certificate.ts'
 import type { DesktopPermission, DesktopPermissionAction, DesktopPermissionSnapshot } from './permissions.ts'
@@ -30,6 +34,7 @@ import { createOperationHistory } from './upstream-family.ts'
 import type { DesktopFailureStage } from '../../dsh-plugin-desktop/src/recovery-copy.ts'
 
 interface RuntimeOptions {
+  textures?: { service: import('#desktop-textures/main').DesktopSharedTextures; receiver: string }
   home: string
   /** Disposable desktop settings; recovery continues to address the original home. */
   stateHome?: string
@@ -60,6 +65,10 @@ interface RuntimeOptions {
   /** The current Host's account grant for the embedded Platform page, or null once it has none. */
   onPlatformSession?(session: PlatformSession | null): void
   onPlatformLogin?(request: DesktopPlatformLoginRequest): void
+  /** The Anywhere account's sign-in window and secret sealing. */
+  anywhere?: DesktopAnywhereBridge
+  /** Browser-safe service settings operations forwarded by the Host over IPC. */
+  onServiceSettings?: DesktopServiceSettingsHandler
 }
 
 export class NextDesktopRuntime {
@@ -101,12 +110,14 @@ export class NextDesktopRuntime {
   private failureEvidenceWrite: Promise<void> = Promise.resolve()
   /** Plugin operations journaled for failure reports, where the followed DSH release reports them. */
   private readonly operationHistory: ReturnType<NonNullable<typeof createOperationHistory>> | undefined
+  /** Tracks failed and not-loaded plugin entries reported by the running Host. */
+  private readonly hostPlugins = new HostPluginProblemTracker()
 
   constructor(readonly options: RuntimeOptions) {
     this.profiles = new NextProfiles(options.home)
     this.recovery = new NextRecovery(this.profiles)
     this.settings = new DesktopPreferenceStore(options.stateHome ?? options.home, this.preferenceWarning)
-    this.diagnostics = new DesktopDiagnostics(options.home)
+    this.diagnostics = new DesktopDiagnostics(options.home, undefined, { onHostRecord: input => { this.hostPlugins.observe(input) } })
     this.operationHistory = createOperationHistory?.(join(dirname(this.diagnostics.file), 'plugin-operations'), input => this.diagnostics.record(input))
     this.memory = new DesktopMemoryMonitor({ probe: options.memoryProbe,
       record: input => { this.diagnostics.record(input) }, flush: () => { this.diagnostics.flush() } })
@@ -144,14 +155,16 @@ export class NextDesktopRuntime {
   }
 
   /**
-   * Enter the failed state shown by the recovery assistant and save a report of it. The failure that
-   * opened recovery stays its reason: a Desktop action failing afterwards becomes `actionFailure`, and a
-   * later failure of another stage is only logged. A failure of the Desktop itself replaces a failed
-   * action as the reason.
+   * Enter the failed state shown by the recovery assistant and save a report of it. Only failures
+   * that stop the Desktop, Host or renderer and require recovery belong here; non-fatal Desktop
+   * actions that fail while the app can keep running must use {@link reportActionFailure} instead.
+   * The failure that opened recovery stays its reason: a Desktop action failing afterwards becomes
+   * `actionFailure`, and a later failure of another stage is only logged. A failure of the Desktop
+   * itself replaces a failed action as the reason.
    * @param error - The failure; a Host exit also keeps its code and last stderr for display.
-   * @param stage - Where the failure stopped the Desktop; failed Desktop actions by default.
+   * @param stage - Where the failure stopped the Desktop.
    */
-  report(error: unknown, stage: DesktopFailureStage = 'desktop-runtime'): void {
+  report(error: unknown, stage: DesktopFailureStage): void {
     if (this.closing) return
     const message = maskSecrets(error instanceof Error ? error.message : String(error))
     if (this.failure && (stage === 'desktop-runtime' || this.failureStage !== 'desktop-runtime')) {
@@ -170,6 +183,9 @@ export class NextDesktopRuntime {
         ...(error.unanswered === undefined ? {} : { unanswered: maskSecrets(error.unanswered) }) } : undefined
     this.actionFailure = ''
     this.diagnostics.record({ source: 'desktop', event: 'runtime.failed', level: 'error', error, fields: { stage } })
+    if (error instanceof DesktopHostUnresponsiveError) {
+      this.memory.incident({ process: 'host', pid: error.evidence.pid, reason: 'unresponsive' })
+    }
     // A pending memory snapshot lands before recovery mode stops the Host and closes the main window.
     this.memory.settle()
     // Repeat counts not yet due belong in the report's log too.
@@ -177,6 +193,25 @@ export class NextDesktopRuntime {
     this.saveFailureReport(error, stage)
     this.options.onFailure()
     this.options.onChange()
+  }
+
+  /**
+   * Record a failed Desktop action (such as opening an external link, folder or terminal) without
+   * stopping the Host or opening recovery. While recovery is already open, the masked message is also
+   * published as `actionFailure` so actions triggered outside the recovery page remain visible there.
+   * @param action - Short identifier of the action that failed, for structured diagnostics.
+   * @param error - The error raised by the action.
+   * @returns The masked failure message suitable for display.
+   */
+  reportActionFailure(action: string, error: unknown): string {
+    const message = maskSecrets(error instanceof Error ? error.message : String(error))
+    if (this.closing) return message
+    this.diagnostics.record({ source: 'desktop', event: 'action.failed', level: 'warn', error, fields: { action } })
+    if (this.recoveryMode || this.failure !== '') {
+      this.actionFailure = message
+      this.options.onChange()
+    }
+    return message
   }
 
   /**
@@ -197,19 +232,57 @@ export class NextDesktopRuntime {
     this.failureReport = undefined
     this.failureContext = undefined
     this.actionFailure = ''
+    this.hostPlugins.reset()
     this.startup = this.backend.start(async () => {
       this.hostStage = 'shell-environment'
       await this.options.prepareEnvironment?.()
       this.hostStage = 'profile-composition'
       if (this.safeMode && !this.safeHome) {
-        privateDirectory(this.recovery.directory)
-        this.safeHome = mkdtempSync(join(this.recovery.directory, 'safe-runtime-'))
+        const created = createSafeRuntimeHome(this.recovery.directory, { owner: this.options.home })
+        this.safeHome = created.directory
+        if (created.warning !== undefined) this.diagnostics.append(created.warning, 'warn')
         const safe = new NextProfiles(this.safeHome)
         safe.ensure(DEFAULT_PROFILE)
         safe.setFeatures(DEFAULT_PROFILE, { remoteControl: false, market: false })
       }
       if (this.safeMode) this.preferences = { ...SAFE_MODE_PREFERENCES }
-      if (!this.safeMode) this.profiles.ensure(this.selected)
+      if (!this.safeMode) {
+        this.profiles.ensure(this.selected)
+        try {
+          const pnpm = bundledPnpmInvocation(this.options.root)
+          const pending = applyPendingPluginOpsOnStartup({
+            profileDir: this.profiles.directory(this.selected),
+            pnpm,
+            log: (message, level) => this.diagnostics.append(message, level),
+          })
+          if (pending.applied > 0 || pending.failed > 0 || pending.cleanedTmpDirs > 0) {
+            this.diagnostics.record({
+              source: 'desktop',
+              event: 'pending-plugin-ops.settled',
+              level: pending.failed > 0 ? 'warn' : 'info',
+              fields: {
+                applied: pending.applied,
+                failed: pending.failed,
+                cleanedTmpDirs: pending.cleanedTmpDirs,
+              },
+            })
+          }
+        } catch (error) {
+          this.diagnostics.append(`Pending plugin operations startup apply skipped: ${String(error)}`, 'warn')
+        }
+        try {
+          const pnpm = bundledPnpmInvocation(this.options.root)
+          prepareTokensAnywhereOnStartup({
+            home: this.options.home,
+            profileName: this.selected,
+            installAnchor: NEXT_PACKAGE,
+            pnpm,
+            log: message => this.diagnostics.append(message),
+          })
+        } catch (error) {
+          this.diagnostics.append(`Tokens Anywhere startup update preparation skipped: ${String(error)}`, 'warn')
+        }
+      }
       this.hostStage = 'host-boot'
     })
     // The backend publishes failures after owned process cleanup.
@@ -276,6 +349,25 @@ export class NextDesktopRuntime {
   }
 
   /**
+   * Build an error describing an unresponsive Host when heartbeat silence or control IPC timeouts
+   * explain a failure better than a downstream renderer symptom.
+   */
+  hostUnresponsiveError(options: { readonly requireConfirmed?: boolean; readonly downstreamSymptom?: string; readonly cause?: unknown } = {}): DesktopHostUnresponsiveError | undefined {
+    const heartbeat = this.memory.hostHeartbeatMissing()
+    const controlTimeout = this.hostProcess?.controlTimeoutState()
+    const confirmed = heartbeat !== undefined || (controlTimeout !== undefined && controlTimeout.consecutiveCount >= 2)
+    const unresponsive = options.requireConfirmed === true ? confirmed : (heartbeat !== undefined || controlTimeout !== undefined)
+    if (!unresponsive) return undefined
+    return new DesktopHostUnresponsiveError({
+      ...(heartbeat === undefined ? {} : { heartbeatSilenceMs: heartbeat.silenceMs }),
+      pid: heartbeat?.pid ?? this.hostProcess?.pid,
+      ...(controlTimeout === undefined ? {} : { controlTimeout }),
+      ...(options.downstreamSymptom === undefined ? {} : { downstreamSymptom: options.downstreamSymptom }),
+      problemPlugins: this.hostPlugins.snapshot(),
+    }, this.hostProcess?.retainedStderr(), options.cause)
+  }
+
+  /**
    * Boot rows for a document that is loading now.
    * @returns The Host's current Web boot table, or the table captured at startup when the running
    * Host cannot answer. dsh 0.1.7 addresses boot bundles by revision and republishes the table
@@ -288,6 +380,9 @@ export class NextDesktopRuntime {
     try { return await (this.hostProcess?.collectInjections() ?? Promise.resolve(auth.injections)) }
     catch (error) {
       this.diagnostics.append(`Web boot injections: ${String(error)}`, 'warn')
+      if (error instanceof DesktopHostControlTimeoutError) {
+        throw this.hostUnresponsiveError({ requireConfirmed: true, cause: error }) ?? error
+      }
       return auth.injections
     }
   }
@@ -302,6 +397,15 @@ export class NextDesktopRuntime {
   dragResource(address: string, signal: AbortSignal): Promise<{ readonly path: string; readonly sha256: string; readonly size: number } | null> {
     const resources = this.backend.host === undefined ? undefined : this.hostProcess?.dragResources
     return resources === undefined ? Promise.reject(new Error('File drag Host unavailable')) : resources.resolve(address, signal)
+  }
+
+  /**
+   * Reconcile the running Host's profile patches and changed plugin modules through upstream HMR.
+   * @returns The reconciliation summary, or undefined in Safe Mode or while no Host is ready.
+   */
+  hotReload(): Promise<DesktopHotReloadResult> | undefined {
+    if (this.safeMode || this.backend.host === undefined) return undefined
+    return this.hostProcess?.hotReload()
   }
 
   /**
@@ -343,7 +447,9 @@ export class NextDesktopRuntime {
           await lan.setEnabled(previous.browserAccess && previous.networkExposure === 'lan')
         } catch {
           // An unacknowledged access policy must never remain publicly reachable.
-          await this.backend.stop()
+          try { await this.backend.stop() } finally {
+            if (!this.closing) this.report(error, 'desktop-runtime')
+          }
         }
       }
       throw error
@@ -362,7 +468,7 @@ export class NextDesktopRuntime {
       failure = maskSecrets(String(error))
       failureStage = 'profile-selection'
     }
-    try { profiles = this.profiles.list() } catch (error) { unreadable(error) }
+    try { profiles = this.profiles.list() } catch (error) { if (!this.safeMode) unreadable(error) }
     if (!this.safeMode) try { features = this.profiles.features(this.selected) } catch (error) { unreadable(error) }
     try { const saved = this.recovery.latest(this.selected); if (saved) checkpoint = { created: saved.created } } catch { /* Recovery remains usable without backups. */ }
     // The Host's own diagnostic in the frozen context names a port another program holds.
@@ -376,6 +482,16 @@ export class NextDesktopRuntime {
       safeMode: this.safeMode, hostStartupTimeout: this.savedStartupTimeout, home: this.options.home,
       browserUrl: this.auth && this.preferences.browserAccess && !this.safeMode ? new URL(this.auth.url).origin : null,
       lan: this.lan?.snapshot() ?? null, checkpoint }
+  }
+
+  /** Tell the running Host that the user closed the Tokens Anywhere sign-in window. */
+  anywhereLoginClosed(): void {
+    this.hostProcess?.anywhereLoginClosed()
+  }
+
+  /** Tell the running Host that Tokens Anywhere's link opened DSH. */
+  anywhereLoginRequested(): void {
+    this.hostProcess?.anywhereLoginRequested()
   }
 
   browserLinks(): DesktopBrowserLinks {
@@ -434,23 +550,36 @@ export class NextDesktopRuntime {
       hostDiagnostic: error instanceof DesktopHostFatalError ? error.diagnostic : undefined,
       // A Host that failed loud printed why; its whole retained stderr follows the readable log.
       hostCrash: error instanceof DesktopHostExitError ? error.crash : undefined,
-      hostStderr: error instanceof DesktopHostExitError || error instanceof DesktopHostFatalError ? error.stderr : undefined,
+      hostStderr: error instanceof DesktopHostExitError || error instanceof DesktopHostFatalError || error instanceof DesktopHostUnresponsiveError ? error.stderr : undefined,
       // The Host's own diagnostic, or its exit code and stderr tail, describe a Host failure; a shell error adds its stack.
       error: error instanceof Error && !(error instanceof DesktopHostFatalError) && !(error instanceof DesktopHostExitError)
-        && !(error instanceof DesktopHostStartupTimeoutError) ? error : undefined,
+        && !(error instanceof DesktopHostStartupTimeoutError) && !(error instanceof DesktopHostUnresponsiveError) ? error : undefined,
       startup: this.failureTimeout,
+      unresponsive: error instanceof DesktopHostUnresponsiveError ? error.evidence : undefined,
       log: this.diagnostics.snapshot(true),
       auxiliary: this.operationHistory?.reportNote,
     }
     this.failureContext = renderFailureReport(input)
     this.failureReportWrite = writeFailureReport(dirname(this.diagnostics.file), input).then((file) => {
-      if (this.failureReport === report) this.failureReport = { status: 'saved', file }
+      if (this.failureReport === report) {
+        this.failureReport = { status: 'saved', file }
+        if (!this.closing) this.options.onChange()
+      }
       this.diagnostics.record({ source: 'desktop', event: 'failure-report.saved', fields: { stage, file } })
       // Recent plugin operations follow the basic report, which stays complete without them.
       this.operationHistory?.append(file)
       this.failureEvidenceWrite = this.appendRendererEvidence(file, sampling)
     }, (cause: unknown) => {
-      if (this.failureReport === report) this.failureReport = { status: 'failed' }
+      const code = errorCodeOf(cause)
+      const permissionDenied = isPermissionOrReadOnlyError(cause)
+      if (this.failureReport === report) {
+        this.failureReport = {
+          status: 'failed',
+          ...(permissionDenied ? { permissionDenied: true } : {}),
+          ...(code ? { code } : {}),
+        }
+        if (!this.closing) this.options.onChange()
+      }
       this.diagnostics.record({ source: 'desktop', event: 'failure-report.failed', level: 'warn', error: cause, fields: { stage } })
       this.failureEvidenceWrite = this.appendRendererEvidence(undefined, sampling)
     })
@@ -561,15 +690,21 @@ export class NextDesktopRuntime {
     this.lan = lan
     let stopped = false
     const host = new DesktopHostProcess(options.executable, options.root, new NextProfiles(actualHome).directory(profile), undefined,
-      { ...process.env, DSH_HOME: actualHome, DSH_NEXT_NATIVE_TOKEN: token,
+      { ...(this.safeMode ? safeModeHostEnvironment(process.env) : process.env), DSH_HOME: actualHome, DSH_NEXT_NATIVE_TOKEN: token,
         DSH_NEXT_PREFERENCES: JSON.stringify(effective), DSH_NEXT_TRUSTED_HOSTS: JSON.stringify(addresses),
-        [SYSTEM_PROXY_ENV]: JSON.stringify(options.systemProxy?.() ?? {}),
-        ...(this.safeMode ? { DSH_TELEMETRY_DISABLED: '1' } : {}) },
-      onFailure, options.primaryRuntime, undefined, join(options.root, 'lib', 'host.js'), options.onRestart, options.onNotification,
+        [SYSTEM_PROXY_ENV]: JSON.stringify(this.safeMode ? {} : (options.systemProxy?.() ?? {})),
+        ...(this.safeMode ? { DSH_SAFE_MODE: '1', DSH_TELEMETRY_DISABLED: '1' } : {}) },
+      error => {
+        void options.textures?.service.dispose().catch(cause => this.diagnostics.append(`Shared texture dispose failed: ${String(cause)}`, 'warn'))
+        onFailure(error)
+      }, this.safeMode ? undefined : options.primaryRuntime, undefined, join(options.root, 'lib', 'host.js'), options.onRestart, options.onNotification,
       (chunk, stream, pid) => this.diagnostics.hostChunk(chunk, stream, pid), options.onTerminal, options.onPermission, options.onPlatformSession, options.onPlatformLogin,
-      input => { if (input.event === 'spawn') this.memory.hostStarted(input.pid); if (input.event === 'exit') this.diagnostics.hostClosed(input.pid); this.diagnostics.record(input) },
+      input => { if (input.event === 'spawn') { this.hostPlugins.reset(); this.memory.hostStarted(input.pid) } if (input.event === 'exit') this.diagnostics.hostClosed(input.pid); this.diagnostics.record(input) },
       { memory: (usage, pid) => { this.memory.hostMemory(usage, pid) }, exited: (exit, pid) => { this.memory.hostExited(exit, pid) },
-        ...(this.operationHistory === undefined ? {} : { operation: this.operationHistory.host() }) })
+        ...(this.operationHistory === undefined ? {} : { operation: this.operationHistory.host() }) },
+      this.safeMode ? undefined : (options.textures && { channel: options.textures.service.channel, receiver: options.textures.receiver }),
+      options.anywhere,
+      options.onServiceSettings)
     this.hostProcess = host
     return {
       start: async (): Promise<void> => {
@@ -598,7 +733,29 @@ export class NextDesktopRuntime {
           // From here a Host failure stops a running Desktop rather than its startup.
           this.hostStage = 'host-runtime'
           this.diagnostics.append(`Host ready: ${profile}${this.safeMode ? ' (safe mode)' : ''}`)
-        } catch (error) { started(error); throw error }
+        } catch (error) {
+          let reported: unknown = error
+          if (error instanceof DesktopHostAuthError && error.reason === 'storage-unavailable') {
+            reported = new Error(
+              `Desktop Host login storage unavailable (HTTP ${String(error.status)}): could not save login state in ${actualHome} (.credentials.yaml or its lock file may be read-only or not writable by the current user). Check directory and file write permissions, then restart.${error.detail ? ` (${error.detail})` : ''}`,
+              { cause: error },
+            )
+          } else if (error instanceof DesktopHostFatalError
+            && error.message.includes('No Host authentication provider offers a sign-in address')) {
+            const evidence = `${error.stderr ?? ''}\n${error.diagnostic ?? ''}\n${this.diagnostics.snapshot(true)}`
+            const mentionsCredentials = /\.credentials\.yaml(?:\.lock)?/iu.test(evidence)
+            const mentionsStorageFailure = /\b(?:EPERM|EACCES|EROFS)\b|TOKEN_LOGIN_/u.test(evidence)
+            if (mentionsCredentials && mentionsStorageFailure) {
+              reported = new DesktopHostFatalError(
+                `Desktop Host login storage unavailable: could not access or lock .credentials.yaml in ${actualHome} (permission denied). Check write permissions for the data directory and .credentials.yaml, then restart. (${error.message})`,
+                error.diagnostic,
+                error.stderr,
+              )
+            }
+          }
+          started(reported)
+          throw reported
+        }
       },
       stop: async (): Promise<void> => {
         stopped = true
@@ -606,7 +763,7 @@ export class NextDesktopRuntime {
         const edgeStopped = this.diagnostics.operation('desktop', 'lan.stop')
         try { await lan.stop(); edgeStopped() } catch (error) { edgeStopped(error); throw error }
         const hostStopped = this.diagnostics.operation('desktop', 'host.stop')
-        try { await host.stop(); hostStopped() } catch (error) { hostStopped(error); throw error }
+        try { await host.stop(); await options.textures?.service.dispose(); hostStopped() } catch (error) { hostStopped(error); throw error }
         if (this.hostProcess === host) this.hostProcess = undefined
         if (this.lan === lan) this.lan = undefined
       },
