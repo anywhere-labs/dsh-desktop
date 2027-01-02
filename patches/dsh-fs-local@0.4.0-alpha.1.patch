@@ -1,5 +1,5 @@
 diff --git a/lib/index.js b/lib/index.js
-index d453430..3e56383 100644
+index d453430..a16c018 100644
 --- a/lib/index.js
 +++ b/lib/index.js
 @@ -121,7 +121,24 @@ function stagingFileName(path) {
@@ -27,7 +27,15 @@ index d453430..3e56383 100644
  	try {
  		return await fileOperation(request, {
  			fs,
-@@ -340,6 +357,7 @@ var LocalFileSystem = class extends FileSystem {
+@@ -269,6 +286,7 @@ var LocalFileSystem = class extends FileSystem {
+ 		const watcher = watch(root, {
+ 			ignoreInitial: true,
+ 			depth: 0,
++			usePolling: process.platform === "darwin" && path.startsWith("/Volumes/"),
+ 			ignored: (entry) => !directory && resolve(entry) !== root && resolve(entry) !== path
+ 		});
+ 		watcher.on("all", (_event, entry) => {
+@@ -340,6 +358,7 @@ var LocalFileSystem = class extends FileSystem {
  		return String(target.targetKey);
  	}
  	processPathFromHostPath(hostPath) {
