@@ -525,13 +525,11 @@ if (ownsInstance) {
 }
 function applicationMenuTemplate(): MenuItemConstructorOptions[] | null {
   if (process.platform === 'win32') return null
-  if (process.platform === 'linux') {
-    return [
-      { role: 'toggleDevTools', visible: false },
-      { role: 'toggleDevTools', visible: false, accelerator: 'F12' },
-      { label: t('退出', 'Quit'), accelerator: 'Ctrl+Q', visible: false, click: () => run({ type: 'quit' }) },
-    ]
-  }
+  // Electron only honors `visible: false` on submenu items, so hidden top-level accelerator
+  // entries still render on Linux as soon as the auto-hidden menu bar shows (Alt). The
+  // frameless Linux window draws its own application menu in the renderer, so leave the
+  // native menu unset and handle F12 / Ctrl+Q in the product window's input listener below.
+  if (process.platform === 'linux') return null
   return roleApplicationMenuTemplate(native.items(), windowsLanguage)
 }
 const native = new NativeDesktop({ root, language: () => windowsLanguage, state, window: () => mainWindow,
@@ -1122,6 +1120,10 @@ function createWindow(preload: string, primary = false): BrowserWindow {
   if (primary) {
     window.webContents.on('before-input-event', (event, input) => {
       if (input.type === 'keyDown' && input.key === ',' && (input.control || input.meta) && !input.alt) { event.preventDefault(); openControls() }
+      // Linux no longer has a native menu carrying the F12 and Ctrl+Q accelerators.
+      if (process.platform !== 'linux' || input.type !== 'keyDown') return
+      if (input.key === 'F12' && !input.control && !input.meta && !input.alt && !input.shift) { event.preventDefault(); window.webContents.toggleDevTools() }
+      else if (input.key.toLowerCase() === 'q' && (input.control || input.meta) && !input.alt && !input.shift) { event.preventDefault(); run({ type: 'quit' }) }
     })
     if (process.platform === 'linux') {
       window.on('close', event => {
